@@ -3,7 +3,6 @@ import { NextIntlClientProvider } from "next-intl"
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest"
 
 vi.mock("@/lib/api", () => ({
-  acpSyncAntigravitySettings: vi.fn(),
   acpAntigravityLoginStart: vi.fn(),
   acpAntigravityLoginFinish: vi.fn(),
   acpAntigravityLoginCancel: vi.fn(),
@@ -24,7 +23,6 @@ import {
   acpAntigravitySignOut,
   acpReclaimLeakedTemp,
   acpScanLeakedTemp,
-  acpSyncAntigravitySettings,
 } from "@/lib/api"
 import {
   ANTIGRAVITY_ENV_KEYS,
@@ -219,7 +217,7 @@ describe("AntigravityConfigPanel", () => {
       enabled: true,
       env: overrides?.env ?? {},
       config_json: null,
-      config_file_path: "/home/u/.gemini/antigravity-acp/settings.json",
+      config_file_path: "/home/u/.gemini/antigravity-cli/settings.json",
     } as unknown as AcpAgentInfo
   }
 
@@ -248,71 +246,14 @@ describe("AntigravityConfigPanel", () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(acpSyncAntigravitySettings).mockResolvedValue({
-      path: "/home/u/.gemini/antigravity-acp/settings.json",
-      status: "written",
-      reason: null,
-    })
   })
 
-  /**
-   * Saving the row is only half of it, so "saved" is only half true.
-   *
-   * The choice is enforced by `auth.type` in the ACP server's settings.json,
-   * and that file is the user's — comments make it Hjson, which codeg refuses
-   * to rewrite rather than flatten. The launch skips it with a log line nobody
-   * reads. Claiming success anyway is how switching methods becomes a mystery
-   * failure hours later: the launch scrubs the credentials for the NEW method
-   * while the server keeps reading the OLD auth.type.
-   */
-  it("does not claim success when the settings file was left alone", async () => {
-    vi.mocked(acpSyncAntigravitySettings).mockResolvedValue({
-      path: "/home/u/.gemini/antigravity-acp/settings.json",
-      status: "skipped",
-      reason: "it is not strict JSON codeg can rewrite without losing content",
-    })
+  it("reports a successful save of the native launch settings", async () => {
     const onSaved = vi.fn()
     renderPanel({ env: { AGY_AUTH_METHOD: "oauth-personal" }, onSaved })
-
     fireEvent.click(screen.getByRole("button", { name: m.save }))
-
-    await waitFor(() => expect(toast.warning).toHaveBeenCalled())
-    expect(toast.success).not.toHaveBeenCalled()
-    // And it stays on screen: this is a standing disagreement between the form
-    // and the file, not a four-second event.
-    expect(await screen.findByText(m.syncSkipped)).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        "it is not strict JSON codeg can rewrite without losing content"
-      )
-    ).toBeInTheDocument()
-    // The row itself DID save, so the panel still reports the save as done.
-    await waitFor(() => expect(onSaved).toHaveBeenCalled())
-  })
-
-  it("reports a plain success when the file was written", async () => {
-    renderPanel({ env: { AGY_AUTH_METHOD: "oauth-personal" } })
-    fireEvent.click(screen.getByRole("button", { name: m.save }))
-
-    await waitFor(() => expect(toast.success).toHaveBeenCalled())
-    expect(toast.warning).not.toHaveBeenCalled()
-    expect(screen.queryByText(m.syncSkipped)).not.toBeInTheDocument()
-  })
-
-  /** A transport failure on the REPORT must not turn a stored row into a
-   *  failed save — the launch-time sync still runs either way. */
-  it("still reports the save when the sync probe itself fails", async () => {
-    vi.mocked(acpSyncAntigravitySettings).mockRejectedValue(
-      new Error("offline")
-    )
-    const onSaved = vi.fn()
-    renderPanel({ env: { AGY_AUTH_METHOD: "oauth-personal" }, onSaved })
-
-    fireEvent.click(screen.getByRole("button", { name: m.save }))
-
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(toast.success).toHaveBeenCalled()
-    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it("shows the browser-login hint and the settings.json path by default", () => {
@@ -323,7 +264,7 @@ describe("AntigravityConfigPanel", () => {
       screen.getByText(m.methodHints["oauth-personal"])
     ).toBeInTheDocument()
     expect(
-      screen.getByText("/home/u/.gemini/antigravity-acp/settings.json")
+      screen.getByText("/home/u/.gemini/antigravity-cli/settings.json")
     ).toBeInTheDocument()
     // Nothing to fill in, so no warning.
     expect(screen.queryByText(m.missingGeminiApiKey)).not.toBeInTheDocument()
@@ -411,7 +352,7 @@ describe("AntigravityConfigPanel", () => {
       alreadySignedIn: false,
       handle: "handle-1",
       authUrl: "https://accounts.google.com/o/oauth2/v2/auth?state=s1",
-      redirectUri: "http://127.0.0.1:54926/",
+      redirectUri: "https://antigravity.google/oauth-callback",
       methodId: "oauth-personal",
       expiresInSecs: 300,
     } as const
@@ -440,7 +381,7 @@ describe("AntigravityConfigPanel", () => {
     it("cannot be started while the form is still missing a credential", () => {
       renderPanel({ env: { AGY_AUTH_METHOD: "oauth-business" } })
       expect(screen.getByText(m.missingEnterpriseConfig)).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: h.start })).toBeDisabled()
+      expect(screen.queryByRole("button", { name: h.start })).toBeNull()
     })
 
     it("shows the link and the dead-end address it will redirect to", async () => {
@@ -468,8 +409,8 @@ describe("AntigravityConfigPanel", () => {
       renderPanel({ env: { AGY_AUTH_METHOD: "oauth-personal" } })
       fireEvent.click(screen.getByRole("button", { name: h.start }))
 
-      const input = await screen.findByPlaceholderText(
-        `${started.redirectUri}?state=...&code=...`
+      const input = await screen.findByLabelText(
+        h.step2.replace("{redirectUri}", started.redirectUri)
       )
       const pasted = `${started.redirectUri}?state=s1&code=4%2F0AVGz`
       fireEvent.change(input, { target: { value: pasted } })
@@ -503,8 +444,8 @@ describe("AntigravityConfigPanel", () => {
       renderPanel({ env: { AGY_AUTH_METHOD: "oauth-personal" } })
       fireEvent.click(screen.getByRole("button", { name: h.start }))
 
-      const input = await screen.findByPlaceholderText(
-        `${started.redirectUri}?state=...&code=...`
+      const input = await screen.findByLabelText(
+        h.step2.replace("{redirectUri}", started.redirectUri)
       )
       fireEvent.change(input, { target: { value: "4/0AVGz" } })
       fireEvent.click(screen.getByRole("button", { name: h.complete }))
@@ -578,8 +519,8 @@ describe("AntigravityConfigPanel", () => {
       renderPanel({ env: { AGY_AUTH_METHOD: "oauth-personal" } })
       fireEvent.click(screen.getByRole("button", { name: h.start }))
 
-      const input = await screen.findByPlaceholderText(
-        `${started.redirectUri}?state=...&code=...`
+      const input = await screen.findByLabelText(
+        h.step2.replace("{redirectUri}", started.redirectUri)
       )
       fireEvent.change(input, { target: { value: "4/0AVGz" } })
       fireEvent.click(screen.getByRole("button", { name: h.complete }))
@@ -605,8 +546,8 @@ describe("AntigravityConfigPanel", () => {
       renderPanel({ env: { AGY_AUTH_METHOD: "oauth-personal" } })
       fireEvent.click(screen.getByRole("button", { name: h.start }))
 
-      const input = await screen.findByPlaceholderText(
-        `${started.redirectUri}?state=...&code=...`
+      const input = await screen.findByLabelText(
+        h.step2.replace("{redirectUri}", started.redirectUri)
       )
       fireEvent.change(input, { target: { value: "not-a-redirect" } })
       fireEvent.click(screen.getByRole("button", { name: h.complete }))
@@ -703,29 +644,7 @@ describe("AntigravityConfigPanel", () => {
       expect(screen.queryByText(started.authUrl)).not.toBeInTheDocument()
     })
 
-    /**
-     * The backend builds the agent's environment from the DATABASE, so a
-     * project typed but not saved is a project the sign-in will not see.
-     * Allowing it would spend a whole Google consent round trip and only then
-     * fail license resolution.
-     */
-    it("waits for a save before offering an Enterprise sign-in", () => {
-      renderPanel({ env: { AGY_AUTH_METHOD: "oauth-business" } })
-      const project = screen.getByLabelText(m.gcpProjectLabel)
-      const location = screen.getByLabelText(m.gcpLocationLabel)
-      fireEvent.change(project, { target: { value: "acme" } })
-      fireEvent.change(location, { target: { value: "eu" } })
-
-      // The form is now complete, so its own warning is gone...
-      expect(
-        screen.queryByText(m.missingEnterpriseConfig)
-      ).not.toBeInTheDocument()
-      // ...but the stored row is not, and that is what signs in.
-      expect(screen.getByText(h.saveFirst)).toBeInTheDocument()
-      expect(screen.getByRole("button", { name: h.start })).toBeDisabled()
-    })
-
-    it("offers the sign-in once the row actually carries the config", () => {
+    it("lets the CLI handle Enterprise sign-in at session startup", () => {
       renderPanel({
         env: {
           AGY_AUTH_METHOD: "oauth-business",
@@ -734,7 +653,7 @@ describe("AntigravityConfigPanel", () => {
         },
       })
       expect(screen.queryByText(h.saveFirst)).not.toBeInTheDocument()
-      expect(screen.getByRole("button", { name: h.start })).toBeEnabled()
+      expect(screen.queryByRole("button", { name: h.start })).toBeNull()
     })
 
     /**
@@ -765,8 +684,8 @@ describe("AntigravityConfigPanel", () => {
       })
       renderPanel({ env: { AGY_AUTH_METHOD: "oauth-personal" } })
       fireEvent.click(screen.getByRole("button", { name: h.start }))
-      const input = await screen.findByPlaceholderText(
-        `${started.redirectUri}?state=...&code=...`
+      const input = await screen.findByLabelText(
+        h.step2.replace("{redirectUri}", started.redirectUri)
       )
       fireEvent.change(input, { target: { value: "4/0AVGz" } })
       fireEvent.click(screen.getByRole("button", { name: h.complete }))
@@ -830,11 +749,7 @@ describe("AntigravityConfigPanel", () => {
     const h = m.headless
 
     beforeEach(() => {
-      vi.mocked(acpAntigravitySignOut).mockResolvedValue({
-        path: "/home/u/.gemini/antigravity-acp/settings.json",
-        status: "written",
-        reason: null,
-      })
+      vi.mocked(acpAntigravitySignOut).mockResolvedValue(undefined)
     })
 
     it("offers itself only for the methods with a credential to discard", () => {
@@ -859,35 +774,6 @@ describe("AntigravityConfigPanel", () => {
     })
 
     /**
-     * The agent's `logout` removes `auth.type` on its way out and the backend
-     * writes the saved method straight back. When that write is refused the
-     * file now names NO method, and every later session fails outright with
-     * "Authentication required" — so this is the one outcome the panel must not
-     * report as a plain success.
-     */
-    it("warns when the settings file could not be rewritten afterwards", async () => {
-      vi.mocked(acpAntigravitySignOut).mockResolvedValue({
-        path: "/home/u/.gemini/antigravity-acp/settings.json",
-        status: "skipped",
-        reason:
-          "it is not strict JSON codeg can rewrite without losing content",
-      })
-      renderPanel({ env: { AGY_AUTH_METHOD: "oauth-personal" } })
-      fireEvent.click(screen.getByRole("button", { name: s.action }))
-
-      await waitFor(() => expect(toast.warning).toHaveBeenCalled())
-      expect(toast.success).not.toHaveBeenCalled()
-      // And it stays on screen, because it stays true until someone edits that
-      // file — the same standing notice a refused save raises.
-      expect(await screen.findByText(m.syncSkipped)).toBeInTheDocument()
-      expect(
-        screen.getByText(
-          "it is not strict JSON codeg can rewrite without losing content"
-        )
-      ).toBeInTheDocument()
-    })
-
-    /**
      * A stored row missing its project or location gates the SIGN-IN, because
      * consenting without one only fails at license resolution. Signing out
      * needs none of it — and a half-configured row is exactly what a user
@@ -895,7 +781,7 @@ describe("AntigravityConfigPanel", () => {
      */
     it("stays available when the stored row cannot sign in", () => {
       renderPanel({ env: { AGY_AUTH_METHOD: "oauth-business" } })
-      expect(screen.getByRole("button", { name: h.start })).toBeDisabled()
+      expect(screen.queryByRole("button", { name: h.start })).toBeNull()
       expect(screen.getByRole("button", { name: s.action })).toBeEnabled()
     })
 

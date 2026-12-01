@@ -5,13 +5,13 @@ describe("reviewed October 26 agent updates", () => {
   it("keeps the seven-agent catalog and reviewed pins", () => {
     const registry = source("src-tauri/src/acp/registry.rs")
     for (const pkg of [
-      "claude-agent-acp@0.109.0",
-      "codex-acp@2.8.0",
+      "claude-agent-acp@0.113.0",
+      "codex-acp@2.12.1",
       "grok@1.0.77",
       "pi-acp@0.0.34",
       "deepseek-acp@0.9.0",
       "zcode-acp-server@0.96.4",
-      "agy-acp-server-1.4.5",
+      "agy_cli_mac_arm64.tar.gz",
     ])
       expect(registry).toContain(pkg)
     expect(registry).toContain(
@@ -22,11 +22,11 @@ describe("reviewed October 26 agent updates", () => {
   it("preserves remote sessions through both phases of MaxCode's grouped idle eviction", () => {
     const connections = source("src/contexts/acp-connections-context.tsx")
     expect(connections).toContain("if (isConnectionBusy(conn)) continue")
-    expect(connections.match(/conn\.remoteControl != null \|\|/g)).toHaveLength(
+    expect(connections.match(/!conn\.remoteControl\.at_startup/g)).toHaveLength(
       2
     )
     expect(source("src-tauri/src/acp/manager.rs")).toContain(
-      "state.remote_control.is_some()"
+      "!info.at_startup"
     )
     const shell = source("src/components/chat/conversation-shell.tsx")
     expect(shell).toContain("<RemoteControlStrip")

@@ -945,7 +945,11 @@ impl ConnectionManager {
                         if state.pending_permission.is_some() {
                             continue;
                         }
-                        if state.remote_control.is_some() {
+                        if state
+                            .remote_control
+                            .as_ref()
+                            .is_some_and(|info| !info.at_startup)
+                        {
                             continue;
                         }
                         if state.has_active_background_work(now) {
@@ -7589,6 +7593,7 @@ mod tests {
                 .apply_event(&crate::acp::types::AcpEvent::RemoteControl {
                     remote_control: Some(crate::acp::types::RemoteControlInfo {
                         session_url: Some("https://claude.ai/code/session_01".into()),
+                        at_startup: false,
                     }),
                 });
         }

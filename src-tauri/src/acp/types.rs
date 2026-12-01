@@ -1791,6 +1791,9 @@ pub struct RemoteControlInfo {
     /// Remote Control on without returning one.
     #[serde(default)]
     pub session_url: Option<String>,
+    /// Startup Remote Control leaves normal idle cleanup enabled.
+    #[serde(default)]
+    pub at_startup: bool,
 }
 
 /// Internal reply shape from the connection loop back to `manager.fork_session`

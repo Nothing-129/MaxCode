@@ -660,7 +660,8 @@ async fn check_binary_environment(
             // to it — so report ready instead of a misleading warn.
             Ok(None)
                 if binary_dir_entry(agent_type).is_some()
-                    && crate::commands::acp::resolve_system_agent_binary(cmd).is_some() =>
+                    && crate::commands::acp::resolve_system_agent_binary_for(agent_type, cmd)
+                        .is_some() =>
             {
                 CheckItem {
                     check_id: "binary_cached".into(),
@@ -816,7 +817,7 @@ mod adapter_tests {
         );
         assert_eq!(
             info.adapter_package,
-            "@agentclientprotocol/claude-agent-acp@0.109.0"
+            "@agentclientprotocol/claude-agent-acp@0.113.0"
         );
         assert_eq!(info.adapter_cmd, "claude-agent-acp");
         assert!(!info.adapter_installed);
@@ -833,7 +834,10 @@ mod adapter_tests {
     #[test]
     fn codex_adapter_info_uses_codex_home() {
         let info = info_for(AgentType::Codex, None, true);
-        assert_eq!(info.adapter_package, "@agentclientprotocol/codex-acp@2.8.0");
+        assert_eq!(
+            info.adapter_package,
+            "@agentclientprotocol/codex-acp@2.12.1"
+        );
         assert_eq!(info.adapter_cmd, "codex-acp");
         assert!(info.adapter_installed);
         assert_eq!(info.native_cmd, "codex");

@@ -5,9 +5,9 @@ pub mod claude;
 pub mod cline;
 pub mod codebuddy;
 pub mod codex;
+mod codex_async_questions;
 pub mod codex_code_mode;
 mod codex_desktop_attachments;
-mod codex_async_questions;
 mod codex_file_citations;
 pub mod cursor;
 pub mod deepseek;
@@ -301,14 +301,20 @@ pub fn external_transcript_sources() -> Vec<ExternalSource> {
             indexes: &[],
         },
         ExternalSource {
-            // Antigravity keeps one SQLite trajectory + `.meta` sidecar per
-            // session under `<GEMINI_HOME>/antigravity-acp/conversations`
-            // (default `~/.gemini/...`). The root points at `conversations`
-            // and NOT at `antigravity-acp` itself, whose siblings are the
-            // OAuth token files (`acp_token.json`, `acp_business_token.json`)
-            // — those must never end up in a backup archive.
+            // Only conversation directories are archived. Credential and
+            // settings files are outside these two roots.
             agent: "antigravity",
             root: antigravity::resolve_antigravity_sessions_dir(),
+            is_file: false,
+            sqlite: true,
+            include_top: None,
+            indexes: &[],
+        },
+        ExternalSource {
+            agent: "antigravity-acp",
+            root: antigravity::resolve_antigravity_legacy_sessions_dir_for_env(
+                &AgentEnv::inherited(),
+            ),
             is_file: false,
             sqlite: true,
             include_top: None,

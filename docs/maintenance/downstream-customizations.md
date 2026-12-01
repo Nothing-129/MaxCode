@@ -276,7 +276,8 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | DeepSeek 模型目录 | 设置页保留 Key/URL 面板，并编辑 Harness 模型列表；适配器 0.9.0。v3 历史与首 token 计时保留 | `5a20a569`、`193046cb`、`worktree-2026-09-14` | `settings.deepseek-model-catalog` |
 | 图片 Diff | PNG/JPEG/WebP/GIF/BMP/ICO 等二进制图片在工作区、提交、推送和恢复暂存评审中显示有界的前后对比；缺失、过大与读取失败分别呈现，非预览桌面产物仍交给系统应用 | `504fc279`、`worktree-2026-09-15` | `workspace.binary-image-diffs` |
 | 命令颜色 | Agent 命令默认不强制 ANSI；用户可在通用设置显式开启完整颜色环境，保存时不覆盖默认 Shell，Agent 自定义环境仍优先 | `1d4d0074` 至 `c9e25be7`、`worktree-2026-09-15` | `settings.command-color-opt-in` |
-| Antigravity 账号 | OAuth 登录可安全退出并切换 Google 账号；退出前阻断新连接并停止存活进程，调用 ACP logout 后恢复认证方式，同时保留 stdout/stderr 双流登录链接识别 | `7861d6ed`、`de096bb4`、`worktree-2026-09-15` | `agents.antigravity-sign-out` |
+| Antigravity 账号 | 使用官方 CLI 登录和退出。个人账号可粘贴授权码或完整回调地址。退出前取消正在进行的换码、阻断新连接并停止存活进程 | `7861d6ed`、`de096bb4`、`c5650de28` | `agents.antigravity-sign-out` |
+| 12 月 1 日运行时升级 | Codex ACP 2.12.1 保留提供商绑定并识别消费上限。Claude ACP 0.113.0 显示启动时的 Remote Control。Antigravity 使用带下载校验的原生 CLI 1.5.20，读取两个历史目录，续聊时复制旧会话 | `14df5029e`、`db1747018`、`b7be22871`、`0985791fe` | `runtime.selected-agent-upgrades-20261201` |
 | Codex 子智能体 | 原生子智能体胶囊显示真实结束状态和最终报告，可打开子会话；`list_agents` 还原为协作胶囊，保留 MaxCode 费用、耗时、上下文过滤与既有会话查看器 | `34b0f7fb`、`worktree-2026-09-15` | `chat.codex-native-subagent-results` |
 | 9 月 30 日智能体更新 | Claude ACP 0.84.0、Codex ACP 2.0.1、Pi ACP 0.0.34、Grok 1.0.44、ZCode ACP 0.53.2；恢复 Claude AIR 文件输入、保留 Codex 同文件全部 Diff 片段并同步卡片与行数统计。ZCode 分叉/Plan 限制继续保留，等待原生运行时模式转换验证 | `worktree-2026-09-30` | `agents.release-file-changes-20260930` |
 | 2026-11-11 定向集成 | Codex 分叉保留 MCP、异步提问与提供商历史保护；Grok 跨回合后台进度；共享高亮限额与请求取消；Claude 0.106.0 / Codex 2.6.0 / ZCode 0.83.3；保留本地下游行为 | `9a565b2d0`、`0fe09eb34`、`6ee6f1fe5`、`598451b8d`、`dbcbbb61d`、`80fd043f6` | `runtime.selected-upstream-20261111` |

@@ -576,7 +576,7 @@ function selectIdleWarmConnectionCandidates(
       conn.status !== "connected" ||
       conn.isViewer ||
       conn.isDelegationChild ||
-      conn.remoteControl != null ||
+      (conn.remoteControl != null && !conn.remoteControl.at_startup) ||
       isConnectionBusy(conn) ||
       conn.pendingPermission != null ||
       conn.pendingQuestion != null ||
@@ -5945,7 +5945,10 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
             type: "REMOTE_CONTROL",
             contextKey,
             remoteControl: e.remote_control
-              ? { session_url: e.remote_control.session_url ?? null }
+              ? {
+                  ...e.remote_control,
+                  session_url: e.remote_control.session_url ?? null,
+                }
               : null,
           })
           break
@@ -6640,7 +6643,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
             conn.status !== "connected" ||
             conn.isViewer ||
             conn.isDelegationChild ||
-            conn.remoteControl != null ||
+            (conn.remoteControl != null && !conn.remoteControl.at_startup) ||
             isConnectionBusy(conn) ||
             conn.pendingPermission != null ||
             conn.pendingQuestion != null ||

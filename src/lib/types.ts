@@ -2461,6 +2461,7 @@ export interface RemoteControlInfo {
   /** The remote session's claude.ai/code URL; `null` when Claude Code turned
    *  Remote Control on without returning one. */
   session_url: string | null
+  at_startup?: boolean
 }
 
 export interface SessionUsageUpdateInfo {

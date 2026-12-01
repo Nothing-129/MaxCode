@@ -7139,9 +7139,39 @@
       ]
     },
     {
+      "id": "runtime.selected-agent-upgrades-20261201",
+      "category": "runtime",
+      "description": "Pin Codex ACP 2.12.1 and Claude ACP 0.113.0. Preserve MaxCode's Codex provider-bound recovery and catalog normalization, and keep startup Remote Control eligible for idle cleanup. Launch Antigravity's verified native CLI 1.5.20 and use its own sign-in; read both Antigravity session trees and copy a legacy SQLite trajectory including WAL into the CLI tree on resume.",
+      "origins": [
+        "14df5029e",
+        "db1747018",
+        "b7be22871",
+        "c9aff9d7c",
+        "c5650de28",
+        "0985791fe"
+      ],
+      "paths": [
+        "src-tauri/src/acp/registry.rs",
+        "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/acp/codex_model_catalog.rs",
+        "src-tauri/src/acp/manager.rs",
+        "src-tauri/src/acp/antigravity_login.rs",
+        "src-tauri/src/commands/acp.rs",
+        "src-tauri/src/parsers/antigravity.rs",
+        "src-tauri/src/parsers/mod.rs",
+        "src/components/settings/antigravity-config-panel.tsx",
+        "src/contexts/acp-connections-context.tsx",
+        "src/lib/connection-teardown.ts",
+        "src/lib/snapshot-denormalize.ts"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/agent-runtimes-20261201.contract.test.ts"
+      ]
+    },
+    {
       "id": "agents.antigravity-sign-out",
       "category": "runtime",
-      "description": "Antigravity OAuth users can sign out and choose another Google account. Sign-out serializes against sign-in, quiesces live and draining Antigravity processes before ACP logout, restores the saved auth method, and preserves MaxCode dual-stream login-link discovery.",
+      "description": "Antigravity OAuth users can sign out and choose another Google account. Sign-out serializes against sign-in, quiesces live and draining Antigravity processes before native ACP logout, and preserves MaxCode dual-stream login-link discovery. The native CLI owns the credential store.",
       "origins": [
         "7861d6ed",
         "de096bb4",

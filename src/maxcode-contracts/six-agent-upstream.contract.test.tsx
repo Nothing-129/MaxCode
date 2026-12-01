@@ -72,8 +72,8 @@ describe("six maintained agents: selected upstream integration", () => {
     ).toContain("newest_generation_preserves_downstream_encoding_migration")
     const registry = source("src-tauri/src/acp/registry.rs")
     for (const pin of [
-      "claude-agent-acp@0.109.0",
-      "codex-acp@2.8.0",
+      "claude-agent-acp@0.113.0",
+      "codex-acp@2.12.1",
       "grok@1.0.77",
       "pi-acp@0.0.34",
     ])

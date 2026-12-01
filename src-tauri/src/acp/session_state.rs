@@ -348,6 +348,7 @@ pub struct SessionState {
     /// `PI_CODING_AGENT_DIR`). The adapter does not expose the active model's
     /// `thinkingLevelMap`, so selector projection reads `models.json` here to
     /// hide levels that Pi itself would clamp or reject. Backend-internal.
+    pub antigravity_auth_method: Option<&'static str>,
     pub pi_agent_dir: Option<PathBuf>,
     /// Launch-scoped native Codex log database. Read-only retry/compaction fallbacks.
     pub codex_retry_log_path: Option<PathBuf>,
@@ -745,6 +746,7 @@ impl SessionState {
             modes: None,
             current_mode: None,
             config_options: None,
+            antigravity_auth_method: None,
             pi_agent_dir: None,
             codex_retry_log_path: None,
             turn_retrying: None,
@@ -3521,6 +3523,7 @@ mod tests {
         let on = || AcpEvent::RemoteControl {
             remote_control: Some(RemoteControlInfo {
                 session_url: Some("https://claude.ai/code/session_01".into()),
+                at_startup: false,
             }),
         };
         let mut s = fresh_state();

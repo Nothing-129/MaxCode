@@ -74,8 +74,8 @@ describe("selected November upstream preserves MaxCode behavior", () => {
   it("pins only maintained adapters and includes the independent fork test", () => {
     const registry = source("src-tauri/src/acp/registry.rs")
     for (const pin of [
-      "claude-agent-acp@0.109.0",
-      "codex-acp@2.8.0",
+      "claude-agent-acp@0.113.0",
+      "codex-acp@2.12.1",
       "zcode-acp-server@0.96.4",
     ]) {
       expect(registry).toContain(pin)

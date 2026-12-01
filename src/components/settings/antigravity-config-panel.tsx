@@ -1,7 +1,7 @@
 "use client"
 
 import { SettingsHelp } from "@/components/shared/settings-help"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useTranslations } from "next-intl"
 import {
   Check,
@@ -37,10 +37,8 @@ import {
   acpAntigravitySignOut,
   acpReclaimLeakedTemp,
   acpScanLeakedTemp,
-  acpSyncAntigravitySettings,
   type AntigravityLoginOutcome,
   type AntigravityLoginStart,
-  type AntigravitySyncReport,
 } from "@/lib/api"
 import { toErrorMessage } from "@/lib/app-error"
 import { copyTextToClipboard } from "@/lib/utils"
@@ -53,11 +51,7 @@ import {
 } from "@/components/ui/select"
 import type { AcpAgentInfo, LeakedTempScan } from "@/lib/types"
 
-/** codeg-side knob recording the chosen auth method. The agent reads NOTHING
- * from it — its auth intent comes from `auth.type` in
- * `<GEMINI_HOME>/antigravity-acp/settings.json` — so the launch path uses it
- * twice: to write that file, and to scrub the credential vars the other
- * methods use (`apply_antigravity_env_policy` in `acp/connection.rs`). */
+/** Authentication choice sent during the native ACP handshake. */
 const AGY_AUTH_METHOD_ENV = "AGY_AUTH_METHOD"
 /** The Gemini Developer API key, read when `auth.type = gemini-api-key`. */
 const GEMINI_API_KEY_ENV = "GEMINI_API_KEY"
@@ -226,20 +220,7 @@ function usesBrowserSignIn(method: AntigravityAuthMethod): boolean {
 /** A sign-in that actually produced a link and is waiting to be completed. */
 type PendingLogin = Extract<AntigravityLoginStart, { alreadySignedIn: false }>
 
-/**
- * Sign in to Antigravity from a machine that has no browser.
- *
- * Antigravity's OAuth flow is run by the AGENT: it binds a one-shot listener on
- * `127.0.0.1:<random port>`, opens a browser, and blocks for five minutes. On a
- * headless server that browser does not exist, and `webbrowser.open` returns
- * false without raising — so the first session simply hangs and then fails,
- * with no link anywhere the user could open themselves.
- *
- * This runs that same flow out of band and splits it in two: codeg shows the
- * link, the user consents in whatever browser they do have, and codeg — which
- * IS on the machine where that port is listening — performs the redirect their
- * browser could not. See `src-tauri/src/acp/antigravity_login.rs`.
- */
+/** Complete the native CLI’s terminal sign-in from a separate browser. */
 function HeadlessSignIn({
   method,
   disabled,
@@ -254,6 +235,7 @@ function HeadlessSignIn({
 }) {
   const t = useTranslations("AcpAgentSettings")
   const [pending, setPending] = useState<PendingLogin | null>(null)
+  const codeId = useId()
   const [redirect, setRedirect] = useState("")
   const [outcome, setOutcome] = useState<AntigravityLoginOutcome | null>(null)
   const [busy, setBusy] = useState(false)
@@ -440,7 +422,13 @@ function HeadlessSignIn({
       </div>
 
       {pending ? (
-        <div className="space-y-2">
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (redirect.trim() && !busy) void finish()
+          }}
+        >
           <div className="space-y-1">
             <p className="text-3xs text-muted-foreground">
               {t("antigravity.headless.step1")}
@@ -484,22 +472,22 @@ function HeadlessSignIn({
           </div>
 
           <div className="space-y-1">
-            <p className="text-3xs text-muted-foreground">
+            <label className="text-3xs text-muted-foreground" htmlFor={codeId}>
               {t("antigravity.headless.step2", {
                 redirectUri: pending.redirectUri,
               })}
-            </p>
+            </label>
             <Input
+              id={codeId}
+              name="code"
               className="h-7 text-xs"
+              autoCapitalize="none"
+              autoComplete="one-time-code"
+              autoCorrect="off"
+              spellCheck={false}
+              required
               disabled={busy}
               onChange={(e) => setRedirect(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && redirect.trim() && !busy) {
-                  e.preventDefault()
-                  void finish()
-                }
-              }}
-              placeholder={`${pending.redirectUri}?state=...&code=...`}
               value={redirect}
             />
           </div>
@@ -518,15 +506,14 @@ function HeadlessSignIn({
             <Button
               className="h-7 gap-1.5 px-2.5 text-xs"
               disabled={busy || !redirect.trim()}
-              onClick={() => void finish()}
               size="sm"
-              type="button"
+              type="submit"
             >
               {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
               {t("antigravity.headless.complete")}
             </Button>
           </div>
-        </div>
+        </form>
       ) : (
         <div className="space-y-1.5">
           {needsSave ? (
@@ -588,30 +575,8 @@ function HeadlessSignIn({
   )
 }
 
-/**
- * Discard the account Antigravity is signed in as.
- *
- * The other half of signing in, and not an optional one. Antigravity refreshes
- * its cached token by itself, so once a credential exists `authenticate` returns
- * without opening anything and the sign-in above can only report "already signed
- * in" — the first Google account a user picks is the last one they get. Nothing
- * they can reach from outside fixes it either: the credential is a login-keychain
- * item on macOS and a file under `GEMINI_HOME` elsewhere, so it survives
- * uninstalling the Antigravity CLI and reinstalling codeg.
- *
- * Only for the two OAuth methods. The API-key methods read their credential from
- * the environment on every request, so there is nothing stored to discard — and
- * the agent's `logout` would clear the saved `auth.type` for no gain.
- */
-function SignOut({
-  disabled,
-  onSignedOut,
-}: {
-  disabled: boolean
-  /** Hands back the settings.json report the sign-out produced, so the panel
-   *  can raise its standing notice when that file could not be rewritten. */
-  onSignedOut: (report: AntigravitySyncReport) => void
-}) {
+/** Sign out of the Google account used by the native CLI. */
+function SignOut({ disabled }: { disabled: boolean }) {
   const t = useTranslations("AcpAgentSettings")
   const [busy, setBusy] = useState(false)
   const mountedRef = useRef(true)
@@ -625,14 +590,8 @@ function SignOut({
   const signOut = useCallback(async () => {
     setBusy(true)
     try {
-      const report = await acpAntigravitySignOut()
-      if (!mountedRef.current) return
-      onSignedOut(report)
-      if (report.status === "skipped") {
-        toast.warning(t("toasts.antigravitySyncSkipped"))
-      } else {
-        toast.success(t("antigravity.signOut.done"))
-      }
+      await acpAntigravitySignOut()
+      if (mountedRef.current) toast.success(t("antigravity.signOut.done"))
     } catch (e) {
       // NOT `String(e)`: the web transport throws the backend's `{code,
       // message}` JSON verbatim, and this is the deployment where the
@@ -641,7 +600,7 @@ function SignOut({
     } finally {
       if (mountedRef.current) setBusy(false)
     }
-  }, [onSignedOut, t])
+  }, [t])
 
   return (
     <div className="flex items-start justify-between gap-2 rounded-md border border-dashed p-2.5">
@@ -957,12 +916,6 @@ export function AntigravityConfigPanel({
   )
   const [showKey, setShowKey] = useState(false)
   const [savingForm, setSavingForm] = useState(false)
-  /** The last save whose settings.json write was REFUSED, or null. Held rather
-   *  than left to the toast: this is a standing disagreement between the form
-   *  and the file the agent reads, and it stays true until someone edits that
-   *  file — a notice that scrolls away after four seconds would not say so. */
-  const [syncSkip, setSyncSkip] = useState<AntigravitySyncReport | null>(null)
-
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
@@ -1031,10 +984,7 @@ export function AntigravityConfigPanel({
   // unsaved switch to `oauth-personal` needs no credential, so the field check
   // alone passes it: the sign-in then genuinely succeeds and the panel says
   // "new sessions will use this account" — while the next launch reads the OLD
-  // method from the database and rewrites `auth.type` back to it
-  // (`sync_antigravity_settings_file`), scrubbing this method's credentials on
-  // the way. The user is returned to the five-minute failure they came here to
-  // escape, having been told they were signed in.
+  // method from the database and uses it at the native ACP handshake.
   const persistedIncomplete =
     method !== persisted.method
       ? "unsavedMethod"
@@ -1050,31 +1000,7 @@ export function AntigravityConfigPanel({
       // anything changed since is NEWER than what was stored.
       if (valuesRef.current === submitted) dirty.current = false
 
-      // Storing the row is only half of a save. What actually authenticates
-      // Antigravity is `auth.type` in the server's settings.json, and that file
-      // is the user's — it can legitimately be Hjson with comments, or hold an
-      // `auth` key of a shape codeg refuses to overwrite — in which case the
-      // launch leaves it alone and only writes a log line. Saying "saved"
-      // regardless was claiming something that had not happened, and the
-      // consequence lands later and elsewhere: switching methods scrubs the
-      // credentials for the NEW method while the server still reads the OLD
-      // auth.type, so the next session fails with no credential for the method
-      // it believes it is using. Ask, and say so while the user is still here.
-      let report: AntigravitySyncReport | null = null
-      try {
-        report = await acpSyncAntigravitySettings()
-      } catch {
-        // The sync is a report, not the save. A transport failure leaves the
-        // row stored and the launch-time sync still to come, so it must not
-        // turn a successful save into a failed one.
-      }
-      if (mountedRef.current)
-        setSyncSkip(report?.status === "skipped" ? report : null)
-      if (report?.status === "skipped") {
-        toast.warning(t("toasts.antigravitySyncSkipped"))
-      } else {
-        toast.success(t("toasts.antigravitySaved"))
-      }
+      toast.success(t("toasts.antigravitySaved"))
       onSaved()
     } catch (e) {
       toast.error(
@@ -1084,14 +1010,6 @@ export function AntigravityConfigPanel({
       if (mountedRef.current) setSavingForm(false)
     }
   }, [agent.enabled, agent.env, onSaveEnv, onSaved, t])
-
-  // A sign-out clears `auth.type` on its way out and the backend writes the
-  // saved method straight back, so its report lands in the same standing notice
-  // a save's does — and matters more here: if that write was refused the file
-  // now names no method at all, and every session fails until someone edits it.
-  const onSignedOut = useCallback((report: AntigravitySyncReport) => {
-    setSyncSkip(report.status === "skipped" ? report : null)
-  }, [])
 
   const busy = saving || savingForm
   const markDirty = () => {
@@ -1276,47 +1194,14 @@ export function AntigravityConfigPanel({
           </p>
         ) : null}
 
-        {/* Only for the browser-driven methods, and only once the form can
-            actually produce a working session — Gemini Enterprise resolves a
-            license against gcp.project/location during sign-in, so starting one
-            without them just burns an attempt. `disabled` rather than hidden:
-            the section explains the headless problem, which is exactly what a
-            user who cannot complete the flow needs to read. */}
-        {usesBrowserSignIn(method) ? (
+        {method === "oauth-personal" ? (
           <HeadlessSignIn
             disabled={busy || persistedIncomplete !== null}
             method={method}
             needsSave={persistedIncomplete !== null && incomplete === null}
           />
         ) : null}
-
-        {/* Not gated on `persistedIncomplete`, unlike the sign-in beside it:
-            discarding a credential needs no project, no location and no key,
-            and a user whose stored row is half-filled is exactly the one who
-            may need to get out of the account it belongs to. */}
-        {usesBrowserSignIn(method) ? (
-          <SignOut disabled={busy} onSignedOut={onSignedOut} />
-        ) : null}
-
-        {/* The save landed in the database but not in the file the server
-            reads, so the choice above is NOT what the next session will
-            authenticate with. Names the file and the reason, because the fix
-            is to edit that file by hand — codeg will not touch it again. */}
-        {syncSkip ? (
-          <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/5 p-2">
-            <p className="text-2xs text-amber-600 dark:text-amber-400">
-              {t("antigravity.syncSkipped")}
-            </p>
-            {syncSkip.reason ? (
-              <p className="text-3xs text-muted-foreground">
-                {syncSkip.reason}
-              </p>
-            ) : null}
-            <code className="block overflow-x-auto rounded bg-muted px-2 py-1 font-mono text-3xs whitespace-nowrap text-muted-foreground">
-              {syncSkip.path}
-            </code>
-          </div>
-        ) : null}
+        {usesBrowserSignIn(method) ? <SignOut disabled={busy} /> : null}
 
         {agent.config_file_path ? (
           <div className="space-y-1">

@@ -138,7 +138,10 @@ export function denormalizeSnapshot(wire: LiveSessionSnapshot): SnapshotPatch {
     usage: wire.usage,
     promptSuggestion: wire.prompt_suggestion ?? null,
     remoteControl: wire.remote_control
-      ? { session_url: wire.remote_control.session_url ?? null }
+      ? {
+          ...wire.remote_control,
+          session_url: wire.remote_control.session_url ?? null,
+        }
       : null,
     liveMessage: wire.live_message
       ? denormalizeLiveMessage(wire.live_message, toolMap)

@@ -191,11 +191,56 @@ impl AcpAgentMeta {
 /// — drops privileges to `nobody` unless told otherwise. Passing it everywhere
 /// would risk a hard "unknown flag" startup error on the Windows build, which
 /// need not link the same initializer.
-const ANTIGRAVITY_LAUNCH_ARGS: &[&str] = if cfg!(target_os = "linux") {
-    &["--uid="]
-} else {
-    &[]
-};
+const ANTIGRAVITY_CLI_VERSION: &str = "1.5.20";
+
+/// The six release archives for [`ANTIGRAVITY_CLI_VERSION`], one per target
+/// `current_platform()` can name.
+///
+/// Every digest is the one the GitHub release publishes for that asset AND was
+/// recomputed from the downloaded file; the archives hold exactly one entry,
+/// `antigravity` (`antigravity.exe` on Windows) — no wrapper directory, no
+/// helper binaries — so the entry installs through the single-file copy-out
+/// path (`dir_entry: None`).
+///
+/// Linux ships a statically linked musl build as well. The glibc one is pinned
+/// because it is what Google's own `install.sh` picks on every host that is
+/// not musl-based (it switches to `_musl` only when it finds a musl loader),
+/// and codeg's own Linux builds are glibc too (see the repository Dockerfile),
+/// so a host that runs codeg runs this build.
+const ANTIGRAVITY_PLATFORMS: &[PlatformBinary] = &[
+    PlatformBinary {
+        platform: "darwin-aarch64",
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_mac_arm64.tar.gz",
+        sha256: Some("361b26b1425890022e53d38c8ad5744fe769ead87cc1ec81c722f2c8d1ee7d2e"),
+    },
+    PlatformBinary {
+        platform: "darwin-x86_64",
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_mac_x64.tar.gz",
+        sha256: Some("57f24d7068cf49f023759a3f930cd9aabc40e973b754d300d2a7191bbec1e13a"),
+    },
+    PlatformBinary {
+        platform: "linux-aarch64",
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_linux_arm64.tar.gz",
+        sha256: Some("561694715657ff8d3e790fd723de0a5e8be624e95f8b839f171cbafdf334ab9b"),
+    },
+    PlatformBinary {
+        platform: "linux-x86_64",
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_linux_x64.tar.gz",
+        sha256: Some("7a29d559fed896471a846e067023eee84e4bed60654f1dd0c9e00f70671565eb"),
+    },
+    PlatformBinary {
+        platform: "windows-aarch64",
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_windows_arm64.zip",
+        sha256: Some("d6fb805e5c500588194a5d1a67cada866752168c55ad30eb921ec0362102cae8"),
+    },
+    PlatformBinary {
+        platform: "windows-x86_64",
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_windows_x64.zip",
+        sha256: Some("a5980b15ee373157734f78b897a37e27e3868af4341a3ef97f247ec6185c9d5f"),
+    },
+];
+
+const ANTIGRAVITY_DISABLE_AUTO_UPDATE_ENV: &str = "AGY_CLI_DISABLE_AUTO_UPDATE";
 
 pub fn current_platform() -> &'static str {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -1447,11 +1492,11 @@ pub fn get_agent_meta(agent_type: AgentType) -> AcpAgentMeta {
                 // cancelled-turn reports and interim background results;
                 // offer predicted prompts and preserve Remote Control sessions.
                 // Fork children exclude inherited usage and wait for real results.
-                // 0.109.0: Claude Code 2.1.328 / ACP SDK 2.8.0.
+                // 0.113.0: Claude Code 2.1.331 with startup Remote Control.
                 // Loaded compaction replay is suppressed in connection.rs;
                 // Fable 5.2 model migration and summary framing are adapted.
-                version: "0.109.0",
-                package: "@agentclientprotocol/claude-agent-acp@0.109.0",
+                version: "0.113.0",
+                package: "@agentclientprotocol/claude-agent-acp@0.113.0",
                 cmd: "claude-agent-acp",
                 args: &[],
                 env: &[],
@@ -2104,10 +2149,10 @@ pub fn get_agent_meta(agent_type: AgentType) -> AcpAgentMeta {
             distribution: AgentDistribution::Npx {
                 // Reviewed 8b95fc1c: app-server crash classification, thread names,
                 // cache-write accounting and strict owned catalog validation.
-                // 2.8.0: Codex ^0.170.0. Async questions yield to newer asks;
+                // 2.12.1: Codex ^0.172.0. Async questions yield to newer asks;
                 // provider mismatch preserves history; forks carry MCP servers.
-                version: "2.8.0",
-                package: "@agentclientprotocol/codex-acp@2.8.0",
+                version: "2.12.1",
+                package: "@agentclientprotocol/codex-acp@2.12.1",
                 cmd: "codex-acp",
                 args: &[],
                 env: &[],
@@ -2741,183 +2786,14 @@ pub fn get_agent_meta(agent_type: AgentType) -> AcpAgentMeta {
             agent_type,
             supports_mcp: true,
             name: "Google Antigravity",
-            description: "Google's AI coding agent (first-party ACP server)",
-            // `agy_acp_server` is Google's OWN ACP server, not a community
-            // bridge: the verified handshake advertises `loadSession`,
-            // `sessionCapabilities` list+resume, image/audio/embeddedContext
-            // prompts and MCP http+sse, with `agentInfo.name =
-            // "antigravity-acp"`. Model, thinking level (since 1.4.0) and
-            // session mode (default/auto_edit/yolo) arrive as standard
-            // `configOptions`, so the composer selectors need no per-agent
-            // code.
-            //
-            // WHOLE-TREE, NOT SINGLE-FILE. The archive is FLAT but holds TWO
-            // executables:
-            //
-            //   agy_acp_server.par     the server (a compiled binary despite
-            //                          the `.par` name — it embeds a whole
-            //                          CPython runtime)
-            //   localharness_external  the Go harness the server drives
-            //
-            // `main.py::_configure_localharness_path` looks for
-            // `localharness_external` (then `localharness`) beside
-            // `dirname(argv[0])` / `dirname(sys.executable)` and logs
-            // "Localharness not found." when it is missing. Copying the
-            // single `cmd` file out of the archive (`dir_entry: None`) would
-            // strand that sibling, so this uses the same whole-tree
-            // extraction Cursor does — and `install_extracted_tree` also
-            // marks the harness executable.
-            //
-            // AUTH IS A FILE, NOT AN ENV VAR. `session/new` FAILS with
-            // `-32000 Authentication required` unless
-            // `$GEMINI_HOME/antigravity-acp/settings.json` declares
-            // `auth.type` (env-based selection was removed upstream; the
-            // server's own message says so). codeg does not implement the ACP
-            // `authenticate` request, so the launch path writes that file
-            // instead — see `sync_antigravity_settings_file` in connection.rs
-            // and the Antigravity settings panel that feeds it. With
-            // `auth.type` set, the server runs its own browser OAuth loopback
-            // flow inside `session/new`.
-            //
-            // VERSION vs URL. These used to disagree: `version` was the ACP
-            // registry's `1.0.0` while the archives carried a dated build id
-            // (`agy_acp_server_20260818_01_RC01`), so substituting a requested
-            // version into the URL was a no-op and `supports_custom_version()`
-            // answered false. Google has since renamed the archives after the
-            // release itself, so the version now templates into the URL like
-            // every other binary agent and the custom-version control appears
-            // for Antigravity. The name has moved twice since: 1.0.0–1.1.x are
-            // `agy-acp-server-agy_acp_server_<version>-<target>.zip` (1.0.0 is
-            // the old build, back-published), and from 1.2.0 the infix is gone
-            // (`agy-acp-server-<version>-<target>.zip`). Only the current shape
-            // is templated, so a typed version below 1.2.0 404s at download —
-            // as does one never published (1.0.1) — rather than caching the
-            // wrong bytes, which is the same contract Cursor and OpenCode
-            // already have. `darwin-x86_64` first shipped with 1.2.1 (1.2.0
-            // still covered only the other five targets), so on an Intel Mac
-            // anything older 404s the same way.
-            //
-            // 1.3.0, checked against 1.2.1: every archive is still flat with
-            // the same two executables and modes, and `tools.py`,
-            // `config_options.py`, `paths.py`, `settings.py` and `oauth/` are
-            // byte-identical. So the MCP `rawInput` codeg folds, the mode
-            // values, the token paths and the loopback OAuth flow the login
-            // relay drives are unchanged. `initialize` matches, and
-            // `session/new` still fails `-32000 Authentication required` until
-            // settings.json declares `auth.type`, which gained a `gateway`
-            // value codeg does not offer. New on the wire is `usage_update`,
-            // which reaches the context ring like any agent's, and the Windows
-            // server is still the PyInstaller onefile that codeg's TMP/TEMP
-            // scratch and `_MEI*` reaping are built for. One launch detail
-            // moved: `main.py` now appends `localhost,127.0.0.1,::1` to both
-            // `NO_PROXY` spellings whenever a proxy variable is set. codeg
-            // already exports those hosts, so its value passes through, except
-            // `*`, which codeg sends alone because Python skips a `*` inside a
-            // list. The server turns it into `*,localhost,127.0.0.1,::1`, so
-            // with a proxy configured and a `*` bypass list, its urllib and
-            // requests traffic is proxied again.
-            //
-            // 1.4.0, checked against 1.3.0: every archive is still flat with
-            // the same two executables and modes. `main.py`, `tools.py`,
-            // `paths.py`, `settings.py` and `oauth/` are byte-identical, and
-            // the mode and `auth.type` values are unchanged, so the MCP
-            // `rawInput` codeg folds, the token paths, the login relay's OAuth
-            // flow and the `NO_PROXY` rewrite above all still hold. `initialize`
-            // only adds `agentCapabilities._meta.antigravity` (`tier`,
-            // `systemPrompt.append`), `session/new` still fails `-32000` until
-            // `auth.type` is declared, and the Windows server is still the
-            // PyInstaller onefile. What moved is the model picker. The `model`
-            // option lists one row per model family and a new `thinking_level`
-            // option (category `thought_level`) picks the variant, while the
-            // flat `models` list keeps every variant id, the ids 1.3.0's picker
-            // listed. A model saved under 1.3.0 is such an id, and
-            // `session_model_list_offers` in connection.rs replays it as saved
-            // for the server to map. A model switch now takes effect at the
-            // next prompt, and `start_subagent` became `invoke_subagent` beside
-            // a new `run_workflow` tool; codeg maps neither name.
-            //
-            // 1.4.1, checked against 1.4.0: every archive is still flat with
-            // the same two executables and modes. Of the server's own Python
-            // only `server.py`, `model_selection.py`, `client_info.py`, the
-            // gateway modules and the version string changed; `main.py`,
-            // `tools.py`, `config_options.py`, `paths.py`, `settings.py`,
-            // `oauth/` and the MCP modules are byte-identical, the protobuf
-            // descriptors the history parser reads are unchanged, and the Go
-            // harness differs only in build stamps. `initialize` (apart from
-            // the version), `session/new` with its `model`, `thinking_level`
-            // and `mode` values and flat `models` list, the slash commands, a
-            // model then thinking-level switch, and a gateway turn that calls a
-            // tool on a wire MCP server all answer as 1.4.0 does. What moved:
-            // an Agent Platform session now defaults to `gemini-4-argon-high`
-            // and lists Gemini 4 Argon first, a Google-login model list drops
-            // the models the plan marks disabled, and the Windows server, still
-            // the PyInstaller onefile, embeds Python 3.14 where it embedded
-            // 3.10.
-            // Reviewed upstream febefc08f / 6b14e28ef: 1.4.5 retains the
-            // archive layout. From 1.4.4 its client_view_file reads whole files;
-            // file_system_runtime grants it the existing 16 MiB file limit.
+            description: "Google Antigravity CLI using its native ACP server",
             distribution: AgentDistribution::Binary {
-                version: "1.4.5",
-                // Never resolvable on PATH (there is no standalone CLI by
-                // this name); it exists because `Binary` requires one, and
-                // for dir-tree agents `installed_binary_path` ignores it in
-                // favour of `dir_entry`.
-                cmd: "agy_acp_server",
-                // `--uid=` is an absl/InitGoogle flag ("If root, switch to
-                // this user id (or empty-string not to switch)"), not an ACP
-                // one: without it a root process (Docker) drops to `nobody`.
-                // The ACP registry passes it on Linux ONLY, and so do we —
-                // the Windows build need not link the same InitGoogle, and an
-                // unknown flag is a hard startup error there.
-                args: ANTIGRAVITY_LAUNCH_ARGS,
-                env: &[],
-                platforms: &[
-                    PlatformBinary {
-                        platform: "darwin-aarch64",
-                        url: "https://dl.google.com/agy-extensions/releases/macos/agy-acp-server-1.4.5-darwin-arm64.zip",
-                        sha256: None,
-                    },
-                    PlatformBinary {
-                        platform: "darwin-x86_64",
-                        url: "https://dl.google.com/agy-extensions/releases/macos/agy-acp-server-1.4.5-darwin-x86_64.zip",
-                        sha256: None,
-                    },
-                    PlatformBinary {
-                        platform: "linux-aarch64",
-                        url: "https://dl.google.com/agy-extensions/releases/linux/agy-acp-server-1.4.5-linux-arm64.zip",
-                        sha256: None,
-                    },
-                    PlatformBinary {
-                        platform: "linux-x86_64",
-                        url: "https://dl.google.com/agy-extensions/releases/linux/agy-acp-server-1.4.5-linux-x86_64.zip",
-                        sha256: None,
-                    },
-                    PlatformBinary {
-                        platform: "windows-aarch64",
-                        url: "https://dl.google.com/agy-extensions/releases/windows/agy-acp-server-1.4.5-windows-arm64.zip",
-                        sha256: None,
-                    },
-                    PlatformBinary {
-                        platform: "windows-x86_64",
-                        url: "https://dl.google.com/agy-extensions/releases/windows/agy-acp-server-1.4.5-windows-x86_64.zip",
-                        sha256: None,
-                    },
-                ],
-                dir_entry: Some(BinaryDirEntry {
-                    unix: "agy_acp_server.par",
-                    windows: "agy_acp_server.exe",
-                    // The Go harness the server execs. Required, not just
-                    // chmod'd: without it the server starts and then logs
-                    // "Localharness not found." — a working handshake
-                    // attached to a broken agent, which is worse than a
-                    // failed install. It also invalidates any single-file
-                    // cache left behind by a pre-integration CUSTOM entry
-                    // for `antigravity-acp` (see `required_siblings`).
-                    required_siblings: PlatformFiles {
-                        unix: &["localharness_external"],
-                        windows: &["localharness_external.exe"],
-                    },
-                }),
+                version: ANTIGRAVITY_CLI_VERSION,
+                cmd: "antigravity",
+                args: &["acp"],
+                env: &[(ANTIGRAVITY_DISABLE_AUTO_UPDATE_ENV, "1")],
+                platforms: ANTIGRAVITY_PLATFORMS,
+                dir_entry: None,
             },
         },
         AgentType::Zcode => AcpAgentMeta {
@@ -3002,60 +2878,31 @@ mod tests {
         }
     }
 
-    // Google Antigravity's archive is FLAT but holds two executables — the
-    // server and the `localharness_external` binary it spawns — so it must
-    // use whole-tree extraction (the single-file copy-out would strand the
-    // harness and the server would log "Localharness not found."). The Linux
-    // targets, and only those, carry the absl `--uid=` flag.
     #[test]
-    fn antigravity_pins_dir_tree_binary_and_linux_only_uid_flag() {
+    fn antigravity_pins_the_native_cli_and_release_digests() {
         let meta = get_agent_meta(AgentType::Antigravity);
         assert!(meta.supports_mcp);
         assert_eq!(registry_id_for(AgentType::Antigravity), "antigravity-acp");
-        match meta.distribution {
-            AgentDistribution::Binary {
-                version,
-                cmd,
-                args,
-                platforms,
-                dir_entry,
-                ..
-            } => {
-                assert_eq!(version, "1.4.5");
-                assert_eq!(cmd, "agy_acp_server");
-                let entry = dir_entry.expect("antigravity must use dir-tree extraction");
-                assert_eq!(entry.unix, "agy_acp_server.par");
-                assert_eq!(entry.windows, "agy_acp_server.exe");
-                // Six targets: upstream added the Intel macOS build in 1.2.1.
-                assert_eq!(platforms.len(), 6);
-                assert!(platforms.iter().any(|p| p.platform == "darwin-x86_64"));
-                for platform in platforms {
-                    assert!(
-                        platform.url.contains("/agy-acp-server-1.4.5-"),
-                        "{} URL lost the release name: {}",
-                        platform.platform,
-                        platform.url
-                    );
-                }
-                if cfg!(target_os = "linux") {
-                    assert_eq!(args, &["--uid="]);
-                } else {
-                    assert!(args.is_empty(), "--uid= is a Linux-only absl flag");
-                }
-                // The harness must be REQUIRED, not merely chmod'd. It is what
-                // stops a stale single-file cache — which a pre-integration
-                // CUSTOM `antigravity-acp` entry would have written under the
-                // same key, because the archive is flat — from being adopted
-                // and launched without it.
-                let required = entry.required_siblings.for_current_platform();
-                assert_eq!(required.len(), 1);
-                assert!(
-                    required[0].starts_with("localharness_external"),
-                    "unexpected required sibling: {required:?}"
-                );
-            }
-            other => panic!("expected binary distribution for Antigravity, got {other:?}"),
-        }
+        let AgentDistribution::Binary {
+            version,
+            cmd,
+            args,
+            platforms,
+            dir_entry,
+            ..
+        } = meta.distribution
+        else {
+            panic!("expected managed binary distribution");
+        };
+        assert_eq!(
+            (version, cmd, args),
+            ("1.5.20", "antigravity", &["acp"][..])
+        );
+        assert!(dir_entry.is_none());
+        assert_eq!(platforms.len(), 6);
+        assert!(platforms.iter().all(
+            |p| p.url.contains("/1.5.20/") && p.sha256.is_some_and(|digest| digest.len() == 64)
+        ));
     }
 
     /// A binary agent whose archives are named after an opaque build id rather
@@ -3241,8 +3088,8 @@ mod tests {
         );
         assert_npx_version(
             AgentType::ClaudeCode,
-            "0.109.0",
-            "@agentclientprotocol/claude-agent-acp@0.109.0",
+            "0.113.0",
+            "@agentclientprotocol/claude-agent-acp@0.113.0",
             Some("22.0.0"),
         );
         assert_npx_version(
@@ -3277,8 +3124,8 @@ mod tests {
         );
         assert_npx_version(
             AgentType::Codex,
-            "2.8.0",
-            "@agentclientprotocol/codex-acp@2.8.0",
+            "2.12.1",
+            "@agentclientprotocol/codex-acp@2.12.1",
             Some("20.3.0"),
         );
         assert_npx_version(AgentType::Pi, "0.0.34", "pi-acp@0.0.34", Some("22.0.0"));
