@@ -6,6 +6,8 @@ import {
 } from "@/components/chat/model-fast-mode"
 
 import {
+  isReasoningConfigOption,
+  isServiceTierConfigOption,
   secondaryComposerConfig,
   showComposerConfigInline,
   showComposerConfigInSettings,
@@ -2071,27 +2073,9 @@ export function MessageInput({
       ? settingFor(configFor(isModelConfigOption))
       : undefined
   const codexReasoning =
-    codexModel &&
-    settingFor(
-      configFor(
-        (option) =>
-          option.category === "thought_level" ||
-          [
-            "reasoning_effort",
-            "reasoning-effort",
-            "thought_level",
-            "thought-level",
-            "reasoning",
-          ].includes(option.id)
-      )
-    )
+    codexModel && settingFor(configFor(isReasoningConfigOption))
   const codexSpeed =
-    codexModel &&
-    settingFor(
-      configFor((option) =>
-        ["service_tier", "service-tier", "speed"].includes(option.id)
-      ) ?? fastOption
-    )
+    codexModel && settingFor(configFor(isServiceTierConfigOption) ?? fastOption)
   const codexPermission =
     codexModel &&
     settingFor(

@@ -3,6 +3,8 @@
 import { useTranslations } from "next-intl"
 import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { CodexComposerSettings } from "@/components/chat/codex-composer-settings"
+import type { SessionSelectorSetting } from "@/components/chat/session-selectors-panel"
 import {
   AgentModePicker,
   AgentOptionPicker,
@@ -11,8 +13,16 @@ import {
   ModelFastMode,
   isFastModeEnabled,
 } from "@/components/chat/model-fast-mode"
-import { isModelConfigOption } from "@/lib/model-config-groups"
-import { secondaryComposerConfig } from "@/lib/composer-config-visibility"
+import { isModelConfigOption, modelListGroups } from "@/lib/model-config-groups"
+import {
+  isReasoningConfigOption,
+  isServiceTierConfigOption,
+  secondaryComposerConfig,
+} from "@/lib/composer-config-visibility"
+import {
+  isPermissionConfigCategory,
+  isPermissionConfigId,
+} from "@/lib/permission-config"
 import { cn } from "@/lib/utils"
 import type {
   AgentOptionsSnapshot,
@@ -40,6 +50,7 @@ interface AgentConfigSectionProps {
    *  "inline" renders compact label-less select chips that sit in the
    *  composer-style editor's bottom bar. */
   layout?: "stacked" | "inline"
+  codexComposerPicker?: boolean
 }
 
 function modelFastOption(snapshot: AgentOptionsSnapshot) {
@@ -81,9 +92,11 @@ export function AgentConfigSection({
   onModeChange,
   onConfigChange,
   layout = "stacked",
+  codexComposerPicker,
   agentType,
 }: AgentConfigSectionProps) {
   const t = useTranslations("Automations")
+  const tComposer = useTranslations("Folder.chat.messageInput")
   const vocabulary = useAgentVocabulary(agentType)
   const inline = layout === "inline"
 
@@ -151,6 +164,59 @@ export function AgentConfigSection({
   const fastOption = inline ? modelFastOption(snapshot) : undefined
   const fastEnabled =
     fastOption && isFastModeEnabled(fastOption, configValues[fastOption.id])
+  const selectOptions = snapshot.config_options.filter(
+    (option) => option.kind.type === "select"
+  )
+  const modelOption =
+    inline && codexComposerPicker && agentType === "codex"
+      ? selectOptions.find(isModelConfigOption)
+      : undefined
+  const reasoningOption = modelOption
+    ? selectOptions.find(isReasoningConfigOption)
+    : undefined
+  const speedOption = modelOption
+    ? (selectOptions.find(isServiceTierConfigOption) ?? fastOption)
+    : undefined
+  const permissionOption = modelOption
+    ? selectOptions.find(
+        (option) =>
+          isPermissionConfigId(option.id) ||
+          isPermissionConfigCategory(option.category)
+      )
+    : undefined
+
+  const settingFor = (
+    rawOption: SessionConfigOptionInfo
+  ): SessionSelectorSetting => {
+    const option = vocabulary.configOption(rawOption)
+    const currentValue =
+      configValues[option.id] ?? String(option.kind.current_value)
+    const groups =
+      option.kind.type === "select"
+        ? modelListGroups(option)
+        : [
+            {
+              key: option.id,
+              name: null,
+              options: [
+                { value: "false", name: tComposer("toggleOff") },
+                { value: "true", name: tComposer("toggleOn") },
+              ],
+            },
+          ]
+    const current = groups
+      .flatMap((group) => group.options)
+      .find((item) => item.value === currentValue)
+    return {
+      key: option.id,
+      title: option.name,
+      currentValue,
+      currentLabel: current?.name ?? currentValue,
+      groups,
+      recommendedValue: option.recommended_value,
+      onSelect: (value) => onConfigChange(option.id, value),
+    }
+  }
 
   return (
     <div
@@ -174,11 +240,27 @@ export function AgentConfigSection({
           />
         </div>
       ) : null}
-      {snapshot.config_options
+      {selectOptions
         .filter(
-          (option) => option.kind.type === "select" && option !== fastOption
+          (option) =>
+            option !== fastOption &&
+            option !== reasoningOption &&
+            option !== speedOption &&
+            option !== permissionOption
         )
         .map((option) => {
+          if (option === modelOption) {
+            return (
+              <CodexComposerSettings
+                key={option.id}
+                model={settingFor(option)}
+                reasoning={reasoningOption && settingFor(reasoningOption)}
+                speed={speedOption && settingFor(speedOption)}
+                legacyFast={speedOption != null && speedOption === fastOption}
+                permission={permissionOption && settingFor(permissionOption)}
+              />
+            )
+          }
           const localized = vocabulary.configOption(option)
           return (
             <div

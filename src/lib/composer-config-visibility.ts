@@ -1,5 +1,18 @@
 import type { SessionConfigOptionInfo } from "@/lib/types"
 
+export function isReasoningConfigOption(option: SessionConfigOptionInfo) {
+  return (
+    option.category === "thought_level" ||
+    ["reasoning_effort", "thought_level", "reasoning"].includes(
+      option.id.replace(/-/g, "_")
+    )
+  )
+}
+
+export function isServiceTierConfigOption(option: SessionConfigOptionInfo) {
+  return ["service_tier", "service-tier", "speed"].includes(option.id)
+}
+
 export function secondaryComposerConfig(option: SessionConfigOptionInfo) {
   if (option.id === "collaboration_mode") return "collaboration" as const
   if (["fast-mode", "fast_mode"].includes(option.id)) return "fast" as const

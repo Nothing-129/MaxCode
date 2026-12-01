@@ -311,12 +311,7 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
       <MobileHeaderActionsSlot active={activeTabId === tabId}>
         {conversationMenuItems}
       </MobileHeaderActionsSlot>
-      <div
-        className={cn(
-          "absolute inset-x-2 inset-y-0 flex min-w-0 flex-col items-center justify-center md:flex-row md:gap-1",
-          projectName ? "md:static md:flex-1 md:justify-start" : "md:inset-x-28"
-        )}
-      >
+      <div className="absolute inset-x-2 inset-y-0 flex min-w-0 flex-col items-center justify-center md:static md:flex-1 md:flex-row md:justify-start md:gap-1">
         {projectName && (
           <>
             <button

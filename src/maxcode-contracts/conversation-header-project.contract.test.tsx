@@ -12,7 +12,7 @@ import { resetTabStore, useTabStore } from "@/stores/tab-store"
 
 const project = { name: "worktree-dir", alias: "Project alias", color: "blue" }
 
-function renderHeader() {
+function renderHeader(owningProject: typeof project | undefined) {
   return render(
     <NextIntlClientProvider locale="en" messages={enMessages}>
       <ConversationDetailHeader
@@ -21,7 +21,7 @@ function renderHeader() {
         runtimeConversationId={null}
         folderId={27}
         folderPath="/repos/worktree-dir"
-        project={project}
+        project={owningProject}
         title="Current conversation"
       />
     </NextIntlClientProvider>
@@ -35,12 +35,26 @@ describe("MaxCode contract: conversation header project action", () => {
     localStorage.clear()
   })
 
+  it.each([project, undefined])(
+    "aligns the desktop title row to the left with project %s",
+    (owningProject) => {
+      const { container } = renderHeader(owningProject)
+      const title = container.querySelector("[data-conversation-title]")
+      expect(title?.parentElement).toHaveClass(
+        "md:static",
+        "md:flex-1",
+        "md:justify-start"
+      )
+      expect(title?.parentElement).toHaveClass("flex-col", "items-center")
+    }
+  )
+
   it.each(["click", "keyboard", "title"] as const)(
     "opens a draft in the displayed conversation's folder via %s",
     async (method) => {
       useAppWorkspaceStore.setState({ activeFolderId: 99 })
       const user = userEvent.setup()
-      renderHeader()
+      renderHeader(project)
 
       if (method === "title") {
         await user.click(screen.getByText("Current conversation"))

@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { NextIntlClientProvider } from "next-intl"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AutomationEditor } from "@/components/automations/automation-editor"
@@ -7,7 +13,13 @@ import {
   resetAppWorkspaceStore,
 } from "@/stores/app-workspace-store"
 import en from "@/i18n/messages/en.json"
-import type { AutomationDraft } from "@/lib/types"
+import type {
+  AgentOptionsSnapshot,
+  AutomationDraft,
+  SessionConfigOptionInfo,
+} from "@/lib/types"
+
+const { getSnapshot } = vi.hoisted(() => ({ getSnapshot: vi.fn() }))
 
 vi.mock("@/components/chat/agent-selector", () => ({
   AgentSelector: () => null,
@@ -26,12 +38,11 @@ vi.mock("@/components/automations/composer-invocations", () => ({
   useComposerInvocations: () => ({}),
 }))
 vi.mock("@/components/automations/use-agent-options", () => ({
-  useAgentOptions: () => ({ ensure: async () => null }),
-}))
-vi.mock("@/components/automations/agent-config-section", () => ({
-  AgentConfigSection: () => null,
-  effectiveSelections: () => ({ mode_id: null, config_values: {} }),
-  snapshotLabels: () => ({}),
+  useAgentOptions: () => ({
+    snapshot: getSnapshot(),
+    snapshotAgentType: "codex",
+    ensure: async () => getSnapshot(),
+  }),
 }))
 vi.mock("@/components/automations/cron-builder-dialog", () => ({
   CronBuilderDialog: () => null,
@@ -93,8 +104,26 @@ function mount(value: AutomationDraft) {
   return submit
 }
 
+function configOption(
+  id: string,
+  name: string,
+  options: { value: string; name: string; description?: string }[]
+): SessionConfigOptionInfo {
+  return {
+    id,
+    name,
+    kind: {
+      type: "select",
+      current_value: options[0].value,
+      options,
+      groups: [],
+    },
+  }
+}
+
 describe("Chat automation editor", () => {
   beforeEach(() => {
+    getSnapshot.mockReset().mockReturnValue(null)
     resetAppWorkspaceStore()
     useAppWorkspaceStore.setState({
       folders: [
@@ -107,6 +136,86 @@ describe("Chat automation editor", () => {
         },
       ] as ReturnType<typeof useAppWorkspaceStore.getState>["folders"],
     })
+  })
+  it("uses the Codex chat picker and saves changes with the automation", async () => {
+    const snapshot: AgentOptionsSnapshot = {
+      modes: null,
+      available_commands: [],
+      config_options: [
+        configOption("model", "Model", [
+          { value: "gpt-6.2-sol", name: "GPT-6.2-Sol" },
+          {
+            value: "gpt-6.1",
+            name: "GPT-6.1",
+            description: "Previous generation model.",
+          },
+        ]),
+        configOption("reasoning_effort", "Reasoning", [
+          { value: "low", name: "Low" },
+          { value: "high", name: "High" },
+        ]),
+        {
+          id: "fast_mode",
+          name: "Fast",
+          kind: { type: "boolean", current_value: false },
+        },
+        configOption("approval_policy", "Permission", [
+          { value: "workspace", name: "Workspace" },
+          { value: "read-only", name: "Read only" },
+        ]),
+      ],
+    }
+    getSnapshot.mockReturnValue(snapshot)
+    const submit = mount({
+      ...draft,
+      config: { ...draft.config, config_values: { model: "gpt-6.1" } },
+    })
+    expect(screen.queryByRole("button", { name: /^Reasoning:/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Permission:/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "6.1 · Low" }))
+    const panel = within(screen.getByRole("dialog", { name: "Agent settings" }))
+    expect(panel.getByRole("button", { name: "6.1" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    const search = panel.getByRole("searchbox")
+    fireEvent.change(search, { target: { value: "sol" } })
+    expect(panel.queryByRole("button", { name: "6.1" })).toBeNull()
+    fireEvent.keyDown(search, { key: "Enter", isComposing: true })
+    expect(
+      screen.getByRole("button", { name: "6.1 · Low" })
+    ).toBeInTheDocument()
+    fireEvent.keyDown(search, { key: "Enter" })
+    expect(submit).not.toHaveBeenCalled()
+    fireEvent.click(panel.getByRole("button", { name: "High" }))
+    fireEvent.click(panel.getByRole("button", { name: "Fast" }))
+    fireEvent.click(
+      panel.getByRole("button", { name: "Permission: Workspace" })
+    )
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Permission" })).getByRole(
+        "button",
+        { name: "Read only" }
+      )
+    )
+    expect(
+      screen.getByRole("button", { name: "6.2 Sol · High · Fast" })
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: en.Automations.save }))
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            config_values: {
+              model: "gpt-6.2-sol",
+              reasoning_effort: "high",
+              fast_mode: "true",
+              approval_policy: "read-only",
+            },
+          }),
+        })
+      )
+    )
   })
   it("switches a pinned project automation to chat and clears its Git fields", async () => {
     const submit = mount(draft)

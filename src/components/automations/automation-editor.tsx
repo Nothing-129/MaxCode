@@ -493,6 +493,7 @@ export function AutomationEditor({
               modeId={modeId}
               configValues={configValues}
               layout="inline"
+              codexComposerPicker
               onModeChange={setModeId}
               onConfigChange={(optionId, valueId) =>
                 setConfigValues((prev) => {
