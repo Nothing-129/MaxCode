@@ -4296,10 +4296,18 @@ pub async fn get_file_tree(
     path: String,
     max_depth: Option<usize>,
 ) -> Result<Vec<FileTreeNode>, AppCommandError> {
-    let root = PathBuf::from(&path);
-    let depth = max_depth.unwrap_or(usize::MAX);
-    let mut visited = HashSet::new();
-    build_file_tree(&root, depth, &mut visited)
+    // A directory read on a slow mount can block for minutes. Keep the
+    // walk off the async workers that serve other requests.
+    tokio::task::spawn_blocking(move || {
+        let root = PathBuf::from(path);
+        let depth = max_depth.unwrap_or(usize::MAX);
+        build_file_tree(&root, depth, &mut HashSet::new())
+    })
+    .await
+    .map_err(|e| {
+        AppCommandError::task_execution_failed("Failed to build file tree")
+            .with_detail(e.to_string())
+    })?
 }
 
 /// Build the tree under `root`, grafting in the subtree of every directory the

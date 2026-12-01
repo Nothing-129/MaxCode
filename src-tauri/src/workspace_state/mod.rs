@@ -1309,93 +1309,88 @@ pub async fn start_workspace_state_stream_core(
     let dropped_events = Arc::new(AtomicBool::new(false));
     let full_subscribers = Arc::new(AtomicUsize::new(usize::from(wants_tree_git)));
 
-    let state_for_task = Arc::clone(&state);
-    let emitter_for_task = emitter.clone();
-    let root_display_for_task = root_path.clone();
-    let root_canonical_for_task = root_canonical.clone();
-    let git_watch_dirs_for_task = git_watch_dirs.clone();
-    let dropped_events_for_task = Arc::clone(&dropped_events);
-    let full_subscribers_for_task = Arc::clone(&full_subscribers);
-    let mut task = Some(tokio::spawn(async move {
-        run_workspace_watch_event_loop(
-            event_rx,
-            dropped_events_for_task,
-            state_for_task,
-            emitter_for_task,
-            root_display_for_task,
-            root_canonical_for_task,
-            git_watch_dirs_for_task,
-            full_subscribers_for_task,
-        )
-        .await;
-    }));
-
-    let root_display_for_error = root_path.clone();
+    let watch_root = root_canonical.clone();
+    let watch_git_dirs = git_watch_dirs.clone();
+    let watch_display = root_path.clone();
     let dropped_events_for_callback = Arc::clone(&dropped_events);
-    let mut watcher = Some(
-        notify::recommended_watcher(
-            move |result: Result<notify::Event, notify::Error>| match result {
-                Ok(event) => match event_tx.try_send(event) {
-                    Ok(()) => {}
-                    Err(TrySendError::Full(_)) => {
-                        dropped_events_for_callback.store(true, Ordering::Release);
+    // On Linux, installing a recursive watch walks the tree to register one
+    // inotify watch per directory. A slow mount must only block this worker.
+    let mut watcher = tokio::task::spawn_blocking(move || {
+        let root_display_for_error = watch_display.clone();
+        let mut watcher =
+            notify::recommended_watcher(move |result: Result<notify::Event, notify::Error>| {
+                match result {
+                    Ok(event) => match event_tx.try_send(event) {
+                        Ok(()) => {}
+                        Err(TrySendError::Full(_)) => {
+                            dropped_events_for_callback.store(true, Ordering::Release);
+                        }
+                        Err(TrySendError::Closed(_)) => {}
+                    },
+                    Err(err) => {
+                        tracing::error!(
+                            "[workspace-state-watch] failed event for {}: {}",
+                            root_display_for_error,
+                            err
+                        );
                     }
-                    Err(TrySendError::Closed(_)) => {}
-                },
-                Err(err) => {
-                    tracing::error!(
-                        "[workspace-state-watch] failed event for {}: {}",
-                        root_display_for_error,
-                        err
-                    );
                 }
-            },
-        )
-        .map_err(|e| {
-            AppCommandError::io_error("Failed to create workspace state watcher")
-                .with_detail(e.to_string())
-        })?,
-    );
+            })
+            .map_err(|e| {
+                AppCommandError::io_error("Failed to create workspace state watcher")
+                    .with_detail(e.to_string())
+            })?;
 
-    let watch_result = watcher
-        .as_mut()
-        .ok_or_else(|| AppCommandError::task_execution_failed("Failed to create watcher"))?
-        .watch(&root_canonical, RecursiveMode::Recursive);
+        if let Err(err) = watcher.watch(&watch_root, RecursiveMode::Recursive) {
+            tracing::info!(
+                "[workspace-state-watch] degraded (no realtime updates) for {}: {}",
+                watch_display,
+                err
+            );
+            let _ = watcher.unwatch(&watch_root);
+            return Ok(None);
+        }
 
-    if let Err(err) = watch_result {
-        tracing::info!(
-            "[workspace-state-watch] degraded (no realtime updates) for {}: {}",
-            root_path,
-            err
-        );
-        if let Some(mut created_watcher) = watcher.take() {
-            let _ = created_watcher.unwatch(&root_canonical);
-        }
-        if let Some(created_task) = task.take() {
-            created_task.abort();
-        }
-        if let Ok(mut guard) = state.lock() {
-            guard.degraded = true;
-        }
-    } else if let Some(active_watcher) = watcher.as_mut() {
-        // Root watch is live; also watch the linked worktree's external git
-        // metadata dirs (private index/HEAD + shared refs) so commit / stage /
-        // checkout / ref-move refresh git status. Best-effort per dir: a failure
-        // only loses that refresh path (working-tree edits still update), so we
-        // log and keep the stream healthy rather than degrading it. Cleanup
-        // rides on the watcher's Drop, which unwatches every registered path —
-        // no separate bookkeeping needed.
-        for dir in &git_watch_dirs {
-            if let Err(err) = active_watcher.watch(&dir.path, RecursiveMode::Recursive) {
+        // A linked worktree's external index, HEAD and shared refs also
+        // refresh Git status. A failed extra watch leaves the root watch live.
+        for dir in &watch_git_dirs {
+            if let Err(err) = watcher.watch(&dir.path, RecursiveMode::Recursive) {
                 tracing::info!(
                     "[workspace-state-watch] worktree git-dir watch failed for {} ({}): {}",
-                    root_path,
+                    watch_display,
                     dir.path.display(),
                     err
                 );
             }
         }
+        Ok::<_, AppCommandError>(Some(watcher))
+    })
+    .await
+    .map_err(|e| {
+        AppCommandError::task_execution_failed("Failed to register workspace watcher")
+            .with_detail(e.to_string())
+    })??;
+
+    if watcher.is_none() {
+        if let Ok(mut guard) = state.lock() {
+            guard.degraded = true;
+        }
     }
+
+    // Start consuming events once registration finishes. If the request is
+    // cancelled while waiting, no async task is left draining this channel.
+    let mut task = watcher.as_ref().map(|_| {
+        tokio::spawn(run_workspace_watch_event_loop(
+            event_rx,
+            dropped_events,
+            Arc::clone(&state),
+            emitter.clone(),
+            root_path.clone(),
+            root_canonical.clone(),
+            git_watch_dirs,
+            Arc::clone(&full_subscribers),
+        ))
+    });
 
     let (should_cleanup_new_stream, start_snapshot, lost_race_upgrade) = {
         let mut streams = WORKSPACE_STREAMS.lock().map_err(|_| {
@@ -1800,6 +1795,73 @@ mod tests {
             event.payload.as_slice(),
             [WorkspaceDelta::Meta { .. }]
         ));
+    }
+
+    #[test]
+    fn workspace_tree_and_watch_registration_yield_to_the_async_worker() {
+        let dir = tempfile::tempdir().expect("create workspace");
+        std::fs::write(dir.path().join("sample.txt"), b"sample").expect("write sample file");
+        let root = dir.path().to_string_lossy().into_owned();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .enable_all()
+            .build()
+            .expect("create test runtime");
+
+        runtime.block_on(async {
+            // Occupy the blocking pool to simulate stalled filesystem I/O.
+            let (ready, occupied) = tokio::sync::oneshot::channel();
+            let (release, blocked) = std::sync::mpsc::channel::<()>();
+            let blocker = tokio::task::spawn_blocking(move || {
+                ready.send(()).expect("signal ready");
+                let _ = blocked.recv();
+            });
+            occupied.await.expect("blocking worker is ready");
+
+            let tree = folders::get_file_tree(root.clone(), None);
+            // A paths-only stream skips the initial tree scan, so this
+            // separately checks that watcher registration yields.
+            let stream = start_workspace_state_stream_core(test_emitter(), root.clone(), false);
+            tokio::pin!(tree, stream);
+            let tree_before_release = tokio::select! {
+                biased;
+                result = &mut tree => Some(result),
+                _ = std::future::ready(()) => None,
+            };
+            let stream_before_release = tokio::select! {
+                biased;
+                result = &mut stream => Some(result),
+                _ = std::future::ready(()) => None,
+            };
+            drop(release);
+            blocker.await.expect("release blocking worker");
+
+            let tree_yielded = tree_before_release.is_none();
+            let stream_yielded = stream_before_release.is_none();
+            let files = match tree_before_release {
+                Some(result) => result,
+                None => tree.await,
+            }
+            .expect("read file tree");
+            match stream_before_release {
+                Some(result) => result,
+                None => stream.await,
+            }
+            .expect("start watcher");
+            stop_workspace_state_stream_core(root, false)
+                .await
+                .expect("stop watcher");
+
+            assert_eq!(files.len(), 1);
+            assert!(
+                tree_yielded,
+                "the tree walk must wait for a blocking worker"
+            );
+            assert!(
+                stream_yielded,
+                "registration must wait for a blocking worker"
+            );
+        });
     }
 
     #[tokio::test]
