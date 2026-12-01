@@ -27,15 +27,11 @@ describe("MaxCode contract: upstream runtime fixes preserve existing agent flows
 
   it("keeps Antigravity waiting for stderr after stdout closes", () => {
     const login = source("src-tauri/src/acp/antigravity_login.rs")
-    expect(login).toContain("await_start_signal(&mut url_rx, &mut responses)")
-    expect(login).toContain(
-      "read_agent_stderr(stderr, Arc::clone(&tail), url_sink)"
-    )
+    expect(login).toContain("wait_for_url(&mut pending.lines).await")
+    expect(login).toContain("spawn_reader(stdout, tx.clone())")
+    expect(login).toContain("spawn_reader(stderr, tx)")
     expect(login).toContain(
       "async fn stdout_eof_does_not_discard_a_later_stderr_sign_in_link()"
-    )
-    expect(login).toContain(
-      "async fn start_signal_retains_cached_authentication_and_error_results()"
     )
     expect(login).toContain(".kill_on_drop(true)")
   })

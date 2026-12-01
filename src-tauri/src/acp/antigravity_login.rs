@@ -793,6 +793,27 @@ async fn kill(pending: Pending) {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn stdout_eof_does_not_discard_a_later_stderr_sign_in_link() {
+        let (stdout, stdout_writer) = tokio::io::duplex(128);
+        let (stderr, mut stderr_writer) = tokio::io::duplex(128);
+        let (tx, mut lines) = mpsc::unbounded_channel();
+        let stdout_reader = spawn_reader(stdout, tx.clone());
+        let stderr_reader = spawn_reader(stderr, tx);
+
+        drop(stdout_writer);
+        stdout_reader.await.unwrap();
+        let url = "https://accounts.google.com/o/oauth2/auth?client_id=test";
+        stderr_writer
+            .write_all(format!("{url}\n").as_bytes())
+            .await
+            .unwrap();
+        assert_eq!(wait_for_url(&mut lines).await.unwrap(), url);
+
+        drop(stderr_writer);
+        stderr_reader.await.unwrap();
+    }
+
     #[test]
     fn extracts_the_consent_url_from_the_cli_output() {
         let line = "  https://accounts.google.com/o/oauth2/auth?x=1&y=2";
