@@ -7170,6 +7170,30 @@
       ]
     },
     {
+      "id": "runtime.antigravity-failures-and-history",
+      "category": "runtime",
+      "description": "Read Antigravity CLI terminal failures from the active Gemini home and show one transcript failure line, including across a live snapshot attach. Preserve ordinary reply content and older history. Read each reply's model from gen_metadata and use Antigravity's context-window sizes on reopen.",
+      "origins": [
+        "fe17c5e16",
+        "b4b5326e7",
+        "66a192b23",
+        "0c3c78b82"
+      ],
+      "paths": [
+        "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/acp/session_state.rs",
+        "src-tauri/src/acp/types.rs",
+        "src-tauri/src/parsers/antigravity.rs",
+        "src-tauri/src/parsers/antigravity/failure.rs",
+        "src/contexts/acp-connections-context.tsx",
+        "src/lib/snapshot-denormalize.ts",
+        "src/lib/types.ts"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/antigravity-failure-display.contract.test.ts"
+      ]
+    },
+    {
       "id": "agents.antigravity-sign-out",
       "category": "runtime",
       "description": "Antigravity OAuth users can sign out and choose another Google account. Sign-out serializes against sign-in, quiesces live and draining Antigravity processes before native ACP logout, and preserves MaxCode dual-stream login-link discovery. The native CLI owns the credential store.",

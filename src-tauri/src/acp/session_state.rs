@@ -31,6 +31,14 @@ pub struct LiveMessage {
     pub role: MessageRole,
     pub content: Vec<LiveContentBlock>,
     pub started_at: DateTime<Utc>,
+    /// The turn FAILED, in the agent's words: a terminal `SessionFailure`
+    /// applied while it ran. Kept so a snapshot taken before `TurnComplete`
+    /// closes the turn on the same failure line the watching clients drew
+    /// from the event (the frontend's closing `turn_error` block). A field
+    /// rather than a content block so a client that predates it ignores it
+    /// instead of meeting a block kind it cannot decode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_error: Option<String>,
 }
 
 /// 流式 turn 的内容块。事件按到达顺序追加。
@@ -349,6 +357,7 @@ pub struct SessionState {
     /// `thinkingLevelMap`, so selector projection reads `models.json` here to
     /// hide levels that Pi itself would clamp or reject. Backend-internal.
     pub antigravity_auth_method: Option<&'static str>,
+    pub antigravity_gemini_home: Option<PathBuf>,
     pub pi_agent_dir: Option<PathBuf>,
     /// Launch-scoped native Codex log database. Read-only retry/compaction fallbacks.
     pub codex_retry_log_path: Option<PathBuf>,
@@ -747,6 +756,7 @@ impl SessionState {
             current_mode: None,
             config_options: None,
             antigravity_auth_method: None,
+            antigravity_gemini_home: None,
             pi_agent_dir: None,
             codex_retry_log_path: None,
             turn_retrying: None,
@@ -1652,6 +1662,19 @@ impl SessionState {
                     .get(&record.id)
                     .is_none_or(|existing| record.revision > existing.revision);
                 if accept {
+                    if self.agent_type == AgentType::Antigravity
+                        && self.turn_in_flight
+                        && record.severity == "error"
+                    {
+                        let title = record.title.trim();
+                        if !title.is_empty() {
+                            let live = self.ensure_live_message();
+                            if record.echoed_in_reply {
+                                drop_echoed_failure_text(&mut live.content, title);
+                            }
+                            live.turn_error = Some(title.to_string());
+                        }
+                    }
                     self.session_failures
                         .insert(record.id.clone(), record.clone());
                 }
@@ -1998,6 +2021,7 @@ impl SessionState {
                 role: MessageRole::Assistant,
                 content: Vec::new(),
                 started_at: Utc::now(),
+                turn_error: None,
             });
         }
         self.live_message
@@ -2382,6 +2406,50 @@ impl SessionState {
     }
 }
 
+/// `content` without the failure account `title` a reply chunk told (see
+/// `SessionFailureRecord::echoed_in_reply`): its LAST occurrence in the last
+/// main-thread text block is cut out — anything the agent appended after it
+/// (Antigravity's citation notice) stays — and the block goes once nothing is
+/// left. `false` when no such occurrence exists.
+///
+/// The frontend's `dropEchoedFailureText` is the same rule; keep them in step.
+fn drop_echoed_failure_text(content: &mut Vec<LiveContentBlock>, title: &str) -> bool {
+    let title = title.trim();
+    if title.is_empty() {
+        return false;
+    }
+    let Some(index) = content.iter().rposition(|block| {
+        matches!(
+            block,
+            LiveContentBlock::Text {
+                parent_tool_use_id: None,
+                ..
+            }
+        )
+    }) else {
+        return false;
+    };
+    let LiveContentBlock::Text { text, .. } = &mut content[index] else {
+        return false;
+    };
+    let Some(at) = text.rfind(title) else {
+        return false;
+    };
+    let before = text[..at].trim_end();
+    let after = text[at + title.len()..].trim_start();
+    let rest = match (before.is_empty(), after.is_empty()) {
+        (true, _) => after.to_string(),
+        (false, true) => before.to_string(),
+        (false, false) => format!("{before}\n\n{after}"),
+    };
+    if rest.is_empty() {
+        content.remove(index);
+    } else {
+        *text = rest;
+    }
+    true
+}
+
 /// Whether someone types the prompts of a connection with this owner label, so
 /// that a predicted follow-up prompt has a composer to appear in.
 ///
@@ -2756,6 +2824,7 @@ mod tests {
                     details: None,
                     actions: vec!["retry".into()],
                     resolved: false,
+                    echoed_in_reply: false,
                 },
             }
         }
@@ -3078,6 +3147,103 @@ mod tests {
         assert!(!s.agent_initiated_turn);
     }
 
+    /// Antigravity streams a dead executor's account as a reply chunk; the
+    /// terminal record marked `echoed_in_reply` takes those words out of the
+    /// live message, so a snapshot taken before `TurnComplete` does not hand
+    /// them to an attaching client as the reply — and closes the turn on the
+    /// failure line instead. A record without the mark (an AIR adapter's)
+    /// leaves matching prose alone, but still closes the turn.
+    #[test]
+    fn an_echoed_terminal_failure_leaves_the_reply() {
+        let text = |text: &str| AcpEvent::ContentDelta {
+            text: text.into(),
+            parent_tool_use_id: None,
+        };
+        let failure = |id: &str, echoed: bool| AcpEvent::SessionFailure {
+            record: SessionFailureRecord {
+                id: id.into(),
+                revision: 1,
+                category: "access".into(),
+                severity: "error".into(),
+                title: "Not eligible.".into(),
+                details: None,
+                actions: Vec::new(),
+                resolved: false,
+                echoed_in_reply: echoed,
+            },
+        };
+        let texts = |s: &SessionState| -> Vec<String> {
+            s.live_message
+                .as_ref()
+                .map(|live| {
+                    live.content
+                        .iter()
+                        .filter_map(|block| match block {
+                            LiveContentBlock::Text { text, .. } => Some(text.clone()),
+                            _ => None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+
+        let lines = |s: &SessionState| -> Vec<String> {
+            s.to_snapshot()
+                .live_message
+                .and_then(|live| live.turn_error)
+                .into_iter()
+                .collect()
+        };
+
+        let mut s = SessionState::new(
+            "c".into(),
+            AgentType::Antigravity,
+            None,
+            "main".into(),
+            None,
+        );
+        s.apply_event(&AcpEvent::StatusChanged {
+            status: ConnectionStatus::Prompting,
+        });
+        s.turn_in_flight = true;
+        s.apply_event(&text("Not eligible."));
+        s.apply_event(&failure("a:1", false));
+        assert_eq!(texts(&s), vec!["Not eligible.".to_string()]);
+        // The snapshot closes the turn on the line, once.
+        assert_eq!(lines(&s), vec!["Not eligible.".to_string()]);
+        s.apply_event(&failure("a:2", true));
+        assert!(texts(&s).is_empty(), "{:?}", texts(&s));
+        assert_eq!(lines(&s), vec!["Not eligible.".to_string()]);
+
+        // Outside a turn (a `session/load` replay of an earlier turn's record)
+        // nothing is drawn.
+        let mut idle = SessionState::new(
+            "c".into(),
+            AgentType::Antigravity,
+            None,
+            "main".into(),
+            None,
+        );
+        idle.apply_event(&failure("a:9", false));
+        assert!(lines(&idle).is_empty());
+
+        // Fused onto the model's words, with a citation notice after it.
+        let mut s = SessionState::new(
+            "c".into(),
+            AgentType::Antigravity,
+            None,
+            "main".into(),
+            None,
+        );
+        s.apply_event(&AcpEvent::StatusChanged {
+            status: ConnectionStatus::Prompting,
+        });
+        s.turn_in_flight = true;
+        s.apply_event(&text("Let me look.Not eligible.\n\nSources: x"));
+        s.apply_event(&failure("a:3", true));
+        assert_eq!(texts(&s), vec!["Let me look.\n\nSources: x".to_string()]);
+    }
+
     #[test]
     fn session_failure_warnings_survive_non_clean_turn_ends() {
         fn failure(id: &str, revision: u64, severity: &str, title: &str) -> AcpEvent {
@@ -3091,6 +3257,7 @@ mod tests {
                     details: None,
                     actions: vec!["new_session".into()],
                     resolved: false,
+                    echoed_in_reply: false,
                 },
             }
         }
@@ -3156,6 +3323,7 @@ mod tests {
                     details: None,
                     actions: vec![],
                     resolved: false,
+                    echoed_in_reply: false,
                 },
             }
         }
@@ -4822,6 +4990,7 @@ mod tests {
                 },
             ],
             started_at: Utc::now(),
+            turn_error: None,
         });
         s.apply_event(&AcpEvent::TurnComplete {
             session_id: "ext".into(),
@@ -4849,6 +5018,7 @@ mod tests {
                 },
             ],
             started_at: Utc::now(),
+            turn_error: None,
         });
         s.apply_event(&AcpEvent::TurnComplete {
             session_id: "ext".into(),
@@ -4876,6 +5046,7 @@ mod tests {
                 },
             ],
             started_at: Utc::now(),
+            turn_error: None,
         });
         s.apply_event(&AcpEvent::TurnComplete {
             session_id: "ext".into(),
@@ -4911,6 +5082,7 @@ mod tests {
                 },
             ],
             started_at: Utc::now(),
+            turn_error: None,
         });
         s.apply_event(&AcpEvent::TurnComplete {
             session_id: "ext".into(),
@@ -4939,6 +5111,7 @@ mod tests {
                 },
             ],
             started_at: Utc::now(),
+            turn_error: None,
         });
         s.apply_event(&AcpEvent::TurnComplete {
             session_id: "ext".into(),
@@ -4991,6 +5164,7 @@ mod tests {
                 parent_tool_use_id: None,
             }],
             started_at: Utc::now(),
+            turn_error: None,
         });
         let complete = AcpEvent::TurnComplete {
             session_id: "ext".into(),

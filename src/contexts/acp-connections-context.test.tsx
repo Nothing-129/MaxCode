@@ -952,6 +952,41 @@ describe("AcpConnectionsProvider AIR session-failure lifecycle", () => {
     }
   }
 
+  it("shows an Antigravity failure once and preserves ordinary reply text", async () => {
+    h.acpFindConnectionForConversation.mockResolvedValue(null)
+    await mountProvider()
+    await act(async () => {
+      await h.actions!.connect(TAB, "antigravity", "/tmp/x", "sess-1", 42)
+    })
+    const handlers = latestAttachHandlers()
+    const account = "The MCP server 'example' failed to initialize."
+    emitAcpEvent(handlers, {
+      seq: 1,
+      connection_id: "spawned-conn",
+      type: "status_changed",
+      status: "prompting",
+    })
+    emitAcpEvent(handlers, {
+      seq: 2,
+      connection_id: "spawned-conn",
+      type: "content_delta",
+      text: `Let me check.${account}\n\nSources: x`,
+    })
+    emitAcpEvent(handlers, {
+      seq: 3,
+      connection_id: "spawned-conn",
+      type: "session_failure",
+      record: {
+        ...failure("antigravity:sess-1:8", 1, "error", account),
+        echoed_in_reply: true,
+      },
+    })
+    expect(h.store!.getConnection(TAB)?.liveMessage?.content).toEqual([
+      { type: "text", text: "Let me check.\n\nSources: x" },
+      { type: "turn_error", message: account, fromAgent: true },
+    ])
+  })
+
   it("escalates the response-borne terminal error instead of settling it at the disguised end_turn", async () => {
     const handlers = await connectOwner()
     emitAcpEvent(handlers, {

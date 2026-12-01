@@ -49,6 +49,8 @@
 //! arm is self-describing, while the enum has 118 values whose numbering is
 //! upstream's to change.
 
+mod failure;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -144,9 +146,11 @@ pub(crate) fn resolve_antigravity_sessions_dir() -> PathBuf {
 
 /// [`resolve_antigravity_sessions_dir`] for the CLI launched with `env`.
 pub(crate) fn resolve_antigravity_sessions_dir_for_env(env: &AgentEnv) -> PathBuf {
-    resolve_gemini_home_for_env(env)
-        .join(CLI_SUBDIR)
-        .join(SESSIONS_DIR_NAME)
+    cli_sessions_dir(&resolve_gemini_home_for_env(env))
+}
+
+pub(crate) fn cli_sessions_dir(gemini_home: &Path) -> PathBuf {
+    gemini_home.join(CLI_SUBDIR).join(SESSIONS_DIR_NAME)
 }
 
 /// [`resolve_antigravity_legacy_sessions_dir_for_env`] for the process's own
@@ -429,8 +433,8 @@ struct ModelUsageStats {
 }
 
 /// `exa.codeium_common_pb.ModelInfo` — only the two human-readable names.
-/// `generator_model` next to it is an ENUM, not a string, so it is useless as a
-/// display model and deliberately not decoded.
+/// Only the standalone server wrote it into step metadata; `agy acp` leaves it
+/// out and names the model in `gen_metadata` instead (see [`GenMetadata`]).
 #[derive(Clone, PartialEq, ::prost::Message)]
 struct ModelInfo {
     #[prost(string, tag = "8")]
@@ -450,8 +454,37 @@ struct StepMetadata {
     completed_at: Option<Timestamp>,
     #[prost(message, optional, tag = "9")]
     model_usage: Option<ModelUsageStats>,
+    /// `generator_model` — the model ENUM the step was generated with. Not a
+    /// display name, but the key that finds one in [`GenMetadata`].
+    #[prost(int32, tag = "11")]
+    generator_model: i32,
+    /// The execution (one per prompt) the step belongs to — the
+    /// `gen_metadata` rows carry the same id.
+    #[prost(string, tag = "12")]
+    execution_id: String,
     #[prost(message, optional, tag = "24")]
     model_info: Option<ModelInfo>,
+}
+
+/// One `gen_metadata.data` row: what a model call was sent with. Only the
+/// model is read — `agy acp` writes no `model_info` into step metadata, so
+/// this is where its sessions name the model (`request.model_name`, e.g.
+/// `gemini-3.8-flash-low`, the same spelling the old `model_info` used).
+#[derive(Clone, PartialEq, ::prost::Message)]
+struct GenMetadata {
+    #[prost(message, optional, tag = "3")]
+    request: Option<GenRequest>,
+    #[prost(string, tag = "4")]
+    execution_id: String,
+}
+
+#[derive(Clone, PartialEq, ::prost::Message)]
+struct GenRequest {
+    /// The model enum — the same value as the step's `generator_model`.
+    #[prost(int32, tag = "1")]
+    model: i32,
+    #[prost(string, tag = "28")]
+    model_name: String,
 }
 
 /// `exa.codeium_common_pb.TextOrScopeItem` — one chunk of a structured prompt.
@@ -724,6 +757,101 @@ impl ErrorDetails {
         .find(|s| !s.trim().is_empty())
         .map(|s| truncate_str(s, TOOL_OUTPUT_CAP))
     }
+
+    /// The executor's raw error string, the one the ACP server words its
+    /// account from (see [`failure`]).
+    fn raw_error(&self) -> Option<&str> {
+        [&self.short_error, &self.full_error]
+            .into_iter()
+            .map(|s| s.trim())
+            .find(|s| !s.is_empty())
+    }
+}
+
+/// A failure that ENDED a turn, worded as the ACP server told it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TurnFailure {
+    pub(crate) text: String,
+    /// AIR category (`access|limit|request|service|unknown`).
+    pub(crate) category: &'static str,
+}
+
+impl Step {
+    /// The failure this step records as ending the turn: an `error_message`
+    /// step the server marked `should_show_user`. agy 1.5.2 stores one when
+    /// the agent executor dies (the model API refused, the quota ran out, …)
+    /// and the server then sends the user its account as a plain
+    /// `agent_message_chunk` and ends the turn `end_turn`. An `error_message`
+    /// WITHOUT the flag is model-facing (an invalid tool call the model is
+    /// asked to fix), and the turn goes on.
+    fn turn_failure(&self) -> Option<TurnFailure> {
+        let details = self.visible_error_details()?;
+        let (text, category) = match details.raw_error() {
+            Some(raw) => (
+                failure::turn_failure_text(raw),
+                failure::failure_category(raw),
+            ),
+            None => (details.user_error_message.trim().to_string(), "unknown"),
+        };
+        (!text.trim().is_empty()).then(|| TurnFailure {
+            text: truncate_str(text.trim(), TOOL_OUTPUT_CAP),
+            category,
+        })
+    }
+
+    fn visible_error_details(&self) -> Option<&ErrorDetails> {
+        self.error_message
+            .as_ref()
+            .filter(|error| error.should_show_user)?
+            .error
+            .as_ref()
+    }
+
+    fn has_reply(&self) -> bool {
+        self.planner_response.as_ref().is_some_and(|planner| {
+            !planner.response.trim().is_empty() || !planner.tool_calls.is_empty()
+        })
+    }
+}
+
+/// Read the newest prompt's tail off the CLI trajectory. The stored prompt
+/// must belong to this live turn, and a subsequent model reply means any
+/// earlier error in the round was recovered.
+pub(crate) fn newest_round_failure(
+    sessions_dir: &Path,
+    session_id: &str,
+    since: DateTime<Utc>,
+) -> Option<(i64, TurnFailure)> {
+    if !is_safe_session_id(session_id) {
+        return None;
+    }
+    let conn = open_trajectory(&sessions_dir.join(format!("{session_id}.db")))?;
+    let mut stmt = conn
+        .prepare("SELECT idx, step_payload FROM steps ORDER BY idx DESC")
+        .ok()?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?))
+        })
+        .ok()?;
+    let mut failure = None;
+    for (idx, payload) in rows.flatten() {
+        let Ok(step) = Step::decode(payload.as_slice()) else {
+            continue;
+        };
+        if step.user_input.is_some() {
+            let prompted_at = step.metadata.as_ref()?.created_at.as_ref()?.to_utc()?;
+            return if prompted_at >= since { failure } else { None };
+        }
+        if failure.is_none() {
+            if let Some(found) = step.turn_failure() {
+                failure = Some((idx, found));
+            } else if step.has_reply() {
+                return None;
+            }
+        }
+    }
+    None
 }
 
 // ---------------------------------------------------------------------------
@@ -807,7 +935,12 @@ impl AntigravityParser {
         db_path: &Path,
         summary_cwds: Option<&HashMap<String, String>>,
     ) -> SessionParse {
-        let steps = read_steps(db_path);
+        let depth = if summary_cwds.is_some() {
+            TrajectoryRead::Summary
+        } else {
+            TrajectoryRead::Full
+        };
+        let steps = read_trajectory(db_path, depth);
         let mut parsed = project_steps(&steps);
         // 优先读与该 `.db` 同目录的 `.meta` sidecar（旧 standalone server 格式），
         // 找不到再查 `conversation_summaries.db`（新 CLI 格式），避免旧目录同名
@@ -920,7 +1053,7 @@ impl AgentParser for AntigravityParser {
         // whole prefix, so summing would re-count the cached prompt once per
         // step. Capacity is inferred from the model name — the trajectory
         // records no window size of its own.
-        let max_tokens = infer_context_window_max_tokens(parsed.model.as_deref());
+        let max_tokens = agy_context_window(parsed.model.as_deref());
         let session_stats = merge_context_window_stats(
             compute_session_stats(&turns),
             parsed.last_step_input_side,
@@ -941,14 +1074,219 @@ impl AgentParser for AntigravityParser {
 // Reading
 // ---------------------------------------------------------------------------
 
+/// How much of `gen_metadata` a read takes in. Its rows carry each model
+/// request whole (tens of KB each, several times the steps), and the listing
+/// wants only the session's model, so it reads just the latest row naming one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrajectoryRead {
+    /// The listing: only the step the session's model is read off is given
+    /// its model — the same one [`TrajectoryRead::Full`] gives it.
+    Summary,
+    /// The conversation itself: every reply its own model (and the token
+    /// statistics' per-model split, read from it).
+    Full,
+}
+
 /// Read every `steps` row in `idx` order. Returns an empty vec — never an
 /// error — for the states that are normal rather than broken: the 0-byte DB a
 /// brand-new session starts as (no `steps` table yet), a file the ACP server
 /// currently holds, or a payload that fails to decode.
-fn read_steps(db_path: &Path) -> Vec<Step> {
+fn read_trajectory(db_path: &Path, depth: TrajectoryRead) -> Vec<Step> {
     let Some(conn) = open_trajectory(db_path) else {
         return Vec::new();
     };
+    let mut steps = read_steps_from(&conn, db_path);
+    match depth {
+        TrajectoryRead::Full => backfill_step_models(&mut steps, &read_gen_models(&conn)),
+        TrajectoryRead::Summary => {
+            // Its model not found from that step, the full read may still
+            // find one on an earlier step: take the full read then.
+            if !backfill_last_step_model(&mut steps, &conn) {
+                backfill_step_models(&mut steps, &read_gen_models(&conn));
+            }
+        }
+    }
+    steps
+}
+
+/// The listing's half of [`backfill_step_models`]: only the step the
+/// session's model is read off — the last one [`project_steps`] takes a model
+/// from (not a prompt, not a failure line) that names one or was generated —
+/// and, for that step, only the newest `gen_metadata` rows down to the one
+/// [`GenModels`] would answer it with. A last step that names its own model
+/// (the standalone server's `model_info`) reads none. `false` when that step
+/// is left without a model: the session's model is then an earlier step's,
+/// if any, which only the full read finds.
+fn backfill_last_step_model(steps: &mut [Step], conn: &Connection) -> bool {
+    let Some(metadata) = steps
+        .iter_mut()
+        .rev()
+        .filter(|step| step.user_input.is_none() && step.visible_error_details().is_none())
+        .filter_map(|step| step.metadata.as_mut())
+        .find(|metadata| {
+            metadata.generator_model != 0
+                || metadata
+                    .model_info
+                    .as_ref()
+                    .and_then(display_model_name)
+                    .is_some()
+        })
+    else {
+        return true;
+    };
+    if metadata
+        .model_info
+        .as_ref()
+        .and_then(display_model_name)
+        .is_some()
+    {
+        return true;
+    }
+    let Some(name) = read_call_model(conn, &metadata.execution_id, metadata.generator_model) else {
+        return false;
+    };
+    metadata.model_info = Some(ModelInfo {
+        model_name: name,
+        display_name: String::new(),
+    });
+    true
+}
+
+/// What [`GenModels`] answers `(execution, model)` with, read newest first:
+/// the latest row of that call — where the read stops, a few rows from the end
+/// — else the latest of that execution, else the latest of that enum (a scan
+/// to the start only when the call has no row).
+fn read_call_model(conn: &Connection, execution: &str, model: i32) -> Option<String> {
+    let mut stmt = conn
+        .prepare("SELECT data FROM gen_metadata ORDER BY idx DESC")
+        .ok()?;
+    let mut rows = stmt.query([]).ok()?;
+    let mut by_execution = None;
+    let mut by_enum = None;
+    while let Ok(Some(row)) = rows.next() {
+        let Ok(data) = row.get::<_, Vec<u8>>(0) else {
+            continue;
+        };
+        let Ok(gen) = GenMetadata::decode(data.as_slice()) else {
+            continue;
+        };
+        let Some(request) = gen.request else {
+            continue;
+        };
+        let name = request.model_name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        let same_execution = !gen.execution_id.is_empty() && gen.execution_id == execution;
+        let same_enum = request.model != 0 && request.model == model;
+        if same_execution && same_enum {
+            return Some(name.to_string());
+        }
+        if same_execution && by_execution.is_none() {
+            by_execution = Some(name.to_string());
+        }
+        if same_enum && by_enum.is_none() {
+            by_enum = Some(name.to_string());
+        }
+    }
+    by_execution.or(by_enum)
+}
+
+/// Model names from `gen_metadata`. Several keys because neither half is
+/// unique alone: one execution (prompt) can call more than one model, and an
+/// enum can be a placeholder that names a different model after a switch.
+/// Later rows win, so a key reused across a switch reads as the newer model.
+#[derive(Default)]
+struct GenModels {
+    by_call: HashMap<(String, i32), String>,
+    by_execution: HashMap<String, String>,
+    by_enum: HashMap<i32, String>,
+}
+
+/// Read every `gen_metadata` row that names its model. A missing table (the
+/// standalone server's older stores) or an undecodable row just yields fewer
+/// entries — the model is display data, never a reason to drop the session.
+fn read_gen_models(conn: &Connection) -> GenModels {
+    let mut models = GenModels::default();
+    let Ok(mut stmt) = conn.prepare("SELECT data FROM gen_metadata ORDER BY idx") else {
+        return models;
+    };
+    let Ok(rows) = stmt.query_map([], |row| row.get::<_, Vec<u8>>(0)) else {
+        return models;
+    };
+    for data in rows.flatten() {
+        let Ok(gen) = GenMetadata::decode(data.as_slice()) else {
+            continue;
+        };
+        let Some(request) = gen.request else {
+            continue;
+        };
+        let name = request.model_name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        if request.model != 0 {
+            models.by_enum.insert(request.model, name.to_string());
+        }
+        if !gen.execution_id.is_empty() {
+            if request.model != 0 {
+                models
+                    .by_call
+                    .insert((gen.execution_id.clone(), request.model), name.to_string());
+            }
+            models
+                .by_execution
+                .insert(gen.execution_id, name.to_string());
+        }
+    }
+    models
+}
+
+/// Give each generated step that carries no `model_info` (every `agy acp`
+/// step) the name `gen_metadata` recorded for it — by its execution and model
+/// enum together, then by either alone. Only steps with a `generator_model` qualify, which
+/// is exactly the set the standalone server stamped `model_info` on.
+fn backfill_step_models(steps: &mut [Step], models: &GenModels) {
+    if models.by_enum.is_empty() && models.by_execution.is_empty() {
+        return;
+    }
+    let lookup = |execution: &str, model: i32| {
+        models
+            .by_call
+            .get(&(execution.to_string(), model))
+            .or_else(|| models.by_execution.get(execution))
+            .or_else(|| models.by_enum.get(&model))
+    };
+    for step in steps {
+        let Some(metadata) = step.metadata.as_mut() else {
+            continue;
+        };
+        if metadata.generator_model == 0
+            || metadata
+                .model_info
+                .as_ref()
+                .and_then(display_model_name)
+                .is_some()
+        {
+            continue;
+        }
+        if let Some(name) = lookup(&metadata.execution_id, metadata.generator_model) {
+            metadata.model_info = Some(ModelInfo {
+                model_name: name.clone(),
+                display_name: String::new(),
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+fn read_steps(db_path: &Path) -> Vec<Step> {
+    open_trajectory(db_path)
+        .map(|conn| read_steps_from(&conn, db_path))
+        .unwrap_or_default()
+}
+
+fn read_steps_from(conn: &Connection, db_path: &Path) -> Vec<Step> {
     let Ok(mut stmt) = conn.prepare("SELECT step_payload FROM steps ORDER BY idx") else {
         return Vec::new();
     };
@@ -1003,8 +1341,9 @@ fn try_open_trajectory(db_path: &Path, flags: OpenFlags) -> Option<Connection> {
     let _ = conn.busy_timeout(std::time::Duration::from_millis(200));
     // Opening is lazy — probe so a handle that cannot actually read reports
     // failure here instead of silently yielding no rows.
-    conn.query_row("SELECT count(*) FROM steps", [], |row| row.get::<_, i64>(0))
-        .ok()?;
+    let mut probe = conn.prepare("SELECT 1 FROM steps LIMIT 1").ok()?;
+    probe.query([]).ok()?.next().ok()?;
+    drop(probe);
     Some(conn)
 }
 
@@ -1218,6 +1557,26 @@ fn correlating_call(step: &Step) -> Option<&ChatToolCall> {
         .or_else(|| step.mcp_tool.as_ref().and_then(|t| t.tool_call.as_ref()))
 }
 
+/// Keep only the final visible error of a round if it did not produce
+/// another reply. Use the same boundary rule as the live lookup.
+fn closing_failures(steps: &[Step]) -> HashMap<usize, TurnFailure> {
+    let mut failures = HashMap::new();
+    let mut checking_tail = true;
+    for (index, step) in steps.iter().enumerate().rev() {
+        if step.user_input.is_some() {
+            checking_tail = true;
+        } else if checking_tail {
+            if let Some(failure) = step.turn_failure() {
+                failures.insert(index, failure);
+                checking_tail = false;
+            } else if step.has_reply() {
+                checking_tail = false;
+            }
+        }
+    }
+    failures
+}
+
 fn project_steps(steps: &[Step]) -> SessionParse {
     let mut parsed = SessionParse::default();
     let mut pending = PendingAssistant::default();
@@ -1265,6 +1624,7 @@ fn project_steps(steps: &[Step]) -> SessionParse {
     // — and, when their statuses differ, answered both ways.
     let mut settled: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut turn_index = 0_usize;
+    let failures = closing_failures(steps);
 
     for (idx, step) in steps.iter().enumerate() {
         let ts = step
@@ -1313,9 +1673,42 @@ fn project_steps(steps: &[Step]) -> SessionParse {
             continue;
         }
 
+        // A failure that ended the turn closes the round as its failure line
+        // (`turn_error_message`), never as a reply or a tool result: it is the
+        // server's account, not the model's words, and nothing was called.
+        // The work before it stays its own assistant turn.
+        if let Some(failure) = failures.get(&idx) {
+            if !pending.is_empty() {
+                let fallback = pending.last_ts.or(ts).unwrap_or_else(Utc::now);
+                let id = format!("agy-{turn_index}");
+                parsed.turns.push(pending.finish(id, fallback));
+                turn_index += 1;
+                pending = PendingAssistant::default();
+            }
+            if let Some(line) = crate::parsers::turn_error_message(
+                format!("agy-{idx}-error"),
+                &failure.text,
+                ts.unwrap_or_else(Utc::now),
+            ) {
+                parsed.turns.push(MessageTurn {
+                    id: line.id,
+                    role: TurnRole::System,
+                    blocks: line.content,
+                    timestamp: line.timestamp,
+                    usage: None,
+                    duration_ms: None,
+                    model: None,
+                    completed_at: line.completed_at,
+                    agent_message_id: None,
+                });
+            }
+            continue;
+        }
+
         if let Some(model) = step
             .metadata
             .as_ref()
+            .filter(|_| step.visible_error_details().is_none())
             .and_then(|m| m.model_info.as_ref())
             .and_then(display_model_name)
         {
@@ -1448,6 +1841,29 @@ fn project_steps(steps: &[Step]) -> SessionParse {
     }
 
     parsed
+}
+
+/// The context window Antigravity serves a model with, for the HISTORY gauge.
+///
+/// The window is Antigravity's, not the model vendor's: `agy acp` (1.5.19)
+/// sends `usage_update {used: 0, size}` on `session/new` and after every model
+/// switch, and reports 250000 for both Claude models (Opus 4.6 Thinking,
+/// Sonnet 4.6 Thinking) and 131072 for GPT-OSS 120B. Both differ from the
+/// generic table (200K Claude, nothing for GPT-OSS). MaxCode's generic
+/// table also rounds Gemini to 1,000,000, while the CLI reports 1,048,576.
+/// Match model ids and display names by their lowercased prefix.
+fn agy_context_window(model: Option<&str>) -> Option<u64> {
+    let normalized = model?.trim().to_ascii_lowercase();
+    if normalized.starts_with("claude") {
+        return Some(250_000);
+    }
+    if normalized.starts_with("gpt-oss") {
+        return Some(131_072);
+    }
+    if normalized.starts_with("gemini") {
+        return Some(1_048_576);
+    }
+    infer_context_window_max_tokens(model)
 }
 
 fn display_model_name(info: &ModelInfo) -> Option<String> {
@@ -2188,9 +2604,430 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains("boom"));
-        assert!(errors[1].contains("quota exhausted"));
+        assert_eq!(detail.turns.len(), 3);
+        assert!(matches!(detail.turns[2].role, TurnRole::System));
+        assert!(matches!(
+            detail.turns[2].blocks.as_slice(),
+            [ContentBlock::TurnError { message }] if message == "quota exhausted"
+        ));
+    }
+
+    /// The executor error agy 1.5.2 stores for a prompt Google refused (field
+    /// capture of a 403 turn), with the generic `user_error_message` it
+    /// carries beside the raw error.
+    fn refused_turn_error(should_show_user: bool) -> ErrorMessageStep {
+        ErrorMessageStep {
+            error: Some(ErrorDetails {
+                user_error_message: "Agent execution terminated due to error.".into(),
+                short_error: "agent executor error: Error 403, Message: Your current account \
+                              is not eligible for Gemini Code Assist for individuals because \
+                              it is not currently available in your location., Status: \
+                              PERMISSION_DENIED, Details: [map[@type:type.googleapis.com/\
+                              google.rpc.ErrorInfo domain:cloudaicompanion.googleapis.com \
+                              metadata:map[error_number:1008 uiMessage:true] \
+                              reason:UNSUPPORTED_LOCATION]]"
+                    .into(),
+                ..Default::default()
+            }),
+            should_show_user,
+        }
+    }
+
+    const REFUSAL_TEXT: &str = "Your current account is not eligible for Gemini Code Assist \
+                                for individuals because it is not currently available in \
+                                your location.";
+
+    fn prompt_step(at: i64, text: &str) -> Step {
+        Step {
+            metadata: Some(StepMetadata {
+                created_at: ts(at),
+                ..Default::default()
+            }),
+            user_input: Some(UserInput {
+                query: text.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn error_step(at: i64, should_show_user: bool) -> Step {
+        Step {
+            metadata: Some(StepMetadata {
+                created_at: ts(at),
+                ..Default::default()
+            }),
+            error_message: Some(refused_turn_error(should_show_user)),
+            ..Default::default()
+        }
+    }
+
+    fn reply_step(at: i64, text: &str) -> Step {
+        Step {
+            metadata: Some(StepMetadata {
+                created_at: ts(at),
+                ..Default::default()
+            }),
+            planner_response: Some(PlannerResponse {
+                response: text.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    // A turn the executor died in before the model said anything (the 403
+    // refusal of a user's location) is the prompt and the failure line — in
+    // the server's words, not the generic "terminated due to error", and not a
+    // tool result with no call (which drew as a failed "Result" card).
+    #[test]
+    fn a_refused_turn_reads_as_its_failure_line() {
+        let dir = tempfile::tempdir().unwrap();
+        write_steps(
+            dir.path(),
+            "s-refused",
+            &[
+                prompt_step(1_700_000_000, "hi"),
+                error_step(1_700_000_004, true),
+                prompt_step(1_700_000_010, "again"),
+                error_step(1_700_000_013, true),
+            ],
+        );
+        let parser = AntigravityParser::with_base_dir(dir.path().to_path_buf());
+        let detail = parser.get_conversation("s-refused").unwrap();
+        let shape: Vec<_> = detail
+            .turns
+            .iter()
+            .map(|turn| match (&turn.role, turn.blocks.as_slice()) {
+                (TurnRole::User, [ContentBlock::Text { text }]) => format!("user:{text}"),
+                (TurnRole::System, [ContentBlock::TurnError { message }]) => {
+                    format!("failed:{message}")
+                }
+                other => panic!("unexpected turn {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            shape,
+            vec![
+                "user:hi".to_string(),
+                format!("failed:{REFUSAL_TEXT}"),
+                "user:again".to_string(),
+                format!("failed:{REFUSAL_TEXT}"),
+            ]
+        );
+        assert_eq!(
+            detail.summary.message_count, 2,
+            "a failure line says nothing"
+        );
+    }
+
+    // An error the model is asked to fix (no `should_show_user`) does not end
+    // the turn, so it is not a failure line.
+    #[test]
+    fn a_model_facing_error_is_not_a_failure_line() {
+        let dir = tempfile::tempdir().unwrap();
+        write_steps(
+            dir.path(),
+            "s-retry",
+            &[
+                prompt_step(1_700_000_000, "go"),
+                error_step(1_700_000_001, false),
+                reply_step(1_700_000_002, "done"),
+            ],
+        );
+        let parser = AntigravityParser::with_base_dir(dir.path().to_path_buf());
+        let detail = parser.get_conversation("s-retry").unwrap();
+        assert!(detail
+            .turns
+            .iter()
+            .all(|turn| !matches!(turn.role, TurnRole::System)));
+    }
+
+    #[test]
+    fn the_newest_round_failure_is_read_for_the_turn_that_just_ended() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |seconds| Utc.timestamp_opt(seconds, 0).single().unwrap();
+        write_steps(
+            dir.path(),
+            "s-live",
+            &[
+                prompt_step(1_700_000_000, "hi"),
+                error_step(1_700_000_004, true),
+            ],
+        );
+        let (position, failure) =
+            newest_round_failure(dir.path(), "s-live", at(1_700_000_000)).unwrap();
+        assert_eq!(position, 1);
+        assert_eq!(failure.text, REFUSAL_TEXT);
+        assert_eq!(failure.category, "access");
+        // A prompt stored before the turn began is an EARLIER round's: the
+        // turn that just ended has not reached the trajectory.
+        assert_eq!(
+            newest_round_failure(dir.path(), "s-live", at(1_700_000_001)),
+            None
+        );
+        assert_eq!(newest_round_failure(dir.path(), "missing", at(0)), None);
+
+        // The model going on after a shown error means it did not end the turn.
+        write_steps(
+            dir.path(),
+            "s-recovered",
+            &[
+                prompt_step(1_700_000_000, "hi"),
+                error_step(1_700_000_001, true),
+                reply_step(1_700_000_002, "hello"),
+            ],
+        );
+        assert_eq!(
+            newest_round_failure(dir.path(), "s-recovered", at(1_700_000_000)),
+            None
+        );
+        let parser = AntigravityParser::with_base_dir(dir.path().to_path_buf());
+        assert!(parser
+            .get_conversation("s-recovered")
+            .unwrap()
+            .turns
+            .iter()
+            .all(|turn| !matches!(turn.role, TurnRole::System)));
+        // A round with no failure at all.
+        write_steps(
+            dir.path(),
+            "s-ok",
+            &[
+                prompt_step(1_700_000_000, "hi"),
+                reply_step(1_700_000_001, "hello"),
+            ],
+        );
+        assert_eq!(
+            newest_round_failure(dir.path(), "s-ok", at(1_700_000_000)),
+            None
+        );
+    }
+
+    /// `agy acp` stamps no `model_info` on its steps; the model is named only
+    /// in `gen_metadata`, joined through the step's execution id and model
+    /// enum. Shape measured on agy 1.5.18 / 1.5.19 trajectories. The two
+    /// prompts share one (placeholder) enum across a model switch, so each
+    /// reply must take its own execution's model, not the latest one.
+    #[test]
+    fn agy_replies_take_their_model_from_gen_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let generated = |at: i64, text: &str, execution: &str| {
+            let mut step = reply_step(at, text);
+            let metadata = step.metadata.as_mut().unwrap();
+            metadata.generator_model = 1320;
+            metadata.execution_id = execution.into();
+            step
+        };
+        write_steps(
+            dir.path(),
+            "s-agy-model",
+            &[
+                prompt_step(1_700_000_000, "hi"),
+                generated(1_700_000_002, "hello", "exec-1"),
+                prompt_step(1_700_000_010, "again"),
+                generated(1_700_000_012, "hello again", "exec-2"),
+            ],
+        );
+        let conn = Connection::open(dir.path().join("s-agy-model.db")).unwrap();
+        conn.execute(
+            "CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB, size INTEGER NOT NULL DEFAULT 0)",
+            [],
+        )
+        .unwrap();
+        let rows = [
+            // A title/summary call: no request, so it names no model.
+            GenMetadata {
+                request: None,
+                execution_id: "exec-1".into(),
+            },
+            GenMetadata {
+                request: Some(GenRequest {
+                    model: 1320,
+                    model_name: "gemini-3.8-flash-low".into(),
+                }),
+                execution_id: "exec-1".into(),
+            },
+            GenMetadata {
+                request: Some(GenRequest {
+                    model: 1320,
+                    model_name: "gemini-3.1-pro-low".into(),
+                }),
+                execution_id: "exec-2".into(),
+            },
+        ];
+        for (idx, row) in rows.iter().enumerate() {
+            conn.execute(
+                "INSERT INTO gen_metadata (idx, data) VALUES (?1, ?2)",
+                rusqlite::params![idx as i64, row.encode_to_vec()],
+            )
+            .unwrap();
+        }
+        drop(conn);
+
+        let parser = AntigravityParser::with_base_dir(dir.path().to_path_buf());
+        let detail = parser.get_conversation("s-agy-model").unwrap();
+        let models: Vec<_> = detail
+            .turns
+            .iter()
+            .filter(|turn| matches!(turn.role, TurnRole::Assistant))
+            .map(|turn| turn.model.as_deref())
+            .collect();
+        assert_eq!(
+            models,
+            vec![Some("gemini-3.8-flash-low"), Some("gemini-3.1-pro-low")]
+        );
+        assert_eq!(detail.summary.model.as_deref(), Some("gemini-3.1-pro-low"));
+        // The listing reads only the latest named row, and ends on the same
+        // model as the full read.
+        let listed = parser.list_conversations().unwrap();
+        let listed = listed.iter().find(|c| c.id == "s-agy-model").unwrap();
+        assert_eq!(listed.model, detail.summary.model);
+
+        // A store with no `gen_metadata` table (older standalone-server
+        // files) still parses, just without a model.
+        write_steps(
+            dir.path(),
+            "s-no-gen",
+            &[
+                prompt_step(1_700_000_000, "hi"),
+                generated(1_700_000_002, "hello", "exec-1"),
+            ],
+        );
+        let detail = parser.get_conversation("s-no-gen").unwrap();
+        assert_eq!(detail.turns.len(), 2);
+        assert!(detail.turns.iter().all(|turn| turn.model.is_none()));
+        let listed = parser.list_conversations().unwrap();
+        let listed = listed.iter().find(|c| c.id == "s-no-gen").unwrap();
+        assert_eq!(listed.model, None);
+    }
+
+    /// The listing reads `gen_metadata` only for the step the session's model
+    /// is read off, and lands on the full read's model: past a last turn that
+    /// failed on another model (a failure line names no model), and past the
+    /// rows of later calls that are not that step's.
+    #[test]
+    fn the_listing_reads_the_model_the_full_read_ends_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let stamp = |mut step: Step, model: i32, execution: &str| {
+            let metadata = step.metadata.as_mut().unwrap();
+            metadata.generator_model = model;
+            metadata.execution_id = execution.into();
+            step
+        };
+        write_steps(
+            dir.path(),
+            "s-agy-tail",
+            &[
+                prompt_step(1_700_000_000, "hi"),
+                stamp(reply_step(1_700_000_002, "hello"), 1320, "exec-1"),
+                prompt_step(1_700_000_010, "again"),
+                stamp(error_step(1_700_000_012, true), 1321, "exec-2"),
+            ],
+        );
+        let conn = Connection::open(dir.path().join("s-agy-tail.db")).unwrap();
+        conn.execute(
+            "CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB, size INTEGER NOT NULL DEFAULT 0)",
+            [],
+        )
+        .unwrap();
+        let row = |model: i32, name: &str, execution: &str| GenMetadata {
+            request: Some(GenRequest {
+                model,
+                model_name: name.into(),
+            }),
+            execution_id: execution.into(),
+        };
+        let rows = [
+            row(1320, "gemini-3.8-flash-low", "exec-1"),
+            // A second call of the same prompt on another model.
+            row(1400, "gemini-3.8-flash-lite", "exec-1"),
+            row(1321, "gemini-3.1-pro-high", "exec-2"),
+            GenMetadata {
+                request: None,
+                execution_id: "exec-2".into(),
+            },
+        ];
+        for (idx, row) in rows.iter().enumerate() {
+            conn.execute(
+                "INSERT INTO gen_metadata (idx, data) VALUES (?1, ?2)",
+                rusqlite::params![idx as i64, row.encode_to_vec()],
+            )
+            .unwrap();
+        }
+        drop(conn);
+
+        let parser = AntigravityParser::with_base_dir(dir.path().to_path_buf());
+        let detail = parser.get_conversation("s-agy-tail").unwrap();
+        assert_eq!(
+            detail.summary.model.as_deref(),
+            Some("gemini-3.8-flash-low")
+        );
+        let listed = parser.list_conversations().unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].model, detail.summary.model);
+
+        // The last reply's call left no row at all (neither its execution nor
+        // its enum): the full read names the session by an earlier reply,
+        // and so does the listing.
+        write_steps(
+            dir.path(),
+            "s-agy-unmatched",
+            &[
+                prompt_step(1_700_000_000, "hi"),
+                stamp(reply_step(1_700_000_002, "hello"), 1320, "exec-1"),
+                prompt_step(1_700_000_010, "again"),
+                stamp(reply_step(1_700_000_012, "hello again"), 1999, "exec-9"),
+            ],
+        );
+        let conn = Connection::open(dir.path().join("s-agy-unmatched.db")).unwrap();
+        conn.execute(
+            "CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB, size INTEGER NOT NULL DEFAULT 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO gen_metadata (idx, data) VALUES (0, ?1)",
+            rusqlite::params![row(1320, "gemini-3.8-flash-low", "exec-1").encode_to_vec()],
+        )
+        .unwrap();
+        drop(conn);
+        let detail = parser.get_conversation("s-agy-unmatched").unwrap();
+        assert_eq!(
+            detail.summary.model.as_deref(),
+            Some("gemini-3.8-flash-low")
+        );
+        let listed = parser.list_conversations().unwrap();
+        let listed = listed.iter().find(|c| c.id == "s-agy-unmatched").unwrap();
+        assert_eq!(listed.model, detail.summary.model);
+    }
+
+    // The history gauge uses the window `agy acp` itself reports in
+    // `usage_update.size` (1.5.19), not the model vendor's.
+    #[test]
+    fn history_window_matches_what_agy_reports_live() {
+        for claude in [
+            "claude-opus-4-6-thinking",
+            "claude-sonnet-4-6",
+            "Claude Opus 4.6 (Thinking)",
+        ] {
+            assert_eq!(agy_context_window(Some(claude)), Some(250_000), "{claude}");
+        }
+        assert_eq!(
+            agy_context_window(Some("gpt-oss-120b-medium")),
+            Some(131_072)
+        );
+        assert_eq!(
+            agy_context_window(Some("GPT-OSS 120B (Medium)")),
+            Some(131_072)
+        );
+        assert_eq!(
+            agy_context_window(Some("gemini-3.8-flash")),
+            Some(1_048_576)
+        );
+        assert_eq!(agy_context_window(None), None);
     }
 
     // The decoder declares a strict SUBSET of the real `Step`. Every field it
