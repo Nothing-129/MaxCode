@@ -182,7 +182,7 @@ Claude ACP 升到 0.97.0，恢复 advisor 历史结果，保留前台 fork 保�
 | 范围 | 当前行为 | 保护项 |
 | --- | --- | --- |
 | 手机返回 | 等本批全部提示与回复落盘再补齐结束回复，保留排队后续、去重、耗时与计费 | `runtime.unseen-reply-accounting-20261020` |
-| 长会话统计 | 按提示边界对应耗时与用量；Claude 后台回合不计入此前空闲，恢复重复历史只读取一次 | `runtime.unseen-reply-accounting-20261020` |
+| 长会话统计 | 按提示边界对应耗时与用量；Claude 后台回合不计入此前空闲，恢复重复历史只读取一次。回复统计缺失且最近一段历史对不上时，完整读取一次并用原有逻辑回填 | `runtime.unseen-reply-accounting-20261020` |
 | 委托临时目录 | socket 避开所有 scratch 清理范围，处理别名和继承路径，清理保留当前采用的临时目录及原有权限防护 | `runtime.upstream-socket-ask-20260919` |
 | 安装状态与 Pi | npm 命令消失即清除幽灵安装状态；临时版本探测失败仍保留可启动安装；Pi 项目 MCP 配置纳入代码执行信任检查 | `runtime.install-detection-pi-trust-20261020` |
 | 前端依赖与渲染 | 更新编辑器、Markdown、公式、图表依赖及 Vitest/Vite，保留统一代码卡片与紧凑动作按钮，覆盖真实 Streamdown 输出 | `chat.unified-code-card` |

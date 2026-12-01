@@ -676,7 +676,7 @@ describe("syncTurnMetadata windowed gate", () => {
     expect(session()?.localTurns[0]?.usage?.input_tokens).toBe(10)
   })
 
-  it("skips turn patches entirely when the boundary fingerprint mismatches", async () => {
+  it("discards the fallback if the server still returns a window", async () => {
     vi.useFakeTimers()
     seed({
       localTurns: local,
@@ -703,10 +703,8 @@ describe("syncTurnMetadata windowed gate", () => {
     )
     actions().syncTurnMetadata(CID)
     await vi.advanceTimersByTimeAsync(1600)
-    // The poll keeps retrying (the metadata never lands), but usage must
-    // never be pinned from an unverified window — however many rounds it
-    // takes.
     await vi.advanceTimersByTimeAsync(120_000)
+    expect(mockGet.mock.calls).toEqual([[CID, { fromIndex: 6 }], [CID]])
     expect(session()?.localTurns[0]?.usage).toBeUndefined()
   })
 
@@ -1231,25 +1229,9 @@ describe("syncTurnMetadata transcript-lag polling", () => {
     expect(session()?.localTurns[3]?.usage?.input_tokens).toBe(10)
   })
 
-  it("stops on a window that can never verify, keeps trying one that is merely behind", async () => {
+  it("keeps trying the window when the transcript is behind the boundary", async () => {
     vi.useFakeTimers()
-    // Same offset, rewritten prefix: compaction moved history under us, so
-    // patches are pinned to [] for this batch however long we poll.
-    seedBatch()
-    mockGet.mockResolvedValue(
-      windowedDetail(BOUNDARY, {
-        turns: parsed,
-        turns_total: BOUNDARY + parsed.length,
-        prefix_hash: "00000000000000ff",
-      })
-    )
-    actions().syncTurnMetadata(CID)
-    await vi.advanceTimersByTimeAsync(40_000)
-    expect(mockGet).toHaveBeenCalledTimes(1)
-
-    // An offset SHORT of the boundary is the transcript being behind
-    // (`fromIndex` clamps to the total) — that one resolves itself.
-    mockGet.mockReset()
+    // `fromIndex` clamps to the total before the transcript reaches the boundary.
     seedBatch()
     mockGet
       .mockResolvedValueOnce(
@@ -1260,6 +1242,33 @@ describe("syncTurnMetadata transcript-lag polling", () => {
     await vi.advanceTimersByTimeAsync(40_000)
     expect(mockGet).toHaveBeenCalledTimes(2)
     expect(session()?.localTurns[3]?.usage?.input_tokens).toBe(10)
+  })
+
+  it("discards a full read when another prompt starts before it returns", async () => {
+    vi.useFakeTimers()
+    seedBatch()
+    let resolveFull: (detail: DbConversationDetail) => void = () => {}
+    mockGet
+      .mockResolvedValueOnce({ ...parseWindow(4), prefix_hash: "rewritten" })
+      .mockReturnValueOnce(
+        new Promise<DbConversationDetail>((resolve) => {
+          resolveFull = resolve
+        })
+      )
+
+    actions().syncTurnMetadata(CID)
+    await vi.advanceTimersByTimeAsync(1600)
+    expect(mockGet.mock.calls).toEqual([[CID, { fromIndex: BOUNDARY }], [CID]])
+    actions().setSyncState(CID, "awaiting_persist")
+    resolveFull({
+      ...parseWindow(4),
+      turns: [...FULL, ...parsed],
+      turns_offset: null,
+      prefix_hash: null,
+    })
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(mockGet).toHaveBeenCalledTimes(2)
+    expect(session()?.localTurns[3]?.usage).toBeUndefined()
   })
 
   it("skips the roundtrip while a prompt is in flight, then resumes", async () => {

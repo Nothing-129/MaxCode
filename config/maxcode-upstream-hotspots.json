@@ -2667,11 +2667,12 @@
     {
       "id": "runtime.unseen-reply-accounting-20261020",
       "category": "runtime",
-      "description": "Mobile missed-turn recovery waits for every prompt in the promoted batch to reach disk before replacing reply heads, preserving queued followups, deduplication, generation time and billing. Prompt boundaries align long-open per-reply duration and usage despite repeated text or identical timestamps.",
+      "description": "Mobile missed-turn recovery waits for every prompt in the promoted batch to reach disk before replacing reply heads, preserving queued followups, deduplication, generation time and billing. Prompt boundaries align long-open per-reply duration and usage despite repeated text or identical timestamps. If the transcript window cannot be matched and the newest reply still needs metadata, one full read uses the same prompt alignment and preserves live timing.",
       "origins": [
         "92349d532",
         "23831d93b",
         "af51be137",
+        "75a1f88bf",
         "worktree-2026-10-20"
       ],
       "paths": [

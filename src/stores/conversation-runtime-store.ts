@@ -5052,10 +5052,22 @@ export const useConversationRuntimeStore = create<ConversationRuntimeStore>()((
           dbConversationId,
           boundaryIndex != null ? { fromIndex: boundaryIndex } : undefined
         )
-          .then((parsed) => {
+          .then(function applyMetadata(
+            parsed: DbConversationDetail,
+            beforeFullRead?: ConversationRuntimeSession
+          ): void | Promise<void> {
             if (cancelled) return
             const cur = get().byConversationId.get(runtimeId)
             if (!cur || cur.localTurns.length === 0) return
+            // Apply a full read only to the session snapshot that requested it.
+            if (
+              beforeFullRead &&
+              (cur !== beforeFullRead ||
+                isWindowedDetail(parsed) ||
+                !parseHoldsTheLatestRound(parsed.turns, cur.localTurns))
+            ) {
+              return
+            }
             if (cur.syncState === "awaiting_persist") {
               scheduleNext(attempt)
               return
@@ -5085,8 +5097,8 @@ export const useConversationRuntimeStore = create<ConversationRuntimeStore>()((
             // the turn patches entirely (session stats are still safe: they
             // describe the full transcript regardless of the window).
             //
-            // LEGACY response (old server, or no boundary was captured): the
-            // full parse, cut below.
+            // FULL response (old server, no boundary, or the fallback below):
+            // use the same alignment for the full transcript.
             const responseWindowed = isWindowedDetail(parsed)
             const boundaryHash = cur.batchBoundaryPrefixHash
             const windowVerified =
@@ -5094,7 +5106,7 @@ export const useConversationRuntimeStore = create<ConversationRuntimeStore>()((
               boundaryHash != null &&
               parsed.turns_offset === boundaryIndex &&
               parsed.prefix_hash === boundaryHash
-            // A legacy response is the whole transcript. Cut it at the batch
+            // A full response is the whole transcript. Cut it at the batch
             // boundary too, so it opens where `localTurns` do, exactly like
             // the window would: counting history replies alone leaves the
             // prompt of a viewer batch whose echo deduped against `detail`
@@ -5139,8 +5151,7 @@ export const useConversationRuntimeStore = create<ConversationRuntimeStore>()((
             // disk yet and a later round can verify. Every other mismatch is
             // permanent for this batch — the boundary hash is absent (captured
             // under a legacy detail) or the prefix was rewritten at the same
-            // offset (compaction) — and patches stay `[]` however long we
-            // poll, so five reparses would buy nothing.
+            // offset (compaction) — use one full read if metadata is missing.
             const windowUnverifiableForGood =
               responseWindowed &&
               !windowVerified &&
@@ -5159,6 +5170,9 @@ export const useConversationRuntimeStore = create<ConversationRuntimeStore>()((
                 billingUsage: parsed.billing_usage,
               })
             }
+
+            // A full read is the last attempt for an unverifiable window.
+            if (beforeFullRead) return
 
             // How far behind the transcript still is, judged on the NEWEST
             // local reply — read from the STORE, not from this round's
@@ -5193,11 +5207,19 @@ export const useConversationRuntimeStore = create<ConversationRuntimeStore>()((
                 ? undefined
                 : after?.localTurns[lastLocalAssistantIndex]
             if (
+              after &&
               newest != null &&
               (newest.usage == null || newest.completed_at == null)
             ) {
+              if (windowUnverifiableForGood) {
+                return getFolderConversation(dbConversationId)
+                  .then((full) => applyMetadata(full, after))
+                  .catch(() => {
+                    // Leave the live reply visible if its one full read fails.
+                  })
+              }
               if (newest.completed_at == null) {
-                if (!windowUnverifiableForGood) scheduleNext(attempt)
+                scheduleNext(attempt)
               } else if (newest.usage == null && usageOnlyRounds < 1) {
                 usageOnlyRounds += 1
                 scheduleNext(attempt)

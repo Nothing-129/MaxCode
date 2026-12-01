@@ -116,6 +116,76 @@ describe("MaxCode: mobile recovery keeps prompt identity and accounting", () => 
     expect(patches.every((patch) => patch.source_turn_id == null)).toBe(true)
   })
 
+  it("reads the full transcript once after a mismatch and keeps live timing and reply boundaries", async () => {
+    const localTurns = [
+      user("live-u1"),
+      assistant("live-a1", 750),
+      user("live-u2"),
+      { ...assistant("live-a2"), duration_ms: undefined },
+    ]
+    useConversationRuntimeStore.setState({
+      byConversationId: new Map([
+        [
+          ID,
+          {
+            ...session(),
+            localTurns,
+            historyAssistantBaseline: 1,
+            batchBoundaryIndex: 2,
+            batchBoundaryPrefixHash: "captured",
+          },
+        ],
+      ]),
+    })
+
+    const billed = (id: string, duration: number, input: number) => ({
+      ...assistant(id, duration),
+      completed_at: at,
+      usage: {
+        input_tokens: input,
+        output_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      },
+    })
+    read
+      .mockResolvedValueOnce({
+        ...detail([user("wrong-u"), billed("wrong-a", 9999, 9999)]),
+        turns_offset: 2,
+        turns_total: 4,
+        prefix_hash: "after-compaction",
+      })
+      .mockResolvedValueOnce(
+        detail([
+          user("old-u"),
+          billed("old-a", 9000, 900),
+          user("p-u1"),
+          billed("p-a1", 1000, 10),
+          user("p-u2"),
+          billed("p-a2-thinking", 4000, 40),
+          billed("p-a2-answer", 500, 5),
+        ])
+      )
+
+    actions().syncTurnMetadata(20, ID)
+    await vi.advanceTimersByTimeAsync(40_000)
+
+    expect(read.mock.calls).toEqual([[20, { fromIndex: 2 }], [20]])
+    const turns = session().localTurns
+    expect(turns.map((turn) => turn.blocks)).toEqual(
+      localTurns.map((turn) => turn.blocks)
+    )
+    expect(turns[1]).toMatchObject({
+      duration_ms: 750,
+      usage: { input_tokens: 10 },
+    })
+    expect(turns[3]).toMatchObject({
+      completed_at: at,
+      duration_ms: 4500,
+      usage: { input_tokens: 45 },
+    })
+  })
+
   it("keeps a repeated pending prompt until every round exists on disk during snapshot recovery", async () => {
     actions().appendOptimisticTurn(ID, user("wire-u1"), "first")
     actions().setLiveMessage(ID, live("first-reply"), true)
