@@ -223,8 +223,11 @@ describe("MaxCode: provisional conversation titles", () => {
     expect(label).toHaveClass("max-w-full", "truncate")
     expect(label?.parentElement).toHaveClass(
       "inset-x-2",
-      "md:inset-x-28",
-      "md:flex-row"
+      "min-w-0",
+      "md:static",
+      "md:flex-1",
+      "md:flex-row",
+      "md:justify-start"
     )
     const menu = label?.nextElementSibling
     expect(menu).toHaveAttribute("aria-haspopup", "menu")
