@@ -5165,10 +5165,9 @@ export const useConversationRuntimeStore = create<ConversationRuntimeStore>()((
             // patches, so a value an earlier round already pinned counts as
             // covered (first-write-wins).
             //
-            // NOTHING at all (no usage, no completion time): the parse either
-            // does not hold that reply yet, or holds it UNFINALIZED — deepseek
-            // attaches both from the single `turn/end` record, which can land
-            // several frames after the reply's text. That is also the state
+            // A missing completion time can mean the reply is not on disk
+            // or its end marker has not been flushed, even if usage arrived.
+            // An incomplete transcript is also the state
             // that withholds `source_turn_id` from EVERY reply of the batch
             // (see `idIsPlaceable`), i.e. what leaves the earlier replies'
             // "fork from here" greyed out as "not ready yet" — so it gets the
@@ -5193,10 +5192,13 @@ export const useConversationRuntimeStore = create<ConversationRuntimeStore>()((
               lastLocalAssistantIndex === undefined
                 ? undefined
                 : after?.localTurns[lastLocalAssistantIndex]
-            if (newest != null && newest.usage == null) {
+            if (
+              newest != null &&
+              (newest.usage == null || newest.completed_at == null)
+            ) {
               if (newest.completed_at == null) {
                 if (!windowUnverifiableForGood) scheduleNext(attempt)
-              } else if (usageOnlyRounds < 1) {
+              } else if (newest.usage == null && usageOnlyRounds < 1) {
                 usageOnlyRounds += 1
                 scheduleNext(attempt)
               }

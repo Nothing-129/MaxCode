@@ -6897,11 +6897,13 @@
     {
       "id": "history.codex-semantic-mcp",
       "category": "runtime",
-      "description": "Restore Codex code-mode MCP history through existing tool blocks and conservative call correlation, preserving MaxCode model billing, elapsed time, native subagent identity and injected-context filtering without replacing the message layout.",
+      "description": "Restore Codex code-mode MCP history through existing tool blocks and conservative call correlation, preserving MaxCode model billing, elapsed time, native subagent identity and injected-context filtering without replacing the message layout. Replies restored from Codex response items keep their per-round model for billing when a session uses multiple models.",
       "origins": [
         "a04fe077",
         "1edca458",
-        "worktree-2026-09-11"
+        "worktree-2026-09-11",
+        "57ae8081a",
+        "worktree-2026-12-01"
       ],
       "paths": [
         "src-tauri/src/parsers/codex.rs",

@@ -52,6 +52,10 @@ describe("MaxCode contract: backend Codex MCP history recovery", () => {
 
   it("retains MaxCode billing, elapsed time and injected-context filtering", () => {
     expect(production).toContain("model: model.clone()")
+    expect(production).toContain("model: pending.model")
+    expect(parser).toContain(
+      "fn each_round_keeps_its_own_usage_when_its_reply_is_held_back()"
+    )
     expect(production).toContain(
       "backfill_turn_durations(&mut turns, turn_starts)"
     )

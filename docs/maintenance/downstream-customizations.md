@@ -450,7 +450,7 @@ Electron 从 Finder 启动时恢复登录 shell 的 PATH，并兜底标准 Node 
 
 | 领域 | 功能及保留项 | 保护项 |
 | --- | --- | --- |
-| Codex 历史 | 恢复 MCP 工具身份与结果；保留现有卡片、费用、耗时和上下文过滤 | `history.codex-semantic-mcp` |
+| Codex 历史 | 恢复 MCP 工具身份与结果；保留现有卡片、费用、耗时和上下文过滤。重新打开切换过模型的会话时，补读出的回复仍用各轮实际模型计费 | `history.codex-semantic-mcp` |
 | 工作树导入 | 同批导入也归属仓库，拒绝循环/悬空/多层父节点，保留当前侧栏分组 | `history.import-worktree-grouping` |
 | Claude | 0.75.1 分叉定位、压缩历史和实时摘要；沿用现有分隔线及回复折叠 | `history.claude-compaction-compatible` |
 | 运行时 | Pi 历史、Cline 解析、进程回收、Antigravity 登录、Pi MCP 扩展配置；保留扩展字段与现有界面 | `agents.functional-upstream-runtime` |
