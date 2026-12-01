@@ -2925,39 +2925,15 @@ pub fn get_agent_meta(agent_type: AgentType) -> AcpAgentMeta {
             supports_mcp: true,
             name: "ZCode",
             description: "Official ZCode runtime via the community ACP bridge",
-            // Validated end to end on Windows with ZCode CLI 0.16.9 and bridge
-            // 0.69.2. The bridge requires an existing official ZCode
-            // installation; zcode::resolve_runtime supplies explicit Node/CLI
-            // paths. Codeg owns history through its ACP transcript in this
-            // phase.
-            //
-            // Bridge 0.72.0 keeps everything codeg's launch and session handling
-            // rely on: `dist/cli.js`, the runtime selection (Bun re-exec unless
-            // `ZCODE_ACP_RUNTIME=node`) and the backend resolver are
-            // byte-identical to 0.69.2's, and `initialize` answers the same
-            // apart from the version. The mode gate still works as codeg drives
-            // it (`set_mode`, then `set_config_option("mode")` echoing the
-            // mode), and fork, attachments and MCP forwarding are unchanged.
-            // Since 0.69.3 a new session's placeholder reports the configured
-            // initial mode (the bridge config's `session.mode`, then
-            // `ZCODE_ACP_MODE`, else `yolo`) where it reported `yolo`
-            // regardless; codeg's gate confirms its own choice either way.
-            // 0.72.0 adds `usage` and `turnMs` to the `_zcode/turnState`
-            // notification that ends a turn, which codeg does not read. The
-            // rest (quota cards, CLIProxy, sandbox pacing when a workspace arms
-            // the sandbox) is opt-in and outside what codeg drives.
-            // Reviewed e2961c264 / a7cd74b18: 0.75 makes the sandbox opt-in
-            // and adds replay message IDs; 0.76.2 needs no new wire adaptation.
-            // Retain native turn metrics and the reviewed model-catalog repair.
-            // 0.82.0 (6b14e28ef) keeps these wire contracts and adds steering
-            // without promptRequired. Keep ZCode on pull feedback; history
-            // remains ACP-native with upstream runtime discovery.
+            // The bridge uses the installed official CLI. Launch supplies the
+            // discovered CLI and compatible Node, and history stays in ACP.
+            // 0.96.4 retains the mode gate and per-prompt usage. Since 0.96.3,
+            // failed prompts can answer end_turn without usage after streaming
+            // a notice; PromptOutcome maps that to refusal. 0.96.1 adds the
+            // Arch zcode-bin entry to the Linux desktop discovery path.
             distribution: AgentDistribution::Npx {
-                // 0.83.3 retains the William ACP runtime and transcript path.
-                // Filtered session/title lookup and Start Plan authentication
-                // are handled by the bridge, not local SQLite compatibility.
-                version: "0.83.3",
-                package: "zcode-acp-server@0.83.3",
+                version: "0.96.4",
+                package: "zcode-acp-server@0.96.4",
                 cmd: "zcode-acp-server",
                 args: &["server"],
                 env: &[],
@@ -3259,8 +3235,8 @@ mod tests {
     fn registry_pins_current_acp_agent_versions() {
         assert_npx_version(
             AgentType::Zcode,
-            "0.83.3",
-            "zcode-acp-server@0.83.3",
+            "0.96.4",
+            "zcode-acp-server@0.96.4",
             Some("22.0.0"),
         );
         assert_npx_version(

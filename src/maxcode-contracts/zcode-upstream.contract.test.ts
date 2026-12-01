@@ -34,6 +34,7 @@ describe("MaxCode contract: upstream ZCode integration", () => {
     )
     for (const name of [
       "zcode_terminal_metrics_reach_history_once_before_turn_complete",
+      "zcode_bridge_failure_reaches_live_status_and_history",
       "zcode_cancel_keeps_the_late_tail_in_its_reply_and_bills_no_other_prompt",
       "zcode_a_prompt_held_over_several_windows_totals_them_on_codegs_clock",
     ])
@@ -42,7 +43,7 @@ describe("MaxCode contract: upstream ZCode integration", () => {
 
   it("uses the upstream bridge and ACP history instead of a native SQLite parser", () => {
     const registry = read("src-tauri/src/acp/registry.rs")
-    expect(registry).toContain('package: "zcode-acp-server@0.83.3"')
+    expect(registry).toContain('package: "zcode-acp-server@0.96.4"')
     expect(registry).toContain('AgentType::Zcode => "codeg-zcode-acp"')
     expect(read("src-tauri/src/models/agent.rs")).toContain(
       "matches!(self, AgentType::Custom(_) | AgentType::Zcode)"

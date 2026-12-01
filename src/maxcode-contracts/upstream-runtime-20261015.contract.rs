@@ -11,7 +11,7 @@ fn reviewed_pins_leave_unreviewed_agents_and_runtime_gates_alone() {
         (AgentType::Grok, "1.0.77", "20.0.0"),
         (AgentType::Pi, "0.0.34", "22.0.0"),
         (AgentType::DeepSeek, "0.9.0", "22.0.0"),
-        (AgentType::Zcode, "0.83.3", "22.0.0"),
+        (AgentType::Zcode, "0.96.4", "22.0.0"),
     ] {
         let AgentDistribution::Npx {
             version,

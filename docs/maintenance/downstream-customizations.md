@@ -265,7 +265,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 操作按钮颜色 | 发送、两种运行中停止和正常更新按钮恢复统一使用 `#216AE4`，深浅色一致，白色图标及 90% 不透明度悬停；停止保留方块图标与无障碍标签，保留禁用与错误状态 | `worktree-2026-09-18`、`worktree-2026-09-26`、`worktree-2026-10-11`、`worktree-2026-10-12`、`worktree-2026-10-13` | `appearance.send-button-brand-color` |
 | 六种智能体上游适配 | Codex 1.12 / Claude 0.78 协议与推荐值、Grok 1.0.30、DeepSeek 代际恢复、草稿与连接提示、临时目录及缓存迁移；保留现有布局、计时和独立 CLI 自动更新 | `39506eb5`、`bd9b6038`、`d74eec45`、`b84e76c6`、`50fff85f`、`51ded76b`、`86b4bb7a`、`e4c38963`、`594024db`、`worktree-2026-09-17` | `agents.six-agent-upstream-20260917` |
 | 智能体维护范围 | 设置、选择器、旧缓存与自动更新保留七种（新增 ZCode），隐藏自定义新增入口 | `worktree-2026-09-17`、`feat/zcode-agent` | `agents.maintained-catalog` |
-| ZCode 智能体 | 上游 `zcode-acp-server@0.72.0` 集成，官方 CLI 与兼容 Node 发现、显式路径校验、模式确认、MCP 转发与独立 ACP 会话记录；不读取原生 SQLite 历史，不恢复旧模型/模式适配 | `610b2a36d` 至 `d08c488a1`、`worktree-2026-10-20` | `agents.zcode-upstream-20261020` |
+| ZCode 智能体 | 跟随上游 `zcode-acp-server@0.96.4`，支持 Arch `zcode-bin` 发现。桥接器发出失败通知且回合结束时没有用量，MaxCode 将该回合标为失败并保留通知。模式和模型走原生 ACP 配置，会话历史与 MCP 继续使用现有入口 | `610b2a36d` 至 `d08c488a1`、`worktree-2026-10-20`、`71e8618fc` | `agents.zcode-upstream-20261020` |
 | 科学技能状态 | 保留历史智能体状态，同时为维护范围内有技能目录的 Grok、DeepSeek、Antigravity 补齐状态行；ZCode 跟随上游不声明共享技能目录；不引入其他智能体的新入口 | `45b9a7ec`、`b66f35eb`、`worktree-2026-09-23` | `skills.science-maintained-status` |
 | 会话代码块 | 标题与正文统一中性底色、无中间分隔线，缩小语言标签和操作图标；适配深色与工作区背景 | `worktree-2026-09-16` | `chat.unified-code-card` |
 | 工具卡片 | 带 `query` 参数的 MCP 调用保留真实工具名；仅在标题/类型明确为网页搜索（含 Codex `web search`/`open page`/`find in page`）时归类为 WebSearch，普通 `kind: "search"` 仍为本地 grep | `fc8cad0c`、`a47c68a9`、`worktree-2026-09-14` | `chat.query-bearing-mcp-names` |

@@ -11197,6 +11197,7 @@ struct TurnOutputProbe {
     /// stopped it, as the text an empty turn is then explained by (see
     /// [`EmptyTurnCause::HookStopped`] and [`hook_stop_notice_text`]).
     hook_stop: Option<String>,
+    zcode_outcome: crate::acp::zcode_turn::PromptOutcome,
 }
 
 impl TurnOutputProbe {
@@ -11212,6 +11213,15 @@ impl TurnOutputProbe {
             self.saw_agent_output = true;
         } else {
             self.saw_metadata_update = true;
+        }
+        if agent_type == AgentType::Zcode {
+            if let SessionUpdate::AgentMessageChunk(ContentChunk {
+                content: ContentBlock::Text(text),
+                ..
+            }) = update
+            {
+                self.zcode_outcome.note_text(&text.text);
+            }
         }
     }
 
@@ -12387,7 +12397,13 @@ async fn run_conversation_loop(
                                 )
                                 .await;
                             }
-                            let reason = response.stop_reason;
+                            let reason = if agent_type == AgentType::Zcode {
+                                probe
+                                    .zcode_outcome
+                                    .stop_reason(response.stop_reason, response.meta.as_ref())
+                            } else {
+                                response.stop_reason
+                            };
                             if !tracked_terminal_tool_calls.is_empty() {
                                 poll_tracked_terminal_tool_calls(
                                     terminal_runtime.as_ref(),

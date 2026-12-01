@@ -267,6 +267,40 @@ impl CustomLoop {
 }
 
 #[tokio::test]
+async fn zcode_bridge_failure_reaches_live_status_and_history() {
+    let home = tempfile::tempdir().unwrap();
+    let home_str = home.path().to_string_lossy().into_owned();
+    temp_env::async_with_vars([("CODEG_HOME", Some(home_str.as_str()))], async {
+        let notice = "[请求被模型服务商的内容安全检查拦截：请求被拒绝，请调整内容重试，或新开会话继续。]";
+        let mut lp = CustomLoop::start_for(
+            AgentType::Zcode,
+            vec![
+                vec![custom_text("[网络异常，正在重试 (2/6)…]"), custom_text(notice)],
+                vec![custom_text("A complete reply."), custom_text(notice)],
+                vec![custom_text("A fresh reply.")],
+            ],
+        )
+        .await;
+        lp.run_turn("blocked prompt", notice).await;
+        assert!(matches!(lp.seen.last(), Some(AcpEvent::TurnComplete { stop_reason, .. }) if stop_reason == "refusal"));
+        lp.run_turn("completed prompt with a blocked follow-up", notice).await;
+        lp.run_turn("next prompt", "A fresh reply.").await;
+        let reasons: Vec<_> = lp.seen.iter().filter_map(|event| match event {
+            AcpEvent::TurnComplete { stop_reason, .. } => Some(stop_reason.as_str()),
+            _ => None,
+        }).collect();
+        assert_eq!(reasons, ["refusal", "end_turn", "end_turn"]);
+        let transcript = crate::acp_transcript::read_transcript("codeg-zcode-acp", "s1");
+        let persisted: Vec<_> = transcript.entries.iter()
+            .filter(|entry| entry.k == crate::acp_transcript::EntryKind::TurnEnd)
+            .map(|entry| entry.p["stopReason"].as_str().unwrap())
+            .collect();
+        assert_eq!(persisted, reasons);
+        lp.shutdown().await;
+    }).await;
+}
+
+#[tokio::test]
 async fn zcode_terminal_metrics_reach_history_once_before_turn_complete() {
     use crate::parsers::AgentParser as _;
     let home = tempfile::tempdir().unwrap();

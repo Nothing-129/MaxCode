@@ -10,7 +10,7 @@ describe("reviewed October 26 agent updates", () => {
       "grok@1.0.77",
       "pi-acp@0.0.34",
       "deepseek-acp@0.9.0",
-      "zcode-acp-server@0.83.3",
+      "zcode-acp-server@0.96.4",
       "agy-acp-server-1.4.5",
     ])
       expect(registry).toContain(pkg)

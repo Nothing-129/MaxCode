@@ -76,7 +76,7 @@ describe("selected November upstream preserves MaxCode behavior", () => {
     for (const pin of [
       "claude-agent-acp@0.109.0",
       "codex-acp@2.8.0",
-      "zcode-acp-server@0.83.3",
+      "zcode-acp-server@0.96.4",
     ]) {
       expect(registry).toContain(pin)
     }

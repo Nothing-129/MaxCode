@@ -2605,7 +2605,7 @@
     {
       "id": "agents.zcode-upstream-20261020",
       "category": "runtime",
-      "description": "ZCode follows the upstream community zcode-acp-server 0.72.0 integration: discover official runtime and compatible Node, honor explicit absolute/PATH overrides, confirm a new session mode, forward MCP and record separate ACP history. Remove all prior MaxCode-specific SQLite history, alias migration, model normalization and default-disabled behavior, while keeping structured auto-titles through supports_dedicated_auto_title like the other maintained CLI agents. Electron and the seven-agent catalog remain the host boundaries. Negotiated images and resources, canonical cache usage, summed busy windows per prompt, and cancellation tails stay in one reply without billing another prompt.",
+      "description": "ZCode follows the upstream community zcode-acp-server integration (currently 0.96.4): discover official runtime and compatible Node, honor explicit absolute/PATH overrides, confirm a new session mode, forward MCP and record separate ACP history. Remove all prior MaxCode-specific SQLite history, alias migration, model normalization and default-disabled behavior, while keeping structured auto-titles through supports_dedicated_auto_title like the other maintained CLI agents. Electron and the seven-agent catalog remain the host boundaries. Negotiated images and resources, canonical cache usage, summed busy windows per prompt, and cancellation tails stay in one reply without billing another prompt. Recognize Arch zcode-bin, and record a bridge failure notice with a bare end_turn and no usage as a refusal while preserving a completed reply when only its held follow-up was blocked.",
       "origins": [
         "610b2a36d",
         "67d257faf",
@@ -2620,7 +2620,8 @@
         "899a77dfd",
         "546605db5",
         "a6f30fae5",
-        "ace77d678"
+        "ace77d678",
+        "71e8618fc"
       ],
       "paths": [
         "src-tauri/src/acp/zcode.rs",
