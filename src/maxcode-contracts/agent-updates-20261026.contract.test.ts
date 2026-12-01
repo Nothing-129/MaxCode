@@ -25,9 +25,7 @@ describe("reviewed October 26 agent updates", () => {
     expect(connections.match(/!conn\.remoteControl\.at_startup/g)).toHaveLength(
       2
     )
-    expect(source("src-tauri/src/acp/manager.rs")).toContain(
-      "!info.at_startup"
-    )
+    expect(source("src-tauri/src/acp/manager.rs")).toContain("!info.at_startup")
     const shell = source("src/components/chat/conversation-shell.tsx")
     expect(shell).toContain("<RemoteControlStrip")
     expect(shell).not.toContain("<AsyncTaskStrip")
