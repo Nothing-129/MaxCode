@@ -315,7 +315,17 @@ it("uses the completion badge instead of a blue dot outside the completed shelf"
       </NextIntlClientProvider>
     )
     expect(container.querySelector("[data-unread-dot]")).toBeNull()
-    expect(screen.getAllByText(en.Folder.sidebar.lab.done)).toHaveLength(2)
+    for (const title of screen.getAllByText(conversation.title!)) {
+      const icon = title.nextElementSibling
+      expect(icon).toHaveClass("size-3.5")
+      expect(icon).not.toHaveClass("opacity-60")
+    }
+    const doneLabels = screen.getAllByText(en.Folder.sidebar.lab.done)
+    expect(doneLabels).toHaveLength(2)
+    for (const label of doneLabels) {
+      expect(label.parentElement).toHaveClass("text-[#52C41A]", "font-medium")
+      expect(label.previousElementSibling).toHaveClass("lucide-circle-check")
+    }
     expect(screen.getByText("2m")).toBeVisible()
     act(() => useConversationUnreadStore.getState().setViewed([9003, 9004]))
     expect(screen.queryByText(en.Folder.sidebar.lab.done)).toBeNull()
@@ -330,7 +340,7 @@ it("shows the running label between the animated indicator and the fixed-width t
   const now = Date.parse("2026-11-24T10:02:00Z")
   vi.setSystemTime(now)
   try {
-    const { container } = render(
+    render(
       <NextIntlClientProvider locale="en" messages={en}>
         <LabRow
           c={
@@ -359,9 +369,8 @@ it("shows the running label between the animated indicator and the fixed-width t
     const timer = screen.getByText("01:19")
     expect(timer).toHaveClass("tabular-nums")
     expect(timer.parentElement).toHaveClass(
-      "text-sky-600",
-      "dark:text-sky-400",
-      "font-normal",
+      "text-[#1677FF]",
+      "font-medium",
       "gap-1.5"
     )
     expect(timer.closest("[class*='group-hover/row:invisible']")).toBeNull()
@@ -371,20 +380,76 @@ it("shows the running label between the animated indicator and the fixed-width t
     expect(
       screen.queryByRole("button", { name: en.Folder.sidebar.lab.finish })
     ).toBeNull()
-    expect(
-      container.querySelector('canvas[data-orb-state="breathing"]')
-    ).toHaveAttribute("aria-hidden", "true")
     const label = screen.getByText(en.Folder.sidebar.lab.working)
     expect(label).toBeVisible()
     expect(label).not.toHaveClass("sr-only")
-    expect(label.previousElementSibling).toHaveAttribute(
-      "data-orb-state",
-      "breathing"
+    expect(label.previousElementSibling).toHaveAttribute("aria-hidden", "true")
+    expect(label.previousElementSibling).toHaveClass(
+      "motion-safe:animate-spin",
+      "border-t-current",
+      "border-current/25"
     )
     expect(label.nextElementSibling).toBe(timer)
     act(() => vi.advanceTimersByTime(1000))
     expect(timer).toHaveTextContent("01:20")
   } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("times an unopened automation conversation and clears its clock at completion", () => {
+  const workspace = useAppWorkspaceStore.getState()
+  const unread = useConversationUnreadStore.getState()
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date("2026-11-24T10:02:00Z"))
+  const conversation = {
+    id: 9007,
+    title: "Scheduled conversation",
+    kind: "chat",
+    agent_type: "codex",
+    status: "in_progress",
+    created_at: "2026-11-24T08:00:00Z",
+    updated_at: "2026-11-24T10:01:50Z",
+    automation_started_at: "2026-11-24T10:00:31Z",
+  } as DbConversationSummary
+  useAppWorkspaceStore.setState({
+    conversations: [conversation],
+    conversationsLoading: false,
+  })
+  try {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ConversationLab />
+      </NextIntlClientProvider>
+    )
+    const label = screen.getByText(en.Folder.sidebar.lab.working, {
+      selector: "span",
+    })
+    const timer = screen.getByText("01:29")
+    expect(label.nextElementSibling).toBe(timer)
+    act(() => vi.advanceTimersByTime(1000))
+    expect(timer).toHaveTextContent("01:30")
+
+    act(() => {
+      workspace.updateConversationLocal(conversation.id, {
+        status: "pending_review",
+      })
+    })
+    expect(timer).not.toBeInTheDocument()
+    act(() => {
+      workspace.updateConversationLocal(conversation.id, {
+        status: "in_progress",
+      })
+    })
+    expect(
+      screen.getByText(en.Folder.sidebar.lab.working, { selector: "span" })
+        .nextElementSibling
+    ).toBeNull()
+  } finally {
+    act(() => {
+      useAppWorkspaceStore.setState(workspace)
+      useConversationUnreadStore.setState(unread)
+    })
     vi.useRealTimers()
   }
 })
@@ -464,6 +529,12 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
     expect(
       Array.from(container.querySelectorAll("summary"), (s) => s.textContent)
     ).toEqual([en.Folder.sidebar.lab.running + "2"])
+    const current = container.querySelector('button[aria-current="page"]')
+    expect(current?.parentElement).toHaveClass(
+      "before:bg-blue-600",
+      "bg-blue-500/10"
+    )
+    expect(current?.parentElement).not.toHaveClass("hover:bg-interaction-hover")
     expect(screen.getByText("Thread 1").closest("details")).toBeNull()
     const unread = useConversationUnreadStore.getState()
     try {
@@ -482,11 +553,23 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
       ])
       expect(completed).toHaveClass("font-semibold")
       expect(completed.parentElement).toHaveAttribute("open")
-      expect(running).toHaveClass(
-        "bg-sidebar-accent/60",
-        "font-semibold",
-        "text-sidebar-foreground"
+      expect(running).toHaveClass("bg-blue-500/10", "dark:text-blue-200")
+      expect(running.querySelector(".lucide-activity")).toHaveAttribute(
+        "aria-hidden",
+        "true"
       )
+      expect(completed).toHaveClass(
+        "bg-emerald-500/10",
+        "dark:text-emerald-200"
+      )
+      expect(completed.querySelector(".lucide-circle-check")).toHaveAttribute(
+        "aria-hidden",
+        "true"
+      )
+      fireEvent.click(completed)
+      expect(completed.parentElement).not.toHaveAttribute("open")
+      expect(completed.querySelector(".lucide-circle-check")).toBeVisible()
+      fireEvent.click(completed)
       expect(running.parentElement).toHaveClass("mb-2")
       expect(screen.getByText("Thread 1").closest("details")).toBe(
         completed.parentElement
@@ -607,6 +690,7 @@ it("opens running and shows the empty settled shelf on mobile", () => {
       selector: "summary",
     })
     expect(finished).toHaveTextContent(en.Folder.sidebar.lab.finished + "0")
+    expect(finished.querySelector(".lucide-archive")).toBeVisible()
     expect(finished.closest("details")).not.toHaveAttribute("open")
     act(() => {
       useAppWorkspaceStore

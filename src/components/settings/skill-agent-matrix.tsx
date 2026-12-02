@@ -520,16 +520,16 @@ export function SkillAgentMatrix({
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="h-full flex flex-col min-h-0 min-w-0">
+      <div className="@container/matrix h-full flex flex-col min-h-0 min-w-0">
         {/* Toolbar: search + everything menu. */}
-        <div className="flex items-center gap-2 pb-3">
+        <div className="flex flex-wrap items-center gap-2 pb-3">
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={searchPlaceholder ?? t("searchPlaceholder")}
-            className="max-w-xs"
+            className="min-w-0 max-w-xs flex-[1_1_10rem]"
           />
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ms-auto flex max-w-full flex-wrap items-center gap-2">
             {toolbarActions}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -570,7 +570,7 @@ export function SkillAgentMatrix({
               <thead className="sticky top-0 z-20 bg-card">
                 <tr>
                   {/* Corner: select-all + everything menu. */}
-                  <th className="sticky left-0 z-10 bg-card border-b border-r px-2 py-2 text-left align-middle min-w-[16.25rem]">
+                  <th className="min-w-[16.25rem] max-w-[16.25rem] bg-card border-b border-e px-2 py-2 text-start align-middle @lg/matrix:sticky @lg/matrix:start-0 @lg/matrix:z-10">
                     <div className="flex items-center gap-2">
                       <Checkbox
                         checked={
@@ -653,7 +653,7 @@ export function SkillAgentMatrix({
                         {/* Sticky row header. */}
                         <th
                           scope="row"
-                          className="sticky left-0 z-10 bg-card border-r px-2 py-1.5 text-left font-normal min-w-[16.25rem]"
+                          className="min-w-[16.25rem] max-w-[16.25rem] bg-card border-e px-2 py-1.5 text-start font-normal @lg/matrix:sticky @lg/matrix:start-0 @lg/matrix:z-10"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <Checkbox
@@ -764,7 +764,7 @@ export function SkillAgentMatrix({
 
         {/* Bulk action bar. */}
         {selectedVisibleIds.length > 0 && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
             <span className="text-sm font-medium">
               {t("bulk.selected", { count: selectedVisibleIds.length })}
             </span>
@@ -797,7 +797,7 @@ export function SkillAgentMatrix({
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ms-auto flex max-w-full flex-wrap items-center gap-2">
               {bulkActions?.(selectedVisibleIds)}
               <Button
                 size="sm"

@@ -849,6 +849,11 @@ impl AutomationEngine {
                         binding.sent = true;
                     }
                 }
+                // A reused chat may have been idle at the initial upsert. Now its
+                // running summary can carry the start time for this run.
+                if reuse.is_some() {
+                    emit_conversation_upsert(&self.emitter, &self.db.conn, conversation_id).await;
+                }
                 Ok(())
             }
             Err(e) => {

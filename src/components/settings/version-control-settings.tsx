@@ -132,7 +132,7 @@ function AccountRow({
   t: ReturnType<typeof useTranslations<"VersionControlSettings">>
 }) {
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-3 border-b py-2.5">
+    <div className="@container/account flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b py-2.5">
       {/* Having an avatar URL is not the same as being able to load it, so the
           initial is a fallback the primitive keeps mounted until the image
           actually decodes — not an else-branch for a missing URL. GitLab hands
@@ -149,7 +149,7 @@ function AccountRow({
         </AvatarFallback>
       </Avatar>
 
-      <div className="flex-1 min-w-0 space-y-1">
+      <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium truncate">
             {account.username}
@@ -171,7 +171,7 @@ function AccountRow({
         </div>
       </div>
 
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex max-w-full basis-full flex-wrap items-center gap-1 @xl/account:basis-auto">
         <Button
           size="xs"
           variant="ghost"
@@ -202,6 +202,7 @@ function AccountRow({
           size="xs"
           variant="ghost"
           className="text-destructive hover:text-destructive"
+          aria-label={t("removeAccount")}
           onClick={() => onRemove(account)}
         >
           <Trash2 className="h-3 w-3" />
@@ -432,7 +433,10 @@ export function VersionControlSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div data-settings-page="" className="w-full space-y-4 p-3 md:p-4">
+      <div
+        data-settings-page="version-control"
+        className="w-full space-y-4 p-3 md:p-4"
+      >
         <section className="space-y-1">
           <div className="settings-help-heading flex items-center gap-1">
             <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
@@ -449,84 +453,90 @@ export function VersionControlSettings() {
             <h2 className="text-sm font-semibold">{t("gitTitle")}</h2>
           </div>
 
-          <div className="rounded-md border bg-muted/20 px-3 py-3 text-xs space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                {gitInfo?.installed ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
-                    <span className="text-green-600 dark:text-green-400 font-medium">
-                      {t("gitDetected")}
+          <div data-settings-panel="" className="space-y-3">
+            <div className="text-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  {gitInfo?.installed ? (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
+                      <span className="text-green-600 dark:text-green-400 font-medium">
+                        {t("gitDetected")}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="h-3.5 w-3.5 text-destructive" />
+                      <span className="text-destructive font-medium">
+                        {t("gitNotFound")}
+                      </span>
+                    </>
+                  )}
+                  {gitInfo?.version && (
+                    <span className="text-muted-foreground">
+                      {gitInfo.version}
                     </span>
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="h-3.5 w-3.5 text-destructive" />
-                    <span className="text-destructive font-medium">
-                      {t("gitNotFound")}
-                    </span>
-                  </>
-                )}
-                {gitInfo?.version && (
-                  <span className="text-muted-foreground">
-                    {gitInfo.version}
-                  </span>
+                  )}
+                </div>
+                {!editingPath && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="text-xs"
+                    onClick={() => setEditingPath(true)}
+                  >
+                    {t("customGitPath")}
+                  </Button>
                 )}
               </div>
-              {!editingPath && (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className="text-xs"
-                  onClick={() => setEditingPath(true)}
-                >
-                  {t("customGitPath")}
-                </Button>
+              {gitInfo?.path && (
+                <p className="text-muted-foreground">
+                  {t("gitPath")}: {gitInfo.path}
+                </p>
               )}
             </div>
-            {gitInfo?.path && (
-              <p className="text-muted-foreground">
-                {t("gitPath")}: {gitInfo.path}
-              </p>
+
+            {editingPath && (
+              <div className="space-y-2">
+                <div className="flex items-center gap-1">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    {t("customGitPath")}
+                  </label>
+                  <SettingsHelp label={t("customGitPath")}>
+                    {t("customGitPathHint")}
+                  </SettingsHelp>
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    value={customPath}
+                    onChange={(e) => setCustomPath(e.target.value)}
+                    placeholder={t("customGitPathPlaceholder")}
+                    className="flex-1"
+                    autoFocus
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleCancelEdit}
+                    disabled={savingGit}
+                  >
+                    {t("removeCancel")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={handleSaveGit}
+                    disabled={savingGit}
+                  >
+                    {savingGit ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      t("save")
+                    )}
+                  </Button>
+                </div>
+              </div>
             )}
           </div>
-
-          {editingPath && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-1">
-                <label className="text-xs font-medium text-muted-foreground">
-                  {t("customGitPath")}
-                </label>
-                <SettingsHelp label={t("customGitPath")}>
-                  {t("customGitPathHint")}
-                </SettingsHelp>
-              </div>
-              <div className="flex gap-2">
-                <Input
-                  value={customPath}
-                  onChange={(e) => setCustomPath(e.target.value)}
-                  placeholder={t("customGitPathPlaceholder")}
-                  className="flex-1"
-                  autoFocus
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleCancelEdit}
-                  disabled={savingGit}
-                >
-                  {t("removeCancel")}
-                </Button>
-                <Button size="sm" onClick={handleSaveGit} disabled={savingGit}>
-                  {savingGit ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    t("save")
-                  )}
-                </Button>
-              </div>
-            </div>
-          )}
         </section>
 
         {/* ---- GitHub Accounts ---- */}
@@ -541,31 +551,33 @@ export function VersionControlSettings() {
             </div>
           </div>
 
-          {githubAccounts.length === 0 ? (
-            <div className="py-2 text-sm text-muted-foreground">
-              {t("noAccounts")}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {githubAccounts.map((account) => (
-                <AccountRow
-                  key={account.id}
-                  account={account}
-                  testingId={testingAccountId}
-                  onTest={handleTestConnection}
-                  onRotate={setRotateTarget}
-                  onSetDefault={handleSetDefault}
-                  onRemove={setRemoveTarget}
-                  t={t}
-                />
-              ))}
-            </div>
-          )}
+          <div data-settings-panel="" className="space-y-3">
+            {githubAccounts.length === 0 ? (
+              <div className="py-2 text-sm text-muted-foreground">
+                {t("noAccounts")}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {githubAccounts.map((account) => (
+                  <AccountRow
+                    key={account.id}
+                    account={account}
+                    testingId={testingAccountId}
+                    onTest={handleTestConnection}
+                    onRotate={setRotateTarget}
+                    onSetDefault={handleSetDefault}
+                    onRemove={setRemoveTarget}
+                    t={t}
+                  />
+                ))}
+              </div>
+            )}
 
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => setAddGitHubOpen(true)}>
-              {t("addAccount")}
-            </Button>
+            <div className="flex justify-end">
+              <Button size="sm" onClick={() => setAddGitHubOpen(true)}>
+                {t("addAccount")}
+              </Button>
+            </div>
           </div>
         </section>
 
@@ -581,31 +593,33 @@ export function VersionControlSettings() {
             </div>
           </div>
 
-          {gitlabAccounts.length === 0 ? (
-            <div className="py-2 text-sm text-muted-foreground">
-              {t("gitlabNoAccounts")}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {gitlabAccounts.map((account) => (
-                <AccountRow
-                  key={account.id}
-                  account={account}
-                  testingId={testingAccountId}
-                  onTest={handleTestConnection}
-                  onRotate={setRotateTarget}
-                  onSetDefault={handleSetDefault}
-                  onRemove={setRemoveTarget}
-                  t={t}
-                />
-              ))}
-            </div>
-          )}
+          <div data-settings-panel="" className="space-y-3">
+            {gitlabAccounts.length === 0 ? (
+              <div className="py-2 text-sm text-muted-foreground">
+                {t("gitlabNoAccounts")}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {gitlabAccounts.map((account) => (
+                  <AccountRow
+                    key={account.id}
+                    account={account}
+                    testingId={testingAccountId}
+                    onTest={handleTestConnection}
+                    onRotate={setRotateTarget}
+                    onSetDefault={handleSetDefault}
+                    onRemove={setRemoveTarget}
+                    t={t}
+                  />
+                ))}
+              </div>
+            )}
 
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => setAddGitLabOpen(true)}>
-              {t("addAccount")}
-            </Button>
+            <div className="flex justify-end">
+              <Button size="sm" onClick={() => setAddGitLabOpen(true)}>
+                {t("addAccount")}
+              </Button>
+            </div>
           </div>
         </section>
 
@@ -621,31 +635,33 @@ export function VersionControlSettings() {
             </div>
           </div>
 
-          {giteaAccounts.length === 0 ? (
-            <div className="py-2 text-sm text-muted-foreground">
-              {t("giteaNoAccounts")}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {giteaAccounts.map((account) => (
-                <AccountRow
-                  key={account.id}
-                  account={account}
-                  testingId={testingAccountId}
-                  onTest={handleTestConnection}
-                  onRotate={setRotateTarget}
-                  onSetDefault={handleSetDefault}
-                  onRemove={setRemoveTarget}
-                  t={t}
-                />
-              ))}
-            </div>
-          )}
+          <div data-settings-panel="" className="space-y-3">
+            {giteaAccounts.length === 0 ? (
+              <div className="py-2 text-sm text-muted-foreground">
+                {t("giteaNoAccounts")}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {giteaAccounts.map((account) => (
+                  <AccountRow
+                    key={account.id}
+                    account={account}
+                    testingId={testingAccountId}
+                    onTest={handleTestConnection}
+                    onRotate={setRotateTarget}
+                    onSetDefault={handleSetDefault}
+                    onRemove={setRemoveTarget}
+                    t={t}
+                  />
+                ))}
+              </div>
+            )}
 
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => setAddGiteaOpen(true)}>
-              {t("addAccount")}
-            </Button>
+            <div className="flex justify-end">
+              <Button size="sm" onClick={() => setAddGiteaOpen(true)}>
+                {t("addAccount")}
+              </Button>
+            </div>
           </div>
         </section>
 
@@ -663,30 +679,32 @@ export function VersionControlSettings() {
             </div>
           </div>
 
-          {gitAccounts.length === 0 ? (
-            <div className="py-2 text-sm text-muted-foreground">
-              {t("gitAccount.noAccounts")}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {gitAccounts.map((account) => (
-                <AccountRow
-                  key={account.id}
-                  account={account}
-                  testingId={testingAccountId}
-                  onTest={handleTestConnection}
-                  onSetDefault={handleSetDefault}
-                  onRemove={setRemoveTarget}
-                  t={t}
-                />
-              ))}
-            </div>
-          )}
+          <div data-settings-panel="" className="space-y-3">
+            {gitAccounts.length === 0 ? (
+              <div className="py-2 text-sm text-muted-foreground">
+                {t("gitAccount.noAccounts")}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {gitAccounts.map((account) => (
+                  <AccountRow
+                    key={account.id}
+                    account={account}
+                    testingId={testingAccountId}
+                    onTest={handleTestConnection}
+                    onSetDefault={handleSetDefault}
+                    onRemove={setRemoveTarget}
+                    t={t}
+                  />
+                ))}
+              </div>
+            )}
 
-          <div className="flex justify-end">
-            <Button size="sm" onClick={() => setAddGitOpen(true)}>
-              {t("gitAccount.addAccount")}
-            </Button>
+            <div className="flex justify-end">
+              <Button size="sm" onClick={() => setAddGitOpen(true)}>
+                {t("gitAccount.addAccount")}
+              </Button>
+            </div>
           </div>
         </section>
       </div>

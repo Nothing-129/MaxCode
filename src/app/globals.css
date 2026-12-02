@@ -3592,7 +3592,7 @@ html[data-input-modality="pointer"] [data-selector-control]:focus-visible {
 [data-settings-surface] .settings-drag-strip {
   background: linear-gradient(
     to right,
-    var(--sidebar) var(--settings-rail-width),
+    var(--conversation-sidebar) var(--settings-rail-width),
     var(--background) var(--settings-rail-width)
   );
 }
@@ -3613,10 +3613,22 @@ html[data-input-modality="pointer"] [data-selector-control]:focus-visible {
 .dark [data-settings-navigation] .settings-search {
   background: #303030;
 }
+[data-settings-navigation="mobile"] .settings-search {
+  margin-block-end: 0;
+}
 @media (prefers-color-scheme: dark) {
   :root:not(.light) [data-settings-navigation] .settings-search {
     background: #303030;
   }
+}
+[data-settings-navigation=""] .settings-search {
+  margin-bottom: 1rem;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+[data-settings-navigation=""] .settings-search:is(:hover, :focus-within) {
+  background: var(--sidebar-accent);
 }
 [data-settings-navigation] .settings-search:focus-within {
   outline: 1px solid var(--muted-foreground);
@@ -3856,7 +3868,8 @@ html[data-input-modality="pointer"] [data-selector-control]:focus-visible {
   }
 }
 
-[data-settings-surface] .settings-help-heading:has(> [data-settings-page-title]) {
+[data-settings-surface]
+  .settings-help-heading:has(> [data-settings-page-title]) {
   margin-bottom: 1.5rem;
 }
 [data-settings-surface] .settings-help-heading > [data-settings-page-title] {
@@ -3884,7 +3897,10 @@ html[data-input-modality="pointer"] [data-selector-control]:focus-visible {
     inset: auto;
     margin: 0;
     position-area: block-end span-inline-end;
-    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
   }
 }
 
@@ -3909,33 +3925,75 @@ html[data-input-modality="pointer"] [data-selector-control]:focus-visible {
   padding-block: 0.375rem;
 }
 @container (min-width: 42rem) {
-  [data-settings-page="general"] > [data-settings-section],
   [data-settings-page] [data-settings-group]:not([data-settings-group="full"]) {
     grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr);
     column-gap: 2rem;
   }
-  [data-settings-page="general"] > [data-settings-section] > :not(:first-child),
-  [data-settings-page] [data-settings-group]:not([data-settings-group="full"]) > :not(:first-child) {
+  [data-settings-page]
+    [data-settings-group]:not([data-settings-group="full"])
+    > :not(:first-child) {
     grid-column: 2;
   }
 }
-[data-settings-page] :is([data-settings-option-group], [data-setting-card], [data-settings-group-body]) {
+[data-settings-page]
+  :is(
+    [data-settings-option-group],
+    [data-setting-card],
+    [data-settings-group-body]
+  ) {
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   overflow: visible;
 }
-[data-settings-page="general"] :is([data-settings-option-group] > [data-settings-section], [data-setting-row]) {
-  padding-block: 0.625rem;
+/* General preferences read in one column, with the section name above its controls. */
+[data-settings-surface] [data-settings-page="general"] {
+  max-width: 51rem;
 }
-[data-settings-page="general"] [data-settings-option-group] > [data-settings-section]:first-child,
-[data-settings-page="general"] [data-setting-card] > [data-setting-row]:first-child {
-  padding-top: 0.375rem;
+[data-settings-page="general"] > [data-settings-section] {
+  border: 0;
+  padding: 0;
+  margin-block-start: 1.5rem;
+  gap: 0.5rem;
 }
-[data-settings-page="general"] [data-settings-option-group] > [data-settings-section]:last-child,
-[data-settings-page="general"] [data-setting-card] > [data-setting-row]:last-child {
-  padding-bottom: 0.375rem;
+[data-settings-page="general"] > [data-settings-section] > div:first-child {
+  padding: 0;
+}
+[data-settings-page="general"] > [data-settings-section] > div:first-child h2 {
+  font-size: 1rem;
+  letter-spacing: -0.015em;
+}
+[data-settings-surface] [data-settings-panel],
+[data-settings-page="appearance"] fieldset,
+[data-settings-page="system-network"]
+  [data-settings-group]
+  > [data-settings-group-body],
+[data-settings-page="logs"] [data-settings-group] > [data-settings-group-body],
+[data-settings-page="shortcut"] [data-settings-list],
+[data-settings-page="general"]
+  > [data-settings-section]
+  :is([data-settings-option-group], [data-setting-card]) {
+  padding: 0.875rem clamp(0.75rem, 2.5cqi, 1.25rem);
+  border: 1px solid color-mix(in srgb, var(--foreground) 7%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--foreground) 2.5%, var(--background));
+}
+[data-settings-page="general"]
+  > [data-settings-section]
+  :is([data-settings-option-group], [data-setting-card]),
+[data-settings-page="shortcut"] [data-settings-list] {
+  padding-block: 0;
+}
+[data-settings-page="web-service"]
+  [data-settings-panel]
+  > [data-settings-group]:first-child {
+  border-top: 0;
+}
+[data-settings-page="general"]
+  :is([data-settings-option-group], [data-setting-card])
+  > :is([data-settings-section], [data-setting-row]) {
+  padding-block: 0.7rem;
 }
 .general-shell-value {
   display: flex;
@@ -3945,7 +4003,10 @@ html[data-input-modality="pointer"] [data-selector-control]:focus-visible {
   flex-wrap: wrap-reverse;
   gap: 0.25rem 0.75rem;
 }
-[data-settings-page="general"] [data-settings-option]:has(.general-shell-value) > div:first-child > :last-child {
+[data-settings-page="general"]
+  [data-settings-option]:has(.general-shell-value)
+  > div:first-child
+  > :last-child {
   min-width: 0;
   max-width: 60%;
   flex-shrink: 1;
@@ -3968,7 +4029,9 @@ html[data-input-modality="pointer"] [data-selector-control]:focus-visible {
   translate: none;
   background: var(--background);
 }
-[data-settings-page] [data-slot="switch"] [data-slot="switch-thumb"][data-state="checked"] {
+[data-settings-page]
+  [data-slot="switch"]
+  [data-slot="switch-thumb"][data-state="checked"] {
   inset-inline-start: calc(100% - 0.875rem - 2px);
 }
 [data-settings-page] [data-settings-save-bar] button {
@@ -3981,13 +4044,15 @@ html[data-input-modality="pointer"] [data-selector-control]:focus-visible {
   background: var(--muted);
 }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  [data-settings-page] :is(
-    .settings-help-heading,
-    :has(> [data-settings-help]),
-    [data-setting-row] > div:first-child,
-    [data-settings-section] > div:first-child,
-    [data-slot="tabs"] > div:has(> [role="tablist"])
-  ):not(:hover, :focus-within) [data-settings-help]:not([aria-expanded="true"]) {
+  [data-settings-page]
+    :is(
+      .settings-help-heading,
+      :has(> [data-settings-help]),
+      [data-setting-row] > div:first-child,
+      [data-settings-section] > div:first-child,
+      [data-slot="tabs"] > div:has(> [role="tablist"])
+    ):not(:hover, :focus-within)
+    [data-settings-help]:not([aria-expanded="true"]) {
     opacity: 0;
   }
 }
@@ -3995,7 +4060,9 @@ html[data-input-modality="pointer"] [data-selector-control]:focus-visible {
 [data-settings-page] [data-variant="line"] [role="tab"][aria-selected="true"] {
   color: var(--foreground);
 }
-[data-settings-page] [data-variant="line"] [role="tab"][aria-selected="true"]::after {
+[data-settings-page]
+  [data-variant="line"]
+  [role="tab"][aria-selected="true"]::after {
   inset-inline: 0.375rem;
   bottom: 0;
   height: 2px;
@@ -4010,15 +4077,69 @@ html[data-input-modality="pointer"] [data-selector-control]:focus-visible {
 [data-settings-page] [data-settings-group-heading] :is(h2, h3) {
   overflow-wrap: anywhere;
 }
-[data-settings-page] [data-settings-group="full"] > [data-settings-group-heading] {
+[data-settings-page]
+  [data-settings-group="full"]
+  > [data-settings-group-heading] {
   padding-block: 0;
 }
 @media (hover: hover) and (pointer: fine) {
-  [data-settings-page] :is([data-setting-row], [data-settings-list] > *, [data-settings-option] > div:first-child):is(:hover, :focus-within)
-    > :is(div, span) > [data-settings-help],
-  [data-settings-page] [data-setting-row]:is(:hover, :focus-within)
-    > div:first-child > div > [data-settings-help] {
+  [data-settings-page]
+    :is(
+      [data-setting-row],
+      [data-settings-list] > *,
+      [data-settings-option] > div:first-child
+    ):is(:hover, :focus-within)
+    > :is(div, span)
+    > [data-settings-help],
+  [data-settings-page]
+    [data-setting-row]:is(:hover, :focus-within)
+    > div:first-child
+    > div
+    > [data-settings-help] {
     opacity: 1;
+  }
+}
+
+/* Preview choices and configuration forms keep the label over the controls. */
+[data-settings-surface]
+  :is(
+    [data-settings-page="appearance"],
+    [data-settings-page="system-network"],
+    [data-settings-page="version-control"],
+    [data-settings-page="shortcut"],
+    [data-settings-page="web-service"],
+    [data-settings-page="chat-channel"]
+  ) {
+  max-width: 51rem;
+}
+:is(
+    [data-settings-page="appearance"],
+    [data-settings-page="system-network"],
+    [data-settings-page="version-control"]
+  )
+  [data-settings-group]:not([data-settings-group="full"]) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  border-top: 0;
+  padding-block: 0.625rem;
+}
+:is(
+    [data-settings-page="appearance"],
+    [data-settings-page="system-network"],
+    [data-settings-page="version-control"]
+  )
+  [data-settings-group]:not([data-settings-group="full"])
+  > :not(:first-child) {
+  grid-column: 1;
+}
+[data-settings-page="logs"] [data-settings-group="full"] {
+  border-top: 0;
+}
+@container (min-width: 42rem) {
+  [data-settings-page="web-service"]
+    [data-settings-group]:not([data-settings-group="full"]) {
+    grid-template-columns: 9rem minmax(0, 1fr);
+    column-gap: 1rem;
   }
 }
 
@@ -4048,9 +4169,9 @@ html[data-input-modality="pointer"] [data-selector-control]:focus-visible {
   scroll-margin-block: 1rem;
 }
 
-/* Share Todo's blue actions across the default workspace, including portals.
-   Keep explicit color presets intact; Todo retains its local blue palette. */
+/* The default workspace and its settings preview share Todo's action blue. */
 :root:is([data-theme="neutral"], :not([data-theme])),
+[data-workspace-palette-preview][data-theme="neutral"],
 .todo-theme {
   --primary: #216ae4;
   --primary-foreground: #ffffff;

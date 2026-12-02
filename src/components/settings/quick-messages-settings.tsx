@@ -353,19 +353,20 @@ export function QuickMessagesSettings() {
       <div ref={panelContainerRef} className="flex-1 min-h-0 min-w-0">
         <ResizablePanelGroup
           direction={stacked ? "vertical" : "horizontal"}
-          className="h-full min-h-0 min-w-0"
+          className="h-full min-h-0 min-w-0 rounded-xl border border-border/70"
         >
           <ResizablePanel
             defaultSize={34}
             minSize={stacked ? 20 : leftMinSize}
             maxSize={stacked ? 65 : leftMaxSize}
           >
-            <div className="min-h-0 h-full min-w-0 border-t flex flex-col overflow-hidden">
+            <div className="min-h-0 h-full min-w-0 bg-(--conversation-sidebar) flex flex-col overflow-hidden">
               <div className="border-b p-3 space-y-2.5">
                 <div className="flex items-center gap-2">
                   <Input
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
+                    aria-label={t("searchPlaceholder")}
                     placeholder={t("searchPlaceholder")}
                   />
                   <Button
@@ -391,10 +392,11 @@ export function QuickMessagesSettings() {
               </div>
 
               {filteredMessages.length === 0 ? (
-                <div className="flex-1 flex items-center justify-center text-xs text-muted-foreground px-4 text-center">
-                  {messages.length === 0
-                    ? t("emptyList")
-                    : t("searchPlaceholder")}
+                <div
+                  role="status"
+                  className="flex-1 flex items-center justify-center text-xs text-muted-foreground px-4 text-center"
+                >
+                  {messages.length === 0 ? t("emptyList") : t("noMatches")}
                 </div>
               ) : (
                 <Reorder.Group

@@ -66,6 +66,7 @@
     "helpFor": "{label}の説明",
     "backToApp": "アプリに戻る",
     "title": "設定",
+    "categories": "設定カテゴリ",
     "preferences": "環境設定",
     "nav": {
       "general": "一般",
@@ -86,6 +87,7 @@
       "quick_messages": "クイックメッセージ",
       "logs": "実行ログ"
     },
+    "clearSearch": "検索をクリア",
     "searchSettings": "Search settings…",
     "searchResults": "検索結果（{count}）",
     "searchEmpty": "一致する設定がありません。別のキーワードをお試しください。",
@@ -111,7 +113,7 @@
       "sectionDescription": "ボタンやアクセント、ハイライトに使用する色を選択します。",
       "current": "現在のカラー：{color}",
       "options": {
-        "neutral": "Neutral",
+        "neutral": "デフォルト",
         "zinc": "Zinc",
         "slate": "Slate",
         "stone": "Stone",
@@ -4781,6 +4783,7 @@
     "description": "再利用可能なメッセージスニペットを管理します。ドラッグして並べ替えできます。",
     "loading": "クイックメッセージを読み込み中…",
     "emptyList": "クイックメッセージはまだありません。「新規」をクリックして作成してください。",
+    "noMatches": "一致するクイックメッセージがありません。別のキーワードを試してください。",
     "emptySelection": "編集するクイックメッセージを選択してください。",
     "searchPlaceholder": "タイトルまたは内容で検索",
     "untitled": "無題",

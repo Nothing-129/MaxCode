@@ -2,7 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNow, useTranslations } from "next-intl"
-import { ChevronDown, Search, X } from "lucide-react"
+import {
+  Activity,
+  Archive,
+  ChevronDown,
+  CircleCheck,
+  Clock,
+  Search,
+  X,
+} from "lucide-react"
 import { toast } from "sonner"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useSidebarScrollMotion } from "@/hooks/use-sidebar-scroll-motion"
@@ -55,6 +63,26 @@ interface Row {
   projectColor?: string
 }
 const shelves = ["running", "completed", "snoozed", "finished"] as const
+const shelfAppearance = {
+  running: {
+    icon: Activity,
+    color:
+      "bg-blue-500/10 text-blue-800 hover:bg-blue-500/15 dark:bg-blue-400/15 dark:text-blue-200 dark:hover:bg-blue-400/20",
+  },
+  completed: {
+    icon: CircleCheck,
+    color:
+      "bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/15 dark:bg-emerald-400/15 dark:text-emerald-200 dark:hover:bg-emerald-400/20",
+  },
+  snoozed: {
+    icon: Clock,
+    color: "text-muted-foreground hover:bg-sidebar-accent",
+  },
+  finished: {
+    icon: Archive,
+    color: "text-muted-foreground hover:bg-sidebar-accent",
+  },
+} as const
 
 function LabScrollArea({
   children,
@@ -131,6 +159,7 @@ function LabShelf({
   const key = "maxcode:lab-shelf:" + group
   const completedLabel = useTranslations("Folder.statusLabels")("completed")
   const isActivityShelf = group === "running" || group === "completed"
+  const { icon: Icon, color } = shelfAppearance[group]
   const [open, setOpen] = useState(() => {
     if (isActivityShelf) return true
     try {
@@ -147,10 +176,8 @@ function LabShelf({
       >
         <summary
           className={cn(
-            "flex cursor-pointer list-none items-center gap-1.5 px-2 py-1.5 text-xs",
-            isActivityShelf
-              ? "rounded-md bg-sidebar-accent/60 font-semibold text-sidebar-foreground hover:bg-sidebar-accent"
-              : "font-semibold text-muted-foreground hover:text-sidebar-foreground"
+            "flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current",
+            color
           )}
           onClick={(e) => {
             e.preventDefault()
@@ -161,9 +188,13 @@ function LabShelf({
             } catch {}
           }}
         >
-          <ChevronDown className="size-3 -rotate-90 group-open/section:rotate-0" />
+          <Icon aria-hidden="true" className="size-4 shrink-0" />
           {group === "completed" ? completedLabel : l(group)}
-          <span className="ms-auto tabular-nums">{count}</span>
+          <span className="font-normal tabular-nums">{count}</span>
+          <ChevronDown
+            aria-hidden="true"
+            className="ms-auto size-3.5 shrink-0 -rotate-90 rtl:rotate-90 group-open/section:rotate-0 rtl:group-open/section:rotate-0"
+          />
         </summary>
         {open && children(true)}
       </details>

@@ -66,6 +66,7 @@
     "helpFor": "حول {label}",
     "backToApp": "العودة إلى التطبيق",
     "title": "الإعدادات",
+    "categories": "فئات الإعدادات",
     "preferences": "التفضيلات",
     "nav": {
       "general": "عام",
@@ -86,6 +87,7 @@
       "quick_messages": "رسائل سريعة",
       "logs": "سجلات التشغيل"
     },
+    "clearSearch": "مسح البحث",
     "searchSettings": "Search settings…",
     "searchResults": "نتائج البحث ({count})",
     "searchEmpty": "لم يتم العثور على إعدادات مطابقة. جرّب كلمة أخرى.",
@@ -111,7 +113,7 @@
       "sectionDescription": "اختر لوحة ألوان للتمييزات والأزرار والإبرازات.",
       "current": "اللون الحالي: {color}",
       "options": {
-        "neutral": "Neutral",
+        "neutral": "افتراضي",
         "zinc": "Zinc",
         "slate": "Slate",
         "stone": "Stone",
@@ -4781,6 +4783,7 @@
     "description": "إدارة مقتطفات الرسائل القابلة لإعادة الاستخدام. اسحب لإعادة الترتيب.",
     "loading": "جارٍ تحميل الرسائل السريعة…",
     "emptyList": "لا توجد رسائل سريعة بعد. انقر على \"جديد\" لإنشاء واحدة.",
+    "noMatches": "لا توجد رسائل سريعة مطابقة. جرّب كلمة بحث أخرى.",
     "emptySelection": "اختر رسالة سريعة للتعديل.",
     "searchPlaceholder": "ابحث حسب العنوان أو المحتوى",
     "untitled": "بدون عنوان",

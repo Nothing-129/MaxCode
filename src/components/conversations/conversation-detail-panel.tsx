@@ -2118,10 +2118,10 @@ const ConversationTabView = memo(function ConversationTabView({
   // and the action would silently do nothing.
   const composerAvailable = !isWelcomeMode && !acpLoadError
 
+  // Attached workspace clients can send and stop on the shared connection too.
+  // Read-only transcripts do not mount this composer or its edit handler.
   const canEditSentMessage =
-    composerAvailable &&
-    !conn.isViewer &&
-    (connectionReady || connStatus === "prompting")
+    composerAvailable && (connectionReady || connStatus === "prompting")
   const tSentEdit = useTranslations("Folder.chat.messageList")
   const handleEditSentMessage = useCallback(
     (text: string) => {

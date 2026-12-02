@@ -4,7 +4,7 @@ import { SettingsHelp } from "@/components/shared/settings-help"
 import { SettingsGroup } from "@/components/shared/settings-group"
 
 import { APPEARANCE_CUSTOMIZATION_ENABLED } from "@/lib/appearance-policy"
-import { Check, LayoutGrid, Type } from "lucide-react"
+import { ArrowUp, Check, LayoutGrid, Type } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useTheme } from "next-themes"
 import { toast } from "sonner"
@@ -25,11 +25,9 @@ import {
 import { cn } from "@/lib/utils"
 import {
   DEFAULT_ZOOM_LEVEL,
-  THEME_COLOR_PREVIEW,
   THEME_COLORS,
   SELECTABLE_THEME_COLORS,
   ZOOM_LEVELS,
-  type ThemeColor,
   type ZoomLevel,
 } from "@/lib/theme-presets"
 import { toErrorMessage } from "@/lib/app-error"
@@ -61,7 +59,10 @@ export function AppearanceSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div data-settings-page="" className="w-full space-y-4 p-3 md:p-4">
+      <div
+        data-settings-page="appearance"
+        className="w-full space-y-4 p-3 md:p-4"
+      >
         <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
         {/* ===== Theme Mode ===== */}
         <section data-settings-group="" className="space-y-3">
@@ -111,14 +112,17 @@ export function AppearanceSettings() {
         <SettingsGroup
           heading={
             <div className="settings-help-heading flex items-center gap-1">
-              <h2>{t("themeColor.sectionTitle")}</h2>
+              <h2 id="appearance-palette-heading">
+                {t("themeColor.sectionTitle")}
+              </h2>
               <SettingsHelp label={t("themeColor.sectionTitle")}>
                 {t("themeColor.sectionDescription")}
               </SettingsHelp>
             </div>
           }
         >
-          <div
+          <fieldset
+            aria-labelledby="appearance-palette-heading"
             className={cn(
               "grid grid-cols-2 gap-2",
               APPEARANCE_CUSTOMIZATION_ENABLED && "sm:grid-cols-3"
@@ -127,38 +131,49 @@ export function AppearanceSettings() {
             {(APPEARANCE_CUSTOMIZATION_ENABLED
               ? THEME_COLORS
               : SELECTABLE_THEME_COLORS
-            ).map((color) => {
-              const isActive = themeColor === color
-              return (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => setThemeColor(color as ThemeColor)}
-                  aria-pressed={isActive}
-                  className={cn(
-                    "flex items-center gap-2 rounded-md border px-3 py-2 text-xs transition-colors",
-                    "hover:bg-interaction-hover hover:text-foreground",
-                    isActive && "border-foreground/50 bg-foreground/5"
-                  )}
-                >
+            ).map((color) => (
+              <label key={color} className="settings-theme-choice">
+                <input
+                  type="radio"
+                  name="appearance-palette"
+                  value={color}
+                  checked={themeColor === color}
+                  onChange={() => setThemeColor(color)}
+                  className="absolute inset-0 z-10 size-full cursor-pointer opacity-0"
+                />
+                {(["light", "dark"] as const).map((mode) => (
                   <span
-                    className="size-4 shrink-0 rounded-full border"
-                    style={{ backgroundColor: THEME_COLOR_PREVIEW[color] }}
-                    aria-hidden
-                  />
-                  <span className="truncate">
-                    {t(`themeColor.options.${color}`)}
+                    key={mode}
+                    aria-hidden="true"
+                    data-workspace-palette-preview=""
+                    data-theme={color}
+                    className={cn(
+                      "h-12 overflow-hidden rounded-sm border border-border bg-background forced-color-adjust-none",
+                      mode === "dark"
+                        ? "dark hidden dark:flex"
+                        : "flex dark:hidden"
+                    )}
+                  >
+                    <span className="w-1/4 border-e border-border bg-sidebar" />
+                    <span className="flex flex-1 flex-col justify-center gap-1 px-2">
+                      <span className="h-1 w-1/2 rounded-full bg-foreground" />
+                      <span className="h-0.5 w-3/4 rounded-full bg-muted-foreground" />
+                      <span className="self-end rounded-full bg-primary p-0.5 text-primary-foreground">
+                        <ArrowUp className="size-2" />
+                      </span>
+                    </span>
                   </span>
-                  {isActive && (
-                    <Check
-                      aria-hidden="true"
-                      className="ms-auto size-3.5 shrink-0"
-                    />
-                  )}
-                </button>
-              )
-            })}
-          </div>
+                ))}
+                <span className="flex items-center justify-between gap-1 text-xs font-medium">
+                  <span>{t(`themeColor.options.${color}`)}</span>
+                  <Check
+                    aria-hidden="true"
+                    className="settings-theme-check size-3.5 shrink-0"
+                  />
+                </span>
+              </label>
+            ))}
+          </fieldset>
         </SettingsGroup>
 
         {APPEARANCE_CUSTOMIZATION_ENABLED && (

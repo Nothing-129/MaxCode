@@ -8,7 +8,6 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
 import { NextIntlClientProvider } from "next-intl"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { SettingsShell } from "@/components/settings/settings-shell"
@@ -94,7 +93,8 @@ function search(query: string) {
   )
 }
 function searchResult(label: string) {
-  return within(screen.getByRole("navigation")).getByRole("button", {
+  const nav = screen.getByRole("navigation", { name: /^(Settings|设置)$/ })
+  return within(nav).getByRole("button", {
     name: new RegExp(label),
   })
 }
@@ -108,7 +108,7 @@ function lookup(messages: unknown, key: string): unknown {
 }
 
 describe("MaxCode: search concrete settings and reveal the result", () => {
-  it("renders text-only settings categories and marks the current page", () => {
+  it("renders labeled desktop settings categories with decorative icons and marks the current page", () => {
     runtime.web = false
     mount(undefined, "zh-CN")
     const nav = screen.getByRole("navigation")
@@ -116,7 +116,10 @@ describe("MaxCode: search concrete settings and reveal the result", () => {
     expect(categories).toHaveLength(11)
     for (const category of categories) {
       expect(category).toHaveAccessibleName(/\S/)
-      expect(category.querySelector("svg, img")).toBeNull()
+      expect(category.querySelector("svg")).toHaveAttribute(
+        "aria-hidden",
+        "true"
+      )
     }
     expect(within(nav).getByRole("button", { name: "常规" })).toHaveAttribute(
       "aria-current",
@@ -138,6 +141,8 @@ describe("MaxCode: search concrete settings and reveal the result", () => {
       "ar",
     ]) {
       const messages = JSON.parse(source(`src/i18n/messages/${locale}.json`))
+      expect(messages.SettingsShell.clearSearch).toMatch(/\S/)
+      expect(messages.SettingsShell.categories).toMatch(/\S/)
       for (const entry of SETTINGS_SEARCH_ENTRIES) {
         for (const key of [entry.titleKey, entry.descriptionKey].filter(
           Boolean
@@ -164,6 +169,22 @@ describe("MaxCode: search concrete settings and reveal the result", () => {
     expect(new Set(SETTINGS_SEARCH_ENTRIES.map((entry) => entry.id)).size).toBe(
       SETTINGS_SEARCH_ENTRIES.length
     )
+  })
+
+  it("shows a page name once and lets users clear search without losing focus", () => {
+    mount(undefined, "zh-CN")
+    search("常规")
+    const nav = within(screen.getByRole("navigation", { name: "设置" }))
+    expect(nav.getByRole("button", { name: "常规" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    )
+    expect(nav.getAllByRole("button").length).toBeGreaterThan(1)
+    fireEvent.click(screen.getByRole("button", { name: "清除搜索" }))
+    const input = screen.getByRole("textbox", { name: "搜索设置…" })
+    expect(input).toHaveValue("")
+    expect(input).toHaveFocus()
+    expect(nav.getByRole("button", { name: "外观" })).toBeVisible()
   })
 
   it.each(["Default Terminal", "shell", "ANSI"])(
@@ -203,14 +224,24 @@ describe("MaxCode: search concrete settings and reveal the result", () => {
     expect(screen.getByRole("button", { name: "General" })).toBeVisible()
   })
 
-  it("preserves remote context and uses a query parameter for direct navigation", () => {
-    mount()
-    search("Network Proxy")
-    fireEvent.click(searchResult("Network Proxy"))
-    expect(runtime.push).toHaveBeenCalledWith(
-      "/settings/system?remoteConnectionId=3&setting=proxy"
-    )
-  })
+  it.each([false, true])(
+    "keeps the remote setting query when selecting a result (mobile=%s)",
+    (mobile) => {
+      runtime.mobile = mobile
+      mount()
+      search("Network Proxy")
+      if (mobile) {
+        expect(
+          screen.getByRole("navigation", { name: en.SettingsShell.categories })
+        ).toBeVisible()
+        expect(screen.queryByRole("dialog")).toBeNull()
+      }
+      fireEvent.click(searchResult("Network Proxy"))
+      expect(runtime.push).toHaveBeenCalledWith(
+        "/settings/system?remoteConnectionId=3&setting=proxy"
+      )
+    }
+  )
 
   it("Enter opens the first result but IME confirmation does not navigate", () => {
     mount()
@@ -323,10 +354,10 @@ describe("MaxCode: search concrete settings and reveal the result", () => {
       })
       const draft = await screen.findByLabelText("Unsubmitted setting")
       fireEvent.change(draft, { target: { value: "My unsaved edit" } })
-      if (mobile)
-        await userEvent
-          .setup()
-          .click(screen.getByRole("button", { name: "Settings" }))
+      const input = screen.getByRole("textbox", {
+        name: en.SettingsShell.searchSettings,
+      })
+      expect(input).toBeVisible()
       search("Network Proxy")
       fireEvent.click(searchResult("Network Proxy"))
       const proxy = await screen.findByLabelText("Proxy address")
@@ -335,6 +366,23 @@ describe("MaxCode: search concrete settings and reveal the result", () => {
           "data-settings-search-highlight"
         )
       )
+      if (mobile) {
+        expect(input).toHaveValue("")
+        expect(screen.queryByRole("dialog")).toBeNull()
+        expect(
+          screen.queryByRole("navigation", { name: en.SettingsShell.title })
+        ).toBeNull()
+        const categories = screen.getByRole("navigation", {
+          name: en.SettingsShell.categories,
+        })
+        expect(
+          within(categories).getByRole("button", {
+            name: en.SettingsShell.nav.system,
+          })
+        ).toHaveAttribute("aria-current", "page")
+      } else {
+        expect(input).toHaveValue("Network Proxy")
+      }
       expect(draft).toHaveValue("My unsaved edit")
       expect(draft).not.toBeVisible()
       expect(runtime.push).not.toHaveBeenCalled()

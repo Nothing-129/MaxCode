@@ -28,10 +28,10 @@ export const SentMessageEditButton = memo(function SentMessageEditButton({
         <MessageAction
           tooltip={t("editMessage")}
           size="icon-xs"
-          className="opacity-0 transition-opacity group-hover/user-msg:opacity-100 group-focus-within/user-msg:opacity-100 focus-visible:opacity-100"
+          className="maxcode-user-message-action opacity-0 transition-opacity group-hover/user-msg:opacity-100 group-focus-within/user-msg:opacity-100 focus-visible:opacity-100"
           onClick={() => onEdit(unescapeComposerText(text))}
         >
-          <Pencil size={12} />
+          <Pencil size={12} aria-hidden="true" />
         </MessageAction>
       )}
     </span>

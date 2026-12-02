@@ -107,7 +107,7 @@ export function ModelProviderSettings() {
         </section>
 
         <section className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Select
               value={filter ?? "__all__"}
               onValueChange={(v) =>
@@ -152,12 +152,15 @@ export function ModelProviderSettings() {
                   key={p.id}
                   className="flex items-center justify-between gap-2 py-2.5"
                 >
-                  <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="text-sm font-medium truncate">
+                  <div className="flex min-w-0 flex-1 flex-col items-start gap-1 @md:flex-row @md:items-center @md:justify-between">
+                    <div className="min-w-0 max-w-full space-y-0.5">
+                      <div className="wrap-anywhere text-sm font-medium">
                         {p.name}
                       </div>
-                      <div className="truncate text-xs text-muted-foreground font-mono">
+                      <div
+                        className="truncate text-xs text-muted-foreground font-mono"
+                        title={p.api_url}
+                      >
                         {p.api_url}
                       </div>
                     </div>

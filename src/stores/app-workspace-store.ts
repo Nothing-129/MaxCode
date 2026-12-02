@@ -431,6 +431,10 @@ export const useAppWorkspaceStore = create<AppWorkspaceStoreState>()(
       next[idx] = {
         ...before,
         ...patch,
+        // A later manual turn must not pick up the previous automation's clock.
+        ...(patch.status != null && !isRunningConversationStatus(patch.status)
+          ? { automation_started_at: undefined }
+          : {}),
         ...(bumpUpdatedAt ? { updated_at: new Date().toISOString() } : {}),
       }
       if (

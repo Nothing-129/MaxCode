@@ -1361,6 +1361,7 @@ mod tests {
                 title_locked: false,
                 agent_type: crate::models::AgentType::Hermes,
                 status: "completed".into(),
+                automation_started_at: None,
                 kind: crate::db::entities::conversation::ConversationKind::Regular,
                 model: Some(" hermes-model ".into()),
                 model_config: None,

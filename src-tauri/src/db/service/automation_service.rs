@@ -844,7 +844,17 @@ mod tests {
     use crate::db::test_helpers::fresh_in_memory_db;
 
     mod hidden_conversations_contract {
-        include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../src/maxcode-contracts/automation-hidden-conversations.contract.rs"));
+        include!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../src/maxcode-contracts/automation-hidden-conversations.contract.rs"
+        ));
+    }
+
+    mod conversation_timer_contract {
+        include!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../src/maxcode-contracts/automation-conversation-timer.contract.rs"
+        ));
     }
 
     fn draft(name: &str, cron: Option<&str>) -> AutomationDraft {

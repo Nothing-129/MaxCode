@@ -560,7 +560,7 @@ export function WebServiceSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div data-settings-page="" className="space-y-6 p-3 md:p-4">
+      <div data-settings-page="web-service" className="space-y-6 p-3 md:p-4">
         <div>
           <div className="settings-help-heading flex items-center gap-1">
             <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
@@ -570,7 +570,7 @@ export function WebServiceSettings() {
           </div>
         </div>
 
-        <div className="space-y-4">
+        <div data-settings-panel="" className="space-y-4">
           {showStaleBanner && (
             <div className="flex items-start gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -694,6 +694,7 @@ export function WebServiceSettings() {
         {/* Used only to construct public capability links. The reverse
             proxy/tunnel remains responsible for routing this origin here. */}
         <section
+          data-settings-panel=""
           aria-labelledby="public-share-url-label"
           data-settings-group=""
         >

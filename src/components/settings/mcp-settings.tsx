@@ -1096,8 +1096,8 @@ export function McpSettings() {
         className="flex h-full min-h-0 flex-col p-3 md:p-4"
       >
         <h1 data-settings-page-title="">{tShell("nav.mcp")}</h1>
-        <div className="min-h-0 flex-1 grid grid-cols-1 border-t lg:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)]">
-          <section className="min-h-0 border-b p-3 lg:border-b-0 lg:border-e">
+        <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,2fr)_minmax(0,3fr)] border-t @3xl:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)] @3xl:grid-rows-1">
+          <section className="min-h-0 min-w-0 overflow-auto border-b p-3 @3xl:border-b-0 @3xl:border-e">
             <Tabs
               value={leftTab}
               onValueChange={(value) => setLeftTab(value as LeftTab)}
@@ -1413,7 +1413,7 @@ export function McpSettings() {
             </Tabs>
           </section>
 
-          <section className="min-h-0 p-4 overflow-auto">
+          <section className="min-h-0 min-w-0 overflow-auto p-4">
             {selection?.kind === "draft" ? (
               <div className="space-y-4">
                 <div>

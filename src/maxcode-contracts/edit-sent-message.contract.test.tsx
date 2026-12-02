@@ -44,7 +44,24 @@ describe("MaxCode: edit sent messages", () => {
       localized(<SentMessageEditButton parts={parts} onEdit={vi.fn()} />)
     )
     expect(view.container.firstElementChild).toBe(slot)
-    expect(slot).toContainElement(screen.getByRole("button"))
+    const button = screen.getByRole("button", { name: "Edit message" })
+    expect(slot).toContainElement(button)
+    expect(button).toHaveClass("maxcode-user-message-action")
+  })
+
+  it("offers edit to workspace clients that attach to a shared connection", () => {
+    const source = readFileSync(
+      "src/components/conversations/conversation-detail-panel.tsx",
+      "utf8"
+    )
+    const availability = source.slice(
+      source.indexOf("const canEditSentMessage"),
+      source.indexOf("const tSentEdit")
+    )
+    expect(availability).toMatch(
+      /composerAvailable\s*&&\s*\(connectionReady \|\| connStatus === "prompting"\)/
+    )
+    expect(availability).not.toContain("isViewer")
   })
 
   it("immediately stops and fills the normal composer without a dialog or automatic send", () => {
@@ -68,12 +85,6 @@ describe("MaxCode: edit sent messages", () => {
     expect(source).toContain(
       "onEditMessage={canEditSentMessage ? handleEditSentMessage : undefined}"
     )
-    expect(
-      source.slice(
-        source.indexOf("const canEditSentMessage"),
-        source.indexOf("const tSentEdit")
-      )
-    ).toContain("!conn.isViewer")
     const list = readFileSync(
       "src/components/message/message-list-view.tsx",
       "utf8"

@@ -122,9 +122,9 @@ function DetectionCard({
             : "border-muted bg-muted/5"
       )}
     >
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-[1_1_14rem]">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold">OfficeCLI</h3>
             {detecting ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
@@ -152,10 +152,12 @@ function DetectionCard({
             )}
           </div>
           {installed && info && (
-            <div className="text-2xs text-muted-foreground mt-1 space-x-3">
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-3 text-2xs text-muted-foreground">
               {info.version && <span>{info.version}</span>}
               {info.path && (
-                <code className="font-mono text-3xs">{info.path}</code>
+                <code className="min-w-0 font-mono text-3xs wrap-anywhere">
+                  {info.path}
+                </code>
               )}
             </div>
           )}
@@ -170,7 +172,7 @@ function DetectionCard({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {installed ? (
             <>
               <Button

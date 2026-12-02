@@ -12,6 +12,62 @@ import { Switch } from "@/components/ui/switch"
 import { source } from "./contract-source"
 
 describe("reference settings layout", () => {
+  it("frames preference groups and resource tabs with the general settings surface", () => {
+    const css = source("src/app/globals.css")
+    const panel = css
+      .slice(css.indexOf("[data-settings-surface] [data-settings-panel],"))
+      .split("}")[0]
+    for (const page of [
+      "general",
+      "appearance",
+      "system-network",
+      "logs",
+      "shortcut",
+    ]) {
+      expect(panel).toContain(`[data-settings-page="${page}"]`)
+    }
+    for (const page of [
+      "skill-packs",
+      "chat-channel",
+      "web-service",
+      "version-control",
+    ]) {
+      expect(source(`src/components/settings/${page}-settings.tsx`)).toContain(
+        'data-settings-panel=""'
+      )
+    }
+  })
+
+  it("uses compact shortcut keys and keeps technical viewers wide", () => {
+    expect(source("src/components/settings/shortcut-settings.tsx")).toContain(
+      "min-w-12 max-w-full"
+    )
+    expect(source("src/components/settings/logs-settings.tsx")).toContain(
+      'data-settings-page="logs"'
+    )
+    expect(
+      source("src/components/settings/quick-messages-settings.tsx")
+    ).toContain('data-settings-page="wide"')
+  })
+
+  it("shares the workspace wordmark and sidebar surface in desktop settings", () => {
+    const shell = source("src/components/settings/settings-shell.tsx")
+    expect(shell).toContain("<SidebarWordmark compact />")
+    expect(shell).toContain("bg-(--conversation-sidebar)")
+    expect(shell).toContain("<item.icon")
+  })
+
+  it("keeps general section headings above their grouped controls on desktop", () => {
+    const css = source("src/app/globals.css")
+    const desktopGrid = css
+      .split("@container (min-width: 42rem) {")[1]
+      .split("\n}")[0]
+    expect(desktopGrid).not.toContain('[data-settings-page="general"]')
+    expect(css.replace(/\s+/g, " ")).toContain(
+      '[data-settings-page="general"] > [data-settings-section] :is([data-settings-option-group], [data-setting-card])'
+    )
+  })
+
   it("keeps group headings outside the card and row labels connected to controls", () => {
     render(
       <div data-settings-surface="">

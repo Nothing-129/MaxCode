@@ -111,16 +111,18 @@ export function SkillPacksSettings() {
         onValueChange={handleTabChange}
         className="flex flex-col flex-1 min-h-0"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 border-y py-2">
-          <TabsList variant="line" className="max-w-full">
-            <TabsTrigger value="experts">{t("tabs.experts")}</TabsTrigger>
-            <TabsTrigger value="science">{t("tabs.science")}</TabsTrigger>
-            <TabsTrigger value="office">{t("tabs.office")}</TabsTrigger>
-            <TabsTrigger value="custom">{t("tabs.custom")}</TabsTrigger>
-          </TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 pb-2">
+          <div className="min-w-0 max-w-full overflow-x-auto">
+            <TabsList className="mb-1">
+              <TabsTrigger value="experts">{t("tabs.experts")}</TabsTrigger>
+              <TabsTrigger value="science">{t("tabs.science")}</TabsTrigger>
+              <TabsTrigger value="office">{t("tabs.office")}</TabsTrigger>
+              <TabsTrigger value="custom">{t("tabs.custom")}</TabsTrigger>
+            </TabsList>
+          </div>
 
           {/* Fixed toolbar — identical on every tab. */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"
@@ -148,24 +150,28 @@ export function SkillPacksSettings() {
         </div>
 
         <TabsContent
+          data-settings-panel=""
           value="experts"
           className="mt-0 flex-1 min-h-0 flex flex-col"
         >
           <ExpertsBody onRegisterRefresh={registerRefresh} />
         </TabsContent>
         <TabsContent
+          data-settings-panel=""
           value="science"
           className="mt-0 flex-1 min-h-0 flex flex-col"
         >
           <ScienceBody onRegisterRefresh={registerRefresh} />
         </TabsContent>
         <TabsContent
+          data-settings-panel=""
           value="office"
           className="mt-0 flex-1 min-h-0 flex flex-col"
         >
           <OfficeToolsBody onRegisterRefresh={registerRefresh} />
         </TabsContent>
         <TabsContent
+          data-settings-panel=""
           value="custom"
           className="mt-0 flex-1 min-h-0 flex flex-col"
         >

@@ -38,6 +38,9 @@ pub struct DbConversationSummary {
     pub title_locked: bool,
     pub agent_type: AgentType,
     pub status: String,
+    /// Start of the active automation run that owns this conversation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automation_started_at: Option<DateTime<Utc>>,
     /// Mirrors `conversation.kind` — drives sidebar visibility/grouping
     /// (serialized as "regular" | "chat" | "loop" | "delegate").
     pub kind: ConversationKind,
@@ -51,7 +54,7 @@ pub struct DbConversationSummary {
     /// Number of direct, non-deleted delegation children. Drives the sidebar
     /// chevron: a row with `child_count > 0` is expandable into its sub-session
     /// subtree. Not stored on the row — computed by a single GROUP BY aggregate
-    /// (`fill_child_counts`) over the returned set, so `child_count > 0` iff
+    /// (`fill_summary_metadata`) over the returned set, so `child_count > 0` iff
     /// `list_children` would return rows. Always serialized (the frontend reads
     /// `child_count` to decide chevron visibility).
     pub child_count: u32,

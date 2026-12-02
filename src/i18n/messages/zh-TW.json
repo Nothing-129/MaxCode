@@ -66,6 +66,7 @@
     "helpFor": "{label}的說明",
     "backToApp": "返回應用",
     "title": "設定",
+    "categories": "設定分類",
     "preferences": "偏好設定",
     "nav": {
       "general": "一般",
@@ -86,6 +87,7 @@
       "quick_messages": "快捷訊息",
       "logs": "執行日誌"
     },
+    "clearSearch": "清除搜尋",
     "searchSettings": "搜尋設定…",
     "searchResults": "搜尋結果（{count}）",
     "searchEmpty": "找不到符合的設定，請嘗試其他關鍵字。",
@@ -111,7 +113,7 @@
       "sectionDescription": "選擇按鈕、強調色和高亮使用的色調。",
       "current": "目前顏色：{color}",
       "options": {
-        "neutral": "Neutral",
+        "neutral": "預設",
         "zinc": "Zinc",
         "slate": "Slate",
         "stone": "Stone",
@@ -4781,6 +4783,7 @@
     "description": "管理可重用的訊息片段。拖曳以調整順序。",
     "loading": "載入快捷訊息…",
     "emptyList": "尚無快捷訊息。點擊「新增」建立一條。",
+    "noMatches": "沒有符合的快捷訊息，請試試其他關鍵字。",
     "emptySelection": "選擇一條快捷訊息進行編輯。",
     "searchPlaceholder": "依標題或內容搜尋",
     "untitled": "未命名",

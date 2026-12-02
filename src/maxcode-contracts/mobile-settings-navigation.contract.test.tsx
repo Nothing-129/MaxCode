@@ -1,13 +1,5 @@
 import type { ReactNode } from "react"
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { InAppSettings } from "@/components/settings/in-app-settings"
 import { SettingsShell } from "@/components/settings/settings-shell"
@@ -30,6 +22,10 @@ vi.mock("@/components/layout/app-title-bar", () => ({
   AppTitleBar: ({ left }: { left?: ReactNode }) => <header>{left}</header>,
 }))
 vi.mock("@/components/ui/app-toaster", () => ({ AppToaster: () => null }))
+// Navigation is independent of the footer's live desktop update service.
+vi.mock("@/components/settings/settings-about", () => ({
+  SettingsAbout: () => <span>Version and updates</span>,
+}))
 vi.mock("@/app/settings/general/page", () => ({
   default: () => <input aria-label="General draft" defaultValue="Original" />,
 }))
@@ -49,19 +45,8 @@ function openSettings() {
   })
 }
 
-async function openNavigation() {
-  fireEvent.click(screen.getByRole("button", { name: "title" }))
-  return screen.findByRole("dialog", { name: "title" })
-}
-
-async function expectNavigationClosed() {
-  await waitFor(() => {
-    expect(screen.queryByRole("dialog", { name: "title" })).toBeNull()
-  })
-}
-
 describe("mobile in-window settings navigation", () => {
-  it("opens the top-right category menu above settings and retains drafts through navigation and return", async () => {
+  it("switches in one tap from the native horizontal category strip and retains drafts on return", async () => {
     render(
       <InAppSettings>
         <textarea aria-label="Workspace draft" defaultValue="Unsent" />
@@ -71,35 +56,27 @@ describe("mobile in-window settings navigation", () => {
     openSettings()
     const generalDraft = await screen.findByLabelText("General draft")
     fireEvent.change(generalDraft, { target: { value: "Unsaved setting" } })
-    const navigation = await openNavigation()
-
-    // jsdom cannot hit-test occluded elements. Pin the actual stacking layers
-    // as well as the interaction: the old z-[100] settings surface covered the
-    // body-portalled z-50 drawer even though its open state changed correctly.
-    const settings = document.querySelector("[data-in-app-settings]")
-    expect(settings).toHaveClass("z-40")
-    expect(navigation.closest('[data-slot="drawer-viewport"]')).toHaveClass(
-      "z-50"
-    )
-    expect(settings).not.toContainElement(navigation)
-    expect(navigation).toBeVisible()
-    expect(workspaceDraft).not.toBeVisible()
-
-    fireEvent.click(
-      within(navigation).getByRole("button", { name: "nav.appearance" })
-    )
-    await screen.findByText("Appearance loaded")
-    await expectNavigationClosed()
-    expect(generalDraft).not.toBeVisible()
-
-    const reopened = await openNavigation()
+    const nav = screen.getByRole("navigation", { name: "categories" })
+    const strip = within(nav)
+    expect(nav).toHaveClass("overflow-x-auto", "no-scrollbar")
+    expect(nav).not.toHaveClass("flex-wrap")
+    expect(screen.queryByRole("button", { name: "allCategories" })).toBeNull()
     expect(
-      within(reopened).getByRole("button", { name: "nav.appearance" })
-    ).toHaveAttribute("aria-current", "page")
-    fireEvent.click(
-      within(reopened).getByRole("button", { name: "nav.general" })
+      screen.getByRole("textbox", { name: "searchSettings" })
+    ).toBeVisible()
+    expect(strip.getByRole("button", { name: "nav.general" })).toHaveAttribute(
+      "aria-current",
+      "page"
     )
-    await expectNavigationClosed()
+    fireEvent.click(strip.getByRole("button", { name: "nav.appearance" }))
+    await screen.findByText("Appearance loaded")
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(
+      strip.getByRole("button", { name: "nav.appearance" })
+    ).toHaveAttribute("aria-current", "page")
+    expect(generalDraft).not.toBeVisible()
+    expect(workspaceDraft).not.toBeVisible()
+    fireEvent.click(strip.getByRole("button", { name: "nav.general" }))
     expect(screen.getByLabelText("General draft")).toBe(generalDraft)
     expect(generalDraft).toHaveValue("Unsaved setting")
     expect(generalDraft).toBeVisible()
@@ -110,25 +87,6 @@ describe("mobile in-window settings navigation", () => {
     expect(workspaceDraft).toHaveValue("Unsent")
     expect(window.location.search).toBe("?conversation=7")
     expect(document.querySelector("[data-in-app-settings]")).toBeNull()
-  })
-
-  it("dismisses the menu by pressing the settings page or Escape and can reopen it", async () => {
-    const user = userEvent.setup()
-    render(
-      <InAppSettings>
-        <div>Workspace</div>
-      </InAppSettings>
-    )
-    openSettings()
-    const generalDraft = await screen.findByLabelText("General draft")
-    await openNavigation()
-    await user.click(generalDraft)
-    await expectNavigationClosed()
-    expect(generalDraft).toBeVisible()
-    await openNavigation()
-    await user.keyboard("{Escape}")
-    await expectNavigationClosed()
-    expect(await openNavigation()).toBeVisible()
   })
 
   it("hides preserved workspace drawers instead of allowing them to cover settings", async () => {
@@ -152,16 +110,30 @@ describe("mobile in-window settings navigation", () => {
     expect(viewport).toHaveAttribute("inert")
     expect(viewport).toHaveClass("conversation-tab-hidden", "invisible")
     expect(panelDraft).toBeInTheDocument()
-    const navigation = await openNavigation()
-    expect(
-      navigation.closest('[data-slot="drawer-viewport"]')
-    ).not.toHaveAttribute("inert")
+    expect(screen.getByRole("navigation", { name: "categories" })).toBeVisible()
     fireEvent.click(screen.getByRole("button", { name: "backToApp" }))
     expect(viewport).not.toHaveAttribute("inert")
     expect(viewport).not.toHaveClass("invisible")
     expect(screen.getByLabelText("Panel draft")).toBe(panelDraft)
     expect(panelDraft).toHaveValue("Panel state")
   })
+
+  it.each([true, false])(
+    "returns to the workspace from standalone settings (mobile=%s)",
+    (mobile) => {
+      runtime.mobile = mobile
+      window.history.replaceState(
+        null,
+        "",
+        "/settings/general?remoteConnectionId=3&setting=terminal"
+      )
+      render(<SettingsShell>Standalone settings</SettingsShell>)
+      fireEvent.click(screen.getByRole("button", { name: "backToApp" }))
+      expect(runtime.push).toHaveBeenCalledWith(
+        "/workspace?remoteConnectionId=3"
+      )
+    }
+  )
 
   it("keeps standalone mobile category navigation and remote workspace context", async () => {
     window.history.replaceState(
@@ -174,15 +146,45 @@ describe("mobile in-window settings navigation", () => {
         <div>Standalone settings</div>
       </SettingsShell>
     )
-    fireEvent.click(screen.getByRole("button"))
-    const navigation = await screen.findByRole("dialog", { name: "title" })
-    fireEvent.click(
-      within(navigation).getByRole("button", { name: "nav.appearance" })
+    const strip = within(screen.getByRole("navigation", { name: "categories" }))
+    const categories = [
+      "appearance",
+      "general",
+      "agents",
+      "skill_packs",
+      "quick_messages",
+      "shortcuts",
+      "version_control",
+      "chat_channels",
+      "logs",
+      "system",
+    ]
+    for (const key of categories) {
+      const button = strip.getByRole("button", { name: `nav.${key}` })
+      expect(button).toHaveTextContent(`nav.${key}`)
+      if (key === "general") continue
+      fireEvent.click(button)
+      expect(runtime.push).toHaveBeenLastCalledWith(
+        `/settings/${key.replace(/_/g, "-")}?remoteConnectionId=3`
+      )
+      expect(screen.queryByRole("dialog")).toBeNull()
+    }
+    expect(strip.queryByRole("button", { name: "nav.web_service" })).toBeNull()
+  })
+
+  it("shows the version and update controls on the mobile System page", () => {
+    const { rerender } = render(
+      <SettingsShell activePath="/settings/general">Page content</SettingsShell>
     )
-    expect(runtime.push).toHaveBeenCalledWith(
-      "/settings/appearance?remoteConnectionId=3"
+    expect(screen.queryByText("Version and updates")).toBeNull()
+    rerender(
+      <SettingsShell activePath="/settings/system">Page content</SettingsShell>
     )
-    await expectNavigationClosed()
+    expect(screen.getByText("Version and updates")).toBeVisible()
+    fireEvent.change(screen.getByRole("textbox", { name: "searchSettings" }), {
+      target: { value: "proxy" },
+    })
+    expect(screen.queryByText("Version and updates")).toBeNull()
   })
 
   it("keeps desktop categories in the sidebar without a mobile menu", async () => {
@@ -194,7 +196,8 @@ describe("mobile in-window settings navigation", () => {
     )
     openSettings()
     await screen.findByLabelText("General draft")
-    expect(screen.queryByRole("button", { name: "title" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "allCategories" })).toBeNull()
+    expect(screen.queryByRole("navigation", { name: "categories" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "nav.appearance" }))
     expect(await screen.findByText("Appearance loaded")).toBeVisible()
     expect(screen.queryByRole("dialog")).toBeNull()

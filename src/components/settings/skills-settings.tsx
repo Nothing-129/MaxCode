@@ -1048,13 +1048,13 @@ export function SkillsSettings() {
               defaultSize={64}
               minSize={stacked ? 35 : rightMinSize}
             >
-              <div className="h-full flex-1 min-h-0 min-w-0 border-t overflow-hidden">
+              <div className="@container/detail h-full flex-1 min-h-0 min-w-0 border-t overflow-hidden">
                 {selectedAgent ? (
                   selectedSkillId || isDrafting ? (
                     <div className="h-full flex flex-col">
-                      <div className="border-b px-4 py-3 flex items-center justify-between gap-3">
-                        <div className="min-w-0 flex items-center gap-2">
-                          <h3 className="text-sm font-semibold truncate">
+                      <div className="flex flex-col items-start gap-2 border-b px-4 py-3 @sm/detail:flex-row @sm/detail:items-center @sm/detail:justify-between">
+                        <div className="min-w-0 max-w-full flex items-center gap-2">
+                          <h3 className="wrap-anywhere text-sm font-semibold">
                             {skillDraftId.trim() || t("newSkillTitle")}
                           </h3>
                           {selectedSkill?.read_only && (
@@ -1068,7 +1068,7 @@ export function SkillsSettings() {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex max-w-full flex-wrap items-center gap-1.5">
                           <Button
                             size="xs"
                             variant="outline"

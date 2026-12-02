@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait, ActiveValue::NotSet, ColumnTrait, DatabaseConnection, EntityTrait,
@@ -8,7 +8,7 @@ use sea_orm::{
 };
 
 use crate::db::entities::conversation::ConversationKind;
-use crate::db::entities::{conversation, folder};
+use crate::db::entities::{automation_run, conversation, folder};
 use crate::db::error::DbError;
 use crate::models::{AgentType, DbConversationSummary};
 
@@ -1288,6 +1288,7 @@ fn conv_to_summary(r: conversation::Model) -> DbConversationSummary {
         title_locked: r.title_locked,
         agent_type: parse_agent_type(&r.agent_type),
         status,
+        automation_started_at: None,
         kind: r.kind.clone(),
         model: r.model,
         model_config: r
@@ -1297,7 +1298,7 @@ fn conv_to_summary(r: conversation::Model) -> DbConversationSummary {
         git_branch: r.git_branch,
         external_id: r.external_id,
         message_count: r.message_count as u32,
-        // Pure mapper: `child_count` is backfilled by `fill_child_counts` over
+        // Pure mapper: `child_count` is backfilled by `fill_summary_metadata` over
         // the returned set, never queried per-row here.
         child_count: 0,
         created_at: r.created_at,
@@ -1311,13 +1312,14 @@ fn conv_to_summary(r: conversation::Model) -> DbConversationSummary {
     }
 }
 
-/// Backfill each summary's `child_count` with its number of direct, non-deleted
+/// Backfill the sidebar fields that depend on other rows. Each `child_count`
+/// is the number of direct, non-deleted
 /// delegation children using ONE `GROUP BY` aggregate over the whole set (never
 /// per-row — no N+1). `child_count > 0` iff `list_children` would return rows
 /// (same `parent_id == id AND deleted_at IS NULL` predicate), so the sidebar
 /// chevron neither expands to nothing nor hides a real subtree. No-op on an
 /// empty slice (avoids an `IN ()`).
-async fn fill_child_counts(
+async fn fill_summary_metadata(
     conn: &DatabaseConnection,
     summaries: &mut [DbConversationSummary],
 ) -> Result<(), DbError> {
@@ -1358,9 +1360,34 @@ async fn fill_child_counts(
             .into_iter()
             .flatten()
             .collect();
+    let running_ids: Vec<i32> = summaries
+        .iter()
+        .filter(|summary| summary.status == "in_progress")
+        .map(|summary| summary.id)
+        .collect();
+    let mut automation_starts = HashMap::new();
+    if !running_ids.is_empty() {
+        let starts: Vec<(Option<i32>, DateTime<Utc>)> = automation_run::Entity::find()
+            .select_only()
+            .column(automation_run::Column::ConversationId)
+            .column_as(automation_run::Column::StartedAt.max(), "latest_start")
+            .filter(automation_run::Column::ConversationId.is_in(running_ids))
+            .filter(automation_run::Column::Status.eq(automation_run::AutomationRunStatus::Running))
+            .filter(automation_run::Column::StartedAt.is_not_null())
+            .group_by(automation_run::Column::ConversationId)
+            .into_tuple()
+            .all(conn)
+            .await?;
+        automation_starts.extend(
+            starts
+                .into_iter()
+                .filter_map(|(id, start)| id.map(|id| (id, start))),
+        );
+    }
     for s in summaries.iter_mut() {
         s.hide_from_conversation_list = hidden_ids.contains(&s.id);
         s.child_count = counts.get(&s.id).copied().unwrap_or(0);
+        s.automation_started_at = automation_starts.get(&s.id).copied();
     }
     Ok(())
 }
@@ -1376,7 +1403,7 @@ pub async fn get_by_id(
         .ok_or_else(|| DbError::Migration(format!("Conversation not found: {conversation_id}")))?;
 
     let mut summary = conv_to_summary(conv);
-    fill_child_counts(conn, std::slice::from_mut(&mut summary)).await?;
+    fill_summary_metadata(conn, std::slice::from_mut(&mut summary)).await?;
     Ok(summary)
 }
 
@@ -1444,7 +1471,7 @@ pub async fn list_by_folder(
     let rows = query.all(conn).await?;
 
     let mut summaries: Vec<DbConversationSummary> = rows.into_iter().map(conv_to_summary).collect();
-    fill_child_counts(conn, &mut summaries).await?;
+    fill_summary_metadata(conn, &mut summaries).await?;
 
     Ok(summaries)
 }
@@ -1528,7 +1555,7 @@ pub async fn list_all(
 
     let rows = query.all(conn).await?;
     let mut summaries: Vec<DbConversationSummary> = rows.into_iter().map(conv_to_summary).collect();
-    fill_child_counts(conn, &mut summaries).await?;
+    fill_summary_metadata(conn, &mut summaries).await?;
     Ok(summaries)
 }
 
@@ -1554,7 +1581,7 @@ pub async fn list_children(
         .all(conn)
         .await?;
     let mut summaries: Vec<DbConversationSummary> = rows.into_iter().map(conv_to_summary).collect();
-    fill_child_counts(conn, &mut summaries).await?;
+    fill_summary_metadata(conn, &mut summaries).await?;
     Ok(summaries)
 }
 

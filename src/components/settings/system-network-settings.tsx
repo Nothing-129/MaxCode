@@ -347,7 +347,10 @@ export function SystemNetworkSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div data-settings-page="" className="w-full space-y-4 p-3 md:p-4">
+      <div
+        data-settings-page="system-network"
+        className="w-full space-y-4 p-3 md:p-4"
+      >
         <section className="space-y-1">
           <div className="flex items-center justify-between">
             <div className="settings-help-heading flex items-center gap-1">

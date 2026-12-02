@@ -66,6 +66,7 @@
     "helpFor": "{label} 도움말",
     "backToApp": "앱으로 돌아가기",
     "title": "설정",
+    "categories": "설정 카테고리",
     "preferences": "환경설정",
     "nav": {
       "general": "일반",
@@ -86,6 +87,7 @@
       "quick_messages": "빠른 메시지",
       "logs": "실행 로그"
     },
+    "clearSearch": "검색 지우기",
     "searchSettings": "Search settings…",
     "searchResults": "검색 결과 ({count})",
     "searchEmpty": "일치하는 설정이 없습니다. 다른 검색어를 입력해 보세요.",
@@ -111,7 +113,7 @@
       "sectionDescription": "버튼, 강조 색상, 하이라이트에 사용할 색상 팔레트를 선택하세요.",
       "current": "현재 색상: {color}",
       "options": {
-        "neutral": "Neutral",
+        "neutral": "기본값",
         "zinc": "Zinc",
         "slate": "Slate",
         "stone": "Stone",
@@ -4781,6 +4783,7 @@
     "description": "재사용 가능한 메시지 스니펫을 관리합니다. 드래그하여 순서를 변경하세요.",
     "loading": "빠른 메시지 불러오는 중…",
     "emptyList": "빠른 메시지가 없습니다. \"새로 만들기\"를 클릭하여 추가하세요.",
+    "noMatches": "일치하는 빠른 메시지가 없습니다. 다른 검색어를 입력하세요.",
     "emptySelection": "편집할 빠른 메시지를 선택하세요.",
     "searchPlaceholder": "제목 또는 내용으로 검색",
     "untitled": "제목 없음",

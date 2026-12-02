@@ -4,8 +4,12 @@
     {
       "id": "sidebar.experimental-conversation-inbox",
       "category": "product",
-      "origins": ["worktree-2026-11-24", "worktree-2026-11-25"],
-      "description": "The experimental view shares the standard sidebar header and conversation update-time filter, with pinned conversations exempt from the time range in the list and search, and has a flat title and transcript search, project filters showing one badge or two overlapping badges, a compose palette, compact snoozed and settled shelves, and local snooze schedules. Snooze presets and custom date inputs calculate and display Beijing time (Asia/Shanghai), regardless of device or provider timezone. The compose picker lists only open root projects and omits shortcut hints and local chat/project creation hotkeys. Project folder icons and chat bubbles both use 12px with a 1.5 stroke, with a 6px project label gap. All project badges, including MaxCode, use neutral outline folder icons without colored tiles or initials in rows, search and filters, independent of saved folder colors. A subtle inset divider and vertical spacing mark the end of the pinned rows. Recent conversations follow their last update time and the experimental list has no drag-and-drop actions. Projectless sessions display a single outline chat bubble in a 12px slot without a tile background and the Chat label. Experimental conversation titles use regular weight, including unread and running conversations; section headings use semibold weight. The running shelf header uses a subtle sidebar accent background, foreground text, and space below the shelf. Full-size experimental rows with an unread completion use a green checkmark and Done label regardless of shelf, including pinned and ordinary rows. Other experimental rows use the timestamp when no status takes priority, and the standard conversation list retains its unread dot. Runtime requests, including delegated approval and input, and terminal failures can wake snoozed threads early. Ordinary timestamp labels reuse the standard sidebar relative-time formatter with the last update time. Connection setup preserves the existing conversation row time or reminder and keeps the conversation out of the running shelf. An executing turn takes priority over a second connection preparing. The settled shelf replaces only the legacy manual completed status and action; the completed shelf still shows execution-finished unread sessions until viewed. Upgrade migrates legacy completed top-level regular and chat conversations using their previous update timestamp, preserving existing settlements and explicit undos. New turn completions appear in the completed shelf until viewed, then return to the ordinary list. The running shelf opens with every matching conversation visible and hides all its rows when collapsed. Settlement and undo sync across clients, and legacy local settlements import only into untouched rows. The settled shelf starts collapsed and remembers manual toggles. Mobile keeps the settled shelf visible with a zero count when no sessions match. Running rows use the blue ThinkingOrb breathing animation and show a blue, regular-weight tabular MM:SS or H:MM:SS timer that ticks each second, with the visible Running label between the animation and timer. Goal rows keep their goal label. Runtime status takes priority over the individually dismissible wake badge and unread completion. Manual wake clears the snooze. Inactive conversations can show their unsent draft. Running rows keep their activity status visible on hover and omit the inline snooze and settle controls. On other rows, inline controls use the row background and appear on hover or while their menu is open; the draft badge, pin indicator, timestamp, status and wake badge hide when these controls appear. The wake badge does not reserve space to the right of the controls. Tab skips these actions and focusing the row preserves its status label. The list, search results and shelves use the standard conversation view's edge-aligned overlay scrollbar and eased wheel motion. The search field is transparent until hovered. Project filtering is toolbar-only. Context actions and snooze choices have leading icons. The context menu supports settlement and undo, scoped todo linking, session details and confirmed deletion.",
+      "origins": [
+        "worktree-2026-11-24",
+        "worktree-2026-11-25",
+        "worktree-2026-12-02"
+      ],
+      "description": "The experimental view shares the standard sidebar header and conversation update-time filter, with pinned conversations exempt from the time range in the list and search, and has a flat title and transcript search, project filters showing one badge or two overlapping badges, a compose palette, compact snoozed and settled shelves, and local snooze schedules. Snooze presets and custom date inputs calculate and display Beijing time (Asia/Shanghai), regardless of device or provider timezone. The compose picker lists only open root projects and omits shortcut hints and local chat/project creation hotkeys. Project folder icons and chat bubbles both use 12px with a 1.5 stroke, with a 6px project label gap. All project badges, including MaxCode, use neutral outline folder icons without colored tiles or initials in rows, search and filters, independent of saved folder colors. A subtle inset divider and vertical spacing mark the end of the pinned rows. Recent conversations follow their last update time and the experimental list has no drag-and-drop actions. Projectless sessions display a single outline chat bubble in a 12px slot without a tile background and the Chat label. Agent icons in experimental conversation rows retain their original color at full opacity. The selected experimental conversation has a persistent blue leading stripe and tinted background, distinct from neutral hover. Experimental conversation titles use regular weight, including unread and running conversations; section headings use semibold weight. The running shelf header has a blue tint and a pulse icon, completed has a green tint and a circled check, and settled has a neutral archive icon. Counts follow their labels and the status cues remain visible when collapsed. Full-size experimental rows with an unread completion use #52C41A for the checkmark and medium-weight Done label, including pinned and ordinary rows. Other experimental rows use the timestamp when no status takes priority, and the standard conversation list retains its unread dot. Runtime requests, including delegated approval and input, and terminal failures can wake snoozed threads early. Ordinary timestamp labels reuse the standard sidebar relative-time formatter with the last update time. Connection setup preserves the existing conversation row time or reminder and keeps the conversation out of the running shelf. An executing turn takes priority over a second connection preparing. The settled shelf replaces only the legacy manual completed status and action; the completed shelf still shows execution-finished unread sessions until viewed. Upgrade migrates legacy completed top-level regular and chat conversations using their previous update timestamp, preserving existing settlements and explicit undos. New turn completions appear in the completed shelf until viewed, then return to the ordinary list. The running shelf opens with every matching conversation visible and hides all its rows when collapsed. Settlement and undo sync across clients, and legacy local settlements import only into untouched rows. The settled shelf starts collapsed and remembers manual toggles. Mobile keeps the settled shelf visible with a zero count when no sessions match. Running rows use #1677FF for the rotating arc on a faint ring (stationary with reduced motion), the visible Running label and the medium-weight tabular MM:SS or H:MM:SS timer that ticks each second. Automation conversations use the active run’s persisted start time, including unopened and reused chats, and clear it when the conversation stops running. Goal rows keep their goal label. Runtime status takes priority over the individually dismissible wake badge and unread completion. Manual wake clears the snooze. Inactive conversations can show their unsent draft. Running rows keep their activity status visible on hover and omit the inline snooze and settle controls. On other rows, inline controls use the row background and appear on hover or while their menu is open; the draft badge, pin indicator, timestamp, status and wake badge hide when these controls appear. The wake badge does not reserve space to the right of the controls. Tab skips these actions and focusing the row preserves its status label. The list, search results and shelves use the standard conversation view's edge-aligned overlay scrollbar and eased wheel motion. The search field is transparent until hovered. Project filtering is toolbar-only. Context actions and snooze choices have leading icons. The context menu supports settlement and undo, scoped todo linking, session details and confirmed deletion.",
       "paths": [
         "src/components/conversations/conversation-lab.tsx",
         "src/hooks/use-sidebar-scroll-motion.ts",
@@ -23,6 +27,10 @@
         "src-tauri/src/web/handlers/conversations.rs",
         "src-tauri/src/web/router.rs",
         "src/lib/conversation-lab.ts",
+        "src/lib/types.ts",
+        "src/stores/app-workspace-store.ts",
+        "src-tauri/src/automation/engine.rs",
+        "src-tauri/src/db/service/automation_service.rs",
         "src/lib/conversation-lab-status.ts",
         "src/components/conversations/use-lab-signals.ts",
         "src/components/conversations/conversation-lab-state.tsx",
@@ -30,7 +38,8 @@
         "src/components/layout/sidebar.tsx",
         "src/components/layout/sidebar-navigation-icon.tsx",
         "src/contexts/sidebar-navigation-context.tsx",
-        "src/lib/sidebar-navigation.ts"
+        "src/lib/sidebar-navigation.ts",
+        "src/maxcode-contracts/automation-conversation-timer.contract.rs"
       ],
       "contracts": ["src/maxcode-contracts/conversation-lab.contract.test.tsx"]
     },
@@ -3632,10 +3641,8 @@
     {
       "id": "settings.option-search",
       "category": "product",
-      "description": "Settings search uses a neutral gray background independent of the accent theme. Settings search indexes reachable option labels, descriptions and keywords in all ten locales, shows category context and an empty state, and focuses/highlights the selected option after lazy loading. It preserves drafts, remote query parameters, static-export routes and mobile navigation; lookup never toggles setting values or revives hidden categories/unmaintained agents.",
-      "origins": [
-        "worktree-2026-10-11"
-      ],
+      "description": "Settings search uses a neutral gray background independent of the accent theme. Settings search indexes reachable option labels, descriptions and keywords in all ten locales, shows each page name once, marks the current page and shows category context for individual options. Clearing search restores the full navigation and input focus. The search shows an empty state and focuses/highlights the selected option after lazy loading. Mobile search is always visible, shows results inline and clears the query on selection. Desktop keeps the query in its sidebar. It preserves drafts, remote query parameters, static-export routes and mobile navigation; lookup never toggles setting values or revives hidden categories/unmaintained agents.",
+      "origins": ["worktree-2026-10-11", "worktree-2026-12-02"],
       "paths": [
         "src/components/settings/settings-shell.tsx",
         "src/components/settings/settings-search.ts",
@@ -3645,9 +3652,7 @@
         "src/app/globals.css",
         "src/i18n/messages/"
       ],
-      "contracts": [
-        "src/maxcode-contracts/settings-search.contract.test.tsx"
-      ]
+      "contracts": ["src/maxcode-contracts/settings-search.contract.test.tsx"]
     },
     {
       "id": "conversations.persistent-sidebar-status",
@@ -4017,10 +4022,8 @@
     {
       "id": "settings.reference-grouped-style",
       "category": "product",
-      "description": "Settings use a compact neutral navigation rail with text-only category buttons aligned to the group label, keyboard-selectable system/light/dark workspace previews, aligned provider rows, explicit page titles and page padding without affecting nested lists, grouped cards, shared text and compound inputs, theme-aware errors, and scoped descriptions that preserve warning colors and disclosure icons. Preferences share responsive category and control columns, neutral actions, row-local help and flat lists. Dense viewers retain full width and split editors stack in narrow windows. Settings help is available on hover, focus or tap, with warnings and runtime status inline.",
-      "origins": [
-        "worktree-2026-09-26"
-      ],
+      "description": "All settings entry points expose Back to app, returning standalone settings to the workspace and closing embedded settings in place. Desktop settings reuse the workspace wordmark and sidebar surface, with outline category icons and a grouped version/update footer. Settings groups share the general page panel border, radius and background; split editors keep one outer frame. Appearance, system and version control stack headings over controls. Shortcuts use compact keys, and agent and quick message editors separate the list from detail using the sidebar surface. General settings use a single reading column with headings above subtly tinted control groups. Settings use a compact neutral navigation rail with labeled category buttons with outline icons on desktop and a text strip on mobile, keyboard-selectable system/light/dark workspace previews, aligned provider rows, explicit page titles and page padding without affecting nested lists, grouped cards, shared text and compound inputs, theme-aware errors, and scoped descriptions that preserve warning colors and disclosure icons. Preferences share responsive category and control columns, neutral actions, row-local help and flat lists. The palette picker previews each workspace with its actual light or dark colors. Narrow resource panes wrap names and actions and allow the skill matrix to scroll past the name column. MCP adapts its split to panel width. Log messages get a separate line in narrow viewers, and long diagnostic fields and office paths wrap. Account actions can move below credentials. Quick messages distinguish empty lists from empty searches, and shortcut buttons expose the action and assigned key together. Settings help is available on hover, focus or tap, with warnings and runtime status inline.",
+      "origins": ["worktree-2026-09-26", "worktree-2026-12-02"],
       "paths": [
         "src/app/globals.css",
         "src/components/shared/settings-group.tsx",
@@ -4067,13 +4070,19 @@
         "src/components/settings/desktop-notification-settings.tsx",
         "src/components/settings/office-tools-settings.tsx",
         "src/components/settings/pi-config-panel.tsx",
-        "src/components/shared/settings-help.tsx"
+        "src/components/shared/settings-help.tsx",
+        "src/i18n/messages/"
       ],
       "contracts": [
         "src/maxcode-contracts/settings-search.contract.test.tsx",
         "src/maxcode-contracts/settings-reference-style.contract.test.tsx",
         "src/maxcode-contracts/web-service-share-save.contract.test.tsx",
-        "src/maxcode-contracts/settings-context-help.contract.test.tsx"
+        "src/maxcode-contracts/settings-context-help.contract.test.tsx",
+        "src/maxcode-contracts/appearance-palette-preview.contract.test.tsx",
+        "src/maxcode-contracts/settings-resource-layout.contract.test.ts",
+        "src/maxcode-contracts/settings-log-row-layout.contract.test.ts",
+        "src/maxcode-contracts/settings-office-account-layout.contract.test.ts",
+        "src/maxcode-contracts/settings-feedback.contract.test.tsx"
       ]
     },
     {
@@ -4852,18 +4861,20 @@
     {
       "id": "settings.mobile-category-navigation",
       "category": "product",
-      "description": "The mobile top-right settings menu opens above the in-window settings surface, switches categories without losing drafts, and dismisses on outside press or Escape. Settings stay below shared z-50 portals; preserved workspace drawers are hidden and inert until returning. Standalone settings retain remote context and desktop keeps sidebar navigation.",
-      "origins": [
-        "worktree-2026-09-10"
-      ],
+      "description": "Mobile in-window and standalone settings share one persistent row of text categories with native horizontal scrolling and a hidden scrollbar. Every available category opens directly from this row and marks the current page. The search field stays visible above the page and results appear inline. Selecting a result clears the mobile query and navigates to the matching option. The mobile System page keeps the version and update controls at the bottom. Settings stay below shared z-50 portals, preserved workspace drawers stay hidden and inert until returning, in-window navigation retains drafts and Back to app, standalone navigation retains remote context, and desktop keeps its sidebar.",
+      "origins": ["worktree-2026-09-10", "worktree-2026-12-02"],
       "paths": [
         "src/components/settings/in-app-settings.tsx",
         "src/components/settings/settings-shell.tsx",
+        "src/components/settings/settings-about.tsx",
+        "src/app/globals.css",
         "src/components/ui/drawer.tsx",
-        "src/components/ui/overlay-host-hidden.tsx"
+        "src/components/ui/overlay-host-hidden.tsx",
+        "src/i18n/messages/"
       ],
       "contracts": [
-        "src/maxcode-contracts/mobile-settings-navigation.contract.test.tsx"
+        "src/maxcode-contracts/mobile-settings-navigation.contract.test.tsx",
+        "src/maxcode-contracts/settings-search.contract.test.tsx"
       ]
     },
     {
@@ -5724,19 +5735,16 @@
     {
       "id": "messages.edit-sent-message",
       "category": "product",
-      "description": "An edit icon beside Copy immediately stops an active reply and replaces/focuses the normal composer with the original user text. It exits queue-edit mode and never opens a dialog or automatically sends. Read-only views hide the action. Desktop text rows reserve its space on initial display so enabling edit after connection does not reflow the bubble.",
-      "origins": [
-        "worktree-2026-09-08"
-      ],
+      "description": "An edit icon beside Copy immediately stops an active reply and replaces/focuses the normal composer with the original user text. It exits queue-edit mode and never opens a dialog or automatically sends. Workspace clients can edit whether they own or attach to the connection. Read-only transcripts hide the action. Wide text rows reserve its space on initial display so enabling edit after connection does not reflow the bubble. Wide touch layouts show the action without hover.",
+      "origins": ["worktree-2026-09-08", "worktree-2026-12-02"],
       "paths": [
+        "src/app/globals.css",
         "src/components/message/sent-message-edit-button.tsx",
         "src/components/message/message-list-view.tsx",
         "src/components/conversations/conversation-detail-panel.tsx",
         "src/i18n/messages/"
       ],
-      "contracts": [
-        "src/maxcode-contracts/edit-sent-message.contract.test.tsx"
-      ]
+      "contracts": ["src/maxcode-contracts/edit-sent-message.contract.test.tsx"]
     },
     {
       "id": "workspace.mobile-header",

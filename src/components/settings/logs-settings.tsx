@@ -208,7 +208,7 @@ const LogRow = memo(function LogRow({
 
   return (
     <div className="border-b border-border/40 hover:bg-interaction-hover">
-      <div className="flex gap-2 px-2 py-1">
+      <div className="flex flex-wrap items-baseline gap-x-2 px-2 py-1 @xl/logs:flex-nowrap">
         {hasDetail ? (
           <button
             type="button"
@@ -237,13 +237,12 @@ const LogRow = memo(function LogRow({
           {record.level}
         </span>
         <span
-          className="shrink-0 truncate text-muted-foreground/80"
-          style={{ maxWidth: "12rem" }}
+          className="min-w-0 flex-1 truncate text-muted-foreground/80 @xl/logs:max-w-48 @xl/logs:flex-none"
           title={record.target}
         >
           {record.target}
         </span>
-        <span className="whitespace-pre-wrap break-all text-foreground/90">
+        <span className="min-w-0 basis-full whitespace-pre-wrap text-foreground/90 wrap-anywhere @xl/logs:flex-1">
           {record.message}
         </span>
       </div>
@@ -256,11 +255,11 @@ const LogRow = memo(function LogRow({
             </div>
           )}
           {fieldEntries.length > 0 && (
-            <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+            <div className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)] gap-x-3 gap-y-0.5 wrap-anywhere">
               {fieldEntries.map(([k, v]) => (
                 <Fragment key={k}>
                   <span className="text-muted-foreground/60">{k}</span>
-                  <span className="break-all text-foreground/80">{v}</span>
+                  <span className="text-foreground/80">{v}</span>
                 </Fragment>
               ))}
             </div>
@@ -644,7 +643,7 @@ export function LogsSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div data-settings-page="" className="w-full space-y-4 p-3 md:p-4">
+      <div data-settings-page="logs" className="w-full space-y-4 p-3 md:p-4">
         <section className="space-y-1">
           <div className="settings-help-heading flex items-center gap-1">
             <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
@@ -863,7 +862,7 @@ export function LogsSettings() {
             </span>
           </div>
 
-          <div className="h-[30rem] rounded-md border bg-background/50 font-mono text-2xs leading-5">
+          <div className="@container/logs h-[30rem] border-t bg-background/50 font-mono text-2xs leading-5">
             {visible.length === 0 ? (
               <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
                 {t("empty")}

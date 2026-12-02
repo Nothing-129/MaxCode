@@ -4,8 +4,6 @@ import { ConversationActionsMenu } from "./conversation-actions-menu"
 import { formatConversationTitle } from "@/lib/conversation-title"
 import { useState } from "react"
 import { useLocale, useNow, useTranslations } from "next-intl"
-import { useTheme } from "next-themes"
-import { ThinkingOrb } from "thinking-orbs"
 import {
   AlarmClock,
   CircleCheck,
@@ -68,27 +66,23 @@ const rowStatusVisibility =
 const badgeStyles = {
   approval: [ShieldQuestionMark, "text-amber-700 dark:text-amber-400"],
   input: [MessageCircleQuestionMark, "text-indigo-600 dark:text-indigo-300"],
-  working: [LabActivityIcon, "text-sky-600 dark:text-sky-400"],
-  goal: [LabActivityIcon, "text-sky-600 dark:text-sky-400"],
+  working: [LabActivityIcon, "text-[#1677FF]"],
+  goal: [LabActivityIcon, "text-[#1677FF]"],
   waiting: [CircleDotDashed, "text-muted-foreground"],
   failed: [CircleAlert, "text-destructive"],
   limited: [CircleAlert, "text-amber-700 dark:text-amber-400"],
-  done: [CircleCheck, "text-emerald-600 dark:text-emerald-400"],
+  done: [CircleCheck, "text-[#52C41A]"],
   woken: [AlarmClock, "text-orange-700 dark:text-orange-400"],
 } as const
 
 function LabActivityIcon({ className }: { className?: string }) {
-  const { resolvedTheme } = useTheme()
-  const state = "breathing"
   return (
-    <ThinkingOrb
+    <span
       aria-hidden="true"
-      state={state}
-      size={20}
-      color={resolvedTheme === "dark" ? "#38bdf8" : "#0084d1"}
-      style={{ width: 14, height: 14 }}
-      data-orb-state={state}
-      className={cn("shrink-0", className)}
+      className={cn(
+        "inline-block shrink-0 rounded-full border-2 border-current/25 border-t-current border-r-current motion-safe:animate-spin",
+        className
+      )}
     />
   )
 }
@@ -189,7 +183,12 @@ export function LabRow({
   const hideRowActions =
     !compact && (group === "running" || isWorking || status === "waiting")
   const BadgeIcon = status ? badgeStyles[status][0] : undefined
-  const start = signal?.startedAt ?? started
+  const automationStart = c.automation_started_at
+    ? Date.parse(c.automation_started_at)
+    : NaN
+  const start = Number.isFinite(automationStart)
+    ? automationStart
+    : (signal?.startedAt ?? started)
   const hasTimer = isWorking && start != null && Number.isFinite(start)
   const showCompactTimer = status === "working" && hasTimer
   const projectIcon = (
@@ -217,8 +216,10 @@ export function LabRow({
         <ContextMenuTrigger asChild>
           <div
             className={cn(
-              "group/row relative rounded-lg hover:bg-interaction-hover",
-              selected && "bg-sidebar-accent"
+              "group/row relative rounded-lg",
+              selected
+                ? "bg-blue-500/10 before:pointer-events-none before:absolute before:inset-y-1.5 before:start-0 before:w-[3px] before:rounded-full before:bg-blue-600 dark:bg-blue-400/15 dark:before:bg-blue-400"
+                : "hover:bg-interaction-hover"
             )}
           >
             <button
@@ -269,10 +270,8 @@ export function LabRow({
                         <span
                           aria-hidden={showWoke || undefined}
                           className={cn(
-                            "inline-flex items-center",
-                            showCompactTimer
-                              ? "gap-1.5 font-normal"
-                              : "gap-1 font-medium",
+                            "inline-flex items-center font-medium",
+                            showCompactTimer ? "gap-1.5" : "gap-1",
                             badgeStyles[status][1],
                             showWoke && "invisible"
                           )}
@@ -290,10 +289,7 @@ export function LabRow({
                     <span className="min-w-0 flex-1 truncate text-sm font-normal">
                       {title}
                     </span>
-                    <AgentIcon
-                      agentType={c.agent_type}
-                      className="size-3.5 opacity-60"
-                    />
+                    <AgentIcon agentType={c.agent_type} className="size-3.5" />
                   </span>
                 </>
               )}

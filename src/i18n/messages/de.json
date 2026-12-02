@@ -66,6 +66,7 @@
     "helpFor": "Hilfe zu {label}",
     "backToApp": "Zurück zur App",
     "title": "Einstellungen",
+    "categories": "Einstellungskategorien",
     "preferences": "Präferenzen",
     "nav": {
       "general": "Allgemein",
@@ -86,6 +87,7 @@
       "quick_messages": "Schnellnachrichten",
       "logs": "Laufzeitprotokolle"
     },
+    "clearSearch": "Suche löschen",
     "searchSettings": "Search settings…",
     "searchResults": "Suchergebnisse ({count})",
     "searchEmpty": "Keine passenden Einstellungen. Versuchen Sie ein anderes Suchwort.",
@@ -111,7 +113,7 @@
       "sectionDescription": "Wähle eine Farbpalette für Akzente, Schaltflächen und Hervorhebungen.",
       "current": "Aktuelle Farbe: {color}",
       "options": {
-        "neutral": "Neutral",
+        "neutral": "Standard",
         "zinc": "Zinc",
         "slate": "Slate",
         "stone": "Stone",
@@ -4781,6 +4783,7 @@
     "description": "Verwalte wiederverwendbare Nachrichtenbausteine. Ziehe zum Neuordnen.",
     "loading": "Schnellnachrichten werden geladen…",
     "emptyList": "Noch keine Schnellnachrichten. Klicke auf \"Neu\", um eine zu erstellen.",
+    "noMatches": "Keine passenden Schnellnachrichten. Versuche einen anderen Suchbegriff.",
     "emptySelection": "Wähle eine Schnellnachricht zum Bearbeiten aus.",
     "searchPlaceholder": "Nach Titel oder Inhalt suchen",
     "untitled": "Ohne Titel",

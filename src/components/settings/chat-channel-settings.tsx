@@ -16,7 +16,7 @@ export function ChatChannelSettings() {
   return (
     <ScrollArea className="h-full">
       <Tabs
-        data-settings-page=""
+        data-settings-page="chat-channel"
         defaultValue="channels"
         className="w-full space-y-4 p-3 md:p-4"
       >
@@ -29,7 +29,7 @@ export function ChatChannelSettings() {
               </SettingsHelp>
             </div>
           </div>
-          <TabsList variant="line" className="max-w-full flex-wrap">
+          <TabsList className="max-w-full flex-wrap">
             <TabsTrigger value="channels">{t("tabs.channels")}</TabsTrigger>
             <TabsTrigger value="commands">{t("tabs.commands")}</TabsTrigger>
             <TabsTrigger value="events">{t("tabs.events")}</TabsTrigger>
@@ -37,16 +37,16 @@ export function ChatChannelSettings() {
           </TabsList>
         </section>
 
-        <TabsContent value="channels" className="mt-0">
+        <TabsContent data-settings-panel="" value="channels" className="mt-0">
           <ChannelListTab />
         </TabsContent>
-        <TabsContent value="commands" className="mt-0">
+        <TabsContent data-settings-panel="" value="commands" className="mt-0">
           <ChannelCommandsTab />
         </TabsContent>
-        <TabsContent value="events" className="mt-0">
+        <TabsContent data-settings-panel="" value="events" className="mt-0">
           <ChannelEventsTab />
         </TabsContent>
-        <TabsContent value="other" className="mt-0">
+        <TabsContent data-settings-panel="" value="other" className="mt-0">
           <ChannelOtherTab />
         </TabsContent>
       </Tabs>

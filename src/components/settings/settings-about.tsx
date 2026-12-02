@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowDownToLine, LoaderCircle } from "lucide-react"
+import { ArrowDownToLine, LoaderCircle, Package } from "lucide-react"
 import { useRef, useState } from "react"
 import { useTranslations } from "next-intl"
 import {
@@ -95,7 +95,12 @@ export function SettingsAbout({ compact = false }: { compact?: boolean } = {}) {
   }
 
   return (
-    <div className="ms-2 mt-3 flex shrink-0 items-baseline gap-1.5 border-t border-sidebar-border pt-3 text-[0.6875rem] leading-4">
+    <div className="mt-3 flex shrink-0 items-center gap-2 rounded-xl bg-sidebar-accent/60 px-2.5 py-2 text-xs leading-4">
+      <Package
+        aria-hidden="true"
+        strokeWidth={1.6}
+        className="size-4 shrink-0 text-muted-foreground"
+      />
       <span
         role="status"
         className="min-w-0 flex-1 wrap-anywhere text-muted-foreground"

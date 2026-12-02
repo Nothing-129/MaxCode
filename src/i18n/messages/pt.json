@@ -66,6 +66,7 @@
     "helpFor": "Sobre {label}",
     "backToApp": "Voltar ao aplicativo",
     "title": "Configurações",
+    "categories": "Categorias de configurações",
     "preferences": "Preferências",
     "nav": {
       "general": "Geral",
@@ -86,6 +87,7 @@
       "quick_messages": "Mensagens rápidas",
       "logs": "Registros de execução"
     },
+    "clearSearch": "Limpar pesquisa",
     "searchSettings": "Search settings…",
     "searchResults": "Resultados ({count})",
     "searchEmpty": "Nenhuma configuração encontrada. Tente outra palavra-chave.",
@@ -111,7 +113,7 @@
       "sectionDescription": "Escolha uma paleta de cores para acentos, botões e destaques.",
       "current": "Cor atual: {color}",
       "options": {
-        "neutral": "Neutral",
+        "neutral": "Padrão",
         "zinc": "Zinc",
         "slate": "Slate",
         "stone": "Stone",
@@ -4781,6 +4783,7 @@
     "description": "Gerencie trechos de mensagens reutilizáveis. Arraste para reordenar.",
     "loading": "Carregando mensagens rápidas…",
     "emptyList": "Ainda não há mensagens rápidas. Clique em \"Nova\" para criar uma.",
+    "noMatches": "Nenhuma mensagem rápida corresponde à busca. Tente outro termo.",
     "emptySelection": "Selecione uma mensagem rápida para editar.",
     "searchPlaceholder": "Pesquisar por título ou conteúdo",
     "untitled": "Sem título",

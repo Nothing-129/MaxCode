@@ -100,7 +100,10 @@ export function ShortcutSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div data-settings-page="" className="w-full space-y-4 p-3 md:p-4">
+      <div
+        data-settings-page="shortcut"
+        className="w-full space-y-4 p-3 md:p-4"
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="settings-help-heading flex items-center gap-1">
             <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
@@ -143,15 +146,18 @@ export function ShortcutSettings() {
                     </SettingsHelp>
                   </div>
                   <Button
-                    variant={isRecording ? "default" : "secondary"}
+                    variant={isRecording ? "default" : "outline"}
                     size="sm"
-                    className="font-mono min-w-36 justify-center"
+                    className="min-w-12 max-w-full justify-center rounded-md px-2.5 font-mono tabular-nums"
                     onClick={() => {
                       setRecordingAction((previous) =>
                         previous === definition.id ? null : definition.id
                       )
                     }}
                   >
+                    <span className="sr-only">
+                      {actionTitle(definition.id)}{" "}
+                    </span>
                     {isRecording
                       ? t("recording")
                       : shortcuts[definition.id]

@@ -7143,8 +7143,8 @@ export function AcpAgentSettings() {
         <SettingsError className="mb-3">{loadingError}</SettingsError>
       )}
 
-      <div className="flex-1 min-h-0 grid grid-rows-[minmax(7rem,1fr)_minmax(0,2fr)] border-t lg:grid-rows-1 lg:grid-cols-[minmax(12rem,18rem)_minmax(0,1fr)]">
-        <div className="min-h-0 min-w-0 border-b lg:border-b-0 lg:border-e flex flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-rows-[minmax(7rem,1fr)_minmax(0,2fr)] overflow-hidden rounded-xl border border-border/70 lg:grid-rows-1 lg:grid-cols-[minmax(12rem,18rem)_minmax(0,1fr)]">
+        <div className="min-h-0 min-w-0 border-b lg:border-b-0 lg:border-e flex flex-col overflow-hidden bg-(--conversation-sidebar)">
           <div className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">
             {t("agentList")}
           </div>
@@ -7298,12 +7298,12 @@ export function AcpAgentSettings() {
             <div className="h-full flex flex-col">
               <div className="border-b px-4 py-3">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0 flex items-center gap-2">
+                  <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <AgentIcon
                       agentType={selectedAgent.agent_type}
-                      className="h-5 w-5"
+                      className="h-5 w-5 shrink-0"
                     />
-                    <h3 className="text-sm font-semibold truncate">
+                    <h3 className="wrap-anywhere text-sm font-semibold">
                       {selectedAgent.name}
                     </h3>
                     {selectedAgent.description && (
