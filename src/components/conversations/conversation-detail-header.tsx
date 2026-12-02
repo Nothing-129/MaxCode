@@ -316,7 +316,7 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
           <>
             <button
               type="button"
-              className="hidden min-h-7 min-w-0 max-w-[45%] cursor-pointer items-center gap-1.5 rounded-sm text-[15px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:inline-flex"
+              className="hidden min-h-7 min-w-0 max-w-[45%] cursor-pointer items-center gap-1.5 rounded-sm text-[15px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:inline-flex [&>svg]:size-4"
               style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
               aria-label={`${projectName} · ${t("newConversation")}`}
               title={`${projectName} · ${t("newConversation")}`}

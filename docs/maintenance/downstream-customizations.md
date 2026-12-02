@@ -331,7 +331,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 会话标题 | 标题旁常显三个点，点击打开会话操作菜单；重命名收进菜单，移除独立铅笔按钮 | `worktree-2026-09-09` | `conversations.title-overflow-menu` |
 | 设置 | 智能体初始顺序固定为 Codex、Grok、DeepSeek、Pi、Antigravity、Claude、Gemini、OpenClaw、OpenCode、Cline、Hermes、CodeBuddy、Kimi、Cursor、Qoder；保留已保存的手动排序 | `worktree-2026-09-08` | `settings.default-agent-order` |
 | 手机导航 | 单行会话标题和操作共用顶部导航，长标题在两侧按钮之间用省略号截断，统一 44px 触摸按钮，次要操作收进工具菜单。手机和桌面的顶部标题在仅有自动生成的原始网址时先显示域名。同一会话的自动标题更新时淡入淡出，切换会话、手动改名或开启减少动态效果时直接显示 | `worktree-2026-09-08`、`worktree-2026-11-19` | `workspace.mobile-header` |
-| 桌面会话标题栏 | 普通聊天和项目会话共用左边距。普通聊天直接显示标题，项目会话显示「项目标识和名称 / 会话标题」。点击项目或会话标题都在该会话所属的文件夹内打开草稿。顶栏移除独立的新建会话图标。手机标题保持居中 | `worktree-2026-11-24`、`worktree-2026-11-30` | `chat.centered-header` |
+| 桌面会话标题栏 | 普通聊天和项目会话共用左边距。普通聊天直接显示标题，项目会话显示「16px 文件夹图标和项目名称 / 会话标题」。点击项目或会话标题都在该会话所属的文件夹内打开草稿。顶栏移除独立的新建会话图标。手机标题保持居中 | `worktree-2026-11-24`、`worktree-2026-11-30` | `chat.centered-header` |
 | 消息 | 宽屏工作区首次显示已发文字时预留编辑按钮位置，连接就绪后气泡宽度和换行保持稳定。网页接入已有会话也可从复制按钮旁编辑，宽屏触摸设备可直接看到铅笔。点击即停止当前回复，将原文填入底部输入框并聚焦，修改后由用户发送 | `worktree-2026-09-08`、`worktree-2026-12-02` | `messages.edit-sent-message` |
 | 侧边栏 | 主页和对话页的“最近”标题不显示新建按钮。顶部“新对话”和“聊天”分区的新建入口仍可创建独立聊天 | `worktree-2026-09-08` | `conversations.recent-new-chat` |
 | 侧边栏 | 收起“文件夹”分区时同步收起所有文件夹的对话列表并重置分页，再展开分区时保留文件夹折叠状态 | `worktree-2026-09-08` | `conversations.folders-section-collapse` |
