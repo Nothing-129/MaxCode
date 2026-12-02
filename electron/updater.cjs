@@ -8,6 +8,28 @@ const {
   updateSources,
 } = require("./update-config.cjs")
 
+const guardedExecutors = new WeakSet()
+
+function guardUpdateResponses(executor) {
+  if (!executor || guardedExecutors.has(executor)) return
+  const createRequest = executor.createRequest
+  executor.createRequest = function (options, callback) {
+    const request = createRequest.call(this, options, (response) => {
+      // The multipart downloader does not handle response errors. Forward them
+      // to its request rejection handler before any parsing/early return, so a
+      // broken HTTP/2 stream triggers full-download/source fallback, not an
+      // uncaught main-process exception. Keep this scoped to the updater.
+      response.on("error", (error) => request.emit("error", error))
+      response.on("aborted", () =>
+        request.emit("error", new Error("Update response aborted"))
+      )
+      callback(response)
+    })
+    return request
+  }
+  guardedExecutors.add(executor)
+}
+
 function probeUrl(url, timeoutMs = SOURCE_PROBE_TIMEOUT_MS) {
   return new Promise((resolve) => {
     const started = Date.now()
@@ -80,6 +102,7 @@ function createDesktopUpdater({
   platform = process.platform,
   probe = probeUrl,
 }) {
+  guardUpdateResponses(updater.httpExecutor)
   let state = { seq: 0, status: "idle" }
   let available = null
   let checking = null
@@ -344,4 +367,4 @@ function createDesktopUpdater({
   return controller
 }
 
-module.exports = { createDesktopUpdater, probeUrl }
+module.exports = { createDesktopUpdater, guardUpdateResponses, probeUrl }

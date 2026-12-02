@@ -337,7 +337,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 侧边栏 | 收起“文件夹”分区时同步收起所有文件夹的对话列表并重置分页，再展开分区时保留文件夹折叠状态 | `worktree-2026-09-08` | `conversations.folders-section-collapse` |
 | 侧边栏 | 保留新对话（简体中文固定文案）、自动化、待办任务及会话列表，仓库面板不加入侧栏；待办和自动化支持显隐设置；待办导航及文件夹、最新、聊天新增入口统一在手机/触屏导航后收起侧栏 | `worktree-2026-09-08`、`worktree-2026-10-13` | `workspace.sidebar-navigation` |
 | 发布 | Electron 原生架构安装包、打包后启动验证、完整产物与签名门禁；旧 Tauri 壳与兼容 CI 已退役 | `worktree-2026-09-08` | `desktop.electron-release-pipeline` |
-| 桌面更新 | Electron 稳定版差分下载、完整包回退、跨窗口进度与后端退出后安装；Windows 强制退出有超时，未确认退出时提示错误并重新启动应用；架构独立清单和 blockmap；GitHub 过慢或不可达时走 maxcode-update.aifalao.net | `worktree-2026-09-08` | `desktop.differential-updates` |
+| 桌面更新 | Electron 稳定版差分下载、完整包回退、跨窗口进度与后端退出后安装；更新响应错误及多段差分断流交给下载失败处理，允许完整包和备用源回退，避免主进程未捕获异常；Windows 强制退出有超时，未确认退出时提示错误并重新启动应用；架构独立清单和 blockmap；GitHub 过慢或不可达时走 maxcode-update.aifalao.net | `worktree-2026-09-08`、`worktree-2026-12-02` | `desktop.differential-updates` |
 | 桌面 Web 服务 | Electron 独立对外监听供手机 URL 访问，保留端口、Token、自动启动，关闭对外服务不影响桌面连接 | `worktree-2026-09-09` | `desktop.electron-web-service` |
 | Web 服务访问地址 | 无有效手动选择时默认局域网 IP，无局域网地址时回退本机；手动选择跨设置页面和端口变更保留，复制、二维码及打开使用当前地址 | `worktree-2026-11-18` | `settings.web-service-lan-default` |
 | 手机侧栏 | 搜索、定位当前对话、更多设置与侧栏标题同排，移除独立工具行；44px 触控区域，展开/折叠收进更多菜单，打开搜索时收起侧栏 | `worktree-2026-09-09` | `sidebar.search-tools` |

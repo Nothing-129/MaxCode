@@ -7,6 +7,7 @@ const { createReadStream, createWriteStream, promises: fs } = require("node:fs")
 const { tmpdir } = require("node:os")
 const { join } = require("node:path")
 const { pipeline } = require("node:stream/promises")
+const { guardUpdateResponses } = require("../updater.cjs")
 const updaterRequire = createRequire(
   require.resolve("electron-updater/package.json")
 )
@@ -36,6 +37,8 @@ async function verifyDifferential({
   newBlockmap,
   missingCache = false,
   brokenBlockmap = false,
+  multipleRanges = false,
+  brokenResponse = false,
 }) {
   const directory = await fs.mkdtemp(join(tmpdir(), "maxcode-differential-"))
   let rangeBytes = 0
@@ -60,6 +63,37 @@ async function verifyDifferential({
       if (req.url !== "/new.zip") {
         res.writeHead(404)
         res.end()
+        return
+      }
+      if (req.headers.range?.includes(",")) {
+        const boundary = "maxcode-test-range"
+        const parts = []
+        for (const range of req.headers.range.slice(6).split(",")) {
+          const [start, end] = range.trim().split("-").map(Number)
+          rangeBytes += end - start + 1
+          parts.push(
+            Buffer.from(
+              `--${boundary}\r\nContent-Type: application/octet-stream\r\nContent-Range: bytes ${start}-${end}/${size}\r\n\r\n`
+            ),
+            await fs
+              .readFile(newFile)
+              .then((data) => data.subarray(start, end + 1)),
+            Buffer.from("\r\n")
+          )
+        }
+        parts.push(Buffer.from(`--${boundary}--\r\n`))
+        const body = Buffer.concat(parts)
+        res.writeHead(206, {
+          "Content-Type": `multipart/byteranges; boundary=${boundary}`,
+          "Content-Length": body.length,
+        })
+        if (brokenResponse) {
+          // Deliver headers before interrupting the stream: this is a response
+          // failure, not the request failure the upstream downloader handles.
+          res.write(body.subarray(0, 1024), () => {
+            setTimeout(() => res.destroy(), 10)
+          })
+        } else res.end(body)
         return
       }
       const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || "")
@@ -91,16 +125,18 @@ async function verifyDifferential({
         new URL(`${base}/old.blockmap`),
         new URL(`${base}/new.blockmap`),
       ],
-      isUseMultipleRangeRequest: false,
+      isUseMultipleRangeRequest: multipleRanges,
     }
     if (!missingCache) await fs.copyFile(oldFile, join(directory, "update.zip"))
     const output = join(directory, "result.zip")
     const messages = []
+    const httpExecutor = new LocalExecutor()
+    guardUpdateResponses(httpExecutor)
     const fallback =
       await AppUpdater.prototype.differentialDownloadInstaller.call(
         {
           app: { version: "0.30.6" },
-          httpExecutor: new LocalExecutor(),
+          httpExecutor,
           downloadedUpdateHelper: {
             cacheDir: directory,
             cacheDirForPendingUpdate: join(directory, "pending"),

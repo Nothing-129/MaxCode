@@ -6,7 +6,10 @@ import { resolve } from "node:path"
 import { describe, expect, it, vi } from "vitest"
 
 const require = createRequire(import.meta.url)
-const { createDesktopUpdater } = require("../../electron/updater.cjs")
+const {
+  createDesktopUpdater,
+  guardUpdateResponses,
+} = require("../../electron/updater.cjs")
 const { supportsMacUpdates } = require("../../electron/update-signature.cjs")
 const {
   GITHUB_SLOW_MS,
@@ -33,7 +36,13 @@ function fixture(
   enabled = true,
   probe: (url: string) => Promise<number | null> = async () => 50,
   nativeMac = false,
-  platform = "darwin"
+  platform = "darwin",
+  httpExecutor?: {
+    createRequest: (
+      options: unknown,
+      callback: (response: EventEmitter) => void
+    ) => EventEmitter
+  }
 ) {
   let finish!: () => void
   let fail!: (error: Error) => void
@@ -43,6 +52,7 @@ function fixture(
     checkForUpdates: vi.fn(),
   })
   const updater = Object.assign(new EventEmitter(), {
+    httpExecutor,
     nativeUpdater: nativeMac ? nativeUpdater : undefined,
     previousBlockmapBaseUrlOverride: null as string | null,
     setFeedURL: vi.fn(),
@@ -88,6 +98,48 @@ function fixture(
     fail: () => fail(new Error("Network unavailable")),
   }
 }
+
+describe("MaxCode contract: update network failures stay inside the updater", () => {
+  it.each(["error", "aborted"])(
+    "rejects the download after a response %s without an uncaught exception",
+    (event) => {
+      let receive!: (response: EventEmitter) => void
+      const request = new EventEmitter()
+      const executor = {
+        createRequest: vi.fn(function (
+          this: unknown,
+          options: unknown,
+          callback: typeof receive
+        ) {
+          expect(this).toBe(executor)
+          expect(options).toEqual({ redirect: "manual" })
+          receive = callback
+          return request
+        }),
+      }
+      fixture(true, async () => 50, false, "darwin", executor)
+      // Reinstalling must not duplicate response listeners or request errors.
+      guardUpdateResponses(executor)
+      const reject = vi.fn()
+      const response = new EventEmitter()
+      const callback = vi.fn(() => {
+        expect(response.listenerCount("error")).toBe(1)
+        expect(response.listenerCount("aborted")).toBe(1)
+      })
+      expect(executor.createRequest({ redirect: "manual" }, callback)).toBe(
+        request
+      )
+      request.on("error", reject)
+      receive(response)
+      const error = new Error("net::ERR_HTTP2_PROTOCOL_ERROR")
+      expect(() => response.emit(event, error)).not.toThrow()
+      expect(reject).toHaveBeenCalledExactlyOnceWith(
+        event === "error" ? error : new Error("Update response aborted")
+      )
+      expect(callback).toHaveBeenCalledOnce()
+    }
+  )
+})
 
 describe("MaxCode contract: Electron differential update lifecycle", () => {
   it("waits for native macOS validation before offering restart or stopping the backend", async () => {
