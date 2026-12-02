@@ -218,7 +218,7 @@ export function LabRow({
             className={cn(
               "group/row relative rounded-lg",
               selected
-                ? "bg-blue-500/10 before:pointer-events-none before:absolute before:inset-y-1.5 before:start-0 before:w-[3px] before:rounded-full before:bg-blue-600 dark:bg-blue-400/15 dark:before:bg-blue-400"
+                ? "bg-black/[0.065] dark:bg-white/[0.12]"
                 : "hover:bg-interaction-hover"
             )}
           >
@@ -276,7 +276,10 @@ export function LabRow({
                             showWoke && "invisible"
                           )}
                         >
-                          <BadgeIcon aria-hidden="true" className="size-3.5" />
+                          <BadgeIcon
+                            aria-hidden="true"
+                            className={isWorking ? "size-3" : "size-3.5"}
+                          />
                           <span>{l(status)}</span>
                           {hasTimer && <WorkingDuration start={start} />}
                         </span>
@@ -289,7 +292,10 @@ export function LabRow({
                     <span className="min-w-0 flex-1 truncate text-sm font-normal">
                       {title}
                     </span>
-                    <AgentIcon agentType={c.agent_type} className="size-3.5" />
+                    <AgentIcon
+                      agentType={c.agent_type}
+                      className="size-3.5 opacity-80"
+                    />
                   </span>
                 </>
               )}

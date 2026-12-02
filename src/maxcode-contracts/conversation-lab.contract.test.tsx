@@ -317,8 +317,7 @@ it("uses the completion badge instead of a blue dot outside the completed shelf"
     expect(container.querySelector("[data-unread-dot]")).toBeNull()
     for (const title of screen.getAllByText(conversation.title!)) {
       const icon = title.nextElementSibling
-      expect(icon).toHaveClass("size-3.5")
-      expect(icon).not.toHaveClass("opacity-60")
+      expect(icon).toHaveClass("size-3.5", "opacity-80")
     }
     const doneLabels = screen.getAllByText(en.Folder.sidebar.lab.done)
     expect(doneLabels).toHaveLength(2)
@@ -386,6 +385,7 @@ it("shows the running label between the animated indicator and the fixed-width t
     expect(label.previousElementSibling).toHaveAttribute("aria-hidden", "true")
     expect(label.previousElementSibling).toHaveClass(
       "motion-safe:animate-spin",
+      "size-3",
       "border-t-current",
       "border-current/25"
     )
@@ -531,8 +531,8 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
     ).toEqual([en.Folder.sidebar.lab.running + "2"])
     const current = container.querySelector('button[aria-current="page"]')
     expect(current?.parentElement).toHaveClass(
-      "before:bg-blue-600",
-      "bg-blue-500/10"
+      "bg-black/[0.065]",
+      "dark:bg-white/[0.12]"
     )
     expect(current?.parentElement).not.toHaveClass("hover:bg-interaction-hover")
     expect(screen.getByText("Thread 1").closest("details")).toBeNull()
@@ -553,13 +553,19 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
       ])
       expect(completed).toHaveClass("font-semibold")
       expect(completed.parentElement).toHaveAttribute("open")
-      expect(running).toHaveClass("bg-blue-500/10", "dark:text-blue-200")
+      expect(running).toHaveClass("text-blue-800", "dark:text-blue-200")
+      for (const header of [running, completed]) {
+        expect(header.className).not.toMatch(/(?:^|[\s:])bg-/)
+        expect(header).toHaveClass("[&>svg]:text-muted-foreground")
+      }
+      expect(running).toHaveClass("mb-1")
+      expect(completed).toHaveClass("mb-1")
       expect(running.querySelector(".lucide-activity")).toHaveAttribute(
         "aria-hidden",
         "true"
       )
       expect(completed).toHaveClass(
-        "bg-emerald-500/10",
+        "text-emerald-800",
         "dark:text-emerald-200"
       )
       expect(completed.querySelector(".lucide-circle-check")).toHaveAttribute(
@@ -568,6 +574,7 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
       )
       fireEvent.click(completed)
       expect(completed.parentElement).not.toHaveAttribute("open")
+      expect(completed).not.toHaveClass("mb-1")
       expect(completed.querySelector(".lucide-circle-check")).toBeVisible()
       fireEvent.click(completed)
       expect(running.parentElement).toHaveClass("mb-2")

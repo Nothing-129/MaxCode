@@ -66,13 +66,11 @@ const shelves = ["running", "completed", "snoozed", "finished"] as const
 const shelfAppearance = {
   running: {
     icon: Activity,
-    color:
-      "bg-blue-500/10 text-blue-800 hover:bg-blue-500/15 dark:bg-blue-400/15 dark:text-blue-200 dark:hover:bg-blue-400/20",
+    color: "text-blue-800 dark:text-blue-200",
   },
   completed: {
     icon: CircleCheck,
-    color:
-      "bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/15 dark:bg-emerald-400/15 dark:text-emerald-200 dark:hover:bg-emerald-400/20",
+    color: "text-emerald-800 dark:text-emerald-200",
   },
   snoozed: {
     icon: Clock,
@@ -177,7 +175,9 @@ function LabShelf({
         <summary
           className={cn(
             "flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current",
-            color
+            color,
+            isActivityShelf && "[&>svg]:text-muted-foreground",
+            isActivityShelf && open && "mb-1"
           )}
           onClick={(e) => {
             e.preventDefault()
