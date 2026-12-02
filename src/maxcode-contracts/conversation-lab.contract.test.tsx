@@ -553,10 +553,13 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
       ])
       expect(completed).toHaveClass("font-semibold")
       expect(completed.parentElement).toHaveAttribute("open")
-      expect(running).toHaveClass("text-blue-800", "dark:text-blue-200")
+      expect(running).toHaveClass("text-[#1677FF]")
       for (const header of [running, completed]) {
         expect(header.className).not.toMatch(/(?:^|[\s:])bg-/)
-        expect(header).toHaveClass("[&>svg]:text-muted-foreground")
+        expect(header).not.toHaveClass("[&>svg]:text-muted-foreground")
+        for (const icon of header.querySelectorAll("svg")) {
+          expect(icon).toHaveAttribute("stroke", "currentColor")
+        }
       }
       expect(running).toHaveClass("mb-1")
       expect(completed).toHaveClass("mb-1")
@@ -564,10 +567,7 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
         "aria-hidden",
         "true"
       )
-      expect(completed).toHaveClass(
-        "text-emerald-800",
-        "dark:text-emerald-200"
-      )
+      expect(completed).toHaveClass("text-[#52C41A]")
       expect(completed.querySelector(".lucide-circle-check")).toHaveAttribute(
         "aria-hidden",
         "true"
