@@ -317,7 +317,7 @@ it("uses the completion badge instead of a blue dot outside the completed shelf"
     expect(container.querySelector("[data-unread-dot]")).toBeNull()
     for (const title of screen.getAllByText(conversation.title!)) {
       const icon = title.nextElementSibling
-      expect(icon).toHaveClass("size-3.5", "opacity-80")
+      expect(icon).toHaveClass("size-3.5", "opacity-70")
     }
     const doneLabels = screen.getAllByText(en.Folder.sidebar.lab.done)
     expect(doneLabels).toHaveLength(2)
@@ -385,7 +385,8 @@ it("shows the running label between the animated indicator and the fixed-width t
     expect(label.previousElementSibling).toHaveAttribute("aria-hidden", "true")
     expect(label.previousElementSibling).toHaveClass(
       "motion-safe:animate-spin",
-      "size-3",
+      "size-2.5",
+      "border-[1.5px]",
       "border-t-current",
       "border-current/25"
     )
@@ -561,8 +562,8 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
           expect(icon).toHaveAttribute("stroke", "currentColor")
         }
       }
-      expect(running).toHaveClass("mb-1")
-      expect(completed).toHaveClass("mb-1")
+      expect(running).not.toHaveClass("mb-1")
+      expect(completed).not.toHaveClass("mb-1")
       expect(running.querySelector(".lucide-activity")).toHaveAttribute(
         "aria-hidden",
         "true"

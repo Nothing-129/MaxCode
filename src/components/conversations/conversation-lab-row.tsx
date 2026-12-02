@@ -80,7 +80,7 @@ function LabActivityIcon({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "inline-block shrink-0 rounded-full border-2 border-current/25 border-t-current border-r-current motion-safe:animate-spin",
+        "inline-block shrink-0 rounded-full border-[1.5px] border-current/25 border-t-current border-r-current motion-safe:animate-spin",
         className
       )}
     />
@@ -278,7 +278,7 @@ export function LabRow({
                         >
                           <BadgeIcon
                             aria-hidden="true"
-                            className={isWorking ? "size-3" : "size-3.5"}
+                            className={isWorking ? "size-2.5" : "size-3.5"}
                           />
                           <span>{l(status)}</span>
                           {hasTimer && <WorkingDuration start={start} />}
@@ -294,7 +294,7 @@ export function LabRow({
                     </span>
                     <AgentIcon
                       agentType={c.agent_type}
-                      className="size-3.5 opacity-80"
+                      className="size-3.5 opacity-70"
                     />
                   </span>
                 </>

@@ -175,8 +175,7 @@ function LabShelf({
         <summary
           className={cn(
             "flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current",
-            color,
-            isActivityShelf && open && "mb-1"
+            color
           )}
           onClick={(e) => {
             e.preventDefault()
