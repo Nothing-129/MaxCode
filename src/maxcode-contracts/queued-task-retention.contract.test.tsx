@@ -85,8 +85,10 @@ describe("queued tasks survive turn completion", () => {
       "utf8"
     )
     const [heavy, lazy] = source.split("const LazyConversationTabView = memo")
-    expect(heavy).not.toContain("const messageQueue = useMessageQueue()")
-    expect(lazy).toContain("const messageQueue = useMessageQueue()")
+    expect(heavy).not.toContain("const messageQueue = useMessageQueue(")
+    expect(lazy).toMatch(
+      /useMessageQueue\(\s*props.tabId,\s*props.conversationId/
+    )
     expect(lazy).toContain("hasQueuedMessages: messageQueue.queue.length > 0")
     expect(lazy).toContain("messageQueue={messageQueue}")
   })

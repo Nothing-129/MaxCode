@@ -83,6 +83,20 @@ describe("copyImageToClipboard", () => {
   // the raster must not be awaited before `write()` is called. Anything that
   // reintroduces an `await` ahead of the write breaks copying JPEGs on the
   // desktop app, and this is the assertion that catches it.
+  it("starts the clipboard write in the gesture while original pixels are loading", async () => {
+    const { write, writes } = stubClipboard()
+    let finish!: (data: string) => void
+    const data = new Promise<string>((resolve) => {
+      finish = resolve
+    })
+    const copied = copyImageToClipboard({ data, mime_type: "image/png" })
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(writes).toHaveLength(0)
+    finish(PNG)
+    await copied
+    expect((await writes[0].items["image/png"]).size).toBe(atob(PNG).length)
+  })
+
   it("calls write synchronously, before the raster resolves", () => {
     const { write } = stubClipboard()
     stubObjectUrls()

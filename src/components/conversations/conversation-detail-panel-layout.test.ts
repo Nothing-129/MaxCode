@@ -177,9 +177,7 @@ describe("ConversationDetailPanel new conversation layout", () => {
       "<OverlayHostHiddenProvider hidden={filesMaximized}>"
     )
     // A backgrounded conversation tab behind the selected one.
-    expect(source).toContain(
-      "<OverlayHostHiddenProvider hidden={!canTileG && !visible}>"
-    )
+    expect(source).toContain("<OverlayHostHiddenProvider hidden={!visible}>")
   })
 
   it("does not render a decorative welcome backdrop", () => {
@@ -252,35 +250,14 @@ describe("ConversationDetailPanel split-group render model", () => {
     expect(source).toContain("computeRects(groupLayout)")
   })
 
-  // TileScrollContainer ignores mutations strictly inside a marked tile — that
-  // is what keeps a tiled group's streaming off its forced-layout path — which
-  // is only sound while the tile clips its content at a content-independent
-  // width. Pin the marker and that box together on the tile wrapper.
-  it("marks each tile wrapper for the tile scroller and keeps it clipping", () => {
-    const start = source.indexOf("const renderTabWrapper = (")
-    const end = source.indexOf("const renderGroupShell = (", start)
-    expect(start).toBeGreaterThan(-1)
-    expect(end).toBeGreaterThan(start)
-    const wrapper = source.slice(start, end)
-    expect(wrapper).toContain('data-tile-scroll-item=""')
-    expect(wrapper).toContain(
-      '"relative h-full min-w-[24rem] flex-1 overflow-hidden"'
-    )
-    expect(source).toMatch(
-      /<TileScrollContainer canTile=\{canTileG\}>[\s\S]*?renderTabWrapper\(tab, indexInGroup, groupId, canTileG\)[\s\S]*?<\/TileScrollContainer>/
-    )
-  })
-
-  it("marks the active session whenever several are visible (split or tiled)", () => {
-    expect(source).toContain(
-      "visible && (showSplitLayout || canTileG) && active"
-    )
+  it("marks the active session whenever several are visible (split)", () => {
+    expect(source).toContain("visible && showSplitLayout && active")
   })
 
   it("collapses persisted desktop folder splits to the active conversation on mobile", () => {
     expect(source).toContain("const showSplitLayout = isSplit && !isMobile")
     expect(source).toMatch(
-      /const visible = isMobile\s*\? active\s*: canTileG \|\| tab\.id === groupSelection\[groupId\]/
+      /const visible = isMobile\s*\? active\s*: tab\.id === groupSelection\[groupId\]/
     )
     expect(source).toContain(
       'isMobile &&\n            !mobileGroupActive &&\n            "conversation-tab-hidden invisible pointer-events-none"'
@@ -416,32 +393,36 @@ describe("ConversationDetailPanel send-path hardening", () => {
     expect(flushEffect).not.toContain("connectedWorkingDir")
   })
 
-  it("does not take a queued draft off the queue until send gates pass", () => {
-    // Image-bearing queued drafts were dequeued, then dropped when hydration
-    // failed or handleSend bailed — the composer had already been cleared at
-    // enqueue time, so the pending message vanished after the turn completed.
-    const start = source.indexOf("const handleSend = useCallback(")
-    const end = source.indexOf(
-      "const optimisticTurn = buildOptimisticUserTurnFromDraft(",
-      start
+  it("claims the ready queue head before dispatch and removes it on acknowledgement", () => {
+    const start = source.indexOf("// Flush queued messages whenever the agent")
+    const flush = source.slice(
+      start,
+      source.indexOf("// Mirror the connection", start)
     )
-    expect(start).toBeGreaterThan(-1)
-    expect(end).toBeGreaterThan(start)
-    const gates = source.slice(start, end)
-    expect(gates).toContain("if (opts?.queueItemId)")
-    expect(gates).toContain("mqRemove(opts.queueItemId)")
-    expect(gates).toContain("if (!connectionReady) return")
-    const removeIdx = gates.indexOf("mqRemove(opts.queueItemId)")
-    const readyIdx = gates.indexOf("if (!connectionReady) return")
-    expect(removeIdx).toBeGreaterThan(readyIdx)
+    expect(flush.indexOf("if (!connectionReady) return")).toBeLessThan(
+      flush.indexOf("await mqConfirmDelivery(next.id, false)")
+    )
+    expect(
+      flush.indexOf("await mqConfirmDelivery(next.id, false)")
+    ).toBeLessThan(flush.indexOf("handleSendRef.current("))
+    const send = source.slice(
+      source.indexOf("const handleSend = useCallback("),
+      source.indexOf("// Keep the auto-send timer")
+    )
+    expect(send).not.toContain("mqRemove(")
+    const acknowledged = send.slice(
+      send.indexOf("const onSent ="),
+      send.indexOf("const onTurnInProgress =")
+    )
+    expect(acknowledged).toContain("mqFinishSteering(queueItemId, true)")
   })
 
-  it("parks a failed queue-flush draft instead of dropping it", () => {
+  it("parks the same queue item after a failed flush", () => {
     const start = source.indexOf("const onSendFailed = () => {")
     const block = source.slice(start, start + 600)
-    expect(block).toContain("fromQueueFlush")
-    expect(block).toContain("flushBlocked: true")
-    expect(block).toContain("mqRequeueFront(")
+    expect(block).toContain(
+      "mqFinishSteering(queueItemId, false, { flushBlocked: true })"
+    )
   })
 
   it("disables the welcome composer while connected-but-not-ready", () => {

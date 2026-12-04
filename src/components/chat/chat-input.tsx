@@ -13,7 +13,7 @@ import type {
   SessionModeInfo,
   AvailableCommandInfo,
 } from "@/lib/types"
-import type { QueuedMessage } from "@/hooks/use-message-queue"
+import type { QueuedMessage, QueueSaveStatus } from "@/hooks/use-message-queue"
 import {
   MessageInput,
   type ComposerInjectContent,
@@ -52,11 +52,12 @@ interface ChatInputProps {
   connectionError?: string | null
   onReconnect?: () => Promise<void>
   onEnqueue?: (draft: PromptDraft, modeId: string | null) => void
-  onQueueReorder?: (items: QueuedMessage[]) => void
+  onQueueReorder?: (items: QueuedMessage[], prioritizeFirst?: boolean) => void
   onQueueEdit?: (id: string) => void
   onQueueDelete?: (id: string) => void
   /** Codex with confirmed native delivery. Other agents retain cancellation. */
   onQueueSteer?: (id: string) => Promise<void>
+  queueSaveStatus?: QueueSaveStatus
   queueSteering?: boolean
   getSentHistory?: () => string[]
   editingItemId?: string | null
@@ -132,6 +133,7 @@ export const ChatInput = memo(function ChatInput({
   onQueueEdit,
   onQueueDelete,
   onQueueSteer,
+  queueSaveStatus,
   queueSteering = false,
   getSentHistory,
   editingItemId,
@@ -206,6 +208,7 @@ export const ChatInput = memo(function ChatInput({
             onEdit={onQueueEdit}
             onDelete={onQueueDelete}
             editingItemId={editingItemId ?? null}
+            saveStatus={queueSaveStatus}
             steering={queueSteering}
             onSteerItem={
               isPrompting && agentType === "codex" && steerChannel === "native"
@@ -217,10 +220,10 @@ export const ChatInput = memo(function ChatInput({
                 ? (id) => {
                     const item = queue.find((message) => message.id === id)
                     if (!item) return
-                    onQueueReorder([
-                      item,
-                      ...queue.filter((message) => message.id !== id),
-                    ])
+                    onQueueReorder(
+                      [item, ...queue.filter((message) => message.id !== id)],
+                      true
+                    )
                     onCancel()
                   }
                 : undefined

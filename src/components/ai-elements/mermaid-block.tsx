@@ -1,5 +1,6 @@
 "use client"
 
+import { useNearViewport } from "@/hooks/use-near-viewport"
 import {
   Collapsible,
   CollapsibleContent,
@@ -168,34 +169,6 @@ function useRenderedDiagram(
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   return { ...state, retry }
-}
-
-/**
- * Hold the first render back until the block is near the viewport. A long
- * transcript can carry dozens of diagrams and Mermaid's layout pass is not
- * cheap; Streamdown gates its own renderer the same way.
- */
-function useNearViewport(element: HTMLElement | null): boolean {
-  // Without an observer (jsdom, and any environment that predates it) there is
-  // nothing to wait for, so start out visible rather than setting state from
-  // inside the effect.
-  const [seen, setSeen] = useState(
-    () => typeof IntersectionObserver === "undefined"
-  )
-
-  useEffect(() => {
-    if (seen || !element) return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setSeen(true)
-      },
-      { rootMargin: "400px" }
-    )
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [element, seen])
-
-  return seen
 }
 
 interface ViewportController {

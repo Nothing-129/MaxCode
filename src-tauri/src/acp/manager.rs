@@ -903,12 +903,20 @@ impl ConnectionManager {
     /// `idle_timeout`. `Prompting` connections are always preserved (a turn is
     /// in flight). Returns the number of connections that were disconnected.
     pub async fn sweep_idle(&self, idle_timeout: Duration) -> usize {
+        self.sweep_idle_with_db(idle_timeout, None).await
+    }
+
+    pub async fn sweep_idle_with_db(
+        &self,
+        idle_timeout: Duration,
+        db: Option<&DatabaseConnection>,
+    ) -> usize {
         let now = chrono::Utc::now();
         let timeout = match chrono::Duration::from_std(idle_timeout) {
             Ok(d) => d,
             Err(_) => return 0,
         };
-        let to_disconnect: Vec<String> = {
+        let to_disconnect: Vec<_> = {
             let connections = self.connections.lock().await;
             let mut victims = Vec::new();
             for (id, conn) in connections.iter() {
@@ -924,7 +932,7 @@ impl ConnectionManager {
                         let connecting_timeout =
                             chrono::Duration::seconds(CONNECTING_TIMEOUT_SECS as i64);
                         if elapsed >= connecting_timeout {
-                            victims.push(id.clone());
+                            victims.push((id.clone(), None, state.last_activity_at));
                         }
                     }
                     ConnectionStatus::Connected => {
@@ -956,7 +964,11 @@ impl ConnectionManager {
                             continue;
                         }
                         if elapsed >= timeout {
-                            victims.push(id.clone());
+                            victims.push((
+                                id.clone(),
+                                state.conversation_id,
+                                state.last_activity_at,
+                            ));
                         }
                     }
                     ConnectionStatus::Prompting
@@ -967,7 +979,39 @@ impl ConnectionManager {
             victims
         };
         let mut disconnected = 0;
-        for id in to_disconnect {
+        for (id, conversation_id, observed_activity) in to_disconnect {
+            // A sleeping renderer may miss its keepalive. Consult the durable
+            // row only for expired owners, outside the connections lock.
+            if let (Some(db), Some(cid)) = (db, conversation_id) {
+                match conversation::Entity::find_by_id(cid).one(db).await {
+                    Ok(Some(row)) if row.deleted_at.is_none() => match row.status {
+                        ConversationStatus::InProgress => continue,
+                        ConversationStatus::PendingReview | ConversationStatus::Completed => {
+                            if crate::commands::conversation_read::current(db, cid.into())
+                                .await
+                                .map_or(true, |receipt| {
+                                    receipt.unread
+                                        || receipt.read_at.is_some_and(|read_at| {
+                                            now - read_at.max(observed_activity)
+                                                < chrono::Duration::minutes(30)
+                                        })
+                                })
+                            {
+                                continue;
+                            }
+                        }
+                        ConversationStatus::Cancelled => {}
+                    },
+                    Err(_) => continue,
+                    _ => {}
+                }
+            }
+            let Some(state) = self.get_state(&id).await else {
+                continue;
+            };
+            if state.read().await.last_activity_at != observed_activity {
+                continue;
+            }
             tracing::info!("[ACP] idle sweep disconnecting connection={}", id);
             if self.disconnect(&id).await.is_ok() {
                 disconnected += 1;
@@ -2748,7 +2792,7 @@ impl ConnectionManager {
     }
 
     /// End every live connection bound to `conversation_id` and report how many
-    /// there were. Called when the conversation is deleted: that is the user
+    /// there were. Called when the conversation is settled or deleted: that is the user
     /// saying they are done with it, so the agent working on it goes too —
     /// including one a closed tab deliberately left running because it still
     /// had work in flight (a background task, Remote Control), which nothing
@@ -2775,7 +2819,7 @@ impl ConnectionManager {
         }
         if disconnected > 0 {
             tracing::info!(
-                "[ACP] disconnect by deleted conversation conversation_id={} count={}",
+                "[ACP] disconnect by conversation conversation_id={} count={}",
                 conversation_id,
                 disconnected
             );
@@ -7393,6 +7437,50 @@ mod tests {
         assert!(mgr.is_live("probe-only").await);
         let n = mgr.sweep_idle(Duration::from_secs(300)).await;
         assert_eq!(n, 1, "a read-only probe must not keep an idle agent hot");
+    }
+
+    #[tokio::test]
+    async fn expired_owner_survives_running_and_unread_until_read() {
+        use crate::db::test_helpers::{fresh_in_memory_db, seed_conversation, seed_folder};
+        let db = fresh_in_memory_db().await;
+        let folder = seed_folder(&db, "/retained").await;
+        let cid = seed_conversation(&db, folder, AgentType::ClaudeCode).await;
+        let mgr = ConnectionManager::new();
+        let key = "sleeping-renderer";
+        insert_fake_connection(&mgr, key, AgentType::ClaudeCode, None, EventEmitter::Noop).await;
+        mgr.get_state(key)
+            .await
+            .unwrap()
+            .write()
+            .await
+            .conversation_id = Some(cid);
+        backdate_last_activity(&mgr, key, 86400).await;
+        let timeout = Duration::from_secs(180);
+        for status in [
+            ConversationStatus::InProgress,
+            ConversationStatus::PendingReview,
+        ] {
+            conversation_service::update_status(&db.conn, cid, status)
+                .await
+                .unwrap();
+            assert_eq!(mgr.sweep_idle_with_db(timeout, Some(&db.conn)).await, 0);
+        }
+        crate::commands::conversation_read::save(&db.conn, &EventEmitter::Noop, vec![cid.into()])
+            .await
+            .unwrap();
+        assert_eq!(mgr.sweep_idle_with_db(timeout, Some(&db.conn)).await, 0);
+        let mut read = crate::commands::conversation_read::current(&db.conn, cid.into())
+            .await
+            .unwrap();
+        read.read_at = Some(chrono::Utc::now() - chrono::Duration::minutes(31));
+        crate::db::service::app_metadata_service::upsert_value(
+            &db.conn,
+            &format!("conversation_read:{cid}"),
+            &serde_json::to_string(&read).unwrap(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(mgr.sweep_idle_with_db(timeout, Some(&db.conn)).await, 1);
     }
 
     #[tokio::test]

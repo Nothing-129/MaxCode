@@ -45,7 +45,6 @@ export function TodoImportConversationButton({
           conversation.folder_id,
           conversation.id,
           conversation.agent_type,
-          true,
           conversation.title ?? undefined
         )
       setTarget(null)

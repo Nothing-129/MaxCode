@@ -154,7 +154,7 @@ export function SearchCommandDialog({
       // isn't stranded behind the route overlay — covers re-selecting the
       // already-active tab, which doesn't change activeTabId.
       openConversations()
-      const opened = openTab(conv.folder_id, conv.id, conv.agent_type, true)
+      const opened = openTab(conv.folder_id, conv.id, conv.agent_type)
       if (!opened) {
         toast.info(t("folderZoneOccupied"))
         return

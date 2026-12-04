@@ -562,7 +562,7 @@ export function useConnectionLifecycle({
     // Respect the caller's readiness gate — e.g. historical conversations
     // set isActive=false until the session's external_id resolves, to
     // avoid connecting with sessionId=undefined and orphaning context.
-    if (!isActive) return
+    if (!isActive || !workingDir) return
     touchActivity(contextKey)
     if (!status || status === "disconnected" || status === "error") {
       setLastAutoConnectError(null)

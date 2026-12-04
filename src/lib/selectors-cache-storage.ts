@@ -110,28 +110,35 @@ export function updateCachedSelectors(
   patch: Partial<CachedSelectors>
 ): CachedSelectors {
   ensureHydrated()
-  const prev = memory.get(agentType) ?? { modes: null, configOptions: null }
+  const prev = memory.get(agentType)
   const next: CachedSelectors = {
-    modes: patch.modes !== undefined ? patch.modes : prev.modes,
+    modes: patch.modes !== undefined ? patch.modes : (prev?.modes ?? null),
     configOptions:
       patch.configOptions !== undefined
         ? patch.configOptions
-        : prev.configOptions,
+        : (prev?.configOptions ?? null),
   }
+  if (
+    prev &&
+    prev.modes === next.modes &&
+    prev.configOptions === next.configOptions
+  )
+    return prev
   memory.set(agentType, next)
   persistAll()
   return next
 }
 
-/** Seed an empty-or-unknown entry so "this agent has no selectors" is cached. */
+/** An older session's snapshot may fill gaps in the current catalog. */
 export function ensureCachedSelectors(
   agentType: string,
   fallback: CachedSelectors
 ): void {
-  ensureHydrated()
-  if (memory.has(agentType)) return
-  memory.set(agentType, fallback)
-  persistAll()
+  const cached = getCachedSelectors(agentType)
+  updateCachedSelectors(agentType, {
+    modes: cached?.modes ?? fallback.modes,
+    configOptions: cached?.configOptions ?? fallback.configOptions,
+  })
 }
 
 /** Test-only: drop memory + the hydration latch (does not touch localStorage). */

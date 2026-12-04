@@ -85,7 +85,12 @@ describe("inline local images in real chat Markdown", () => {
           `data:image/png;base64,${PNG}`
         )
       )
-      expect(mocks.read).toHaveBeenCalledWith(root, path, LOCAL_IMAGE_MAX_BYTES)
+      expect(mocks.read).toHaveBeenCalledWith(
+        root,
+        path,
+        LOCAL_IMAGE_MAX_BYTES,
+        true
+      )
       expect(container.textContent).not.toContain("Image blocked")
       expect(container.querySelector("img[src^='file:']")).toBeNull()
     }
@@ -98,11 +103,13 @@ describe("inline local images in real chat Markdown", () => {
     expect(screen.getByRole("dialog")).toBeVisible()
     fireEvent.click(screen.getByRole("button", { name: "copyImage" }))
     expect(mocks.copy).toHaveBeenCalledWith(
-      expect.objectContaining({ data: PNG, name: "preview.png" })
+      expect.objectContaining({ data: PNG, name: "preview.png" }),
+      undefined
     )
     fireEvent.click(screen.getByRole("button", { name: "downloadImage" }))
     expect(mocks.download).toHaveBeenCalledWith(
-      expect.objectContaining({ data: PNG })
+      expect.objectContaining({ data: PNG }),
+      undefined
     )
   })
 
@@ -191,12 +198,14 @@ describe("inline local images in real chat Markdown", () => {
     expect(mocks.read).toHaveBeenCalledWith(
       "C:/repo",
       "preview.png",
-      LOCAL_IMAGE_MAX_BYTES
+      LOCAL_IMAGE_MAX_BYTES,
+      true
     )
     expect(mocks.read).toHaveBeenCalledWith(
       "C:/repo",
       "a/b.png",
-      LOCAL_IMAGE_MAX_BYTES
+      LOCAL_IMAGE_MAX_BYTES,
+      true
     )
   })
 
@@ -251,7 +260,8 @@ describe("inline local images in real chat Markdown", () => {
     expect(mocks.read).toHaveBeenLastCalledWith(
       "/second",
       "preview.png",
-      LOCAL_IMAGE_MAX_BYTES
+      LOCAL_IMAGE_MAX_BYTES,
+      true
     )
     await act(async () => {
       finish(PNG)

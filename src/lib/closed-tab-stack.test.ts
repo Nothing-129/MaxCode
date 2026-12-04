@@ -21,7 +21,6 @@ function conversation(id: number) {
     conversationId: id,
     agentType: "claude_code",
     title: `t${id}`,
-    isPinned: false,
   })
 }
 
@@ -43,7 +42,6 @@ describe("closed tab stack", () => {
         conversationId: 10,
         agentType: "claude_code",
         title: "first",
-        isPinned: false,
       })
     )
     pushClosedTab(
@@ -53,7 +51,6 @@ describe("closed tab stack", () => {
         conversationId: 11,
         agentType: "codex",
         title: "second",
-        isPinned: true,
       })
     )
     expect(peekClosedTab()?.kind).toBe("conversation")
@@ -74,7 +71,6 @@ describe("closed tab stack", () => {
           conversationId: i,
           agentType: "grok",
           title: `t${i}`,
-          isPinned: false,
         })
       )
     }

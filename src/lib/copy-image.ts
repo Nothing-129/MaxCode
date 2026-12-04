@@ -35,13 +35,12 @@ export class ClipboardImageUnsupportedError extends Error {
 }
 
 export async function copyImageToClipboard(opts: {
-  data: string
+  data: string | Promise<string>
   mime_type: string
 }): Promise<void> {
   if (!canCopyImageToClipboard()) {
     throw new ClipboardImageUnsupportedError()
   }
-  const bytes = base64ToUint8Array(opts.data)
   const sourceType = normalizeImageMime(opts.mime_type)
 
   // WebKit browsers only honour a clipboard
@@ -52,10 +51,14 @@ export async function copyImageToClipboard(opts: {
   // it: `write()` is called synchronously, still inside the gesture. It also
   // fixes the ordering — two copies in a row land in the order they were
   // asked for, not the order their rasters happened to finish in.
-  const png =
-    sourceType === "image/png"
+  function pngBlob(data: string): Promise<Blob> {
+    const bytes = base64ToUint8Array(data)
+    return sourceType === "image/png"
       ? Promise.resolve(new Blob([bytes as BlobPart], { type: "image/png" }))
       : rasterToPngBlob(bytes, sourceType)
+  }
+  const png =
+    typeof opts.data === "string" ? pngBlob(opts.data) : opts.data.then(pngBlob)
 
   // `write()` reports a rejected value as a generic error of its own, so keep
   // the real reason and rethrow that instead. Observing without rethrowing is

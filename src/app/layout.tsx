@@ -1,9 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import "katex/dist/katex.min.css"
 import "./globals.css"
-import { NextIntlClientProvider } from "next-intl"
 import { AppI18nProvider } from "@/components/i18n-provider"
-import { getMessagesForLocale } from "@/i18n/messages"
 import { resolveRequestLocale } from "@/i18n/resolve-request-locale"
 import { ThemeProvider } from "@/components/theme-provider"
 import { toIntlLocale } from "@/lib/i18n"
@@ -45,7 +43,6 @@ export default async function RootLayout({
 }) {
   const appLocale = await resolveRequestLocale()
   const initialLocale = toIntlLocale(appLocale)
-  const initialMessages = await getMessagesForLocale(appLocale)
 
   return (
     <html lang={initialLocale} suppressHydrationWarning>
@@ -60,31 +57,23 @@ export default async function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_INIT_SCRIPT }} />
         {/* Suppress benign ResizeObserver loop warnings (W3C spec §3.3) */}
         <script>{`window.addEventListener("error",function(e){if(e.message&&e.message.indexOf("ResizeObserver")!==-1){e.stopImmediatePropagation();e.preventDefault()}});window.onerror=function(m){if(typeof m==="string"&&m.indexOf("ResizeObserver")!==-1)return true}`}</script>
-        <NextIntlClientProvider
-          locale={initialLocale}
-          messages={initialMessages}
-        >
-          <AppI18nProvider
-            initialLocale={initialLocale}
-            initialMessages={initialMessages}
+        <AppI18nProvider>
+          <ThemeProvider
+            attribute="class"
+            defaultTheme="system"
+            enableSystem
+            disableTransitionOnChange
           >
-            <ThemeProvider
-              attribute="class"
-              defaultTheme="system"
-              enableSystem
-              disableTransitionOnChange
-            >
-              <AppearanceProvider>
-                <OverlayScrollbarsInit />
-                <ClipboardFallbackInit />
-                <InputModalityInit />
-                <PwaRegister />
-                <WebConnectionGuard />
-                {children}
-              </AppearanceProvider>
-            </ThemeProvider>
-          </AppI18nProvider>
-        </NextIntlClientProvider>
+            <AppearanceProvider>
+              <OverlayScrollbarsInit />
+              <ClipboardFallbackInit />
+              <InputModalityInit />
+              <PwaRegister />
+              <WebConnectionGuard />
+              {children}
+            </AppearanceProvider>
+          </ThemeProvider>
+        </AppI18nProvider>
       </body>
     </html>
   )

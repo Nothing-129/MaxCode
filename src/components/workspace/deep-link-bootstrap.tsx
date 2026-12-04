@@ -76,7 +76,7 @@ export function DeepLinkBootstrap() {
           return
         }
 
-        openTab(folderId, conversationId, rawAgent, true)
+        openTab(folderId, conversationId, rawAgent)
       } finally {
         clearUrl()
       }

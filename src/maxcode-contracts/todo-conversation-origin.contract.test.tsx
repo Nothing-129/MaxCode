@@ -68,7 +68,12 @@ const todo = {
   content: "Review this release",
   source_url: "https://example.test/share#source-conversation",
 } as Todo
-const hydrationStops: (() => void)[] = []
+
+function archivedDraft(id: string) {
+  return useTabStore
+    .getState()
+    .archivedPaneDrafts.find((entry) => entry.tab.id === id)
+}
 
 function activeDraft() {
   const state = useTabStore.getState()
@@ -77,7 +82,7 @@ function activeDraft() {
 
 async function hydrateTabs() {
   await act(async () => {
-    hydrationStops.push(useTabStore.getState().hydrate())
+    useTabStore.getState().hydrate()
   })
 }
 
@@ -95,7 +100,6 @@ beforeEach(() => {
   saveLastNewConversationContext({ kind: "folder", folderId: 1 })
   mocks.todoState = null
   mocks.call.mockImplementation(async (command: string) => {
-    if (command === "list_opened_tabs") return { version: 1, items: [] }
     if (command === "create_chat_conversation") {
       return { conversationId: 80, folderId: 2, folder: otherFolder }
     }
@@ -104,7 +108,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  hydrationStops.splice(0).forEach((stop) => stop())
   resetTabStore()
 })
 
@@ -130,12 +133,14 @@ describe("MaxCode: conversations retain the todos they were created from", () =>
         "draft"
       )
     ).toEqual([])
-    for (const draft of [first, second]) {
-      expect(
-        loadMessageInputDraftV2(buildNewConversationDraftStorageKey(draft.id))
-      ).toEqual({ kind: "legacyMarkdown", markdown: todo.content })
-      expect(draft.conversationId).toBeNull()
-    }
+    expect(archivedDraft(first.id)?.content).toEqual({
+      kind: "legacyMarkdown",
+      markdown: todo.content,
+    })
+    expect(
+      loadMessageInputDraftV2(buildNewConversationDraftStorageKey(second.id))
+    ).toEqual({ kind: "legacyMarkdown", markdown: todo.content })
+    expect(second.conversationId).toBeNull()
   })
 
   it("keeps origins while the user retargets the folder, agent and chat mode", async () => {
@@ -209,10 +214,7 @@ describe("MaxCode: conversations retain the todos they were created from", () =>
     act(() => screen.getByRole("button").click())
     expect(activeDraft().id).not.toBe(target.id)
     expect(activeDraft().todoOrigins).toEqual([personal])
-    expect(
-      useTabStore.getState().rawTabs.find((tab) => tab.id === target.id)
-        ?.todoOrigins
-    ).toEqual([team])
+    expect(archivedDraft(target.id)?.tab.todoOrigins).toEqual([team])
   })
 
   it("does not treat a message or its source share link as a todo origin", () => {
@@ -272,7 +274,8 @@ describe("MaxCode: conversations retain the todos they were created from", () =>
       [taskB.id, "Task B body"],
     ]) {
       expect(
-        loadMessageInputDraftV2(buildNewConversationDraftStorageKey(id))
+        archivedDraft(id)?.content ??
+          loadMessageInputDraftV2(buildNewConversationDraftStorageKey(id))
       ).toEqual({ kind: "legacyMarkdown", markdown })
     }
   })
@@ -298,14 +301,13 @@ describe("MaxCode: conversations retain the todos they were created from", () =>
     resetTabStore()
     await hydrateTabs()
     const state = useTabStore.getState()
-    expect(state.rawTabs.map((tab) => tab.id)).toEqual([taskA.id, taskB.id])
+    expect(state.rawTabs.map((tab) => tab.id)).toEqual([taskB.id])
     expect(state.activeTabId).toBe(taskB.id)
-    expect(state.rawTabs.map((tab) => tab.todoOrigins)).toEqual([
-      [personal],
-      [team],
-    ])
+    expect(state.rawTabs[0].todoOrigins).toEqual([team])
+    expect(archivedDraft(taskA.id)?.tab.todoOrigins).toEqual([personal])
     expect(
-      loadMessageInputDraftV2(buildNewConversationDraftStorageKey(taskA.id))
+      archivedDraft(taskA.id)?.content ??
+        loadMessageInputDraftV2(buildNewConversationDraftStorageKey(taskA.id))
     ).toEqual({ kind: "legacyMarkdown", markdown: "Task A body" })
     expect(
       loadMessageInputDraftV2(buildNewConversationDraftStorageKey(taskB.id))
@@ -316,10 +318,10 @@ describe("MaxCode: conversations retain the todos they were created from", () =>
     const first = useTabStore
       .getState()
       .openNewConversationTab(1, folder.path, { freshDraft: true })!
+    useTabStore.getState().addDraftTodoOrigins(first.tabId, [personal])
     const second = useTabStore
       .getState()
       .openNewConversationTab(1, folder.path, { freshDraft: true })!
-    useTabStore.getState().addDraftTodoOrigins(first.tabId, [personal])
     useTabStore.getState().addDraftTodoOrigins(second.tabId, [team])
     const retargeted = useTabStore
       .getState()
@@ -337,9 +339,7 @@ describe("MaxCode: conversations retain the todos they were created from", () =>
       agentType: "grok",
       todoOrigins: [team],
     })
-    expect(
-      useTabStore.getState().rawTabs.find((tab) => tab.id === first.tabId)
-    ).toMatchObject({
+    expect(archivedDraft(first.tabId)?.tab).toMatchObject({
       folderId: 1,
       agentType: "codex",
       todoOrigins: [personal],
@@ -540,13 +540,11 @@ describe("MaxCode: conversations retain the todos they were created from", () =>
       .openNewConversationTab(1, folder.path)!
     expect(ordinary.tabId).not.toBe(source.tabId)
     expect(activeDraft().todoOrigins ?? []).toEqual([])
-    expect(
-      useTabStore.getState().rawTabs.find((tab) => tab.id === source.tabId)
-        ?.todoOrigins
-    ).toEqual([team])
-    expect(
-      loadMessageInputDraftV2(buildNewConversationDraftStorageKey(source.tabId))
-    ).toEqual({ kind: "legacyMarkdown", markdown: "Existing todo work" })
+    expect(archivedDraft(source.tabId)?.tab.todoOrigins).toEqual([team])
+    expect(archivedDraft(source.tabId)?.content).toEqual({
+      kind: "legacyMarkdown",
+      markdown: "Existing todo work",
+    })
   })
 
   it("does not reuse a todo-origin chat draft for an ordinary new chat", () => {
@@ -555,10 +553,7 @@ describe("MaxCode: conversations retain the todos they were created from", () =>
     const ordinary = useTabStore.getState().openChatModeTab()!
     expect(ordinary.tabId).not.toBe(source.tabId)
     expect(activeDraft().todoOrigins ?? []).toEqual([])
-    expect(
-      useTabStore.getState().rawTabs.find((tab) => tab.id === source.tabId)
-        ?.todoOrigins
-    ).toEqual([personal])
+    expect(archivedDraft(source.tabId)?.tab.todoOrigins).toEqual([personal])
   })
 
   it("does not inherit a parked todo origin when opening a message in a normal conversation", () => {

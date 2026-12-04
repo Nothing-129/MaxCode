@@ -3374,6 +3374,9 @@
         "sendEmail": "E-Mail senden"
       },
       "messageQueue": {
+        "saving": "Nachrichten in der Warteschlange werden im Arbeitsbereich gespeichert…",
+        "localOnly": "Die Warteschlange befindet sich nur auf dieser Seite. Lass sie geöffnet, bis die Nachrichten gespeichert sind.",
+        "checkDelivery": "Prüfe die Unterhaltung, bevor du diese Nachricht bearbeitest und erneut sendest.",
         "waitingConnection": "Warte auf Verbindung. Nachrichten werden automatisch gesendet, sobald sie bereit ist.",
         "connectionSlow": "Die Verbindung dauert länger. Deine Nachrichten bleiben erhalten und wurden noch nicht gesendet.",
         "connectionFailed": "Verbindung fehlgeschlagen. Deine Nachrichten bleiben erhalten und wurden noch nicht gesendet.",

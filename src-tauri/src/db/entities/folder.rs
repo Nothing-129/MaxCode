@@ -55,9 +55,6 @@ pub enum Relation {
     #[sea_orm(has_many = "super::conversation::Entity")]
     Conversations,
 
-    #[sea_orm(has_many = "super::opened_tab::Entity")]
-    OpenedTabs,
-
     #[sea_orm(has_many = "super::folder_command::Entity")]
     FolderCommands,
 
@@ -72,12 +69,6 @@ pub enum Relation {
 impl Related<super::conversation::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::Conversations.def()
-    }
-}
-
-impl Related<super::opened_tab::Entity> for Entity {
-    fn to() -> RelationDef {
-        Relation::OpenedTabs.def()
     }
 }
 

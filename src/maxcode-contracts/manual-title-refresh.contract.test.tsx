@@ -6,7 +6,6 @@ describe("MaxCode contract: manual title refresh is removed", () => {
   it.each([
     "src/components/conversations/sidebar-conversation-card.tsx",
     "src/components/conversations/conversation-detail-header.tsx",
-    "src/components/tabs/tab-item.tsx",
   ])("does not expose title regeneration in %s", (path) => {
     const menu = source(path)
     expect(menu).not.toMatch(/useRefreshConversationTitle|refreshTitle/)

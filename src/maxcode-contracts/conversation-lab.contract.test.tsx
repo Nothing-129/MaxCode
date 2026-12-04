@@ -834,6 +834,7 @@ it("offers open root projects without shortcut hints or shortcut creation", asyn
 
 it("shows a compact snoozed row, wakes it and lets the user undo settlement", async () => {
   const previous = useAppWorkspaceStore.getState()
+  const previousTabs = tabStore.getState()
   const c = {
     id: 431,
     title: "Demo",
@@ -887,20 +888,42 @@ it("shows a compact snoozed row, wakes it and lets the user undo settlement", as
       expect(action).toHaveAttribute("tabindex", "-1")
       expect(action.classList.contains("hover:bg-transparent")).toBe(true)
     }
+    act(() => {
+      tabStore.getState().openTab(c.folder_id, c.id, c.agent_type)
+    })
+    expect(
+      tabStore.getState().rawTabs.some((tab) => tab.conversationId === c.id)
+    ).toBe(true)
+    save.mockRejectedValueOnce(new Error("offline"))
+    fireEvent.click(settle)
+    await flushSnooze()
+    expect(
+      tabStore.getState().rawTabs.some((tab) => tab.conversationId === c.id)
+    ).toBe(true)
     fireEvent.click(settle)
     expect(save).toHaveBeenCalledWith(c.id, expect.any(Number))
     await flushSnooze()
+    expect(
+      tabStore.getState().rawTabs.some((tab) => tab.conversationId === c.id)
+    ).toBe(false)
     const finished = screen.getByText(en.Folder.sidebar.lab.finished, {
       selector: "summary",
     })
     expect(finished.closest("details")).not.toHaveAttribute("open")
     fireEvent.click(finished)
     expect(localStorage.getItem("maxcode:lab-shelf:finished")).toBe("1")
+    act(() => {
+      tabStore.getState().openTab(c.folder_id, c.id, c.agent_type)
+    })
     fireEvent.click(screen.getByRole("button", { name: "Un-settle thread" }))
     await flushSnooze()
     expect(localStorage.getItem(labKey(c))).toBeNull()
     expect(save).toHaveBeenLastCalledWith(c.id, 0)
+    expect(
+      tabStore.getState().rawTabs.some((tab) => tab.conversationId === c.id)
+    ).toBe(true)
   } finally {
+    tabStore.setState(previousTabs)
     save.mockRestore()
     localStorage.removeItem(labKey(c))
     localStorage.removeItem("maxcode:lab-shelf:snoozed")

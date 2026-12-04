@@ -35,6 +35,8 @@ pub struct ReadFilePreviewParams {
 pub struct ReadFileBase64Params {
     pub path: String,
     pub max_bytes: Option<usize>,
+    #[serde(default)]
+    pub thumbnail: bool,
 }
 
 #[derive(Deserialize)]
@@ -43,6 +45,8 @@ pub struct ReadWorkspaceFileBase64Params {
     pub root_path: String,
     pub path: String,
     pub max_bytes: Option<usize>,
+    #[serde(default)]
+    pub thumbnail: bool,
 }
 
 #[derive(Deserialize)]
@@ -115,17 +119,19 @@ pub async fn read_file_preview(
 pub async fn read_file_base64(
     Json(params): Json<ReadFileBase64Params>,
 ) -> Result<Json<String>, AppCommandError> {
-    let result = folder_commands::read_file_base64(params.path, params.max_bytes).await?;
+    let result =
+        folder_commands::read_file_base64(params.path, params.max_bytes, params.thumbnail).await?;
     Ok(Json(result))
 }
 
 pub async fn read_workspace_file_base64(
     Json(params): Json<ReadWorkspaceFileBase64Params>,
 ) -> Result<Json<String>, AppCommandError> {
-    let result = folder_commands::read_workspace_file_base64(
+    let result = folder_commands::read_workspace_file_base64_with_preview(
         params.root_path,
         params.path,
         params.max_bytes,
+        params.thumbnail,
     )
     .await?;
     Ok(Json(result))

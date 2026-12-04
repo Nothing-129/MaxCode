@@ -681,7 +681,7 @@ function CanvasFlow() {
   }, [])
 
   const openConversation = useCallback(
-    (conversation: DbConversationSummary, pin: boolean) => {
+    (conversation: DbConversationSummary) => {
       // Full-page route overlays the workspace: switch back FIRST or the tab
       // opens invisibly underneath the canvas.
       openConversations()
@@ -689,7 +689,6 @@ function CanvasFlow() {
         conversation.folder_id,
         conversation.id,
         conversation.agent_type,
-        pin,
         conversation.title ?? undefined
       )
     },
@@ -2271,7 +2270,7 @@ function CanvasFlow() {
             if (!open) setDrawerConversationId(null)
           }}
           onOpenInWorkspace={() => {
-            if (drawerConversation) openConversation(drawerConversation, true)
+            if (drawerConversation) openConversation(drawerConversation)
           }}
         />
 

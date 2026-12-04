@@ -33,6 +33,11 @@ function advance(ms: number) {
 beforeEach(() => {
   now = 100
   frames.clear()
+  const matchMedia = window.matchMedia
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    ...matchMedia(query),
+    matches: query === "(prefers-reduced-motion: no-preference)",
+  }))
   vi.spyOn(performance, "now").mockImplementation(() => now)
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
     frames.set(++nextId, callback)
@@ -143,7 +148,7 @@ describe("adaptive assistant streaming", () => {
     expect(frames.size).toBe(0)
   })
 
-  it("uses the real Markdown character fade and leaves existing text settled", () => {
+  it("keeps the desktop Markdown character fade and leaves existing text settled", () => {
     const { container, rerender } = render(
       <MessageResponse mode="streaming" parseIncompleteMarkdown>
         {"已有文字"}
@@ -177,6 +182,33 @@ describe("adaptive assistant streaming", () => {
     expect(source("src/app/streaming-text.css")).toContain(
       "animation-duration: 350ms"
     )
+  })
+
+  it.each([
+    ["Android browser", "Mozilla/5.0 (Linux; Android 15) Chrome Mobile Safari"],
+    ["Android app", "Mozilla/5.0 (X11; Linux) MaxCodeAndroid/1.0"],
+    ["iPhone browser", "Mozilla/5.0 (iPhone; CPU iPhone OS) Mobile Safari"],
+    ["iOS app", "Mozilla/5.0 (Macintosh; Intel Mac OS X) MaxCodeiOS/0.1.0"],
+  ])("streams Markdown on %s without wrapping each character", (_, ua) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua)
+    const prefix = "**开头**"
+    const added = "继续输出".repeat(15)
+    const { container, rerender } = render(
+      <MessageResponse mode="streaming">{prefix}</MessageResponse>
+    )
+    rerender(
+      <MessageResponse mode="streaming">{prefix + added}</MessageResponse>
+    )
+    advance(96)
+    expect(
+      container.querySelector('[data-streamdown="strong"]')
+    ).toHaveTextContent("开头")
+    expect(container.textContent).toMatch(/^开头继/)
+    expect(container.textContent).not.toBe("开头" + added)
+    expect(container.querySelector("[data-sd-animate]")).toBeNull()
+    advance(2000)
+    expect(container.textContent).toBe("开头" + added)
+    expect(container.querySelector("[data-sd-animate]")).toBeNull()
   })
 
   it("bypasses typing and fade when reduced motion is requested", () => {

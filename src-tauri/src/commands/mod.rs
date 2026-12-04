@@ -22,6 +22,7 @@ pub mod folder_commands;
 pub mod folder_links;
 pub mod folders;
 pub mod forge;
+mod image_thumbnail;
 pub mod logging;
 pub mod mcp;
 pub mod model_provider;

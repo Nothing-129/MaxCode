@@ -444,7 +444,12 @@ export function SettingsShell({
   return (
     <div
       data-settings-surface=""
-      className="flex h-screen flex-col overflow-hidden bg-background text-foreground supports-[height:100dvh]:h-dvh"
+      className={cn(
+        "flex flex-col overflow-hidden bg-background text-foreground",
+        isMobile
+          ? "fixed inset-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+          : "h-screen supports-[height:100dvh]:h-dvh"
+      )}
     >
       {!isMobile || !web ? (
         <div data-drag-region className="h-10 shrink-0 settings-drag-strip" />

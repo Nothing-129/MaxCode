@@ -192,12 +192,9 @@ pub fn build_router(
             post(handlers::conversations::get_folder_conversation_outline),
         )
         .route(
-            "/list_opened_tabs",
-            post(handlers::conversations::list_opened_tabs),
-        )
-        .route(
-            "/save_opened_tabs",
-            post(handlers::conversations::save_opened_tabs),
+            "/conversation_message_queue",
+            post(handlers::message_queue::conversation_message_queue)
+                .layer(DefaultBodyLimit::max(UPLOAD_MAX_BYTES as usize * 2)),
         )
         .route(
             "/import_local_conversations",

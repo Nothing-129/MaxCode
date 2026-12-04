@@ -527,6 +527,11 @@ const STREAMING_FADE = {
   stagger: 0,
 } as const
 
+// The app shells also identify themselves when requesting a desktop site.
+// Rotating a phone or narrowing a desktop window should keep its fade policy.
+const MOBILE_USER_AGENT =
+  /\b(?:Android|iPhone|iPad|iPod|Mobile)\b|\bMaxCode(?:Android|iOS)\//i
+
 /**
  * How remend repairs an unclosed link while the text is still streaming: it
  * shows the link's text, and nothing else, until the closing `)` arrives.
@@ -560,8 +565,9 @@ function MessageResponseImpl({
   remend,
   ...props
 }: MessageResponseProps) {
-  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)")
-  const animate = mode === "streaming" && !reducedMotion
+  const motionAllowed = useMediaQuery("(prefers-reduced-motion: no-preference)")
+  const animate = mode === "streaming" && motionAllowed
+  const fadeCharacters = animate && !MOBILE_USER_AGENT.test(navigator.userAgent)
   const displayed = useAdaptiveStreamingText(
     typeof children === "string" ? children : "",
     animate
@@ -603,7 +609,7 @@ function MessageResponseImpl({
       remend={remend ? { ...remend, ...LIVE_REMEND } : LIVE_REMEND}
       {...props}
       isAnimating={animate}
-      animated={animate ? STREAMING_FADE : false}
+      animated={fadeCharacters ? STREAMING_FADE : false}
       // Merge after spreading props so a caller can still override other
       // elements, but the selected link policy on `a` — and the diagram block
       // on `pre` — always win. Public shares use an external-only renderer

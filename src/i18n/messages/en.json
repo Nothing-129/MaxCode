@@ -3374,6 +3374,9 @@
         "sendEmail": "Send email"
       },
       "messageQueue": {
+        "saving": "Saving queued messages to the workspace…",
+        "localOnly": "The queue is only in this page. Keep it open until the messages are saved.",
+        "checkDelivery": "Check the conversation before editing and resending this message.",
         "waitingConnection": "Waiting for connection — messages will send automatically when ready.",
         "connectionSlow": "Connection is taking longer. Your messages are kept and have not been sent.",
         "connectionFailed": "Connection failed. Your messages are kept and have not been sent.",

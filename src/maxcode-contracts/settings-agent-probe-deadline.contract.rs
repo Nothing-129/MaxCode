@@ -64,6 +64,43 @@ async fn failed_npm_metadata_keeps_cli_version_fallback_usable() {
 }
 
 #[tokio::test]
+async fn a_draft_and_registry_share_one_cli_probe_and_reuse_its_success() {
+    let dir = tempfile::tempdir().unwrap();
+    let calls = dir.path().join("probes");
+    #[cfg(windows)]
+    let body = format!("echo probe>>\"{}\"\r\necho adapter/1.2.3", calls.display());
+    #[cfg(not(windows))]
+    let body = format!("echo probe >> '{}'\necho adapter/1.2.3", calls.display());
+    let bin = fake_npm(dir.path(), &body);
+    let probe = || system_probed_version_with(None, &bin, None);
+    let (registry, draft) = tokio::join!(probe(), probe());
+    assert_eq!(registry.as_deref(), Some("1.2.3"));
+    assert_eq!(draft, registry);
+    assert_eq!(probe().await, registry);
+    assert_eq!(fs::read_to_string(calls).unwrap().lines().count(), 1);
+}
+
+#[tokio::test]
+async fn a_temporary_probe_failure_expires_without_reinstalling_the_cli() {
+    let dir = tempfile::tempdir().unwrap();
+    let answer = dir.path().join("answer");
+    fs::write(&answer, "unavailable\n").unwrap();
+    #[cfg(windows)]
+    let body = format!("type \"{}\"", answer.display());
+    #[cfg(not(windows))]
+    let body = format!("cat '{}'", answer.display());
+    let bin = fake_npm(dir.path(), &body);
+    let probe = || system_probed_version_with(None, &bin, None);
+    assert_eq!(probe().await, None);
+    fs::write(&answer, "adapter/1.2.3\n").unwrap();
+    assert_eq!(probe().await, None);
+    tokio::time::pause();
+    tokio::time::advance(FAILED_VERSION_PROBE_TTL).await;
+    tokio::time::resume();
+    assert_eq!(probe().await.as_deref(), Some("1.2.3"));
+}
+
+#[tokio::test]
 async fn settings_version_probes_run_together_instead_of_queueing() {
     let first = tempfile::tempdir().unwrap();
     let second = tempfile::tempdir().unwrap();

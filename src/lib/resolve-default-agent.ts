@@ -40,6 +40,10 @@ export interface ResolveDefaultAgentResult {
   provisional: boolean
 }
 
+export function isOfferedForNewConversation(agentType: string): boolean {
+  return isMaintainedAgent(agentType) && !isHiddenFromAgentSettings(agentType)
+}
+
 /**
  * Decide which agent a freshly-opened conversation should use. Pure
  * function — no side effects, no React, no DB. Lives outside hooks so the
@@ -64,10 +68,6 @@ export interface ResolveDefaultAgentResult {
  * from localStorage, and the caller should re-resolve once fresh data
  * arrives.
  */
-function isOfferedForNewConversation(agentType: string): boolean {
-  return isMaintainedAgent(agentType) && !isHiddenFromAgentSettings(agentType)
-}
-
 export function resolveDefaultAgent(
   input: ResolveDefaultAgentInput
 ): ResolveDefaultAgentResult {

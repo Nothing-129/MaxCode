@@ -57,7 +57,7 @@ function seed(tab: {
       {
         kind: "conversation",
         agentType: "codex",
-        isPinned: false,
+
         ...tab,
       },
     ] as never,

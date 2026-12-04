@@ -12,6 +12,8 @@ import {
 import type { Components } from "streamdown"
 import { ImageOff, Loader2 } from "lucide-react"
 import { useTranslations } from "next-intl"
+import { toast } from "sonner"
+import { useNearViewport } from "@/hooks/use-near-viewport"
 import { readFileBase64, readWorkspaceFileBase64 } from "@/lib/api"
 import {
   createLocalImageLoader,
@@ -46,8 +48,12 @@ export function MarkdownImageProvider({
             root: rootPath,
             load: createLocalImageLoader(rootPath, readWorkspaceFileBase64),
             // Explicit absolute image paths load automatically outside the root too.
-            loadExternal: createLocalImageLoader(rootPath, (_, path, max) =>
-              readFileBase64(path, max)
+            loadExternal: createLocalImageLoader(
+              rootPath,
+              (_, path, max, thumbnail) =>
+                thumbnail
+                  ? readFileBase64(path, max, true)
+                  : readFileBase64(path, max)
             ),
           }
         : null,
@@ -75,41 +81,85 @@ function LocalMarkdownImage({
   linked: boolean
 }) {
   const scope = useContext(LocalImageContext)
+  const local = scope && resolveLocalImage(source, scope.root)
+  const target = local ?? (scope && resolveExternalImage(source, scope.root))
+  const label = alt || target?.name || source
+  if (!scope || !target) {
+    return (
+      <span
+        role="img"
+        aria-label={label}
+        className="inline-flex items-center gap-1.5 text-muted-foreground"
+      >
+        <ImageOff aria-hidden="true" className="size-4 shrink-0" />
+        <span className="wrap-anywhere">{label}</span>
+      </span>
+    )
+  }
+  return (
+    <ResolvedMarkdownImage
+      key={JSON.stringify([scope.root, target.path])}
+      target={target}
+      label={label}
+      linked={linked}
+      load={local ? scope.load : scope.loadExternal}
+    />
+  )
+}
+
+function ResolvedMarkdownImage({
+  target,
+  label,
+  linked,
+  load,
+}: {
+  target: NonNullable<ReturnType<typeof resolveLocalImage>>
+  label: string
+  linked: boolean
+  load: ImageScope["load"]
+}) {
+  const { path, mime, name } = target
   const t = useTranslations("Folder.chat.messageList")
-  const localTarget = scope ? resolveLocalImage(source, scope.root) : null
-  const externalTarget = scope ? resolveExternalImage(source, scope.root) : null
-  const target = localTarget ?? externalTarget
-  const isExternal = !!externalTarget
-  const path = target?.path
-  const [attempt, setAttempt] = useState(0)
-  const [result, setResult] = useState<{
-    scope: ImageScope
-    path: string
-    data: string | null
-  } | null>(null)
-  const [preview, setPreview] = useState<{
-    scope: ImageScope
-    path: string
-  } | null>(null)
   const { canCopy, copy, download } = useImageActions()
+  const [placeholder, setPlaceholder] = useState<HTMLSpanElement | null>(null)
+  const near = useNearViewport(placeholder)
+  const [attempt, setAttempt] = useState(0)
+  const [inline, setInline] = useState<string | null>()
+  const [open, setOpen] = useState(false)
+  const [original, setOriginal] = useState<string | null>(null)
+
   useEffect(() => {
-    if (!scope || !path) return
-    let cancelled = false
-    const load = isExternal ? scope.loadExternal : scope.load
-    void load(path).then((data) => {
-      if (!cancelled) setResult({ scope, path, data })
+    if (!near) return
+    let active = true
+    void load(path, true).then((result) => {
+      if (active) setInline(result)
     })
     return () => {
-      cancelled = true
+      active = false
     }
-  }, [scope, path, isExternal, attempt])
+  }, [near, load, path, attempt])
 
-  // A source or transcript change must never paint bytes from the previous
-  // scope while its replacement is loading (including out-of-order reads).
-  const current =
-    result?.scope === scope && result?.path === path ? result : null
-  const label = alt || target?.name || source
-  if (scope && target && current?.data === null) {
+  // Small images, animations and older servers return the original base64.
+  // A resized response carries the thumbnail's own data URL.
+  const thumbnail = inline?.startsWith("data:image/") === true
+  const originalError = t("localImageFailed")
+  useEffect(() => {
+    if (!open || !thumbnail || original) return
+    let active = true
+    void load(path).then((result) => {
+      if (!active) return
+      if (result) setOriginal(result)
+      else {
+        setOpen(false)
+        toast.error(originalError)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [open, thumbnail, original, load, path, originalError])
+
+  if (inline === null) {
     return (
       <span className="inline-flex max-w-full flex-col items-start gap-1 text-muted-foreground">
         <span
@@ -121,14 +171,14 @@ function LocalMarkdownImage({
           {label}
         </span>
         <span className="text-xs">{t("localImageFailed")}</span>
-        <code className="max-w-full wrap-anywhere text-xs">{target.path}</code>
+        <code className="max-w-full wrap-anywhere text-xs">{path}</code>
         <button
           type="button"
           className="cursor-pointer text-sm underline underline-offset-4"
           onClick={(event) => {
             event.preventDefault()
             event.stopPropagation()
-            setResult(null)
+            setInline(undefined)
             setAttempt((value) => value + 1)
           }}
         >
@@ -137,49 +187,62 @@ function LocalMarkdownImage({
       </span>
     )
   }
-  if (!scope || !target) {
+  if (!inline) {
     return (
       <span
-        role="img"
-        aria-label={label}
-        className="inline-flex max-w-full items-center gap-1.5 text-muted-foreground"
-      >
-        <ImageOff aria-hidden="true" className="size-4 shrink-0" />
-        <span className="wrap-anywhere">{label}</span>
-      </span>
-    )
-  }
-  if (!current) {
-    return (
-      <span
+        ref={setPlaceholder}
         role="status"
-        className="inline-flex max-w-full items-center gap-1.5 text-muted-foreground"
+        className="inline-flex aspect-video w-96 max-w-full items-center justify-center gap-1.5 text-muted-foreground"
       >
-        <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" />
+        {near && (
+          <Loader2
+            aria-hidden="true"
+            className="size-4 shrink-0 animate-spin"
+          />
+        )}
         <span className="wrap-anywhere">{label}</span>
       </span>
     )
   }
+
   const image = {
-    name: target.name,
-    mime_type: target.mime,
-    data: current.data!,
+    name,
+    mime_type: mime,
+    data: thumbnail ? (original ?? "") : inline,
     uri: null,
   }
-  const src = `data:${image.mime_type};base64,${image.data}`
+  const readOriginal =
+    thumbnail && !original
+      ? async () => {
+          const data = await load(path)
+          if (!data) throw new Error(t("localImageFailed"))
+          return data
+        }
+      : undefined
+  const src = thumbnail ? inline : `data:${mime};base64,${inline}`
   const picture = (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
       alt={label}
+      decoding="async"
       className="h-auto max-h-96 max-w-full object-contain"
-      onError={() => setResult({ scope, path: target.path, data: null })}
+      onError={() => setInline(null)}
+      onContextMenu={(event) => {
+        // Plain HTTP relies on the browser's native image menu. Open the
+        // original before letting that menu save or copy pixels from it.
+        if (thumbnail && !canCopy) {
+          event.preventDefault()
+          setOpen(true)
+        }
+      }}
     />
   )
   return (
     <>
       <ImageActions
         image={image}
+        readOriginal={readOriginal}
         as="span"
         className="inline-block max-w-full align-middle"
       >
@@ -190,25 +253,28 @@ function LocalMarkdownImage({
             type="button"
             className="inline-block max-w-full cursor-zoom-in"
             aria-label={label}
-            onClick={() => setPreview({ scope, path: target.path })}
+            onClick={() => setOpen(true)}
           >
             {picture}
           </button>
         )}
       </ImageActions>
       <ImagePreviewDialog
-        src={src}
+        src={original ? `data:${mime};base64,${original}` : src}
         alt={label}
-        open={preview?.scope === scope && preview?.path === target.path}
-        onOpenChange={(open) =>
-          setPreview(open ? { scope, path: target.path } : null)
-        }
-        onDownload={() => void download(image)}
-        onCopy={canCopy ? () => void copy(image) : undefined}
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next)
+          if (!next) setOriginal(null)
+        }}
+        onDownload={() => void download(image, readOriginal)}
+        onCopy={canCopy ? () => void copy(image, readOriginal) : undefined}
         copyLabel={t("copyImage")}
         downloadLabel={t("downloadImage")}
         renderImage={(preview) => (
-          <ImageActions image={image}>{preview}</ImageActions>
+          <ImageActions image={image} readOriginal={readOriginal}>
+            {preview}
+          </ImageActions>
         )}
       />
     </>

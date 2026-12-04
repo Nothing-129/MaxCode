@@ -10,6 +10,7 @@ import {
   getCachedSelectors,
   isCachedSelectors,
 } from "@/lib/selectors-cache-storage"
+import { applySavedConfigPreferences } from "@/lib/selector-prefs-storage"
 
 const STORAGE_KEY = "codeg:conversation-selector-previews:v2"
 const MAX_ENTRIES = 32
@@ -140,7 +141,7 @@ export function persistedSelectorPreview(
     })
 }
 
-/** Display only: SQLite/native session restoration remains authoritative. */
+/** Drafts use the agent catalog. Saved conversations preview their own values. */
 export function useConversationSelectorPreview({
   agentType,
   workingDir,
@@ -171,6 +172,12 @@ export function useConversationSelectorPreview({
     writePreview(key, configOptions)
   }, [key, ready, configOptions])
   if (ready) return configOptions
+  if (conversationId == null) {
+    return applySavedConfigPreferences(
+      agentType,
+      configOptions ?? getCachedSelectors(agentType)?.configOptions ?? null
+    )
+  }
   if (preview?.length && !persistedValues) return preview
   const catalog = getCachedSelectors(agentType)
   const persisted = persistedSelectorPreview(

@@ -1,5 +1,11 @@
 "use client"
 
+import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
+import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
+import {
+  retainedPaneKeys,
+  isProtectedConversation,
+} from "@/lib/conversation-tab-retention"
 import {
   createContext,
   useCallback,
@@ -11,6 +17,7 @@ import {
 } from "react"
 import { useTranslations } from "next-intl"
 import { toast } from "sonner"
+import { getVerifiedDraftAgent } from "@/hooks/use-acp-agents"
 import { presentPluginLoadFailures } from "@/lib/plugin-load-failures"
 import { subscribe, getEventStream } from "@/lib/platform"
 import type {
@@ -319,6 +326,8 @@ export interface ConnectionState {
   promptCapabilities: PromptCapabilitiesInfo
   supportsFork: boolean
   selectorsReady: boolean
+  /** Set on an owned session/new, even after the CLI assigns its session id. */
+  startedAsDraft?: boolean
   sessionId: string | null
   modes: SessionModeStateInfo | null
   configOptions: SessionConfigOptionInfo[] | null
@@ -541,7 +550,8 @@ function selectIdleWarmConnectionCandidates(
   openTabKeys: ReadonlySet<string>,
   activeKey: string | null,
   lastActivity: ReadonlyMap<string, number>,
-  retainedOwnerKeys: ReadonlySet<string> = new Set()
+  retainedOwnerKeys: ReadonlySet<string> = new Set(),
+  protectedKeys: ReadonlySet<string> = retainedPaneKeys
 ): IdleWarmConnectionCandidate[] {
   type Group = IdleWarmConnectionEviction & {
     hasOpenTab: boolean
@@ -573,6 +583,7 @@ function selectIdleWarmConnectionCandidates(
     )
     group.protected ||=
       contextKey === activeKey ||
+      protectedKeys.has(contextKey) ||
       conn.status !== "connected" ||
       conn.isViewer ||
       conn.isDelegationChild ||
@@ -611,14 +622,16 @@ export function selectIdleWarmConnectionPlan(
   now: number,
   maxWarm = MAX_IDLE_WARM_CONNECTIONS,
   warmTtlMs = IDLE_WARM_CONNECTION_TTL_MS,
-  retainedOwnerKeys: ReadonlySet<string> = new Set()
+  retainedOwnerKeys: ReadonlySet<string> = new Set(),
+  protectedKeys: ReadonlySet<string> = retainedPaneKeys
 ): IdleWarmConnectionPlan {
   const candidates = selectIdleWarmConnectionCandidates(
     connections,
     openTabKeys,
     activeKey,
     lastActivity,
-    retainedOwnerKeys
+    retainedOwnerKeys,
+    protectedKeys
   )
   const warm = candidates
     .filter((group) => now - group.lastActive <= warmTtlMs)
@@ -692,6 +705,7 @@ type Action =
       // Set when attaching to a connection another client owns (viewer).
       // Defaults to false (owner) when omitted.
       isViewer?: boolean
+      startedAsDraft?: boolean
     }
   | {
       type: "HYDRATE_FROM_SNAPSHOT"
@@ -2064,6 +2078,7 @@ function connectionsReducer(
         },
         supportsFork: false,
         selectorsReady: false,
+        startedAsDraft: action.startedAsDraft,
         sessionId: null,
         modes: null,
         configOptions: null,
@@ -4481,19 +4496,24 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
             const after = next.get(key)
             if (before?.status === "prompting" && after?.status !== "prompting")
               noteTurnEndedUnseen(before)
-            // An attach can receive the initial catalog entirely in a snapshot.
-            // Fill gaps before notifying subscribers, while preserving options
-            // already cached by live events from another session of this agent.
-            if (after && action.patch.selectorsReady && !after.configStale) {
-              const cached = getCachedSelectors(after.agentType)
-              const modes = cached?.modes
-                ? undefined
-                : (after.modes ?? undefined)
-              const configOptions = cached?.configOptions?.length
-                ? undefined
-                : (after.configOptions ?? undefined)
-              if (modes || configOptions?.length) {
-                updateCachedSelectors(after.agentType, { modes, configOptions })
+          }
+          // The first complete catalog can arrive live or in an attach
+          // snapshot. Older sessions can only fill gaps in the draft cache.
+          if (
+            action.type === "SELECTORS_READY" ||
+            (action.type === "HYDRATE_FROM_SNAPSHOT" &&
+              action.patch.selectorsReady)
+          ) {
+            const rdyConn = next.get(key)
+            if (rdyConn && !rdyConn.configStale) {
+              const catalog = {
+                modes: rdyConn.modes,
+                configOptions: rdyConn.configOptions ?? [],
+              }
+              if (rdyConn.startedAsDraft && !prev.get(key)?.selectorsReady) {
+                updateCachedSelectors(rdyConn.agentType, catalog)
+              } else {
+                ensureCachedSelectors(rdyConn.agentType, catalog)
               }
             }
           }
@@ -5359,8 +5379,8 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
             modes: e.modes,
           })
           const modeConn = storeRef.current.connections.get(contextKey)
-          if (modeConn) {
-            updateCachedSelectors(modeConn.agentType, { modes: e.modes })
+          if (modeConn?.selectorsReady && !modeConn.configStale) {
+            updateCachedSelectors(modeConn.agentType, { modes: modeConn.modes })
           }
           break
         }
@@ -5374,10 +5394,12 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
             configOptions: e.config_options,
           })
           const cfgConn = storeRef.current.connections.get(contextKey)
-          if (cfgConn) {
+          if (cfgConn?.selectorsReady && !cfgConn.configStale) {
             updateCachedSelectors(cfgConn.agentType, {
               configOptions: e.config_options,
             })
+          }
+          if (cfgConn) {
             // Attribute labels to the connection, never the selected UI agent.
             rememberModelLabels(cfgConn.agentType, e.config_options)
           }
@@ -5411,14 +5433,8 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
             type: "SELECTORS_READY",
             contextKey,
           })
-          // Cache for agent types that may not emit session_modes /
-          // session_config_options at all (no selectors).
           const rdyConn = storeRef.current.connections.get(contextKey)
           if (rdyConn) {
-            ensureCachedSelectors(rdyConn.agentType, {
-              modes: rdyConn.modes,
-              configOptions: rdyConn.configOptions,
-            })
             // Replay may restore selectors without a fresh options event.
             rememberModelLabels(rdyConn.agentType, rdyConn.configOptions)
           }
@@ -6532,6 +6548,25 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
     ]
   )
 
+  const protectedOwnerKeys = useCallback(() => {
+    const keys = new Set(retainedPaneKeys)
+    const unread = useConversationUnreadStore.getState().unreadIds
+    const protectedIds = new Set<number>()
+    for (const row of useAppWorkspaceStore.getState().conversations) {
+      if (isProtectedConversation(row.status, unread.has(row.id)))
+        protectedIds.add(row.id)
+    }
+    for (const [key, conn] of storeRef.current.connections) {
+      const id =
+        lastConnectParamsRef.current.get(key)?.conversationId ??
+        (conn.sessionId
+          ? getConversationIdByExternalIdFromStore(conn.sessionId)
+          : null)
+      if (id != null && protectedIds.has(id)) keys.add(key)
+    }
+    return keys
+  }, [])
+
   // ── Active/true-warm keepalive + read-only liveness reconciliation ──
   // The active surface and recent, TTL-bounded warm owners refresh the
   // backend idle clock. Every other open tab is still probed so a missed
@@ -6543,6 +6578,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
     const timer = setInterval(() => {
       const currentActiveKey = storeRef.current.activeKey
       const currentOpenTabKeys = heldOpenKeys()
+      const protectedKeys = protectedOwnerKeys()
       const warmIds = new Set(
         selectIdleWarmConnectionPlan(
           storeRef.current.connections,
@@ -6552,7 +6588,8 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
           Date.now(),
           MAX_IDLE_WARM_CONNECTIONS,
           IDLE_WARM_CONNECTION_TTL_MS,
-          retainedOwnerKeysRef.current
+          retainedOwnerKeysRef.current,
+          protectedKeys
         ).warm.map((group) => group.connectionId)
       )
       const checks = new Map<
@@ -6573,9 +6610,12 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
         }
         group.contextKeys.add(contextKey)
         group.shouldTouch ||=
-          contextKey === currentActiveKey || warmIds.has(conn.connectionId)
+          contextKey === currentActiveKey ||
+          (!conn.isViewer && protectedKeys.has(contextKey)) ||
+          warmIds.has(conn.connectionId)
         checks.set(conn.connectionId, group)
       }
+      for (const contextKey of protectedKeys) consider(contextKey)
       if (currentActiveKey) consider(currentActiveKey)
       for (const contextKey of currentOpenTabKeys) consider(contextKey)
       for (const contextKey of retainedOwnerKeysRef.current)
@@ -6608,7 +6648,12 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
       disposed = true
       clearInterval(timer)
     }
-  }, [heldOpenKeys, isConnectionLiveOnBackend, markConnectionGone])
+  }, [
+    protectedOwnerKeys,
+    heldOpenKeys,
+    isConnectionLiveOnBackend,
+    markConnectionGone,
+  ])
 
   // ── Idle + warm-LRU sweep timer ──
   // Open and recently replaced panes may keep at most
@@ -6621,6 +6666,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
       const now = Date.now()
       const currentActiveKey = storeRef.current.activeKey
       const currentOpenTabKeys = heldOpenKeys()
+      const protectedKeys = protectedOwnerKeys()
       const groupsToDisconnect = new Map<string, string[]>()
       const warmPlan = selectIdleWarmConnectionPlan(
         storeRef.current.connections,
@@ -6630,7 +6676,8 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
         now,
         MAX_IDLE_WARM_CONNECTIONS,
         IDLE_WARM_CONNECTION_TTL_MS,
-        retainedOwnerKeysRef.current
+        retainedOwnerKeysRef.current,
+        protectedKeys
       )
       const warmIds = new Set(warmPlan.warm.map((group) => group.connectionId))
       for (const group of warmPlan.evictions) {
@@ -6686,6 +6733,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
           const conn = storeRef.current.connections.get(key)
           return (
             !conn ||
+            protectedKeys.has(key) ||
             key === storeRef.current.activeKey ||
             conn.status !== "connected" ||
             conn.isViewer ||
@@ -6720,6 +6768,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
 
     return () => clearInterval(timer)
   }, [
+    protectedOwnerKeys,
     captureIdentityBeforeRemoval,
     dispatch,
     heldOpenKeys,
@@ -6973,6 +7022,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
       // Declared outside the try so the catch below can still tell whether this
       // agent is an ACP adapter when picking its "not installed" wording.
       let configuredAgent: AcpAgentStatus | null = null
+      const restoringConversation = sessionId != null || conversationId != null
 
       try {
         // Preflight: read agent status and block if the SDK / binary is
@@ -6980,7 +7030,12 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
         // or install — if the agent is not ready, prompt the user to
         // install it from Agent Settings instead.
         try {
-          configuredAgent = await acpGetAgentStatus(agentType)
+          const newDraft =
+            !restoringConversation &&
+            !storeRef.current.connections.has(contextKey)
+          configuredAgent =
+            (newDraft ? getVerifiedDraftAgent(agentType) : undefined) ??
+            (await acpGetAgentStatus(agentType))
         } catch (error) {
           if (isSuperseded()) throw error
           const reason = t("unableReadAgentConfig", {
@@ -7286,8 +7341,6 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
         // Historical model/thinking/permission choices and Codex Fast belong
         // to the conversation in SQLite. Neither connect nor the post-spawn replay
         // may substitute another conversation's most recent global choices.
-        const restoringConversation =
-          sessionId != null || conversationId != null
         const savedPrefs = getSavedPrefsForConnect(
           agentType,
           restoringConversation
@@ -7339,6 +7392,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
           connectionId,
           agentType,
           workingDir: nextWorkingDir,
+          startedAsDraft: !restoringConversation,
         })
         void applyPrefsChangedDuringConnect(
           connectionId,

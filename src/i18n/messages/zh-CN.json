@@ -3374,6 +3374,9 @@
         "sendEmail": "发送邮件"
       },
       "messageQueue": {
+        "saving": "正在将排队消息保存到工作区…",
+        "localOnly": "队列暂时只在这个页面里。请保持页面打开，等待保存。",
+        "checkDelivery": "请先查看对话，确认需要重发后再编辑这条消息。",
         "waitingConnection": "等待连接，连接就绪后自动发送",
         "connectionSlow": "连接等待较久，消息已保留，尚未发送",
         "connectionFailed": "连接失败，消息已保留，尚未发送",

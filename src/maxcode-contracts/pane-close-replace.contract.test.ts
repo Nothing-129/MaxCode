@@ -15,8 +15,6 @@ import type { DbConversationSummary, FolderDetail } from "@/lib/types"
 import { source } from "./contract-source"
 
 vi.mock("@/lib/api", () => ({
-  listOpenedTabs: vi.fn().mockResolvedValue([]),
-  saveOpenedTabs: vi.fn().mockResolvedValue({}),
   getFolderConversation: vi.fn(),
 }))
 vi.mock("@/lib/platform", () => ({
@@ -88,8 +86,10 @@ describe("pane close and replacement without hidden tab stacks", () => {
       folderId: 1,
     })
     expect(
-      after.rawTabs.filter((tab) => tab.conversationId != null)
-    ).toHaveLength(2)
+      after.rawTabs
+        .filter((tab) => tab.conversationId != null)
+        .map((tab) => tab.conversationId)
+    ).toEqual([1])
   })
 
   it("opens a chat draft when the deleted conversation has no project", () => {

@@ -91,12 +91,24 @@
       "contracts": ["src/maxcode-contracts/automation-detail-layout.contract.test.ts"]
     },
     {
+      "id": "workspace.language-startup",
+      "category": "product",
+      "origins": ["worktree-2026-12-04"],
+      "description": "Static pages share client language catalogs. The workspace starts in its saved or device language while server settings refresh, and a correction preserves mounted content.",
+      "paths": [
+        "src/app/layout.tsx",
+        "src/components/i18n-provider.tsx",
+        "src/i18n/messages.ts"
+      ],
+      "contracts": ["src/maxcode-contracts/language-startup.contract.test.tsx"]
+    },
+    {
       "id": "todo.live-team-sync",
       "category": "product",
       "origins": [
         "worktree-2026-11-18"
       ],
-      "description": "Personal and hosted todos refresh from instance events. Remote members receive scoped change signals and reload on changes or reconnection without polling a live host. Unavailable streams fall back to low-frequency state reads. The todo search row can refresh both the board and its sidebar groups while connected.",
+      "description": "Personal and hosted todos refresh from instance events. Remote members receive scoped change signals and reload on changes or reconnection without polling a live host. Android foreground notifications share one state refresh. Unavailable streams fall back to low-frequency state reads. The todo search row can refresh both the board and its sidebar groups while connected.",
       "paths": [
         "src/components/todos/todo-search-actions.tsx",
         "src/contexts/todos-view-context.tsx",
@@ -162,10 +174,13 @@
       "origins": [
         "worktree-2026-11-17"
       ],
-      "description": "Keep the current window's selected conversation across remote tab snapshots, reconnects and save conflicts; continue syncing tab membership and choose a fallback only when the selected tab is removed.",
+      "description": "Store one device-local selection per pane. Keep desktop splits and ongoing work when navigating. Retire the shared list of opened conversations.",
       "paths": [
         "src/stores/tab-store.ts",
-        "src/contexts/tab-context.tsx"
+        "src/contexts/tab-context.tsx",
+        "src/components/conversations/conversation-detail-panel.tsx",
+        "src-tauri/src/db/migration/m20261204_000002_retire_opened_tabs.rs",
+        "src-tauri/src/web/router.rs"
       ],
       "contracts": [
         "src/maxcode-contracts/conversation-local-selection.contract.test.ts"
@@ -1523,7 +1538,6 @@
         "src/components/chat/message-input.tsx",
         "src/components/chat/chat-input.tsx",
         "src/components/chat/conversation-shell.tsx",
-        "src/components/tabs/tab-item.tsx",
         "src/app/globals.css"
       ],
       "contracts": [
@@ -1698,8 +1712,6 @@
         "src/hooks/use-composer-height-motion.ts",
         "src/components/conversations/sidebar-conversation-card.tsx",
         "src/components/conversations/sidebar-conversation-list.tsx",
-        "src/components/tabs/tab-bar.tsx",
-        "src/components/tabs/tab-item.tsx",
         "src/components/files/file-workspace-tab-bar.tsx",
         "src/components/chat/composer/rich-composer.tsx",
         "src/components/chat/message-input.tsx",
@@ -1718,9 +1730,10 @@
       "id": "chat.adaptive-streaming-text",
       "category": "product",
       "origins": [
-        "worktree-2026-10-27"
+        "worktree-2026-10-27",
+        "worktree-2026-12-04"
       ],
-      "description": "Live assistant Markdown buffers appended deltas with adaptive typing and a 350ms character fade. Larger backlogs accelerate; finished, replaced, background and reduced-motion text is immediate. Preserve grapheme boundaries, Markdown rendering and stable existing text.",
+      "description": "Live assistant Markdown buffers appended deltas with adaptive typing. Desktop clients fade each new character over 350ms. Mobile browsers and app shells stream the same text without per-character animation elements in either orientation. Larger backlogs accelerate. Finished, replaced, background and reduced-motion text is immediate. Preserve grapheme boundaries, Markdown rendering and stable existing text.",
       "paths": [
         "src/hooks/use-adaptive-streaming-text.ts",
         "src/app/streaming-text.css",
@@ -3038,13 +3051,19 @@
     {
       "id": "chat.draft-selector-cache",
       "category": "product",
-      "description": "Ready, accepted ACP snapshots fill missing cached selector catalogs so new drafts can show model and thinking options while connecting, including after a renderer restart. Existing cached options take precedence over snapshot fallback, and live readiness still gates message delivery.",
+      "description": "New drafts keep their cached model and thinking choices through session id assignment and provisional empty selectors. A ready new draft refreshes the catalog, while a historical snapshot only fills gaps. Confirmed draft agents can start before the registry scan finishes. Fresh unbound drafts reuse a successful live installation check. A folderless draft starts the CLI only after its working directory exists. Message delivery waits for live session readiness.",
       "origins": [
-        "worktree-2026-11-24"
+        "worktree-2026-11-24",
+        "worktree-2026-12-04"
       ],
       "paths": [
+        "src/components/conversations/conversation-detail-panel.tsx",
         "src/contexts/acp-connections-context.tsx",
+        "src/hooks/use-acp-agents.ts",
+        "src/hooks/use-connection-lifecycle.ts",
         "src/hooks/use-connection.ts",
+        "src/hooks/use-conversation-selector-preview.ts",
+        "src/lib/resolve-default-agent.ts",
         "src/lib/selectors-cache-storage.ts"
       ],
       "contracts": [
@@ -3672,16 +3691,24 @@
     {
       "id": "chat.connection-submit-queue",
       "category": "product",
-      "description": "Workspace composers accept local submissions while connecting or initializing, preserve full drafts in a per-tab editable queue, pin preview tabs, show waiting/slow/failure status and reconnect, and auto-send FIFO only after selectors_ready with matching agent/cwd. Repeated submissions cannot duplicate staged attachments; queued image encoding follows negotiated capabilities.",
+      "description": "Submitting while connecting or initializing immediately opens the transcript and displays the editable user message, attachments and connection status there. Reconnect preserves pending messages, preview tabs are pinned, and delivery runs in order once selectors, agent and cwd are ready. A stable ID reconciles each waiting message with its delivered turn. Mid-reply follow-ups use the composer queue. Queued image encoding follows negotiated capabilities.",
       "origins": [
-        "worktree-2026-10-10"
+        "worktree-2026-10-10",
+        "worktree-2026-12-04"
       ],
       "paths": [
         "src/components/chat/chat-input.tsx",
         "src/components/chat/message-input.tsx",
         "src/components/chat/queue-connection-status.tsx",
+        "src/components/chat/message-queue-display.tsx",
         "src/components/chat/conversation-shell.tsx",
         "src/components/conversations/conversation-detail-panel.tsx",
+        "src/components/message/message-list-view.tsx",
+        "src/components/message/virtualized-message-thread.tsx",
+        "src/lib/conversation-message-queue.ts",
+        "src/hooks/use-acp-agents.ts",
+        "src-tauri/src/web/handlers/message_queue.rs",
+        "src/maxcode-contracts/queued-message-recovery.contract.rs",
         "src/lib/queue-flush.ts",
         "src/lib/queued-prompt.ts",
         "src/i18n/messages/"
@@ -3693,9 +3720,10 @@
     {
       "id": "settings.agent-probe-deadline",
       "category": "runtime",
-      "description": "Settings and enabled-agent lists resolve npm prefix once per request and probe independent agent installations concurrently. Every npm metadata subprocess has a 3s deadline and kill-on-drop; metadata failures retain CLI version fallback. Packaged Electron smoke verifies the seven-agent catalog from a settings child window.",
+      "description": "Settings and enabled-agent lists resolve npm prefix once per request and probe independent agent installations concurrently. A registry scan and a chat opening against the same system CLI share its version probe. Successful results follow the executable modification time and failed checks expire after five seconds. Every npm metadata subprocess has a 3s deadline and kill-on-drop. Metadata failures retain CLI version fallback. Packaged Electron smoke verifies the seven-agent catalog from a settings child window.",
       "origins": [
-        "worktree-2026-10-10"
+        "worktree-2026-10-10",
+        "worktree-2026-12-04"
       ],
       "paths": [
         "src-tauri/src/commands/acp.rs",
@@ -4418,16 +4446,27 @@
     {
       "id": "conversation.queued-task-retention",
       "category": "runtime",
-      "description": "Queued tasks belong to the lightweight tab wrapper and keep hidden conversations mounted after turn completion; delayed send failures restore drafts even after transcript virtualization.",
+      "description": "Pending prompts retain order, mode and attachments across workspace reloads, mobile process restarts and tab reparenting. A window journals unsaved changes and binds new tabs to the conversation. SQLite arbitrates delivery between clients; confirmed items retire, busy attempts retry and uncertain attempts remain visible for review.",
       "origins": [
-        "worktree-2026-09-18"
+        "worktree-2026-09-18",
+        "worktree-2026-12-04"
       ],
       "paths": [
         "src/components/conversations/conversation-detail-panel.tsx",
-        "src/lib/conversation-tab-retention.ts"
+        "src/lib/conversation-tab-retention.ts",
+        "src/hooks/use-message-queue.ts",
+        "src/lib/conversation-message-queue.ts",
+        "src/components/chat/message-queue-display.tsx",
+        "src/components/chat/chat-input.tsx",
+        "src/components/chat/conversation-shell.tsx",
+        "src-tauri/src/web/handlers/message_queue.rs",
+        "src-tauri/src/web/router.rs",
+        "src-tauri/src/db/migration/m20261204_000001_conversation_message_queue.rs",
+        "src/maxcode-contracts/queued-message-recovery.contract.rs"
       ],
       "contracts": [
-        "src/maxcode-contracts/queued-task-retention.contract.test.tsx"
+        "src/maxcode-contracts/queued-task-retention.contract.test.tsx",
+        "src/maxcode-contracts/queued-message-recovery.contract.test.tsx"
       ]
     },
     {
@@ -4861,7 +4900,7 @@
     {
       "id": "settings.mobile-category-navigation",
       "category": "product",
-      "description": "Mobile in-window and standalone settings share one persistent row of text categories with native horizontal scrolling and a hidden scrollbar. Every available category opens directly from this row and marks the current page. The search field stays visible above the page and results appear inline. Selecting a result clears the mobile query and navigates to the matching option. The mobile System page keeps the version and update controls at the bottom. Settings stay below shared z-50 portals, preserved workspace drawers stay hidden and inert until returning, in-window navigation retains drafts and Back to app, standalone navigation retains remote context, and desktop keeps its sidebar.",
+      "description": "Mobile in-window and standalone settings reserve the device safe areas around the entire surface and share one persistent row of text categories with native horizontal scrolling and a hidden scrollbar. Every available category opens directly from this row and marks the current page. The search field stays visible above the page and results appear inline. Selecting a result clears the mobile query and navigates to the matching option. The mobile System page keeps the version and update controls at the bottom. Settings stay below shared z-50 portals, preserved workspace drawers stay hidden and inert until returning, in-window navigation retains drafts and Back to app, standalone navigation retains remote context, and desktop keeps its sidebar.",
       "origins": ["worktree-2026-09-10", "worktree-2026-12-02"],
       "paths": [
         "src/components/settings/in-app-settings.tsx",
@@ -5634,6 +5673,14 @@
       ]
     },
     {
+      "id": "composer.feedback-receipt",
+      "category": "product",
+      "description": "Above the composer, running feedback receipts show the status before the single-line note with no row border or fill. Hovering the summary reveals the complete note.",
+      "origins": ["worktree-2026-12-04"],
+      "paths": ["src/components/chat/feedback-notes-display.tsx", "src/components/chat/conversation-shell.tsx"],
+      "contracts": ["src/maxcode-contracts/feedback-receipt.contract.test.tsx"]
+    },
+    {
       "id": "composer.queued-message-card",
       "category": "product",
       "description": "Queued messages sit above the composer with adjust-direction, edit and delete actions in that order. Adjust-direction promotes the selected message and cancels the active reply so the existing queue flush resumes it; editing removes the item from the queue and restores its draft into the composer for a normal send.",
@@ -6082,7 +6129,6 @@
       "paths": [
         "src/components/conversations/sidebar-conversation-card.tsx",
         "src/components/conversations/conversation-detail-header.tsx",
-        "src/components/tabs/tab-item.tsx",
         "src/lib/api.ts",
         "src/i18n/messages/"
       ],
@@ -6202,8 +6248,7 @@
         "src/components/conversations/conversation-unread-sync.tsx",
         "src/components/conversations/conversation-unread-dot.tsx",
         "src/components/conversations/sidebar-conversation-card.tsx",
-        "src/components/layout/sidebar.tsx",
-        "src/components/tabs/tab-item.tsx"
+        "src/components/layout/sidebar.tsx"
       ],
       "contracts": [
         "src/maxcode-contracts/conversation-and-ui.contract.test.ts"
@@ -6291,7 +6336,6 @@
       "paths": [
         "src/lib/tab-group-layout.ts",
         "src/stores/tab-store.ts",
-        "src/components/tabs/tab-bar.tsx",
         "src/components/conversations/conversation-detail-panel.tsx",
         "src/components/conversations/sidebar-conversation-list.tsx",
         "src/components/conversations/search-command-dialog.tsx",
@@ -6323,8 +6367,6 @@
         "7ca7b5b3"
       ],
       "paths": [
-        "src/components/tabs/tab-bar.tsx",
-        "src/components/tabs/tab-item.tsx",
         "src/hooks/use-long-press-drag.ts",
         "src/hooks/use-collapse-sidebar-on-navigate.ts",
         "src/components/conversations/conversation-detail-header.tsx",
@@ -6517,7 +6559,7 @@
     {
       "id": "agents.bounded-connection-lifecycle",
       "category": "runtime",
-      "description": "The active surface and ten recent idle owners receive true keepalives for ten minutes, including sessions whose panes were replaced. Pane release retains owners independently of the visible pane list; viewers detach and explicit disconnects still stop owners. Colder probes stay read-only, heavy hidden idle tab trees unmount independently, busy work is protected, and wedged startup processes are reaped. Backup restore uses authoritative session state and treats locked sessions and unreaped children as live.",
+      "description": "Running and unread completed panes retain their UI and owner. Read panes get thirty minutes after leaving. Manual settlement immediately closes the conversation pane, drops its runtime cache and disconnects its owners. The active surface and ten other recent idle owners receive true keepalives for ten minutes, including sessions whose panes were replaced. Pane release retains owners independently of the visible pane list; viewers detach and explicit disconnects still stop owners. Colder probes stay read-only, heavy hidden idle tab trees unmount independently, busy work is protected, and wedged startup processes are reaped. Backup restore uses authoritative session state and treats locked sessions and unreaped children as live.",
       "origins": [
         "2c859b2a",
         "worktree-2026-08-31",
@@ -6526,18 +6568,26 @@
       ],
       "paths": [
         "src/lib/constants.ts",
+        "src/hooks/use-conversation-retention.ts",
+        "src/components/conversations/conversation-lab-state.tsx",
+        "src-tauri/src/commands/conversations.rs",
+        "src-tauri/src/web/handlers/conversations.rs",
+        "src/stores/tab-store.ts",
         "src/hooks/use-connection-lifecycle.ts",
         "src/lib/conversation-tab-retention.ts",
         "src/contexts/acp-connections-context.tsx",
         "src/components/conversations/conversation-detail-panel.tsx",
         "src-tauri/src/acp/connection.rs",
         "src-tauri/src/acp/idle_sweep.rs",
+        "src-tauri/src/bin/codeg_server.rs",
+        "src-tauri/src/commands/conversation_read.rs",
         "src-tauri/src/acp/lifecycle.rs",
         "src-tauri/src/acp/manager.rs",
         "src-tauri/src/commands/acp.rs",
         "src-tauri/src/web/handlers/acp.rs"
       ],
       "contracts": [
+        "src/maxcode-contracts/conversation-memory.contract.test.tsx",
         "src/maxcode-contracts/acp-runtime.contract.test.ts"
       ]
     },
@@ -6834,7 +6884,7 @@
     {
       "id": "chat.desktop-composer-layout",
       "category": "product",
-      "description": "Screenshot-matched Codex desktop chat: 48rem centered transcript/composer column with a 104px minimum docked composer and 20px corners, narrow sidebar, one header row with the actions menu immediately after the conversation title, original inline model/permission controls with a narrow settings menu, folder/branch controls plus runtime metrics in an independent unboxed row below the composer, and the original full agent strip above the welcome composer.",
+      "description": "Screenshot-matched Codex desktop chat: 48rem centered transcript/composer column with a 104px minimum docked composer and 20px corners, narrow sidebar, one header row with the actions menu immediately after the conversation title, original inline model/permission controls with a narrow settings menu, folder/branch controls plus runtime metrics in an independent unboxed row below the composer, and the original full agent strip above the welcome composer. The shared composer action row uses equal 8px side and bottom padding, aligning the rightmost send or stop button with both edges.",
       "origins": [
         "worktree-2026-09-08"
       ],
@@ -7025,14 +7075,22 @@
     {
       "id": "chat.local-markdown-images",
       "category": "product",
-      "description": "Assistant Markdown local image paths render inline in the current transcript via a workspace-confined reader. Existing file-link badges, autolinked paths and public-share link policy stay in place.",
+      "description": "Assistant Markdown local image paths render as viewport-triggered previews in the current transcript via a workspace-confined reader. Large screenshots fetch original pixels on zoom, copy or download. Existing file-link badges, autolinked paths and public-share link policy stay in place.",
       "origins": [
         "402d8b09",
         "049ef608",
-        "worktree-2026-09-14"
+        "worktree-2026-09-14",
+        "worktree-2026-12-04"
       ],
       "paths": [
         "src/lib/markdown-local-image.ts",
+        "src/hooks/use-near-viewport.ts",
+        "src/components/message/image-actions.tsx",
+        "src/lib/copy-image.ts",
+        "src/lib/api.ts",
+        "src-tauri/src/commands/image_thumbnail.rs",
+        "src-tauri/src/commands/folders.rs",
+        "src-tauri/src/web/handlers/files.rs",
         "src/components/ai-elements/remark-local-images.ts",
         "src/components/ai-elements/markdown-local-image.tsx",
         "src/components/ai-elements/message.tsx",

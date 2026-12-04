@@ -1,8 +1,8 @@
 "use client"
 
 /**
- * Live-feedback notes for the current turn, shown above the composer (styled
- * like the message queue). Notes are sent from the composer "+" menu dialog or,
+ * Live-feedback notes for the current turn, shown above the composer.
+ * Notes are sent from the composer "+" menu dialog or,
  * on a pull-channel session, from the composer's mid-turn send.
  *
  * Two readings, keyed on `expired`:
@@ -21,7 +21,6 @@
 import { useMemo } from "react"
 import { useTranslations } from "next-intl"
 import { Check, CircleAlert, Clock, X } from "lucide-react"
-import { cn } from "@/lib/utils"
 import type { FeedbackItem } from "@/lib/types"
 
 interface FeedbackNotesDisplayProps {
@@ -53,9 +52,9 @@ export function FeedbackNotesDisplay({
   if (ordered.length === 0) return null
 
   return (
-    <div className="max-h-28 overflow-y-auto pb-1">
+    <div className="max-h-28 shrink-0 overflow-y-auto px-1.5 pb-1">
       {expired && (
-        <div className="px-1.5 pb-1 text-3xs leading-none text-muted-foreground">
+        <div className="pb-1 text-3xs leading-tight text-amber-700 dark:text-amber-400">
           {t("turnEndedUnread")}
         </div>
       )}
@@ -65,13 +64,7 @@ export function FeedbackNotesDisplay({
           return (
             <div
               key={note.id}
-              className={cn(
-                "flex items-center gap-1 rounded-md border px-1.5 py-1 text-3xs leading-none select-none [text-box-trim:both] [text-box-edge:cap_alphabetic]",
-                expired
-                  ? "border-amber-500/40 bg-amber-500/5"
-                  : "bg-muted/40 border-border/70"
-              )}
-              title={note.text}
+              className="flex items-center gap-1 text-3xs leading-tight text-muted-foreground"
             >
               {expired ? (
                 <CircleAlert className="h-3 w-3 shrink-0 text-amber-500" />
@@ -86,10 +79,18 @@ export function FeedbackNotesDisplay({
                   aria-hidden
                 />
               )}
-              <span className="min-w-0 flex-1 truncate text-3xs text-foreground/80">
+              {!expired && (
+                <>
+                  <span className="shrink-0">
+                    {delivered ? t("delivered") : t("pending")}
+                  </span>
+                  <span aria-hidden>·</span>
+                </>
+              )}
+              <span className="min-w-0 truncate" title={note.text}>
                 {note.text}
               </span>
-              {expired ? (
+              {expired && (
                 <>
                   <button
                     type="button"
@@ -107,10 +108,6 @@ export function FeedbackNotesDisplay({
                     <X className="h-2.5 w-2.5" />
                   </button>
                 </>
-              ) : (
-                <span className="shrink-0 text-muted-foreground">
-                  {delivered ? t("delivered") : t("pending")}
-                </span>
               )}
             </div>
           )

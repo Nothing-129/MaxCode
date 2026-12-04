@@ -3374,6 +3374,9 @@
         "sendEmail": "Envoyer un e-mail"
       },
       "messageQueue": {
+        "saving": "Enregistrement des messages en attente dans l’espace de travail…",
+        "localOnly": "La file est conservée uniquement sur cette page. Gardez-la ouverte jusqu’à l’enregistrement des messages.",
+        "checkDelivery": "Vérifiez la conversation avant de modifier et de renvoyer ce message.",
         "waitingConnection": "En attente de connexion. Les messages seront envoyés automatiquement dès que tout sera prêt.",
         "connectionSlow": "La connexion prend du temps. Vos messages sont conservés et ne sont pas encore envoyés.",
         "connectionFailed": "La connexion a échoué. Vos messages sont conservés et ne sont pas encore envoyés.",

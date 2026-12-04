@@ -109,9 +109,6 @@ import type {
   ImportSelectedResult,
   ScanResult,
   SelectedSessionKey,
-  OpenedTab,
-  OpenedTabsSnapshot,
-  SaveTabsOutcome,
   GitBlobBase64,
   GitStatusEntry,
   GitBranchList,
@@ -2054,22 +2051,6 @@ export async function listChildConversations(
 ): Promise<DbConversationSummary[]> {
   return getTransport().call("list_child_conversations", {
     parentConversationId,
-  })
-}
-
-export async function listOpenedTabs(): Promise<OpenedTabsSnapshot> {
-  return getTransport().call("list_opened_tabs")
-}
-
-export async function saveOpenedTabs(
-  items: OpenedTab[],
-  expectedVersion: number,
-  origin: string
-): Promise<SaveTabsOutcome> {
-  return getTransport().call("save_opened_tabs", {
-    items,
-    expectedVersion,
-    origin,
   })
 }
 
@@ -4189,13 +4170,17 @@ export async function getWorkspaceSnapshot(
   })
 }
 
+// Thumbnail reads return a data URL only when resized. Otherwise both readers
+// return the byte-exact original as plain base64, including on older servers.
 export async function readFileBase64(
   path: string,
-  maxBytes?: number
+  maxBytes?: number,
+  thumbnail?: true
 ): Promise<string> {
   return getTransport().call("read_file_base64", {
     path,
     maxBytes: maxBytes ?? null,
+    thumbnail,
   })
 }
 
@@ -4205,12 +4190,14 @@ export async function readFileBase64(
 export async function readWorkspaceFileBase64(
   rootPath: string,
   path: string,
-  maxBytes?: number
+  maxBytes?: number,
+  thumbnail?: true
 ): Promise<string> {
   return getTransport().call("read_workspace_file_base64", {
     rootPath,
     path,
     maxBytes: maxBytes ?? null,
+    thumbnail,
   })
 }
 

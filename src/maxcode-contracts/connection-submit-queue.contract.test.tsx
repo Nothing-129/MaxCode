@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { NextIntlClientProvider } from "next-intl"
@@ -53,10 +54,25 @@ import { useMessageQueue } from "@/hooks/use-message-queue"
 import { isConnectionReady } from "@/lib/queue-flush"
 import { prepareQueuedPrompt } from "@/lib/queued-prompt"
 import { QueueConnectionStatus } from "@/components/chat/queue-connection-status"
+import { PendingSubmissions } from "@/components/chat/message-queue-display"
+import { MessageListView } from "@/components/message/message-list-view"
+import { WorkbenchRouteProvider } from "@/contexts/workbench-route-context"
+import {
+  resetConversationRuntimeStore,
+  useConversationRuntimeStore,
+} from "@/stores/conversation-runtime-store"
 import { source } from "./contract-source"
+
+vi.mock("virtua", () => ({
+  Virtualizer: ({ children }: { children: ReactNode }) => children,
+}))
+vi.mock("@/hooks/use-open-file-target", () => ({
+  useOpenFileTarget: () => async () => {},
+}))
 
 afterEach(() => {
   cleanup()
+  resetConversationRuntimeStore()
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -71,13 +87,15 @@ function QueuedComposer({
   selectorsReady,
   onSend,
   scope = "connection-queue",
+  rememberTab = false,
 }: {
   status: ConnectionStatus
   selectorsReady: boolean
   onSend: (draft: PromptDraft) => void
   scope?: string
+  rememberTab?: boolean
 }) {
-  const queue = useMessageQueue()
+  const queue = useMessageQueue(rememberTab ? scope : undefined)
   const [inject, setInject] = useState<{
     id: number
     text: string
@@ -92,15 +110,42 @@ function QueuedComposer({
     selectorsReady
   )
   const capabilities = selectorsReady ? imageCapabilities : noCapabilities
+  const submitted = queue.queue.filter((item) => item.submittedAt)
+  const edit = (id: string) => {
+    const item = queue.remove(id)
+    if (item)
+      setInject({
+        id: Date.now(),
+        text: item.draft.displayText,
+        blocks: item.draft.blocks,
+      })
+  }
   useEffect(() => {
     if (!ready) return
     const next = queue.peekSendable()
-    if (!next) return
-    queue.remove(next.id)
-    onSend(prepareQueuedPrompt(next.draft, capabilities))
+    if (!next || !queue.beginSteering(next.id)) return
+    void queue.confirmDelivery(next.id, false).then((claimed) => {
+      if (!claimed) return
+      onSend(prepareQueuedPrompt(claimed.draft, capabilities))
+      queue.finishSteering(claimed.id, true)
+    })
   }, [ready, queue, onSend, capabilities])
   return (
     <NextIntlClientProvider locale="en" messages={enMessages}>
+      <section aria-label="Conversation">
+        {submitted.length > 0 && (
+          <PendingSubmissions
+            queue={submitted}
+            waiting={!ready && status !== "prompting"}
+            failed={status === "error"}
+            onReconnect={async () => {}}
+            onEdit={edit}
+            onDelete={queue.remove}
+            onReorder={queue.reorder}
+            editingItemId={null}
+          />
+        )}
+      </section>
       <ChatInput
         status={status}
         selectorsLoading={!selectorsReady}
@@ -108,18 +153,17 @@ function QueuedComposer({
         onSend={onSend}
         onCancel={() => {}}
         attachmentTabId={scope}
-        queue={queue.queue}
-        onEnqueue={queue.enqueue}
+        queue={queue.queue.filter((item) => !item.submittedAt)}
+        onEnqueue={(draft, mode) =>
+          queue.enqueue(draft, mode, {
+            submittedAt:
+              !ready && status !== "prompting"
+                ? new Date().toISOString()
+                : undefined,
+          })
+        }
         onQueueReorder={queue.reorder}
-        onQueueEdit={(id) => {
-          const item = queue.remove(id)
-          if (item)
-            setInject({
-              id: Date.now(),
-              text: item.draft.displayText,
-              blocks: item.draft.blocks,
-            })
-        }}
+        onQueueEdit={edit}
         onQueueDelete={queue.remove}
         injectContent={inject}
         onInjectConsumed={() => setInject(null)}
@@ -139,6 +183,103 @@ function pasteText(editor: HTMLElement, text: string) {
 }
 
 describe("MaxCode connection-time local submission", () => {
+  it("hands a pending bubble to the real timeline without duplicating identical prompts", async () => {
+    const text = "Check the project"
+    const draft: PromptDraft = {
+      displayText: text,
+      blocks: [{ type: "text", text }],
+    }
+    const submittedAt = "2026-12-04T09:00:00Z"
+    const queue = [
+      { id: "queued-a", draft, submittedAt, modeId: null },
+      {
+        id: "queued-b",
+        draft,
+        submittedAt,
+        modeId: null,
+        attempt: "other-client",
+      },
+    ]
+    const remove = vi.fn()
+    const view = render(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="UTC">
+        <WorkbenchRouteProvider>
+          <MessageListView
+            conversationId={-1}
+            agentType="codex"
+            connStatus="connecting"
+            detailLoading
+            showMessageNav={false}
+            pendingSubmissions={{
+              queue,
+              waiting: true,
+              failed: false,
+              onReconnect: async () => {},
+              onEdit: vi.fn(),
+              onDelete: remove,
+              onReorder: vi.fn(),
+              editingItemId: null,
+            }}
+          />
+        </WorkbenchRouteProvider>
+      </NextIntlClientProvider>
+    )
+    expect(screen.getAllByText(text)).toHaveLength(2)
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Waiting for connection"
+    )
+    for (const [index, item] of queue.entries()) {
+      await act(async () => {
+        const { appendOptimisticTurn } =
+          useConversationRuntimeStore.getState().actions
+        appendOptimisticTurn(
+          -1,
+          {
+            id: item.id,
+            role: "user",
+            timestamp: submittedAt,
+            blocks: [{ type: "text", text }],
+          },
+          item.id
+        )
+      })
+      expect(screen.getAllByText(text)).toHaveLength(2)
+      const pending = view.container.querySelector<HTMLElement>(
+        '[data-slot="pending-submissions"]'
+      )
+      expect(pending ? within(pending).queryAllByText(text) : []).toHaveLength(
+        1 - index
+      )
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }))
+    expect(remove).toHaveBeenCalledWith("queued-b")
+  })
+
+  it("keeps Enter submissions through a full remount during a reply and sends once when the turn ends", async () => {
+    userEvent.setup()
+    const onSend = vi.fn()
+    const props = {
+      selectorsReady: true,
+      onSend,
+      scope: "mid-reply",
+      rememberTab: true,
+    }
+    const initial = render(<QueuedComposer {...props} status="prompting" />)
+    const editor = await screen.findByRole("textbox")
+    pasteText(editor, "下一轮检查这段代码")
+    fireEvent.keyDown(editor, { key: "Enter", code: "Enter" })
+    expect(editor.textContent).toBe("")
+    expect(screen.getByText("下一轮检查这段代码")).toBeVisible()
+    initial.unmount()
+    const restored = render(<QueuedComposer {...props} status="prompting" />)
+    expect(screen.getByText("下一轮检查这段代码")).toBeVisible()
+    expect(onSend).not.toHaveBeenCalled()
+    restored.rerender(<QueuedComposer {...props} status="connected" />)
+    await waitFor(() => expect(onSend).toHaveBeenCalledOnce())
+    expect(onSend.mock.calls[0][0].displayText).toBe("下一轮检查这段代码")
+    expect(screen.queryByText("下一轮检查这段代码")).toBeNull()
+  })
+
   it.each(["connecting", "connected"] as const)(
     "accepts Enter during %s, suppresses repeat Enter and waits for session readiness",
     async (status) => {
@@ -158,15 +299,19 @@ describe("MaxCode connection-time local submission", () => {
       fireEvent.keyDown(editor, { key: "Enter", code: "Enter" })
       fireEvent.keyDown(editor, { key: "Enter", code: "Enter" })
       await waitFor(() => expect(editor.textContent).toBe(""))
+      const transcript = within(
+        screen.getByRole("region", { name: "Conversation" })
+      )
+      expect(transcript.getByText("first")).toBeVisible()
       expect(screen.getAllByText("first")).toHaveLength(1)
-      expect(screen.getByRole("status")).toHaveTextContent(
+      expect(transcript.getByRole("status")).toHaveTextContent(
         "Waiting for connection"
       )
       expect(onSend).not.toHaveBeenCalled()
       pasteText(editor, "second")
       await waitFor(() => expect(editor.textContent).toBe("second"))
-      fireEvent.click(screen.getByTitle("Queue message"))
-      expect(screen.getByText("second")).toBeTruthy()
+      fireEvent.click(screen.getByTitle("Send"))
+      expect(transcript.getByText("second")).toBeVisible()
       rerender(
         <QueuedComposer
           status="connected"
@@ -219,7 +364,7 @@ describe("MaxCode connection-time local submission", () => {
     expect(screen.getByText("revise me")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Edit" }))
     await waitFor(() => expect(editor.textContent).toBe("revise me"))
-    fireEvent.click(screen.getByTitle("Queue message"))
+    fireEvent.click(screen.getByTitle("Send"))
     fireEvent.click(screen.getByRole("button", { name: "Remove" }))
     expect(screen.queryByRole("status")).toBeNull()
     rerender(
@@ -253,16 +398,19 @@ describe("MaxCode connection-time local submission", () => {
     await screen.findByAltText("queue.png")
     // Markup becomes available when the upload has supplied the server URI.
     await screen.findByRole("button", { name: "Mark up the screenshot" })
-    await waitFor(() =>
-      expect(screen.getByTitle("Queue message")).toBeEnabled()
-    )
-    const button = screen.getByTitle("Queue message")
+    await waitFor(() => expect(screen.getByTitle("Send")).toBeEnabled())
+    const button = screen.getByTitle("Send")
     act(() => {
       button.click()
       button.click()
       fireEvent.keyDown(editor, { key: "Enter", code: "Enter" })
     })
     expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(1)
+    expect(
+      within(screen.getByRole("region", { name: "Conversation" })).getByAltText(
+        "queue.png"
+      )
+    ).toBeVisible()
     rerender(
       <QueuedComposer
         status="connected"
@@ -384,14 +532,16 @@ describe("MaxCode connection-time local submission", () => {
     expect(
       panel.match(/onEnqueue=\{[\s\S]*?handleEnqueue[\s\S]*?\}/g)
     ).toHaveLength(2)
-    expect(panel.match(/queue=\{msgQueue\}/g)).toHaveLength(2)
+    expect(panel.match(/queue=\{composerQueue\}/g)).toHaveLength(2)
+    expect(panel).toContain("queue: transcriptQueue")
+    expect(panel).toContain("transcriptQueue.length === 0")
     expect(panel).toMatch(
       /isConnectionReady\([\s\S]*?conn\.selectorsReady\s*\)/
     )
     expect(panel).toContain(
       "draft = prepareQueuedPrompt(draft, conn.promptCapabilities)"
     )
-    expect(panel).toContain("if (ownTab && !ownTab.isPinned) pinTab(tabId)")
+    expect(panel).toMatch(/const protectedNow =\s*work\.mounted/)
     const lazy = panel.slice(panel.indexOf("const LazyConversationTabView"))
     expect(lazy).toContain("hasQueuedMessages: messageQueue.queue.length > 0")
     expect(

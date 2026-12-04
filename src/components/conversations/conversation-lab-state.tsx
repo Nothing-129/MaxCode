@@ -20,6 +20,7 @@ import {
 } from "@/lib/conversation-lab"
 import type { DbConversationSummary } from "@/lib/types"
 import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
+import { releaseSettledConversation } from "@/stores/tab-store"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 
 const seenKey = "maxcode:lab-seen-failures"
@@ -107,6 +108,7 @@ function createLabMarksStore() {
       ) {
         try {
           await updateLabSettlement(c.id, settledAt ?? 0)
+          if (settledAt) await releaseSettledConversation(c)
         } catch (error) {
           toast.error(toErrorMessage(error))
           return

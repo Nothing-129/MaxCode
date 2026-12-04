@@ -15,6 +15,10 @@ import {
 } from "@/stores/conversation-runtime-store"
 import { isWindowedDetail } from "@/lib/turn-window"
 import { TurnFeedback } from "./turn-feedback"
+import {
+  PendingSubmissions,
+  type PendingSubmissionsProps,
+} from "@/components/chat/message-queue-display"
 import { MessageListSkeleton } from "./message-list-skeleton"
 import { CompletedTurnContent } from "./completed-turn-content"
 import { ContextCompactionCard } from "./context-compaction-card"
@@ -107,6 +111,7 @@ interface MessageListViewProps {
   awaitingUser?: boolean
   isActive?: boolean
   sendSignal?: number
+  pendingSubmissions?: PendingSubmissionsProps
   detailLoading?: boolean
   detailError?: string | null
   /**
@@ -1102,6 +1107,7 @@ export function MessageListView({
   awaitingUser = false,
   isActive = true,
   sendSignal = 0,
+  pendingSubmissions,
   detailLoading = false,
   detailError = null,
   acpLoadError = null,
@@ -1129,6 +1135,19 @@ export function MessageListView({
   const timelineTurns = useConversationRuntimeStore((s) =>
     selectTimelineTurns(s, conversationId)
   )
+  const submittedQueue = pendingSubmissions?.queue
+  const renderedSubmissionTurnIds = useMemo(() => {
+    if (!submittedQueue?.length) return undefined
+    return new Set(timelineTurns.map(({ turn }) => turn.id))
+  }, [submittedQueue, timelineTurns])
+  // While another client is sending, its echoed turn can arrive before the
+  // queue acknowledgement. Keep recovery controls if the sender disconnects.
+  const visibleSubmissions = submittedQueue?.filter(
+    (item) =>
+      !renderedSubmissionTurnIds?.has(item.id) ||
+      (!pendingSubmissions?.steering && (item.attempt || item.flushBlocked))
+  )
+  const hasPendingSubmissions = Boolean(visibleSubmissions?.length)
 
   // Reverse infinite scroll: older history exists above the loaded window
   // (windowed detail with a non-zero offset). Legacy full responses never
@@ -1621,7 +1640,8 @@ export function MessageListView({
     [selectNavEntry]
   )
 
-  const hasRenderableContent = threadItems.length > 0 || Boolean(liveMessage)
+  const hasRenderableContent =
+    threadItems.length > 0 || Boolean(liveMessage) || hasPendingSubmissions
 
   if (detailLoading && !hasRenderableContent) {
     return <MessageListSkeleton label={t("loading")} />
@@ -1723,7 +1743,7 @@ export function MessageListView({
             items={threadItems}
             getItemKey={getThreadItemKey}
             renderItem={renderThreadItem}
-            emptyState={emptyState}
+            emptyState={hasPendingSubmissions ? null : emptyState}
             scrollApiRef={scrollApiRef}
             onVisibleIndexChange={setVisibleThreadIndex}
             onOverflowChange={setThreadOverflows}
@@ -1734,7 +1754,15 @@ export function MessageListView({
             loadingOlderLabel={t("loadingEarlier")}
             prependEpoch={session?.olderTurnsPrependEpoch ?? 0}
             prependScopeKey={conversationId}
-          />
+          >
+            {pendingSubmissions && visibleSubmissions?.length ? (
+              <PendingSubmissions
+                {...pendingSubmissions}
+                queue={visibleSubmissions}
+                renderedTurnIds={renderedSubmissionTurnIds}
+              />
+            ) : null}
+          </VirtualizedMessageThread>
           <MessageThreadScrollButton />
         </MessageThread>
         {liveMessage && connStatus === "prompting" && (

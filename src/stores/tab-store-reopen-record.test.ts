@@ -14,8 +14,6 @@ import { resetTabStore, useTabStore } from "./tab-store"
 import type { FolderDetail } from "@/lib/types"
 
 vi.mock("@/lib/api", () => ({
-  listOpenedTabs: vi.fn(),
-  saveOpenedTabs: vi.fn(),
   getFolderConversation: vi.fn(),
 }))
 
@@ -41,7 +39,6 @@ function seedTabs() {
         conversationId: 7,
         agentType: "claude_code",
         title: "kept",
-        isPinned: false,
       },
       {
         id: "conv-2",
@@ -50,7 +47,6 @@ function seedTabs() {
         conversationId: 8,
         agentType: "claude_code",
         title: "closed",
-        isPinned: false,
       },
     ],
     activeTabId: "conv-2",
@@ -127,6 +123,7 @@ describe("what a deletion retracts from the reopen stack", () => {
 
   it("leaves other conversations and drafts alone", () => {
     useTabStore.setState({
+      activeTabId: "conv-1",
       rawTabs: [
         ...useTabStore.getState().rawTabs,
         {
@@ -136,7 +133,6 @@ describe("what a deletion retracts from the reopen stack", () => {
           conversationId: null,
           agentType: "claude_code",
           title: "draft",
-          isPinned: false,
         },
       ],
     })
@@ -173,7 +169,6 @@ describe("what a deletion retracts from the reopen stack", () => {
           conversationId: 9,
           agentType: "claude_code",
           title: "other folder",
-          isPinned: false,
         },
       ],
     })

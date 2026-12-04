@@ -3374,6 +3374,9 @@
         "sendEmail": "傳送郵件"
       },
       "messageQueue": {
+        "saving": "正在將佇列中的訊息儲存到工作區…",
+        "localOnly": "佇列暫時只在這個頁面裡。請保持頁面開啟，等候儲存。",
+        "checkDelivery": "請先查看對話，確認需要重傳後再編輯這則訊息。",
         "waitingConnection": "等待連線，連線就緒後自動傳送",
         "connectionSlow": "連線等待較久，訊息已保留，尚未傳送",
         "connectionFailed": "連線失敗，訊息已保留，尚未傳送",

@@ -475,7 +475,6 @@ describe("SidebarConversationCard add to session", () => {
       conversationId,
       agentType: "claude_code",
       title: "tab",
-      isPinned: false,
     }
   }
 

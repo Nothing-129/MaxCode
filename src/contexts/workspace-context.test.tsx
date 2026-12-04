@@ -3336,7 +3336,6 @@ function conversationTab(id: string, conversationId: number) {
     conversationId,
     agentType: "codex" as const,
     title: id,
-    isPinned: false,
   }
 }
 

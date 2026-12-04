@@ -43,6 +43,7 @@ pub fn idle_timeout_from_env() -> Option<Duration> {
 /// shutting down (process exit cleans up everything).
 pub async fn idle_sweep_task(
     manager: ConnectionManager,
+    db: sea_orm::DatabaseConnection,
     idle_timeout: Duration,
     interval: Duration,
 ) {
@@ -53,7 +54,7 @@ pub async fn idle_sweep_task(
     ticker.tick().await;
     loop {
         ticker.tick().await;
-        let n = manager.sweep_idle(idle_timeout).await;
+        let n = manager.sweep_idle_with_db(idle_timeout, Some(&db)).await;
         if n > 0 {
             tracing::info!("[ACP] idle sweep disconnected {n} connection(s)");
         }

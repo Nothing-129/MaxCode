@@ -63,7 +63,7 @@ export interface CanvasViewContextValue {
   ) => void
   deleteNode: (nodeId: number) => Promise<void>
   /** Leave the canvas and open the conversation in the workspace. */
-  openConversation: (conversation: DbConversationSummary, pin: boolean) => void
+  openConversation: (conversation: DbConversationSummary) => void
   /**
    * Show a conversation in the side panel: the whole conversation, without
    * giving it board space or (for a region member) taking it out of its region,

@@ -392,7 +392,7 @@ export function ConversationLab({
     afterOpen(f ? openNewConversationTab(f.id, f.path) : openChatModeTab())
   }
   function open(c: DbConversationSummary) {
-    const opened = afterOpen(openTab(c.folder_id, c.id, c.agent_type, false))
+    const opened = afterOpen(openTab(c.folder_id, c.id, c.agent_type))
     if (
       opened &&
       !isConversationSettled(c) &&

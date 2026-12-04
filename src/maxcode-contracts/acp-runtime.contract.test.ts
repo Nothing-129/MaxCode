@@ -157,7 +157,7 @@ describe("MaxCode contract: bounded ACP connection lifecycle", () => {
     expect(lifecycle).toContain(
       "releaseSurfaceRef.current(contextKeyRef.current)"
     )
-    expect(panel).toContain("releaseSurface(replacedTabId)")
+    expect(panel).toContain("useConversationRetention(")
   })
 
   it("keeps cold probes read-only and reaps wedged Connecting processes", () => {

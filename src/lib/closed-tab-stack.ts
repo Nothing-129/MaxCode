@@ -11,7 +11,6 @@ export type ClosedConversationTab = {
   agentType: AgentType
   title: string
   workingDir?: string
-  isPinned: boolean
 }
 
 export type ClosedFileTab = {
@@ -85,7 +84,6 @@ export function snapshotConversationTab(tab: {
   agentType: AgentType
   title: string
   workingDir?: string
-  isPinned: boolean
 }): ClosedConversationTab {
   return {
     kind: "conversation",
@@ -95,7 +93,6 @@ export function snapshotConversationTab(tab: {
     agentType: tab.agentType,
     title: tab.title,
     workingDir: tab.workingDir,
-    isPinned: tab.isPinned,
   }
 }
 

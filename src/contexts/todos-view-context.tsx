@@ -298,6 +298,21 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refetch()
     let disposed = false
+    // Android also sends online + visibilitychange 250 ms after native resume.
+    let lastWake = -Infinity
+    const wake = () => {
+      if (document.visibilityState === "hidden") {
+        lastWake = -Infinity
+        return
+      }
+      const now = performance.now()
+      if (now - lastWake < 1000) return
+      lastWake = now
+      void refetch(true)
+    }
+    const offline = () => {
+      lastWake = -Infinity
+    }
     let unlisten: (() => void) | undefined
     let stopReconnect: (() => void) | null = null
     void Promise.resolve()
@@ -325,15 +340,17 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
         }
       })
       .catch(() => {})
-    document.addEventListener("visibilitychange", refreshVisible)
-    window.addEventListener("online", refreshVisible)
+    document.addEventListener("visibilitychange", wake)
+    window.addEventListener("online", wake)
+    window.addEventListener("offline", offline)
     return () => {
       disposed = true
       unlisten?.()
       stopReconnect?.()
       invalidateReads()
-      document.removeEventListener("visibilitychange", refreshVisible)
-      window.removeEventListener("online", refreshVisible)
+      document.removeEventListener("visibilitychange", wake)
+      window.removeEventListener("online", wake)
+      window.removeEventListener("offline", offline)
     }
   }, [refetch, refreshVisible, invalidateReads])
 

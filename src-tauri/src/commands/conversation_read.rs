@@ -23,6 +23,10 @@ pub struct ReadReceipt {
     pub unread: bool,
     #[serde(default)]
     pub revision: u64,
+    /// Allows a sleeping client to read a result without its already-idle
+    /// owner disappearing before the frontend can send its next heartbeat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 fn decode(id: i64, value: String) -> ReadReceipt {
@@ -31,6 +35,7 @@ fn decode(id: i64, value: String) -> ReadReceipt {
         receipt: value,
         unread: false,
         revision: 0,
+        read_at: None,
     })
 }
 
@@ -54,6 +59,7 @@ fn legacy_state(id: i64, conv: Option<&conversation::Model>) -> ReadReceipt {
             .map(|c| format!("legacy:{}", c.updated_at))
             .unwrap_or_else(|| "initial".into()),
         revision: 0,
+        read_at: None,
         unread: conv.is_some_and(|c| {
             c.parent_id.is_none()
                 && c.deleted_at.is_none()
@@ -69,6 +75,7 @@ pub async fn record_completion<C: ConnectionTrait>(conn: &C, id: i32) -> Result<
         conversation_id: id.into(),
         receipt: uuid::Uuid::new_v4().to_string(),
         unread: true,
+        read_at: None,
         revision: previous.revision + 1,
     };
     app_metadata_service::upsert_value(
@@ -138,6 +145,7 @@ pub async fn save_expected(
                 conversation_id: id,
                 receipt: uuid::Uuid::new_v4().to_string(),
                 unread: false,
+                read_at: Some(chrono::Utc::now()),
                 revision: previous.revision + 1,
             };
             app_metadata_service::upsert_value(

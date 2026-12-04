@@ -56,7 +56,6 @@ describe("collectViewedConversationIds", () => {
         groupLayout: singleGroupLayout(main),
         groupOf: {},
         groupSelection: { [main]: "t1" },
-        tileByGroup: {},
       })
     ).toEqual([])
   })
@@ -69,12 +68,11 @@ describe("collectViewedConversationIds", () => {
         groupLayout: singleGroupLayout(main),
         groupOf: {},
         groupSelection: { [main]: "t1" },
-        tileByGroup: {},
       })
     ).toEqual([1])
   })
 
-  it("returns every tab in a tiled group", () => {
+  it("counts only the active conversation on a phone", () => {
     expect(
       collectViewedConversationIds({
         isConversationsRoute: true,
@@ -82,9 +80,9 @@ describe("collectViewedConversationIds", () => {
         groupLayout: singleGroupLayout(main),
         groupOf: {},
         groupSelection: { [main]: "t1" },
-        tileByGroup: { [main]: true },
+        activeOnly: "t2",
       })
-    ).toEqual([1, 2])
+    ).toEqual([2])
   })
 
   it("returns each split group's selected conversation", () => {
@@ -97,7 +95,6 @@ describe("collectViewedConversationIds", () => {
         groupLayout: layout,
         groupOf: { t1: main, t2: other },
         groupSelection: { [main]: "t1", [other]: "t2" },
-        tileByGroup: {},
       })
     ).toEqual([1, 2])
   })

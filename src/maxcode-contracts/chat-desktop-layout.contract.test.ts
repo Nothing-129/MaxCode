@@ -92,6 +92,12 @@ describe("MaxCode contract: desktop chat geometry and discoverability", () => {
     )
   })
 
+  it("gives the composer action row equal side and bottom insets", () => {
+    expect(source("src/components/chat/message-input.tsx")).toContain(
+      'className="flex shrink-0 items-center justify-between gap-1 px-2 pbe-2"'
+    )
+  })
+
   it("gives the dock a compact gutter and the editor readable text", () => {
     expect(source("src/components/chat/chat-input.tsx")).toContain(
       "px-4 pb-2 md:pb-3"

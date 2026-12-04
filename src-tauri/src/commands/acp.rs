@@ -2302,15 +2302,15 @@ pub(crate) async fn system_dir_agent_version(cmd: &str) -> Option<String> {
     Some(version)
 }
 
-/// Process-local cache for system-CLI version probes, keyed by the agent
-/// command's resolved path and invalidated by its mtime. Failures are cached
-/// too — a CLI that does not understand `--version` must not be re-spawned on
-/// every settings refresh — and unlike the single-slot dir-tree cache above,
-/// this one holds an entry per agent so several agents don't evict each other.
-/// One probe result: the binary's mtime when probed, and the version it
-/// reported (`None` = the probe failed, cached so it isn't retried until the
-/// binary changes).
-type ProbeCacheEntry = (std::time::SystemTime, Option<String>);
+/// A failed probe can recover without the launcher changing (for example
+/// when a dependency is repaired). Briefly share the failure across callers.
+const FAILED_VERSION_PROBE_TTL: Duration = Duration::from_secs(5);
+
+struct ProbeCacheEntry {
+    mtime: std::time::SystemTime,
+    checked_at: tokio::time::Instant,
+    version: Option<String>,
+}
 
 /// Cache key for a system version probe. The binary path alone is NOT
 /// enough: the declared probe command is editable, so an edit must be a cache
@@ -2340,8 +2340,10 @@ fn probe_cache_key(
     }
 }
 
-static SYSTEM_PROBE_CACHE: std::sync::Mutex<Option<HashMap<ProbeCacheKey, ProbeCacheEntry>>> =
-    std::sync::Mutex::new(None);
+type ProbeSlot = std::sync::Arc<tokio::sync::Mutex<Option<ProbeCacheEntry>>>;
+static SYSTEM_PROBE_CACHE: std::sync::LazyLock<
+    tokio::sync::Mutex<HashMap<ProbeCacheKey, ProbeSlot>>,
+> = std::sync::LazyLock::new(Default::default);
 
 /// First version-looking token in probe output: starts with a digit (a leading
 /// `v` is tolerated and stripped), is dotted, and is drawn from the semver /
@@ -2422,13 +2424,22 @@ async fn system_probed_version_with(
     resolved_bin: &std::path::Path,
     npm_package: Option<&str>,
 ) -> Option<String> {
-    let mtime = std::fs::metadata(resolved_bin).ok()?.modified().ok()?;
     let key = probe_cache_key(resolved_bin, declared_probe, npm_package);
-    if let Ok(cache) = SYSTEM_PROBE_CACHE.lock() {
-        if let Some((cached_mtime, version)) = cache.as_ref().and_then(|map| map.get(&key)) {
-            if *cached_mtime == mtime {
-                return version.clone();
-            }
+    // The registry scan and a new chat can reach this probe together. Only
+    // callers for this same installation wait on the subprocess.
+    let slot = SYSTEM_PROBE_CACHE
+        .lock()
+        .await
+        .entry(key)
+        .or_default()
+        .clone();
+    let mut cached = slot.lock().await;
+    let mtime = fs::metadata(resolved_bin).ok()?.modified().ok()?;
+    if let Some(entry) = cached.as_ref() {
+        if entry.mtime == mtime
+            && (entry.version.is_some() || entry.checked_at.elapsed() < FAILED_VERSION_PROBE_TTL)
+        {
+            return entry.version.clone();
         }
     }
 
@@ -2453,11 +2464,11 @@ async fn system_probed_version_with(
         version = probe_cli_version_token(resolved_bin, &["--version".to_string()]).await;
     }
 
-    if let Ok(mut cache) = SYSTEM_PROBE_CACHE.lock() {
-        cache
-            .get_or_insert_with(HashMap::new)
-            .insert(key, (mtime, version.clone()));
-    }
+    *cached = Some(ProbeCacheEntry {
+        mtime,
+        checked_at: tokio::time::Instant::now(),
+        version: version.clone(),
+    });
     version
 }
 

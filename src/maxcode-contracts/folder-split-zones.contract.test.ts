@@ -10,8 +10,6 @@ import {
 import type { DbConversationSummary, FolderDetail } from "@/lib/types"
 
 vi.mock("@/lib/api", () => ({
-  listOpenedTabs: vi.fn().mockResolvedValue([]),
-  saveOpenedTabs: vi.fn().mockResolvedValue({}),
   getFolderConversation: vi.fn(),
 }))
 vi.mock("@/lib/platform", () => ({

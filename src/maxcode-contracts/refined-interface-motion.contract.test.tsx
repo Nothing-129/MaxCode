@@ -238,7 +238,6 @@ describe("refined interface motion", () => {
         "src/components/chat/composer/rich-composer.tsx",
         "useComposerHeightMotion(rootRef, Boolean(editor))",
       ],
-      ["src/components/tabs/tab-item.tsx", "<SelectionIndicator"],
       [
         "src/components/files/file-workspace-tab-bar.tsx",
         "<SelectionIndicator",

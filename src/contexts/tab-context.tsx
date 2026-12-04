@@ -18,9 +18,7 @@ import {
 } from "@/stores/tab-store"
 import {
   CONVERSATION_CHANGED_EVENT,
-  TABS_CHANGED_EVENT,
   type ConversationChange,
-  type TabsChanged,
 } from "@/lib/types"
 
 export type { OpenedDraftTarget, TabItem }
@@ -32,12 +30,7 @@ interface TabProviderProps {
 
 /**
  * Thin lifecycle glue for `useTabStore`: injects the React-land dependencies
- * (i18n labels, `activateConversationPane`, `acpDisconnect`, agent availability)
- * and drives the effects that need a React lifecycle — the persisted-tab
- * hydration, the debounced CAS save, the cross-client `tabs://changed` and
- * sub-session `conversation://changed` subscriptions, the provisional-agent
- * correction gate, and post-hydration recovery. All state and logic live in the
- * store; this component renders nothing but `children`.
+ * and restores the local panes, then subscribes to conversation changes.
  */
 export function TabProvider({ children }: TabProviderProps) {
   const t = useTranslations("Folder.tabContext")
@@ -66,10 +59,8 @@ export function TabProvider({ children }: TabProviderProps) {
   // nothing, so subscribing here doesn't cascade to any consumer).
   const rawTabs = useTabStore((s) => s.rawTabs)
   const activeTabId = useTabStore((s) => s.activeTabId)
-  const previewReplacedTabIds = useTabStore((s) => s.previewReplacedTabIds)
   const draftRetargetRequests = useTabStore((s) => s.draftRetargetRequests)
   const tabsHydrated = useTabStore((s) => s.tabsHydrated)
-  const saveReconcileTick = useTabStore((s) => s.saveReconcileTick)
   const reseedTick = useTabStore((s) => s.reseedTick)
 
   // ── Runtime dependency injection ─────────────────────────────────────────────
@@ -101,26 +92,13 @@ export function TabProvider({ children }: TabProviderProps) {
     useTabStore.getState().syncActiveFolderId()
   }, [rawTabs, activeTabId])
 
-  // Fire the preview-replacement callbacks and trim the consumed queue.
-  useEffect(() => {
-    useTabStore.getState().consumePreviewReplaced()
-  }, [previewReplacedTabIds])
-
   // Disconnect + retarget each queued draft-retarget request.
   useEffect(() => {
     useTabStore.getState().consumeDraftRetargets()
   }, [draftRetargetRequests])
 
-  // Hydrate from persisted opened_tabs on mount.
+  // Restore this device’s selected panes on mount.
   useEffect(() => useTabStore.getState().hydrate(), [])
-
-  // Debounced compare-and-set save + broadcast.
-  useEffect(() => {
-    useTabStore.getState().runSaveEffect()
-  }, [rawTabs, activeTabId, tabsHydrated, saveReconcileTick])
-
-  // Clear a pending save only on unmount — NOT on every effect re-run.
-  useEffect(() => () => useTabStore.getState().clearSaveTimer(), [])
 
   // Reconcile the sub-session summary cache to the open child tabs.
   useEffect(() => {
@@ -141,35 +119,6 @@ export function TabProvider({ children }: TabProviderProps) {
     })()
     const offReconnect = onTransportReconnect(() =>
       useTabStore.getState().handleChildReconnect()
-    )
-    return () => {
-      disposed = true
-      unlisten?.()
-      offReconnect?.()
-    }
-  }, [])
-
-  // Subscribe to the global `tabs://changed` side-channel.
-  useEffect(() => {
-    let disposed = false
-    let unlisten: (() => void) | undefined
-    void (async () => {
-      const dispose = await subscribe<TabsChanged>(
-        TABS_CHANGED_EVENT,
-        (change) => useTabStore.getState().handleTabsChanged(change)
-      )
-      if (disposed) {
-        dispose()
-        return
-      }
-      unlisten = dispose
-      // Close the initial-connect window (a change committed between the hydrate
-      // snapshot read and the subscription going live is dropped by the
-      // broadcaster). One reconcile after subscribe is ready catches it.
-      void useTabStore.getState().refetchTabs()
-    })()
-    const offReconnect = onTransportReconnect(() =>
-      useTabStore.getState().refetchTabs()
     )
     return () => {
       disposed = true
@@ -211,12 +160,10 @@ export interface TabContextValue {
   tabs: TabItem[]
   activeTabId: string | null
   tabsHydrated: boolean
-  tileByGroup: Record<string, boolean>
   openTab: (
     folderId: number,
     conversationId: number,
     agentType: TabItem["agentType"],
-    pin?: boolean,
     title?: string
   ) => boolean
   /** See `TabStoreState.closeTab` for `recordForReopen`. */
@@ -226,18 +173,13 @@ export interface TabContextValue {
     conversationId: number,
     agentType: TabItem["agentType"]
   ) => void
-  closeOtherTabs: (tabId: string) => void
-  closeAllTabs: () => void
   closeTabsByFolder: (folderId: number) => void
   switchTab: (tabId: string) => void
-  pinTab: (tabId: string) => void
-  toggleGroupTile: (groupId: string) => void
   openFolderInSplit: (
     folderId: number,
     workingDir: string,
     side: "left" | "right"
   ) => OpenedDraftTarget | null
-  consumeRemoteActivation: () => boolean
   openNewConversationTab: (
     folderId: number,
     workingDir: string,
@@ -275,8 +217,6 @@ export interface TabContextValue {
     tabId: string,
     runtimeConversationId: number
   ) => void
-  reorderTabs: (reorderedTabs: TabItem[]) => void
-  onPreviewTabReplaced: (callback: (tabId: string) => void) => () => void
 }
 
 /**
@@ -285,7 +225,6 @@ export interface TabContextValue {
  * consumers should read `useTabStore(selector)` / `useTabActions()` directly to
  * subscribe to the narrowest slice they render. `useShallow` keeps the returned
  * object stable, so this re-renders only when a read field (tabs/activeTabId/
- * tabsHydrated/tileByGroup) changes — matching the former context's behavior.
  */
 export function useTabContext(): TabContextValue {
   return useTabStore(
@@ -293,18 +232,12 @@ export function useTabContext(): TabContextValue {
       tabs: s.tabs,
       activeTabId: s.activeTabId,
       tabsHydrated: s.tabsHydrated,
-      tileByGroup: s.tileByGroup,
       openTab: s.openTab,
       closeTab: s.closeTab,
       closeConversationTab: s.closeConversationTab,
-      closeOtherTabs: s.closeOtherTabs,
-      closeAllTabs: s.closeAllTabs,
       closeTabsByFolder: s.closeTabsByFolder,
       switchTab: s.switchTab,
-      pinTab: s.pinTab,
-      toggleGroupTile: s.toggleGroupTile,
       openFolderInSplit: s.openFolderInSplit,
-      consumeRemoteActivation: s.consumeRemoteActivation,
       openNewConversationTab: s.openNewConversationTab,
       openChatModeTab: s.openChatModeTab,
       setChatDraftWorkingDir: s.setChatDraftWorkingDir,
@@ -312,8 +245,6 @@ export function useTabContext(): TabContextValue {
       setDraftAgentFromFallback: s.setDraftAgentFromFallback,
       bindConversationTab: s.bindConversationTab,
       setTabRuntimeConversationId: s.setTabRuntimeConversationId,
-      reorderTabs: s.reorderTabs,
-      onPreviewTabReplaced: s.onPreviewTabReplaced,
     }))
   )
 }

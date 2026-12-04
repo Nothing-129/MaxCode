@@ -3374,6 +3374,9 @@
         "sendEmail": "Enviar e-mail"
       },
       "messageQueue": {
+        "saving": "Salvando as mensagens na fila no espaço de trabalho…",
+        "localOnly": "A fila está apenas nesta página. Mantenha-a aberta até que as mensagens sejam salvas.",
+        "checkDelivery": "Verifique a conversa antes de editar e reenviar esta mensagem.",
         "waitingConnection": "Aguardando conexão. As mensagens serão enviadas automaticamente quando estiver pronta.",
         "connectionSlow": "A conexão está demorando. Suas mensagens foram mantidas e ainda não foram enviadas.",
         "connectionFailed": "A conexão falhou. Suas mensagens foram mantidas e ainda não foram enviadas.",

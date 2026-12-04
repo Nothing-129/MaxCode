@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo } from "react"
 import { startConversationReadSync } from "@/lib/conversation-read-sync"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useIsMac } from "@/hooks/use-is-mac"
 import { collectViewedConversationIds } from "@/lib/conversation-unread"
 import { useWorkbenchRoute } from "@/contexts/workbench-route-context"
@@ -20,6 +21,7 @@ import { useTabStore } from "@/stores/tab-store"
 export function ConversationUnreadSync() {
   useEffect(() => startConversationReadSync(), [])
   const { isConversations } = useWorkbenchRoute()
+  const isMobile = useIsMobile()
   const isMac = useIsMac()
   const unreadIds = useConversationUnreadStore((s) => s.unreadIds)
   const visibleIds = useConversationUnreadStore((s) => s.visibleIds)
@@ -33,7 +35,7 @@ export function ConversationUnreadSync() {
 
   useLayoutEffect(() => {
     const syncViewed = () => {
-      const { tabs, groupLayout, groupOf, groupSelection, tileByGroup } =
+      const { tabs, groupLayout, groupOf, groupSelection, activeTabId } =
         useTabStore.getState()
       useConversationUnreadStore.getState().setViewed(
         collectViewedConversationIds({
@@ -42,13 +44,13 @@ export function ConversationUnreadSync() {
           groupLayout,
           groupOf,
           groupSelection,
-          tileByGroup,
+          activeOnly: isMobile ? activeTabId : undefined,
         })
       )
     }
     syncViewed()
     return useTabStore.subscribe(syncViewed)
-  }, [isConversations])
+  }, [isConversations, isMobile])
 
   useEffect(() => {
     if (!isMac || !isLocalDesktop()) return

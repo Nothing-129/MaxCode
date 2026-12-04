@@ -2268,7 +2268,7 @@ export function MessageInput({
       size="icon"
       data-generation-running="false"
       className="maxcode-generation-button h-8 w-8 rounded-full enabled:bg-[#216ae4] enabled:text-white enabled:hover:bg-[#216ae4]/90 disabled:opacity-100 disabled:bg-muted disabled:text-muted-foreground"
-      title={t(disabled && queueWhileUnavailable ? "queueMessage" : "send")}
+      title={t("send")}
     >
       <GenerationActionIcon running={false} ready={!sendDisabled} />
     </Button>
@@ -2451,7 +2451,7 @@ export function MessageInput({
                 // (see above); RichComposer explains the basis.
                 className={cn("grow", editableMinHeight)}
               />
-              <div className="flex shrink-0 items-center justify-between gap-1 px-2 pb-1">
+              <div className="flex shrink-0 items-center justify-between gap-1 px-2 pbe-2">
                 <div className="flex min-w-0 flex-1 items-center gap-1">
                   <ComposerAddMenu
                     collaboration={collapsedSettings.find(

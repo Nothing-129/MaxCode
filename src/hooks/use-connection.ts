@@ -284,9 +284,15 @@ export function useConnection(contextKey: string): UseConnectionReturn {
     : null
   const hasCachedSelectors = cached !== null
   const connectedWorkingDir = connection?.workingDir ?? null
-  const modes = connection?.modes ?? cached?.modes ?? null
+  const modes =
+    connection?.modes ?? (selectorsReady ? null : cached?.modes) ?? null
+  const liveOptions = connection?.configOptions ?? null
+  // Some agents send an empty list during startup, then the actual catalog.
+  // Once ready, an empty (or absent) list is authoritative.
   const configOptions =
-    connection?.configOptions ?? cached?.configOptions ?? null
+    selectorsReady || liveOptions?.length
+      ? liveOptions
+      : (cached?.configOptions ?? liveOptions)
   const availableCommands = connection?.availableCommands ?? null
   const promptSuggestion = connection?.promptSuggestion ?? null
   const remoteControl = connection?.remoteControl ?? null

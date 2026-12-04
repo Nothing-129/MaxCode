@@ -46,6 +46,30 @@ function openSettings() {
 }
 
 describe("mobile in-window settings navigation", () => {
+  it.each(["workspace", "standalone"])(
+    "reserves phone safe areas around the %s settings surface",
+    async (entry) => {
+      if (entry === "workspace") {
+        render(<InAppSettings>Workspace</InAppSettings>)
+        openSettings()
+        await screen.findByLabelText("General draft")
+      } else {
+        render(<SettingsShell>Standalone settings</SettingsShell>)
+      }
+      expect(
+        screen
+          .getByRole("button", { name: "backToApp" })
+          .closest("[data-settings-surface]")
+      ).toHaveClass(
+        "fixed",
+        "inset-0",
+        ...["top", "right", "bottom", "left"].map(
+          (side) => "p" + side[0] + "-[env(safe-area-inset-" + side + ")]"
+        )
+      )
+    }
+  )
+
   it("switches in one tap from the native horizontal category strip and retains drafts on return", async () => {
     render(
       <InAppSettings>

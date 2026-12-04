@@ -104,6 +104,33 @@ it("refreshes the connected team's todos and sidebar groups from the search row"
   )
 })
 
+it("reads once for Android's native and delayed foreground notifications", async () => {
+  vi.useFakeTimers()
+  vi.mocked(todoCall).mockResolvedValue({
+    ...state,
+    mode: "personal",
+    teams: [],
+  })
+  renderHook(() => useTodosView(), { wrapper: TodosViewProvider })
+  await act(async () => {})
+  vi.mocked(todoCall).mockClear()
+
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  await act(async () => {
+    vi.advanceTimersByTime(250)
+    window.dispatchEvent(new Event("online"))
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  expect(todoCall).toHaveBeenCalledTimes(1)
+  await act(async () => {
+    window.dispatchEvent(new Event("offline"))
+    window.dispatchEvent(new Event("online"))
+  })
+  expect(todoCall).toHaveBeenCalledTimes(2)
+})
+
 it("reads a remote team's state on change and reconnect, without idle polling", async () => {
   vi.useFakeTimers()
   vi.mocked(todoCall).mockImplementation(async () => ({ ...state }))

@@ -2723,8 +2723,7 @@ export function SidebarConversationList({
       const opened = openTab(
         folderId,
         id,
-        agentType as Parameters<typeof openTab>[2],
-        false
+        agentType as Parameters<typeof openTab>[2]
       )
       if (!opened) toast.info(t("folderHeaderMenu.splitLimitReached"))
     },
@@ -2732,20 +2731,6 @@ export function SidebarConversationList({
   )
 
   const handleConversationPointerDown = useSidebarConversationDrag(handleSelect)
-
-  const handleDoubleClick = useCallback(
-    (id: number, agentType: string, folderId: number) => {
-      openConversations()
-      const opened = openTab(
-        folderId,
-        id,
-        agentType as Parameters<typeof openTab>[2],
-        true
-      )
-      if (!opened) toast.info(t("folderHeaderMenu.splitLimitReached"))
-    },
-    [openTab, openConversations, t]
-  )
 
   const handleRename = useCallback(
     async (id: number, newTitle: string) => {
@@ -4012,7 +3997,7 @@ export function SidebarConversationList({
         )}
         onSelect={handleSelect}
         onConversationPointerDown={handleConversationPointerDown}
-        onDoubleClick={handleDoubleClick}
+        onDoubleClick={handleSelect}
         onRename={handleRename}
         onDelete={handleDelete}
         onNewConversation={handleNewConversationForFolder}

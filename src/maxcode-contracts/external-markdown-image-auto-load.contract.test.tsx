@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), external: vi.fn() }))
 vi.mock("@/lib/api", () => ({
@@ -39,7 +39,71 @@ beforeEach(() => {
   mocks.external.mockReset().mockResolvedValue(PNG)
 })
 
+afterEach(() => vi.unstubAllGlobals())
+
 describe("external transcript image automatic loading", () => {
+  it("waits for the viewport, then reads the original only when enlarged", async () => {
+    const enter = new Map<Element, () => void>()
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private callback: IntersectionObserverCallback) {}
+        observe(el: Element) {
+          enter.set(el, () =>
+            this.callback(
+              [
+                {
+                  target: el,
+                  isIntersecting: true,
+                } as IntersectionObserverEntry,
+              ],
+              this as unknown as IntersectionObserver
+            )
+          )
+        }
+        disconnect() {}
+        unobserve() {}
+      }
+    )
+    const thumbnail = `data:image/png;base64,${PNG}`
+    const original = "b3JpZ2luYWw="
+    mocks.external
+      .mockResolvedValueOnce(thumbnail)
+      .mockResolvedValueOnce(original)
+    render(
+      <MarkdownImageProvider rootPath="/repo">
+        <MessageResponse>
+          {"![One](/outside/one.png)\n\n![Two](/outside/two.png)"}
+        </MessageResponse>
+      </MarkdownImageProvider>
+    )
+    const [one] = screen.getAllByRole("status")
+    expect(mocks.external).not.toHaveBeenCalled()
+    await act(async () => {
+      enter.get(one)!()
+    })
+    expect(await screen.findByRole("img", { name: "One" })).toHaveAttribute(
+      "src",
+      thumbnail
+    )
+    expect(mocks.external).toHaveBeenCalledExactlyOnceWith(
+      "/outside/one.png",
+      LOCAL_IMAGE_MAX_BYTES,
+      true
+    )
+    fireEvent.click(screen.getByRole("button", { name: "One" }))
+    await waitFor(() =>
+      expect(screen.getByRole("dialog").querySelector("img")).toHaveAttribute(
+        "src",
+        `data:image/png;base64,${original}`
+      )
+    )
+    expect(mocks.external.mock.calls).toEqual([
+      ["/outside/one.png", LOCAL_IMAGE_MAX_BYTES, true],
+      ["/outside/one.png", LOCAL_IMAGE_MAX_BYTES],
+    ])
+  })
+
   it("loads outside-root images without confirmation and supports zoom", async () => {
     render(preview())
     expect(screen.queryByText("externalImageNotice")).not.toBeInTheDocument()
@@ -48,7 +112,8 @@ describe("external transcript image automatic loading", () => {
     await screen.findByRole("button", { name: "新版预览" })
     expect(mocks.external).toHaveBeenCalledExactlyOnceWith(
       path,
-      LOCAL_IMAGE_MAX_BYTES
+      LOCAL_IMAGE_MAX_BYTES,
+      true
     )
     expect(screen.getByRole("img", { name: "新版预览" })).toHaveAttribute(
       "src",

@@ -52,7 +52,7 @@ export function WorkspaceChromeController() {
     closePane,
     restorePaneDraft,
   } = useTabActions()
-  const tabs = useTabStore((s) => s.tabs)
+  const selections = useTabStore((s) => s.groupSelection)
   const activeTabId = useTabStore((s) => s.activeTabId)
   // Tab-close/navigation shortcuts used to live in the visible tab strips.
   // Mobile no longer mounts those strips, so this always-mounted controller now
@@ -140,13 +140,14 @@ export function WorkspaceChromeController() {
       const isPrevTab = matchShortcutEvent(e, shortcuts.prev_tab)
       if (isNextTab || isPrevTab) {
         if (!conversationPaneActive) return
-        if (tabs.length < 2 || !activeTabId) return
-        const currentIndex = tabs.findIndex((tab) => tab.id === activeTabId)
+        const panes = Object.values(selections)
+        if (panes.length < 2 || !activeTabId) return
+        const currentIndex = panes.indexOf(activeTabId)
         if (currentIndex === -1) return
         e.preventDefault()
         const offset = isNextTab ? 1 : -1
-        const nextIndex = (currentIndex + offset + tabs.length) % tabs.length
-        switchTab(tabs[nextIndex].id)
+        const nextIndex = (currentIndex + offset + panes.length) % panes.length
+        switchTab(panes[nextIndex])
         return
       }
 
@@ -169,7 +170,7 @@ export function WorkspaceChromeController() {
         }
         if (conversationPaneActive) {
           const tabId = pickNumberedTabId(
-            tabs.map((tab) => tab.id),
+            Object.values(selections),
             numberedIndex
           )
           if (!tabId) return
@@ -232,7 +233,6 @@ export function WorkspaceChromeController() {
               closed.folderId,
               closed.conversationId,
               closed.agentType,
-              closed.isPinned,
               closed.title
             )
             return
@@ -268,7 +268,7 @@ export function WorkspaceChromeController() {
     toggleAuxPanel,
     toggleTerminal,
     isChatMode,
-    tabs,
+    selections,
     activeTabId,
     switchTab,
     closePane,

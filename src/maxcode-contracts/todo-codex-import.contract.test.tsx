@@ -124,7 +124,7 @@ it("captures the todo scope, requires a project and opens the imported native co
     } as Awaited<ReturnType<typeof todoImportCodexSession>>)
   )
   await waitFor(() =>
-    expect(h.openTab).toHaveBeenCalledWith(7, 91, "codex", true, "Imported")
+    expect(h.openTab).toHaveBeenCalledWith(7, 91, "codex", "Imported")
   )
   expect(h.refreshConversations).toHaveBeenCalledOnce()
   expect(h.setRoute).toHaveBeenCalledWith("conversations")

@@ -152,10 +152,7 @@ describe("MaxCode contract: message and pointer presentation", () => {
     )
   })
 
-  it("keeps overflowing tabs scrollable and preserves native transcript selection", () => {
-    expect(source("src/components/tabs/tab-bar.tsx")).toContain(
-      "overflow-x-auto overflow-y-hidden"
-    )
+  it("preserves native transcript selection", () => {
     const detailPanel = source(
       "src/components/conversations/conversation-detail-panel.tsx"
     )

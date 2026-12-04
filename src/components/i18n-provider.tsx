@@ -6,13 +6,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
-  useSyncExternalStore,
 } from "react"
 import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl"
 import { getFallbackMessages, getMessagesForLocale } from "@/i18n/messages"
 import {
-  fromIntlLocale,
+  DEFAULT_LANGUAGE_SETTINGS,
   getSystemLocaleCandidates,
   LANGUAGE_COOKIE_KEY,
   LANGUAGE_MODE_COOKIE_KEY,
@@ -20,7 +20,6 @@ import {
   normalizeLanguageSettings,
   resolveAppLocale,
   toIntlLocale,
-  type IntlLocale,
 } from "@/lib/i18n"
 import { getSystemLanguageSettings } from "@/lib/api"
 import { AppBootLoading } from "@/components/layout/app-boot-loading"
@@ -34,23 +33,6 @@ interface AppI18nContextValue {
 }
 
 const AppI18nContext = createContext<AppI18nContextValue | null>(null)
-
-function subscribeSystemLocale(onStoreChange: () => void) {
-  if (typeof window === "undefined") return () => {}
-
-  window.addEventListener("languagechange", onStoreChange)
-  return () => {
-    window.removeEventListener("languagechange", onStoreChange)
-  }
-}
-
-function getSystemLocaleSnapshot(): string {
-  return getSystemLocaleCandidates().join("|")
-}
-
-function getSystemLocaleServerSnapshot(): string {
-  return ""
-}
 
 function persistLanguageSettings(settings: SystemLanguageSettings) {
   if (typeof window === "undefined") return
@@ -84,43 +66,34 @@ export function useAppI18n() {
   return context
 }
 
-interface AppI18nProviderProps {
-  children: React.ReactNode
-  initialLocale?: IntlLocale
-  initialMessages?: AbstractIntlMessages
+function readCachedLanguageSettings(): SystemLanguageSettings {
+  if (typeof window === "undefined") return DEFAULT_LANGUAGE_SETTINGS
+  try {
+    const value = localStorage.getItem(LANGUAGE_SETTINGS_STORAGE_KEY)
+    if (value) return normalizeLanguageSettings(JSON.parse(value))
+  } catch {
+    // Storage can be unavailable in embedded browsers.
+  }
+  return DEFAULT_LANGUAGE_SETTINGS
 }
 
-export function AppI18nProvider({
-  children,
-  initialLocale = "en",
-  initialMessages,
-}: AppI18nProviderProps) {
-  const initialAppLocale = fromIntlLocale(initialLocale)
+export function AppI18nProvider({ children }: { children: React.ReactNode }) {
   const [languageSettings, setLanguageSettingsState] =
-    useState<SystemLanguageSettings>({
-      mode: "manual",
-      language: initialAppLocale,
-    })
+    useState<SystemLanguageSettings>(readCachedLanguageSettings)
   const [languageSettingsLoaded, setLanguageSettingsLoaded] = useState(false)
-  const [messages, setMessages] = useState<AbstractIntlMessages>(
-    initialMessages ?? getFallbackMessages()
-  )
-  const [messagesLocale, setMessagesLocale] = useState<AppLocale>(
-    initialMessages ? initialAppLocale : "en"
-  )
+  const [catalog, setCatalog] = useState<{
+    locale: AppLocale
+    messages: AbstractIntlMessages
+  } | null>(null)
+  const preferenceRevision = useRef(0)
 
-  const systemLocaleSnapshot = useSyncExternalStore(
-    subscribeSystemLocale,
-    getSystemLocaleSnapshot,
-    getSystemLocaleServerSnapshot
-  )
-  const systemLocaleCandidates = useMemo(
-    () => (systemLocaleSnapshot ? systemLocaleSnapshot.split("|") : []),
-    [systemLocaleSnapshot]
+  const [systemLocaleCandidates, setSystemLocaleCandidates] = useState(
+    getSystemLocaleCandidates
   )
 
   const setLanguageSettings = useCallback(
     (settings: SystemLanguageSettings) => {
+      preferenceRevision.current++
       const normalized = normalizeLanguageSettings(settings)
       setLanguageSettingsState(normalized)
       persistLanguageSettings(normalized)
@@ -138,26 +111,33 @@ export function AppI18nProvider({
         const next = normalizeLanguageSettings(
           JSON.parse(event.newValue) as SystemLanguageSettings
         )
+        preferenceRevision.current++
         setLanguageSettingsState(next)
       } catch {
         // Ignore malformed storage payloads.
       }
     }
 
+    const onLanguageChange = () =>
+      setSystemLocaleCandidates(getSystemLocaleCandidates())
+    window.addEventListener("languagechange", onLanguageChange)
     window.addEventListener("storage", onStorage)
 
     return () => {
+      window.removeEventListener("languagechange", onLanguageChange)
       window.removeEventListener("storage", onStorage)
     }
-  }, [setLanguageSettings])
+  }, [])
 
   useEffect(() => {
     let cancelled = false
+    const revision = preferenceRevision.current
 
     getSystemLanguageSettings()
       .then((settings) => {
-        if (cancelled) return
-        setLanguageSettings(settings)
+        if (!cancelled && revision === preferenceRevision.current) {
+          setLanguageSettings(settings)
+        }
       })
       .catch((err) => {
         console.error("[i18n] load language settings failed:", err)
@@ -173,43 +153,31 @@ export function AppI18nProvider({
     }
   }, [setLanguageSettings])
 
-  const appLocale = useMemo(
-    () => resolveAppLocale(languageSettings, systemLocaleCandidates),
-    [languageSettings, systemLocaleCandidates]
-  )
-
+  const appLocale = resolveAppLocale(languageSettings, systemLocaleCandidates)
   useEffect(() => {
-    if (!languageSettingsLoaded) return
     persistLanguageCookies(languageSettings, appLocale)
-  }, [appLocale, languageSettings, languageSettingsLoaded])
+  }, [appLocale, languageSettings])
 
   useEffect(() => {
-    if (appLocale === messagesLocale) {
-      return
-    }
     let cancelled = false
-
     getMessagesForLocale(appLocale)
-      .then((nextMessages) => {
-        if (!cancelled) {
-          setMessages(nextMessages)
-          setMessagesLocale(appLocale)
-        }
+      .then((messages) => {
+        if (!cancelled) setCatalog({ locale: appLocale, messages })
       })
       .catch((err) => {
+        if (cancelled) return
         console.error("[i18n] load locale messages failed:", err)
+        // The English catalog ships in the cached boot scripts for offline use.
+        setCatalog({ locale: "en", messages: getFallbackMessages() })
       })
-
     return () => {
       cancelled = true
     }
-  }, [appLocale, messagesLocale])
+  }, [appLocale])
 
-  const localeReady = appLocale === messagesLocale
-  const appReady = languageSettingsLoaded && localeReady
-  const activeIntlLocale = toIntlLocale(messagesLocale)
-
+  const activeIntlLocale = catalog ? toIntlLocale(catalog.locale) : null
   useEffect(() => {
+    if (!activeIntlLocale) return
     document.documentElement.lang = activeIntlLocale
     document.documentElement.dir = activeIntlLocale === "ar" ? "rtl" : "ltr"
   }, [activeIntlLocale])
@@ -224,10 +192,15 @@ export function AppI18nProvider({
     [appLocale, languageSettings, languageSettingsLoaded, setLanguageSettings]
   )
 
+  if (!catalog || !activeIntlLocale) return <AppBootLoading />
+
   return (
     <AppI18nContext.Provider value={contextValue}>
-      <NextIntlClientProvider locale={activeIntlLocale} messages={messages}>
-        {appReady ? children : <AppBootLoading />}
+      <NextIntlClientProvider
+        locale={activeIntlLocale}
+        messages={catalog.messages}
+      >
+        {children}
       </NextIntlClientProvider>
     </AppI18nContext.Provider>
   )

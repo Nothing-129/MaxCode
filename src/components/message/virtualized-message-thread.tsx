@@ -41,6 +41,8 @@ interface VirtualizedMessageThreadProps<T> {
   renderItem: (item: T, index: number) => ReactNode
   /** Shown when `items` is empty. */
   emptyState?: ReactNode
+  /** Content following the virtual rows in the same transcript scroll area. */
+  children?: ReactNode
   /**
    * Hint for the initial height (px) of an unmeasured item.
    * Virtua auto-measures every item once mounted, so this only
@@ -140,6 +142,7 @@ function VirtualizedMessageThreadImpl<T>({
   getItemKey,
   renderItem,
   emptyState,
+  children,
   itemSize,
   bufferSize = 800,
   gap = 32,
@@ -401,6 +404,16 @@ function VirtualizedMessageThreadImpl<T>({
               </div>
             ))}
           </Virtualizer>
+        )}
+        {children && (
+          <div
+            className={cn(
+              "mx-auto w-full maxcode-chat-column px-4 py-4",
+              className
+            )}
+          >
+            {children}
+          </div>
         )}
       </MessageThreadContent>
     </MessageScrollProvider>

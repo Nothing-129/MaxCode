@@ -29,8 +29,6 @@ vi.mock("@/contexts/workbench-route-context", () => ({
   useWorkbenchRoute: () => ({ setRoute }),
 }))
 vi.mock("@/lib/api", () => ({
-  listOpenedTabs: vi.fn(),
-  saveOpenedTabs: vi.fn(),
   getFolderConversation: vi.fn(),
 }))
 vi.mock("@/lib/platform", () => ({
@@ -59,7 +57,7 @@ const folderA = folder(1, "/project-a")
 const folderB = folder(2, "/project-b")
 
 function viewHistoryB() {
-  useTabStore.getState().openTab(2, 20, "claude_code", true, "History B")
+  useTabStore.getState().openTab(2, 20, "claude_code", "History B")
 }
 
 function insertTodo(text = "Review the release") {

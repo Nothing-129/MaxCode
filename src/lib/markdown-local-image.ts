@@ -89,7 +89,8 @@ export function resolveExternalImage(source: string, rootPath: string) {
 export type LocalImageReader = (
   root: string,
   relativePath: string,
-  maxBytes: number
+  maxBytes: number,
+  thumbnail?: true
 ) => Promise<string>
 
 /** Per-transcript queue: bound IO and deduplicate in-flight reads, without
@@ -99,8 +100,9 @@ export function createLocalImageLoader(root: string, read: LocalImageReader) {
   const waiting: Array<() => void> = []
   let active = 0
 
-  return (path: string): Promise<string | null> => {
-    const existing = pending.get(path)
+  return (path: string, thumbnail?: true): Promise<string | null> => {
+    const key = (thumbnail ? "preview:" : "original:") + path
+    const existing = pending.get(key)
     if (existing) return existing
     const load = async () => {
       if (active >= 4)
@@ -108,21 +110,28 @@ export function createLocalImageLoader(root: string, read: LocalImageReader) {
       else active += 1
       try {
         // The backend canonicalizes the path and checks symlink confinement.
-        const data = await read(root, path, LOCAL_IMAGE_MAX_BYTES)
-        return data && data.length <= Math.ceil(LOCAL_IMAGE_MAX_BYTES / 3) * 4
+        const data = thumbnail
+          ? await read(root, path, LOCAL_IMAGE_MAX_BYTES, true)
+          : await read(root, path, LOCAL_IMAGE_MAX_BYTES)
+        if (!data) return null
+        const header = thumbnail
+          ? /^data:image\/(?:png|jpeg|webp);base64,/.exec(data)
+          : null
+        const encodedLength = data.length - (header?.[0].length ?? 0)
+        return encodedLength <= Math.ceil(LOCAL_IMAGE_MAX_BYTES / 3) * 4
           ? data
           : null
       } catch {
         return null
       } finally {
-        pending.delete(path)
+        pending.delete(key)
         const next = waiting.shift()
         if (next) next()
         else active -= 1
       }
     }
     const result = load()
-    pending.set(path, result)
+    pending.set(key, result)
     return result
   }
 }

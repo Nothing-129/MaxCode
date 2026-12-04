@@ -30,16 +30,22 @@ import type { UserImageDisplay } from "@/lib/adapters/ai-elements-adapter"
  */
 export function useImageActions(): {
   canCopy: boolean
-  copy: (image: UserImageDisplay) => Promise<void>
-  download: (image: UserImageDisplay) => Promise<void>
+  copy: (
+    image: UserImageDisplay,
+    readOriginal?: () => Promise<string>
+  ) => Promise<void>
+  download: (
+    image: UserImageDisplay,
+    readOriginal?: () => Promise<string>
+  ) => Promise<void>
 } {
   const t = useTranslations("Folder.chat.messageList")
 
   const copy = useCallback(
-    async (image: UserImageDisplay) => {
+    async (image: UserImageDisplay, readOriginal?: () => Promise<string>) => {
       try {
         await copyImageToClipboard({
-          data: image.data,
+          data: readOriginal ? readOriginal() : image.data,
           mime_type: image.mime_type,
         })
         toast.success(t("copiedImage"))
@@ -57,10 +63,10 @@ export function useImageActions(): {
   )
 
   const download = useCallback(
-    async (image: UserImageDisplay) => {
+    async (image: UserImageDisplay, readOriginal?: () => Promise<string>) => {
       try {
         await downloadImage({
-          data: image.data,
+          data: readOriginal ? await readOriginal() : image.data,
           mime_type: image.mime_type,
           suggestedName: image.name,
         })
@@ -88,12 +94,14 @@ export function useImageActions(): {
  */
 export function ImageActions({
   image,
+  readOriginal,
   className,
   children,
   disabled = false,
   as: Tag = "div",
 }: {
   image: UserImageDisplay
+  readOriginal?: () => Promise<string>
   className?: string
   children: ReactNode
   disabled?: boolean
@@ -127,7 +135,11 @@ export function ImageActions({
         data-image-actions=""
         data-image-actions-native=""
         className={className}
-        onContextMenu={stopContextMenu}
+        onContextMenu={(event) => {
+          // Native Save/Copy should only see the original after it has arrived.
+          if (readOriginal) event.preventDefault()
+          stopContextMenu(event)
+        }}
         onPointerDown={stopNonMousePointerDown}
       >
         {children}
@@ -152,11 +164,11 @@ export function ImageActions({
           is a backdrop that closes on click, which would shut the preview the
           moment an action was picked. */}
       <ContextMenuContent onClick={(event) => event.stopPropagation()}>
-        <ContextMenuItem onSelect={() => void copy(image)}>
+        <ContextMenuItem onSelect={() => void copy(image, readOriginal)}>
           <Copy className="size-4" />
           {t("copyImage")}
         </ContextMenuItem>
-        <ContextMenuItem onSelect={() => void download(image)}>
+        <ContextMenuItem onSelect={() => void download(image, readOriginal)}>
           <Download className="size-4" />
           {t("downloadImage")}
         </ContextMenuItem>

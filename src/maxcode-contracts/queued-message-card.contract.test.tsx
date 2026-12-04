@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { NextIntlClientProvider } from "next-intl"
 import { describe, expect, it, vi } from "vitest"
 import { ChatInput } from "@/components/chat/chat-input"
-import type { QueuedMessage } from "@/hooks/use-message-queue"
+import type { QueuedMessage, QueueSaveStatus } from "@/hooks/use-message-queue"
 import enMessages from "@/i18n/messages/en.json"
 
 vi.mock("@/components/chat/message-input", () => ({
@@ -18,7 +18,12 @@ const queue: QueuedMessage[] = ["First message", "Second message"].map(
   })
 )
 
-function setup(editingItemId: string | null = null, prompting = true) {
+function setup(
+  editingItemId: string | null = null,
+  prompting = true,
+  saveStatus: QueueSaveStatus = null,
+  items = queue
+) {
   const onCancel = vi.fn()
   const onQueueReorder = vi.fn()
   const onQueueEdit = vi.fn()
@@ -34,7 +39,8 @@ function setup(editingItemId: string | null = null, prompting = true) {
         }}
         onSend={vi.fn()}
         onCancel={onCancel}
-        queue={queue}
+        queue={items}
+        queueSaveStatus={saveStatus}
         onQueueReorder={onQueueReorder}
         onQueueEdit={onQueueEdit}
         onQueueDelete={onQueueDelete}
@@ -46,6 +52,21 @@ function setup(editingItemId: string | null = null, prompting = true) {
 }
 
 describe("MaxCode: queued messages above the composer", () => {
+  it("shows progress while saving and keeps uncertain messages available for review", () => {
+    const saving = setup(null, true, "saving")
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Saving queued messages"
+    )
+    saving.unmount()
+    setup(null, true, null, [{ ...queue[0], attempt: "unconfirmed" }])
+    expect(screen.getByText("First message")).toBeVisible()
+    expect(screen.getByText(/Check the conversation/)).toBeVisible()
+    expect(screen.getByRole("button", { name: "Edit" })).toBeEnabled()
+    expect(
+      screen.queryByRole("button", { name: "Adjust direction" })
+    ).toBeNull()
+  })
+
   it("shows the message before the composer and exposes edit then delete", () => {
     const { onQueueEdit, onQueueDelete, onCancel } = setup()
     const edit = screen.getAllByRole("button", { name: "Edit" })[0]
@@ -71,7 +92,7 @@ describe("MaxCode: queued messages above the composer", () => {
     fireEvent.click(
       screen.getAllByRole("button", { name: "Adjust direction" })[1]
     )
-    expect(onQueueReorder).toHaveBeenCalledWith([queue[1], queue[0]])
+    expect(onQueueReorder).toHaveBeenCalledWith([queue[1], queue[0]], true)
     expect(onCancel).toHaveBeenCalledOnce()
     expect(onQueueReorder.mock.invocationCallOrder[0]).toBeLessThan(
       onCancel.mock.invocationCallOrder[0]
@@ -104,7 +125,10 @@ describe("MaxCode: queued messages above the composer", () => {
       panel.indexOf("const handleQueueEdit"),
       panel.indexOf("const handleQueueCancelEdit")
     )
-    expect(handler).toContain("const item = mqRemove(id)")
+    expect(handler).toContain(
+      "const item = await mqConfirmDelivery(id, true, true)"
+    )
+    expect(panel).toContain("transfer.content === composerInject")
     expect(handler).toContain("if (!item) return")
     expect(handler).toContain("mqCancelEditing()")
     expect(handler).toContain("item.draft.blocks")

@@ -30,7 +30,7 @@ export interface ViewedConversationSource {
   groupLayout: LayoutNode
   groupOf: Record<string, string>
   groupSelection: Record<string, string>
-  tileByGroup: Record<string, boolean>
+  activeOnly?: string | null
 }
 
 /**
@@ -50,9 +50,10 @@ export function collectViewedConversationIds(
   for (const tab of source.tabs) {
     if (tab.conversationId == null || tab.conversationId <= 0) continue
     const groupId = source.groupOf[tab.id] ?? fallbackGroup
-    const visible = source.tileByGroup[groupId]
-      ? true
-      : source.groupSelection[groupId] === tab.id
+    const visible =
+      source.activeOnly === undefined
+        ? source.groupSelection[groupId] === tab.id
+        : source.activeOnly === tab.id
     if (!visible || seen.has(tab.conversationId)) continue
     seen.add(tab.conversationId)
     ids.push(tab.conversationId)

@@ -828,12 +828,9 @@ pub async fn open_folder_by_id_core(
 }
 
 pub async fn remove_folder_from_workspace_core(
-    emitter: &EventEmitter,
     db: &AppDatabase,
     folder_id: i32,
 ) -> Result<(), AppCommandError> {
-    use crate::db::service::tab_service;
-
     // Capture the folder path before flipping it closed, so we can stop any
     // office watch preview servers rooted under it — belt-and-suspenders over
     // the frontend's per-tab unmount teardown.
@@ -846,27 +843,6 @@ pub async fn remove_folder_from_workspace_core(
     folder_service::set_folder_open(&db.conn, folder_id, false)
         .await
         .map_err(AppCommandError::from)?;
-
-    // Atomically drop this folder's open tabs + bump the version (always, as a
-    // barrier so a concurrent stale save can't resurrect them) + snapshot, in one
-    // transaction. Broadcast the new set only when a persisted tab actually
-    // changed (sentinel origin "server" so every client applies it); a zero-row
-    // removal just advances the barrier — an in-flight saver reconciles via its
-    // rejected CAS.
-    let inv = tab_service::delete_folder_tabs_and_bump(&db.conn, folder_id)
-        .await
-        .map_err(AppCommandError::from)?;
-    if let Some(tabs) = inv.emit {
-        crate::web::event_bridge::emit_event(
-            emitter,
-            crate::web::event_bridge::TABS_CHANGED_EVENT,
-            crate::web::event_bridge::TabsChanged {
-                version: inv.version,
-                origin: "server".to_string(),
-                tabs,
-            },
-        );
-    }
 
     if let Some(path) = folder_path {
         crate::office_watch::stop_office_watches_under_root(&path);
@@ -3064,7 +3040,7 @@ async fn converge_removed_worktree_folder(
     project_folder_id: i32,
     worktree_path: &str,
 ) -> u32 {
-    use crate::db::service::{conversation_service, tab_service, work_task_service};
+    use crate::db::service::{conversation_service, work_task_service};
 
     let moved = conversation_service::reparent_folder_conversations(
         &db.conn,
@@ -3074,25 +3050,6 @@ async fn converge_removed_worktree_folder(
     )
     .await
     .unwrap_or(0) as u32;
-
-    match tab_service::delete_folder_tabs_and_bump(&db.conn, worktree_folder_id).await {
-        Ok(inv) => {
-            if let Some(tabs) = inv.emit {
-                crate::web::event_bridge::emit_event(
-                    emitter,
-                    crate::web::event_bridge::TABS_CHANGED_EVENT,
-                    crate::web::event_bridge::TabsChanged {
-                        version: inv.version,
-                        origin: "server".to_string(),
-                        tabs,
-                    },
-                );
-            }
-        }
-        Err(e) => {
-            tracing::warn!("[folders] tab cleanup failed for folder {worktree_folder_id}: {e}")
-        }
-    }
 
     // Announce the folder drop only when the row really is gone, so a failed
     // write can't leave clients disagreeing with what a refetch would return.
@@ -4704,6 +4661,7 @@ fn list_files_under(root: &Path, prefix: &str) -> Vec<WorkspaceFileEntry> {
 pub async fn read_file_base64(
     path: String,
     max_bytes: Option<usize>,
+    thumbnail: bool,
 ) -> Result<String, AppCommandError> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
@@ -4736,7 +4694,7 @@ pub async fn read_file_base64(
                     .with_detail(format!("max_bytes={limit}")),
             );
         }
-        Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+        Ok(super::image_thumbnail::encode_file(&bytes, thumbnail))
     })
     .await
 }
@@ -4781,6 +4739,15 @@ pub async fn read_workspace_file_base64(
     root_path: String,
     path: String,
     max_bytes: Option<usize>,
+) -> Result<String, AppCommandError> {
+    read_workspace_file_base64_with_preview(root_path, path, max_bytes, false).await
+}
+
+pub async fn read_workspace_file_base64_with_preview(
+    root_path: String,
+    path: String,
+    max_bytes: Option<usize>,
+    thumbnail: bool,
 ) -> Result<String, AppCommandError> {
     let root = PathBuf::from(&root_path);
     if !root.exists() || !root.is_dir() {
@@ -4835,7 +4802,7 @@ pub async fn read_workspace_file_base64(
                     .with_detail(format!("max_bytes={limit}")),
             );
         }
-        Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+        Ok(super::image_thumbnail::encode_file(&bytes, thumbnail))
     })
     .await
 }
@@ -7249,7 +7216,7 @@ mod tests {
         }
         let broadcaster = std::sync::Arc::new(WebEventBroadcaster::new());
         let emitter = EventEmitter::test_web_only(broadcaster.clone());
-        remove_folder_from_workspace_core(&emitter, &db, closed_wt.id)
+        remove_folder_from_workspace_core(&db, closed_wt.id)
             .await
             .expect("close the folder");
 
@@ -7304,7 +7271,7 @@ mod tests {
             .is_some());
 
         // The user closes it mid-walk.
-        remove_folder_from_workspace_core(&test_emitter(), &db, wt.id)
+        remove_folder_from_workspace_core(&db, wt.id)
             .await
             .expect("close the folder");
 

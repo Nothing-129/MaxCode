@@ -21,8 +21,6 @@ import type { FolderDetail } from "@/lib/types"
 import { source } from "./contract-source"
 
 vi.mock("@/lib/api", () => ({
-  listOpenedTabs: vi.fn().mockResolvedValue([]),
-  saveOpenedTabs: vi.fn().mockResolvedValue({}),
   getFolderConversation: vi.fn(),
 }))
 vi.mock("@/lib/platform", () => ({
@@ -49,26 +47,24 @@ afterEach(() => {
 describe("MaxCode contract: selected upstream runtime integration", () => {
   it("carries a bound draft's runtime through MaxCode's direct drop split", () => {
     const store = () => useTabStore.getState()
+    store().hydrate()
     store().openNewConversationTab(1, "/repo")
     const tab = store().rawTabs[0]
     const home = firstLeafId(store().groupLayout)
     store().bindConversationTab(tab.id, 42, "codex", "reply", -42)
-    store().openNewConversationTab(1, "/repo", { targetGroup: home })
+    store().splitTab(tab.id, "right", { move: false })
+    const destination = leafIds(store().groupLayout).find((id) => id !== home)!
     const actions = useConversationRuntimeStore.getState().actions
     actions.setDbConversationId(-42, 42)
     actions.setExternalId(-42, "native-thread")
     const session = getRuntimeSession(-42)
     const unregister = trackConversationView(tab.id, home, -42)
     try {
-      store().dropTabInGroup(tab.id, home, "right")
+      store().dropTabInGroup(tab.id, destination, "right")
       expect(leafIds(store().groupLayout)).toHaveLength(2)
       expect(reparentedViewRuntimeConversationId(store(), tab.id)).toBe(-42)
       expect(getRuntimeSession(-42)).toBe(session)
       expect(getRuntimeSession(42)).toBeNull()
-      // A stale drag payload must not undo the binding or drop the new pane.
-      const before = store().rawTabs
-      store().reorderTabs([tab])
-      expect(store().rawTabs).toBe(before)
       expect(store().rawTabs.find((item) => item.id === tab.id)).toMatchObject({
         conversationId: 42,
         runtimeConversationId: -42,

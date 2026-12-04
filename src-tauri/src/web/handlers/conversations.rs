@@ -57,38 +57,6 @@ pub async fn list_child_conversations(
     ))
 }
 
-pub async fn list_opened_tabs(
-    Extension(state): Extension<Arc<AppState>>,
-) -> Result<Json<OpenedTabsSnapshot>, AppCommandError> {
-    Ok(Json(
-        conv_commands::list_opened_tabs_core(&state.db.conn).await?,
-    ))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SaveOpenedTabsParams {
-    pub items: Vec<OpenedTab>,
-    pub expected_version: i64,
-    pub origin: String,
-}
-
-pub async fn save_opened_tabs(
-    Extension(state): Extension<Arc<AppState>>,
-    Json(params): Json<SaveOpenedTabsParams>,
-) -> Result<Json<SaveTabsOutcome>, AppCommandError> {
-    Ok(Json(
-        conv_commands::save_opened_tabs_core(
-            &state.db.conn,
-            &state.emitter,
-            params.items,
-            params.expected_version,
-            params.origin,
-        )
-        .await?,
-    ))
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListConversationsParams {
@@ -495,6 +463,7 @@ pub async fn update_lab_settlement(
     conv_commands::update_lab_settlement_core(
         &state.db.conn,
         &state.emitter,
+        &state.connection_manager,
         params.conversation_id,
         params.settled_at,
         params.legacy,

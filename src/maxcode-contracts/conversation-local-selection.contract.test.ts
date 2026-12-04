@@ -1,106 +1,82 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { resetTabStore, useTabStore } from "@/stores/tab-store"
-import {
-  resetAppWorkspaceStore,
-  useAppWorkspaceStore,
-} from "@/stores/app-workspace-store"
-import type { FolderDetail, OpenedTab } from "@/lib/types"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { resetTabStore, setPaneWorking, useTabStore } from "@/stores/tab-store"
+import { singleGroupLayout } from "@/lib/tab-group-layout"
+import type { DbConversationSummary } from "@/lib/types"
 
-const { list, save } = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn() }))
-vi.mock("@/lib/api", () => ({
-  listOpenedTabs: list,
-  saveOpenedTabs: save,
-  getFolderConversation: vi.fn(),
-}))
+vi.mock("@/lib/api", () => ({ getFolderConversation: vi.fn() }))
 
-function item(id: number, active = false): OpenedTab {
-  return {
-    id,
-    folder_id: 1,
-    conversation_id: id,
-    agent_type: "codex",
-    position: id,
-    is_active: active,
-    is_pinned: true,
-  }
+const key = "workspace:tab-groups:v1"
+const store = () => useTabStore.getState()
+const open = (id: number) => store().openTab(1, id, "codex")
+const ids = () => store().rawTabs.map((tab) => tab.conversationId)
+const restore = () => {
+  resetTabStore()
+  store().hydrate()
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   localStorage.clear()
-  resetTabStore()
-  resetAppWorkspaceStore()
-  vi.clearAllMocks()
-  const folder = { id: 1, path: "/repo", name: "repo" } as FolderDetail
-  useAppWorkspaceStore.setState({ folders: [folder], allFolders: [folder] })
-  list.mockResolvedValue({ version: 1, items: [item(1757, true), item(2463)] })
-  useTabStore.getState().hydrate()
-  await vi.waitFor(() => expect(useTabStore.getState().tabsHydrated).toBe(true))
-  // The same openTab action used by both pinned and ordinary sidebar rows.
-  useTabStore.getState().openTab(1, 2463, "codex")
+  restore()
 })
 
-afterEach(() => {
-  resetTabStore()
-  resetAppWorkspaceStore()
-  vi.useRealTimers()
-})
-
-function expectPinnedSelected() {
-  const state = useTabStore.getState()
-  expect(state.activeTabId).toBe("conv-1-codex-2463")
-  expect(Object.values(state.groupSelection)).toContain("conv-1-codex-2463")
-  expect(
-    state.tabs.find((tab) => tab.id === state.activeTabId)?.conversationId
-  ).toBe(2463)
-}
-
-describe("window-local conversation selection", () => {
-  it("keeps the clicked pinned conversation when another window broadcasts its focus", () => {
-    useTabStore.getState().handleTabsChanged({
-      version: 2,
-      origin: "other-window",
-      tabs: [item(1757, true), item(2463), item(2476)],
-    })
-    expectPinnedSelected()
+describe("device-local pane selection", () => {
+  it("compacts a legacy workspace with 878 assignments to its one visible conversation", () => {
+    const layout = singleGroupLayout()
+    const selected = "conv-1-codex-300"
+    const assignments = Object.fromEntries(
+      Array.from({ length: 878 }, (_, i) => [
+        `conv-1-codex-${i + 1}`,
+        layout.id,
+      ])
+    )
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        layout,
+        assignments,
+        selection: { [layout.id]: selected },
+        activeTab: selected,
+      })
+    )
+    restore()
+    expect(ids()).toEqual([300])
+    expect(JSON.parse(localStorage.getItem(key)!)).not.toHaveProperty(
+      "assignments"
+    )
+    for (let id = 1; id <= 878; id++) open(id)
+    expect(ids()).toEqual([878])
     expect(
-      useTabStore.getState().tabs.some((tab) => tab.conversationId === 2476)
-    ).toBe(true)
+      Object.values(JSON.parse(localStorage.getItem(key)!).selection)
+    ).toEqual(["conv-1-codex-878"])
   })
 
-  it("keeps the clicked conversation when saving loses a version conflict", async () => {
-    vi.useFakeTimers()
-    save.mockResolvedValue({
-      accepted: false,
-      version: 2,
-      tabs: [item(1757, true), item(2463)],
-    })
-    useTabStore.getState().runSaveEffect()
-    await vi.advanceTimersByTimeAsync(500)
-    expectPinnedSelected()
+  it("restores both sides of a desktop split and focus after replacing one side", () => {
+    open(1)
+    store().openConversationInGroup(
+      { id: 2, folder_id: 1, agent_type: "codex" } as DbConversationSummary,
+      singleGroupLayout().id,
+      "right"
+    )
+    open(3)
+    restore()
+    expect(ids()).toEqual([1, 3])
+    expect(store().activeTabId).toBe("conv-1-codex-3")
+    expect(Object.keys(store().groupSelection)).toHaveLength(2)
   })
 
-  it("keeps window selection when reconnect refetches another window's focus", async () => {
-    list.mockResolvedValue({
-      version: 2,
-      items: [item(1757, true), item(2463)],
-    })
-    await useTabStore.getState().refetchTabs()
-    expectPinnedSelected()
-    // Remote focus alone must not start a save/broadcast ping-pong.
-    useTabStore.getState().runSaveEffect()
-    vi.useFakeTimers()
-    useTabStore.getState().runSaveEffect()
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(save).not.toHaveBeenCalled()
-  })
-
-  it("still selects a surviving conversation when the current one is closed remotely", () => {
-    useTabStore.getState().handleTabsChanged({
-      version: 2,
-      origin: "other-window",
-      tabs: [item(1757, true)],
-    })
-    expect(useTabStore.getState().activeTabId).toBe("conv-1-codex-1757")
-    expect(useTabStore.getState().tabs).toHaveLength(1)
+  it("retains ongoing work only until it finishes, without saving it as a pane", () => {
+    open(1)
+    const owner = store().activeTabId!
+    setPaneWorking(owner, true)
+    open(2)
+    expect(ids()).toEqual([1, 2])
+    expect(
+      Object.values(JSON.parse(localStorage.getItem(key)!).selection)
+    ).toEqual(["conv-1-codex-2"])
+    open(1)
+    expect(ids()).toEqual([1])
+    open(3)
+    setPaneWorking(owner, false)
+    expect(ids()).toEqual([3])
   })
 })

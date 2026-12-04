@@ -1,7 +1,15 @@
 "use client"
 
 import { CodexFollowupContext } from "@/components/ai-elements/codex-followup"
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import {
   AlertCircle,
   Check,
@@ -25,7 +33,7 @@ import {
   useAcpEvent,
 } from "@/contexts/acp-connections-context"
 import { useConversationSelectorPreview } from "@/hooks/use-conversation-selector-preview"
-import { useAcpAgents } from "@/hooks/use-acp-agents"
+import { useDraftAgentStatus } from "@/hooks/use-acp-agents"
 import { useActiveFolder } from "@/contexts/active-folder-context"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
@@ -34,9 +42,16 @@ import {
   isReparentUnmount,
   reparentedViewRuntimeConversationId,
   trackConversationView,
+  isPaneRetained,
+  setPaneWorking,
 } from "@/stores/tab-store"
 import { computeRects, leafIds } from "@/lib/tab-group-layout"
-import { getConversationTabRetention } from "@/lib/conversation-tab-retention"
+import { useConversationRetention } from "@/hooks/use-conversation-retention"
+import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
+import {
+  getConversationTabRetention,
+  isProtectedConversation,
+} from "@/lib/conversation-tab-retention"
 import { useTaskContext } from "@/contexts/task-context"
 import { cn, copyTextToClipboard, randomUUID } from "@/lib/utils"
 import { buildAskPrompt, buildQuotedMarkdown } from "@/lib/message-quote"
@@ -68,9 +83,11 @@ import { ChatInput } from "@/components/chat/chat-input"
 import { WelcomeHero } from "@/components/chat/welcome-hero"
 import { QuickActions } from "@/components/chat/quick-actions"
 import type { ComposerInjectContent } from "@/components/chat/message-input"
-import { TileScrollContainer } from "@/components/conversations/tile-scroll-container"
 import { GroupSplitHandle } from "@/components/conversations/group-split-handle"
-import { OverlayHostHiddenProvider } from "@/components/ui/overlay-host-hidden"
+import {
+  OverlayHostHiddenProvider,
+  useOverlayHostHidden,
+} from "@/components/ui/overlay-host-hidden"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { TabDragGhost } from "@/components/tabs/tab-drag-ghost"
 import { useCollapseSidebarOnNavigate } from "@/hooks/use-collapse-sidebar-on-navigate"
@@ -135,7 +152,6 @@ import {
 import { contentBlocksFromUserMessage } from "@/lib/user-message-blocks"
 import { getAgentLabel } from "@/lib/custom-agents"
 import {
-  applySavedConfigPreferences,
   applySavedModePreference,
   getSavedModeId,
   saveConfigPreference,
@@ -182,12 +198,15 @@ interface ConversationTabViewProps {
   groupId: string
   /** Set for one handoff render before a hidden idle owner UI unmounts. */
   preserveIdleOwnerOnUnmount?: boolean
+  onSendPendingChange: (delta: number) => void
   messageQueue: ReturnType<typeof useMessageQueue>
 }
 
 function buildOptimisticUserTurnFromDraft(
   draft: PromptDraft,
-  attachedResourcesFallback: string
+  attachedResourcesFallback: string,
+  id = `optimistic-${randomUUID()}`,
+  timestamp = new Date().toISOString()
 ): MessageTurn {
   // `draft.displayText` is the composer's full Markdown, which already renders
   // every inline file/resource badge as a `[label](uri)` link (see
@@ -208,10 +227,10 @@ function buildOptimisticUserTurnFromDraft(
   if (text) blocks.push({ type: "text", text })
 
   return {
-    id: `optimistic-${randomUUID()}`,
+    id,
     role: "user",
     blocks,
-    timestamp: new Date().toISOString(),
+    timestamp,
   }
 }
 
@@ -249,6 +268,7 @@ const ConversationTabView = memo(function ConversationTabView({
   reloadSignal,
   groupId,
   preserveIdleOwnerOnUnmount,
+  onSendPendingChange,
   messageQueue,
 }: ConversationTabViewProps) {
   const t = useTranslations("Folder.conversation")
@@ -287,7 +307,6 @@ const ConversationTabView = memo(function ConversationTabView({
     bindConversationTab,
     setChatDraftWorkingDir,
     setTabRuntimeConversationId,
-    pinTab,
     openNewConversationTab,
     closeTab,
     confirmDraftAgent,
@@ -350,7 +369,9 @@ const ConversationTabView = memo(function ConversationTabView({
     null
   )
   const [selectorPrefsEpoch, setSelectorPrefsEpoch] = useState(0)
-  const [hasSentMessage, setHasSentMessage] = useState(false)
+  const [hasSentMessage, setHasSentMessage] = useState(() =>
+    messageQueue.queue.some((item) => item.submittedAt)
+  )
   // One inbox for everything pushed into this tab's composer from outside it:
   // welcome-page quick actions (replace) and quoted transcript selections
   // (append). Exactly one composer is mounted at a time — the welcome one or the
@@ -552,30 +573,23 @@ const ConversationTabView = memo(function ConversationTabView({
   // connect. Rather than firing a doomed (and racy) auto-connect whose only
   // outcome is a transient "not installed" toast, we skip the connect and
   // surface a persistent install prompt instead (see composerBlockedMessage).
-  const { agents: acpAgents, fresh: agentsFresh } = useAcpAgents()
-  const selectedAgentInfo = acpAgents.find(
-    (a) => a.agent_type === selectedAgent
+  const {
+    canStart: canStartDraft,
+    canQueue: canQueueDraft,
+    notInstalled: selectedAgentNotInstalled,
+    isAcpAdapter: selectedAgentIsAcpAdapter,
+  } = useDraftAgentStatus(
+    selectedAgent,
+    ownTab?.agentType === selectedAgent && !ownTab.agentTypeProvisional
   )
-  const selectedAgentAvailable =
-    selectedAgentInfo?.enabled === true && selectedAgentInfo.available
-  const selectedAgentNotInstalled =
-    selectedAgentAvailable && !selectedAgentInfo?.installed_version
-  // Claude Code / Codex install a separate ACP adapter package rather than the
-  // vendor CLI, so the generic "not installed" banner reads as wrong to anyone
-  // who has `claude`/`codex` in their terminal. Name the adapter instead.
-  const selectedAgentIsAcpAdapter = selectedAgentInfo?.is_acp_adapter === true
   const canAutoConnect =
-    // The picker may already show a fallback while this draft still points at
-    // its previous agent. Wait for the draft's own selection to be available.
-    (hasPersistedConversation || (agentsFresh && selectedAgentAvailable)) &&
+    (hasPersistedConversation || canStartDraft) &&
     !awaitingHistoricalSessionId &&
-    // Skip the doomed auto-connect for a not-installed agent ONLY in the draft
-    // surfaces, where the persistent install banner explains it instead. A
-    // persisted conversation keeps its existing connect-and-surface-the-error
-    // behavior (its agent can't be swapped from the picker anyway).
-    !(selectedAgentNotInstalled && !hasPersistedConversation) &&
     !(hasPersistedConversation && detailError) &&
     !(hasPersistedConversation && acpLoadError)
+  const canQueueSubmission = hasPersistedConversation
+    ? canAutoConnect || awaitingHistoricalSessionId
+    : canQueueDraft
   // Draft composer text is keyed PER TAB while unbound: each split group has its
   // own draft, and a single shared key made them overwrite each other. The key
   // survives restarts with the tab id (persisted in the group blob).
@@ -640,6 +654,10 @@ const ConversationTabView = memo(function ConversationTabView({
     steeringItemId: mqSteeringItemId,
     beginSteering: mqBeginSteering,
     finishSteering: mqFinishSteering,
+    confirmDelivery: mqConfirmDelivery,
+    bind: mqBind,
+    ready: mqReady,
+    saveStatus: queueSaveStatus,
     enqueue: mqEnqueue,
     requeueFront: mqRequeueFront,
     getQueueLength: mqGetQueueLength,
@@ -650,6 +668,30 @@ const ConversationTabView = memo(function ConversationTabView({
     editingItemId: mqEditingItemId,
     cancelEditing: mqCancelEditing,
   } = messageQueue
+  const transcriptQueue = useMemo(
+    () => msgQueue.filter((item) => item.submittedAt),
+    [msgQueue]
+  )
+  const composerQueue = useMemo(
+    () => msgQueue.filter((item) => !item.submittedAt),
+    [msgQueue]
+  )
+  // A drag changes only the visible rows. Preserve the other queue's FIFO slots.
+  const reorderVisibleQueue = useCallback(
+    (ordered: QueuedMessage[], prioritizeFirst = false) => {
+      if (prioritizeFirst && ordered[0]) {
+        const [first] = ordered
+        mqReorder([first, ...msgQueue.filter((item) => item.id !== first.id)])
+        return
+      }
+      const ids = new Set(ordered.map((item) => item.id))
+      let index = 0
+      mqReorder(
+        msgQueue.map((item) => (ids.has(item.id) ? ordered[index++] : item))
+      )
+    },
+    [mqReorder, msgQueue]
+  )
   const connStatusRef = useRef(connStatus)
   useEffect(() => {
     connStatusRef.current = connStatus
@@ -690,26 +732,17 @@ const ConversationTabView = memo(function ConversationTabView({
       state.conversations.find((item) => item.id === dbConversationId)
         ?.model_config
   )
-  const historicalConfigPreview = useConversationSelectorPreview({
+  const effectiveConfigOptions = useConversationSelectorPreview({
     agentType: selectedAgent,
     workingDir: workingDirForConnection,
     conversationId: dbConversationId,
     persistedValues: detail?.summary.model_config ?? storedModelConfig,
     ready: !useCachedCatalog,
-    configOptions: conn.configOptions,
+    configOptions: connIsForOtherAgent ? null : conn.configOptions,
   })
-  const configOptionsReadOnly =
-    Boolean(dbConversationId != null || externalId) && useCachedCatalog
-  const effectiveConfigOptions = useCachedCatalog
-    ? dbConversationId != null || externalId
-      ? historicalConfigPreview
-      : applySavedConfigPreferences(
-          selectedAgent,
-          (connIsForOtherAgent ? null : conn.configOptions) ??
-            cachedSelectors?.configOptions ??
-            null
-        )
-    : conn.configOptions
+  // session/new announces its external id before delivering selectors.
+  // The new draft still uses its editable catalog until the CLI is ready.
+  const configOptionsReadOnly = hasPersistedConversation && useCachedCatalog
   // The live connection is ready for THIS tab only when it's connected AND its
   // cwd matches the tab's intended working dir. A just-retargeted chat draft (or
   // any mid-reconnect) can briefly read a stale "connected" for the PREVIOUS cwd;
@@ -718,14 +751,18 @@ const ConversationTabView = memo(function ConversationTabView({
   // No-op for normal conversations, whose connected cwd always equals intended.
   // A connection still bound to a different agent is never "ready" for the
   // selected one — it would otherwise let a send reach the previous agent.
-  const connectionReady = isConnectionReady(
-    connStatus,
-    conn.connectedWorkingDir,
-    workingDirForConnection,
-    conn.agentType,
-    selectedAgent,
-    conn.selectorsReady
-  )
+  const draftAwaitingAgent =
+    !hasPersistedConversation && canQueueDraft && !canStartDraft
+  const connectionReady =
+    !draftAwaitingAgent &&
+    isConnectionReady(
+      connStatus,
+      conn.connectedWorkingDir,
+      workingDirForConnection,
+      conn.agentType,
+      selectedAgent,
+      conn.selectorsReady
+    )
   // Read by the queue auto-flush's deferred timer, which must not act on a
   // readiness reading captured a tick ago.
   const connectionReadyRef = useRef(connectionReady)
@@ -742,9 +779,11 @@ const ConversationTabView = memo(function ConversationTabView({
     ? selectedAgentNotInstalled
       ? "disconnected"
       : "connecting"
-    : connStatus === "connected" && !connectionReady
+    : draftAwaitingAgent || (connStatus === "connected" && !connectionReady)
       ? "connecting"
       : connStatus
+  const waitingForConnection =
+    !connectionReady && composerConnStatus !== "prompting"
   const connectionModes = useMemo(
     () => effectiveModes?.available_modes ?? [],
     [effectiveModes]
@@ -783,22 +822,32 @@ const ConversationTabView = memo(function ConversationTabView({
           : "agentNotInstalled",
         { agent: getAgentLabel(selectedAgent) }
       )
-    : (autoConnectError ?? agentConnectError)
+    : (autoConnectError ??
+      agentConnectError ??
+      (!hasPersistedConversation && !canQueueDraft && transcriptQueue.length > 0
+        ? tWelcome("enableAgentFirstPlaceholder")
+        : null))
 
   const handleEnqueue = useCallback(
     (draft: PromptDraft, modeId: string | null) => {
+      const options = {
+        adoptSendTimeMode: !connectionReady && modeId == null,
+        submittedAt: waitingForConnection
+          ? new Date().toISOString()
+          : undefined,
+      }
       if (firstPromptRetryRef.current) {
         firstPromptRetryRef.current = false
-        mqRequeueFront(draft, modeId)
+        mqRequeueFront(draft, modeId, options)
       } else {
-        mqEnqueue(draft, modeId, {
-          adoptSendTimeMode: !connectionReady && modeId == null,
-        })
+        mqEnqueue(draft, modeId, options)
       }
-      // Queued work must keep its own tab when another preview is opened.
-      if (ownTab && !ownTab.isPinned) pinTab(tabId)
+      if (waitingForConnection) {
+        setHasSentMessage(true)
+        setSendSignal((prev) => prev + 1)
+      }
     },
-    [mqEnqueue, mqRequeueFront, connectionReady, ownTab, pinTab, tabId]
+    [mqEnqueue, mqRequeueFront, connectionReady, waitingForConnection]
   )
   const handleQueueReconnect = useCallback(async () => {
     if (getWebConnectionSnapshot() !== "connected") {
@@ -911,15 +960,15 @@ const ConversationTabView = memo(function ConversationTabView({
     (
       draft: PromptDraft,
       modeId?: string | null,
-      opts?: { fromQueueFlush?: boolean; queueItemId?: string }
-    ) => void
+      opts?: { fromQueueFlush?: boolean; queueItem?: QueuedMessage }
+    ) => true | void
   >(() => {})
   // Timestamp of the last send that bounced with TurnBusyError. The flush below
   // backs off after a bounce so repeated busy rejections (backend still running
   // another turn while this client believes it is idle) don't spin one failed
   // send per round-trip.
   const lastFlushBounceAtRef = useRef(0)
-  const sendableQueueHeadId = msgQueue.find((item) => !item.flushBlocked)?.id
+  const sendableQueueHeadId = mqPeekSendable()?.id
 
   // Flush queued messages whenever the agent is idle. This is the queue's send
   // engine, covering BOTH:
@@ -928,45 +977,42 @@ const ConversationTabView = memo(function ConversationTabView({
   //   - a draft re-queued by a bounced concurrent send that landed AFTER the
   //     prompting→connected transition already passed — which an edge-triggered
   //     flush would strand until the next turn.
-  // Gated on syncState !== "awaiting_persist" so exactly one item flushes at a
-  // time: taking the item off the queue + sending appends an optimistic turn →
-  // awaiting_persist, which blocks re-entry until that send settles (the turn
-  // completes, or it bounces and rolls back to idle to retry the next item). A
-  // bounce backoff rate-limits retries against a still-busy backend.
+  // Wait for the previous turn to settle. The durable claim serializes clients
+  // that see the same idle transition. Busy rejections retain the queue order.
   useEffect(() => {
-    // The SAME readiness predicate `handleSend` gates on — deliberately the one
-    // variable, not a re-spelling of it. handleSend only removes the queue item
-    // after those gates pass, so a weaker flush gate cannot take a message off
-    // the queue and then watch the send silently drop it. Bare "connected" is
-    // two such weakenings: a just-bound chat conversation can read a stale
-    // "connected" for the PREVIOUS cwd, and a draft whose agent was switched
-    // keeps the OLD agent's connection live at the same cwd until the
-    // lifecycle reconnects — which, for a not-installed target, never happens.
+    // Recheck the connection before claiming and again before dispatch.
     if (!connectionReady) return
     if (runtimeSyncState === "awaiting_persist") return
-    if (msgQueue.length === 0 || mqEditingItemId || mqSteeringItemId) return
+    if (firstPromptRetryRef.current) return
+    if (
+      !mqReady ||
+      msgQueue.length === 0 ||
+      mqEditingItemId ||
+      mqSteeringItemId
+    )
+      return
     if (!sendableQueueHeadId) return
     // setTimeout (not microtask) so a COMPLETE_TURN commit settles first AND so
     // a just-bounced retry waits out the backoff window before re-sending.
     const wait = flushRetryDelayMs(Date.now(), lastFlushBounceAtRef.current)
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       if (!connectionReadyRef.current) return
       const next = autoSendQueueRef.current()
-      if (next) {
-        // Mark this as the queue auto-flush: it sends the sendable head now and,
-        // on a bounce, returns it to the FRONT (vs a direct send → tail).
-        //
-        // `adoptSendTimeMode` items were queued before this tab could know its
-        // modes (an "ask about this selection" prompt parked on a brand-new
-        // draft), so they take the mode in effect NOW. A plain `modeId === null`
-        // is left alone — that is the answer / plan-notes retry paths saying
-        // "don't touch the agent's mode", which is a different intent.
+      if (!next || !mqBeginSteering(next.id)) return
+      const claimed = await mqConfirmDelivery(next.id, false)
+      if (!claimed) return
+      // The tab, agent or connection may have changed during the claim.
+      const sent =
+        mountedRef.current &&
+        connectionReadyRef.current &&
         handleSendRef.current(
-          next.draft,
-          next.adoptSendTimeMode ? selectedModeIdRef.current : next.modeId,
-          { fromQueueFlush: true, queueItemId: next.id }
+          claimed.draft,
+          claimed.adoptSendTimeMode
+            ? selectedModeIdRef.current
+            : claimed.modeId,
+          { fromQueueFlush: true, queueItem: claimed }
         )
-      }
+      if (!sent) mqFinishSteering(claimed.id, false)
     }, wait)
     return () => clearTimeout(timer)
     // `connectionReady` subsumes connStatus, the connection's cwd and its agent,
@@ -977,6 +1023,10 @@ const ConversationTabView = memo(function ConversationTabView({
     msgQueue.length,
     mqEditingItemId,
     sendableQueueHeadId,
+    mqReady,
+    mqBeginSteering,
+    mqConfirmDelivery,
+    mqFinishSteering,
     mqSteeringItemId,
   ])
 
@@ -1154,7 +1204,7 @@ const ConversationTabView = memo(function ConversationTabView({
       // input send (no flag) must NOT jump ahead of already-queued items: when
       // a queue exists it tail-enqueues instead of sending, and on a bounce it
       // re-queues at the TAIL.
-      opts?: { fromQueueFlush?: boolean; queueItemId?: string }
+      opts?: { fromQueueFlush?: boolean; queueItem?: QueuedMessage }
     ) => {
       // Capture the tab's chat-draft state + eager scratch dir synchronously,
       // before any await. A folderless chat draft is NOT special-cased here:
@@ -1184,14 +1234,19 @@ const ConversationTabView = memo(function ConversationTabView({
 
       const fromQueueFlush = opts?.fromQueueFlush ?? false
       const retryingFirstPrompt = firstPromptRetryRef.current
-      if (fromQueueFlush && retryingFirstPrompt) return
+      if (
+        fromQueueFlush &&
+        (retryingFirstPrompt || runtimeSyncState === "awaiting_persist")
+      )
+        return
       // Preserve FIFO: a direct send issued while the queue is non-empty joins
       // the tail rather than racing ahead of the queued items. Read the
       // queue length synchronously (it reflects a same-tick bounce requeue).
       if (
         (!retryingFirstPrompt &&
           shouldQueueDirectSend(fromQueueFlush, mqGetQueueLength())) ||
-        (!fromQueueFlush && runtimeSyncState === "awaiting_persist")
+        (!fromQueueFlush &&
+          (!mqReady || runtimeSyncState === "awaiting_persist"))
       ) {
         mqEnqueue(draft, selectedModeIdArg ?? null)
         return
@@ -1209,15 +1264,8 @@ const ConversationTabView = memo(function ConversationTabView({
         return
       }
 
-      // Take the item off the queue only now that every gate above has passed.
-      // Doing this in the flush timer used to drop image-bearing drafts: the
-      // send then failed (hydration / 413) or bailed, and the composer had
-      // already been cleared at enqueue time.
-      if (opts?.queueItemId) {
-        const removed = mqRemove(opts.queueItemId)
-        if (!removed) return
-      }
-
+      // Keep the complete queued draft until this attempt is acknowledged.
+      const queueItemId = opts?.queueItem?.id
       const persistedId = dbConvIdRef.current
       let recoveryConversationId = persistedId
       const firstPrompt =
@@ -1232,23 +1280,30 @@ const ConversationTabView = memo(function ConversationTabView({
       firstPromptRetryRef.current = false
       const optimisticTurn = buildOptimisticUserTurnFromDraft(
         draft,
-        sharedT("attachedResources")
+        sharedT("attachedResources"),
+        queueItemId,
+        opts?.queueItem?.submittedAt
       )
       appendOptimisticTurn(
         effectiveConversationId,
         optimisticTurn,
         optimisticTurn.id
       )
-      setSendSignal((prev) => prev + 1)
+      if (!opts?.queueItem?.submittedAt) setSendSignal((prev) => prev + 1)
       setSyncState(effectiveConversationId, "awaiting_persist")
       setHasSentMessage(true)
 
+      onSendPendingChange(1)
       const restoreFirstPrompt = () => {
-        firstPromptRetryRef.current = true
         removeOptimisticTurn(effectiveConversationId, optimisticTurn.id)
         setSyncState(effectiveConversationId, "idle")
         const id = recoveryConversationId
         if (id == null && mountedRef.current) setHasSentMessage(false)
+        if (queueItemId) {
+          mqFinishSteering(queueItemId, false, { flushBlocked: true })
+          return
+        }
+        firstPromptRetryRef.current = true
         recoverFirstPrompt(
           id == null
             ? buildNewConversationDraftStorageKey(tabId)
@@ -1257,17 +1312,16 @@ const ConversationTabView = memo(function ConversationTabView({
         )
       }
       const onSent = () => {
+        onSendPendingChange(-1)
         firstPromptAcceptedRef.current = true
+        if (queueItemId) mqFinishSteering(queueItemId, true)
       }
 
-      // Backend rejected the send because a turn was already in flight (another
-      // co-controlling client, or a "prompting" status this client hadn't
-      // observed yet). Roll back the optimistic user turn and drop the draft
-      // into the queue above the input box — it auto-sends when the current
-      // turn completes, identical to enqueuing while already prompting. Stamp
-      // the bounce so the flush backs off instead of immediately retrying.
+      // A busy rejection proves the prompt was not accepted. Release the same
+      // queue item and back off before trying it again.
       const onTurnInProgress = () => {
-        if (firstPrompt) {
+        onSendPendingChange(-1)
+        if (firstPrompt && !queueItemId) {
           restoreFirstPrompt()
           return
         }
@@ -1275,40 +1329,25 @@ const ConversationTabView = memo(function ConversationTabView({
         removeOptimisticTurn(effectiveConversationId, optimisticTurn.id)
         // FIFO: the auto-flush draft WAS the queue head → return it to the
         // front; a direct send (queue was empty when it left) → tail.
-        if (fromQueueFlush) {
-          mqRequeueFront(draft, selectedModeIdArg ?? null)
+        if (queueItemId) {
+          mqFinishSteering(queueItemId, false)
         } else {
           mqEnqueue(draft, selectedModeIdArg ?? null)
         }
       }
 
-      // Any OTHER send failure (413, image-hydration failure, network drop):
-      // the lifecycle hook already toasts the error; here we roll back the
-      // optimistic user turn so the failed prompt isn't displayed as though
-      // it were sent — and, via REMOVE_OPTIMISTIC_TURN's settle-to-idle, the
-      // conversation drops out of `awaiting_persist` so queue auto-flush
-      // isn't blocked forever. A flush-origin draft is put back at the front
-      // with `flushBlocked` so it stays visible above the composer (the user
-      // can edit to retry) instead of vanishing, without retrying — and
-      // toasting — forever. A direct send is not re-queued: the composer
-      // still holds nothing, but repeating a deterministic failure in a loop
-      // is worse; the toast is the recovery signal.
+      // An interrupted request may already have reached the agent. Retain the
+      // original queued draft for manual review and undo the optimistic bubble.
       const onSendFailed = () => {
+        onSendPendingChange(-1)
         if (firstPrompt) {
           restoreFirstPrompt()
           return
         }
         removeOptimisticTurn(effectiveConversationId, optimisticTurn.id)
-        if (fromQueueFlush) {
-          mqRequeueFront(draft, selectedModeIdArg ?? null, {
-            flushBlocked: true,
-          })
+        if (queueItemId) {
+          mqFinishSteering(queueItemId, false, { flushBlocked: true })
         }
-      }
-
-      // Pin the tab if it was a temporary preview (single-click opened)
-      if (ownTab && !ownTab.isPinned) {
-        pinTab(tabId)
       }
 
       if (persistedId) {
@@ -1326,7 +1365,7 @@ const ConversationTabView = memo(function ConversationTabView({
           onSendFailed,
           onSent,
         })
-        return
+        return true as const
       }
 
       // New-tab path: create the DB row first, then send with the new id
@@ -1373,6 +1412,7 @@ const ConversationTabView = memo(function ConversationTabView({
             ))
           const sendFolderId = chat?.folderId ?? folderId
           recoveryConversationId = newConversationId
+          const queueBound = mqBind(newConversationId)
           dbConvIdRef.current = newConversationId
           moveMessageInputDraft(
             buildNewConversationDraftStorageKey(tabId),
@@ -1396,9 +1436,11 @@ const ConversationTabView = memo(function ConversationTabView({
             )
           }
           refreshConversations()
-          if (!mountedRef.current) {
+          if ((queueItemId && !(await queueBound)) || !mountedRef.current) {
+            onSendPendingChange(-1)
             restoreFirstPrompt()
-            setPendingCleanup(effectiveConversationId, true)
+            if (!mountedRef.current)
+              setPendingCleanup(effectiveConversationId, true)
             return
           }
 
@@ -1414,6 +1456,7 @@ const ConversationTabView = memo(function ConversationTabView({
             onSent,
           })
         } catch (e) {
+          onSendPendingChange(-1)
           console.error("[ConversationTabView] create conversation:", e)
           restoreFirstPrompt()
           if (mountedRef.current) {
@@ -1424,14 +1467,16 @@ const ConversationTabView = memo(function ConversationTabView({
           setCreatingConversation(false)
         }
       })()
+      return true as const
     },
     [
       appendOptimisticTurn,
       removeOptimisticTurn,
       mqEnqueue,
-      mqRequeueFront,
       mqGetQueueLength,
-      mqRemove,
+      mqFinishSteering,
+      mqBind,
+      mqReady,
       bindConversationTab,
       canAutoConnect,
       connectionReady,
@@ -1443,7 +1488,7 @@ const ConversationTabView = memo(function ConversationTabView({
       folderId,
       hasPersistedConversation,
       lifecycleSend,
-      pinTab,
+      onSendPendingChange,
       refreshConversations,
       selectedAgent,
       setDbConversationId,
@@ -1726,23 +1771,39 @@ const ConversationTabView = memo(function ConversationTabView({
     return item?.draft.blocks ?? null
   }, [mqEditingItemId, msgQueue])
 
+  const queueEditTransfer = useRef<{
+    id: string
+    content: ComposerInjectContent
+  } | null>(null)
   const handleQueueEdit = useCallback(
-    (id: string) => {
-      // Pull the item out of the queue into the composer. Leaving it in the
-      // list while its text is already in the input duplicates the same draft
-      // and makes the waiting-to-send bar meaningless. `remove` is atomic
-      // against the live queue so a same-tick auto-flush cannot both send the
-      // item and restore it here.
-      const item = mqRemove(id)
+    async (id: string) => {
+      if (!mqBeginSteering(id, true)) return
+      const item = await mqConfirmDelivery(id, true, true)
       if (!item) return
+      if (!mountedRef.current) {
+        mqFinishSteering(id, false, { flushBlocked: true })
+        return
+      }
       mqCancelEditing()
-      setComposerInject({
+      const content: ComposerInjectContent = {
         text: item.draft.displayText,
         blocks: item.draft.blocks,
         mode: "replace",
-      })
+      }
+      queueEditTransfer.current = { id, content }
+      setComposerInject(content)
     },
-    [mqCancelEditing, mqRemove]
+    [mqBeginSteering, mqConfirmDelivery, mqFinishSteering, mqCancelEditing]
+  )
+  useEffect(
+    () => () => {
+      const transfer = queueEditTransfer.current
+      if (transfer) {
+        queueEditTransfer.current = null
+        mqFinishSteering(transfer.id, false, { flushBlocked: true })
+      }
+    },
+    [mqFinishSteering]
   )
 
   const handleQueueCancelEdit = useCallback(() => {
@@ -1758,16 +1819,24 @@ const ConversationTabView = memo(function ConversationTabView({
     [mqEditingItemId, mqUpdateItem]
   )
 
-  const showDraftHeader = !hasPersistedConversation && !hasSentMessage
-  const isWelcomeMode = showDraftHeader
+  const showDraftHeader = !hasPersistedConversation
+  const isWelcomeMode =
+    showDraftHeader && !hasSentMessage && transcriptQueue.length === 0
 
   const handleQuickAction = useCallback((payload: ComposerInjectContent) => {
     setComposerInject(payload)
   }, [])
 
   const handleComposerInjectConsumed = useCallback(() => {
+    const transfer = queueEditTransfer.current
+    if (transfer) {
+      queueEditTransfer.current = null
+      mqFinishSteering(transfer.id, transfer.content === composerInject, {
+        flushBlocked: true,
+      })
+    }
     setComposerInject(null)
-  }, [])
+  }, [composerInject, mqFinishSteering])
 
   const handleFollowupSelection = useCallback((prompt: string) => {
     setComposerInject({ text: prompt, mode: "append" })
@@ -2166,6 +2235,26 @@ const ConversationTabView = memo(function ConversationTabView({
           }
           isActive={isActive}
           sendSignal={sendSignal}
+          pendingSubmissions={
+            transcriptQueue.length
+              ? {
+                  queue: transcriptQueue,
+                  waiting: waitingForConnection,
+                  failed:
+                    composerConnStatus === "error" ||
+                    composerConnStatus === "disconnected" ||
+                    !!conn.error ||
+                    !!composerBlockedMessage,
+                  onReconnect: handleQueueReconnect,
+                  onEdit: handleQueueEdit,
+                  onDelete: mqRemove,
+                  onReorder: reorderVisibleQueue,
+                  saveStatus: queueSaveStatus,
+                  steering: mqSteeringItemId !== null,
+                  editingItemId: mqEditingItemId,
+                }
+              : undefined
+          }
           detailLoading={detailLoading}
           detailError={detailError}
           acpLoadError={acpLoadError}
@@ -2243,16 +2332,23 @@ const ConversationTabView = memo(function ConversationTabView({
     feedback.channel === "native" &&
     connStatus === "prompting"
 
+  const steerTurn = canSteerQueue
+    ? JSON.stringify([conn.connectionId, conn.pendingUserMessage?.messageId])
+    : null
+  const steerTurnRef = useRef(steerTurn)
+  steerTurnRef.current = steerTurn
   const handleQueueSteer = useCallback(
     async (id: string) => {
       if (!canSteerQueue) return
       // Claim from the authoritative queue before awaiting. The lightweight tab
       // owns this claim, so remounting its heavy view cannot auto-send it twice.
-      const item = mqBeginSteering(id)
+      if (!mqBeginSteering(id)) return
+      const item = await mqConfirmDelivery(id, true)
       if (!item) return
       let delivered = false
       let flushBlocked = false
       try {
+        if (!mountedRef.current || steerTurn !== steerTurnRef.current) return
         const payload = buildSteerPayload(item.draft)
         if (!payload || item.draft.blocks.length === 0) return
         // Always transmit the complete original blocks, including plain text.
@@ -2274,7 +2370,15 @@ const ConversationTabView = memo(function ConversationTabView({
         mqFinishSteering(id, delivered, { flushBlocked })
       }
     },
-    [canSteerQueue, mqBeginSteering, mqFinishSteering, feedbackSteer, tCmp]
+    [
+      canSteerQueue,
+      steerTurn,
+      mqBeginSteering,
+      mqConfirmDelivery,
+      mqFinishSteering,
+      feedbackSteer,
+      tCmp,
+    ]
   )
 
   return (
@@ -2335,7 +2439,7 @@ const ConversationTabView = memo(function ConversationTabView({
       modeLoading={modeLoading}
       configOptionsLoading={
         configOptionsLoading ||
-        (configOptionsReadOnly && !historicalConfigPreview)
+        (configOptionsReadOnly && !effectiveConfigOptions)
       }
       configOptionsReadOnly={configOptionsReadOnly}
       selectorsLoading={selectorsLoading}
@@ -2369,14 +2473,11 @@ const ConversationTabView = memo(function ConversationTabView({
       onAddFeedback={feedback.featureEnabled ? feedback.openDialog : undefined}
       feedbackAddDisabled={!feedback.canSubmit}
       isActive={isActive}
-      queue={msgQueue}
-      onEnqueue={
-        canAutoConnect || awaitingHistoricalSessionId
-          ? handleEnqueue
-          : undefined
-      }
+      queue={composerQueue}
+      queueSaveStatus={queueSaveStatus}
+      onEnqueue={canQueueSubmission ? handleEnqueue : undefined}
       onReconnect={handleQueueReconnect}
-      onQueueReorder={mqReorder}
+      onQueueReorder={reorderVisibleQueue}
       onQueueEdit={handleQueueEdit}
       onQueueDelete={mqRemove}
       onQueueSteer={canSteerQueue ? handleQueueSteer : undefined}
@@ -2466,7 +2567,7 @@ const ConversationTabView = memo(function ConversationTabView({
                 modeLoading={modeLoading}
                 configOptionsLoading={
                   configOptionsLoading ||
-                  (configOptionsReadOnly && !historicalConfigPreview)
+                  (configOptionsReadOnly && !effectiveConfigOptions)
                 }
                 configOptionsReadOnly={configOptionsReadOnly}
                 selectorsLoading={selectorsLoading}
@@ -2481,15 +2582,13 @@ const ConversationTabView = memo(function ConversationTabView({
                 attachmentTabId={tabId}
                 draftStorageKey={draftStorageKey}
                 isActive={isActive}
-                queue={msgQueue}
-                onEnqueue={
-                  canAutoConnect || awaitingHistoricalSessionId
-                    ? handleEnqueue
-                    : undefined
-                }
+                queue={composerQueue}
+                queueSaveStatus={queueSaveStatus}
+                queueSteering={mqSteeringItemId !== null}
+                onEnqueue={canQueueSubmission ? handleEnqueue : undefined}
                 onReconnect={handleQueueReconnect}
                 connectionError={conn.error ?? composerBlockedMessage}
-                onQueueReorder={mqReorder}
+                onQueueReorder={reorderVisibleQueue}
                 onQueueEdit={handleQueueEdit}
                 onQueueDelete={mqRemove}
                 onAddFeedback={
@@ -2569,37 +2668,80 @@ const ConversationTabView = memo(function ConversationTabView({
 
 interface LazyConversationTabViewProps extends Omit<
   ConversationTabViewProps,
-  "messageQueue"
+  "messageQueue" | "onSendPendingChange"
 > {
+  conversationStatus?: string
   visible: boolean
 }
 
 /**
- * Background tabs keep their tab metadata and persisted transcript but do not
- * retain the heavy conversation React tree while idle. A recent owner can keep
- * its lightweight ACP process warm independently; busy/pending work stays
- * mounted, and viewer surfaces detach/remount without owning the process.
+ * Keep the same transcript mounted through running, unread completion, and
+ * the grace period after leaving. An expired UI can release its owner to
+ * the ordinary warm pool independently.
  */
 const LazyConversationTabView = memo(function LazyConversationTabView({
   visible,
+  conversationStatus,
   ...props
 }: LazyConversationTabViewProps) {
   // Own the queue outside the virtualized transcript so idle unmounts cannot
   // discard drafts (including failed sends that return after unmount).
-  const messageQueue = useMessageQueue()
+  const hostHidden = useOverlayHostHidden()
+  const onScreen = visible && !hostHidden
+  const messageQueue = useMessageQueue(
+    props.tabId,
+    props.conversationId,
+    visible
+  )
+  const [pendingSends, setPendingSends] = useState(0)
+  const onSendPendingChange = useCallback((delta: number) => {
+    setPendingSends((count) => count + delta)
+  }, [])
   const conn = useConnection(props.tabId)
-  const retention = getConversationTabRetention({
-    visible,
+  const work = getConversationTabRetention({
+    visible: false,
     hasQueuedMessages: messageQueue.queue.length > 0,
     status: conn.status,
     isViewer: conn.isViewer,
-    backgroundOutstanding: conn.backgroundOutstanding,
+    backgroundOutstanding: conn.backgroundOutstanding + pendingSends,
     hasPendingInteraction:
       conn.pendingPermission != null ||
       conn.pendingQuestion != null ||
       conn.pendingAskQuestion != null ||
       conn.pendingPlanApproval != null,
   })
+  const unread = useConversationUnreadStore(
+    (state) =>
+      props.conversationId != null && state.unreadIds.has(props.conversationId)
+  )
+  const persistent = props.conversationId != null
+  const protectedNow =
+    work.mounted ||
+    (onScreen && persistent) ||
+    isProtectedConversation(conversationStatus, unread)
+  // A prompt can still be creating its database row when a user navigates away.
+  useLayoutEffect(() => {
+    setPaneWorking(props.tabId, work.mounted)
+  }, [props.tabId, work.mounted])
+  useLayoutEffect(
+    () => () => {
+      if (
+        !isReparentUnmount(useTabStore.getState(), props.tabId, props.groupId)
+      ) {
+        setPaneWorking(props.tabId, false)
+      }
+    },
+    [props.tabId, props.groupId]
+  )
+  const retained = useConversationRetention(
+    props.tabId,
+    persistent,
+    protectedNow
+  )
+  const retention = {
+    ...work,
+    mounted: (persistent ? onScreen : visible) || retained,
+  }
   const [idleOwnerVirtualized, setIdleOwnerVirtualized] = useState(false)
   const needsIdleOwnerHandoff = retention.preserveOwnedConnectionOnUnmount
   useEffect(() => {
@@ -2619,6 +2761,7 @@ const LazyConversationTabView = memo(function LazyConversationTabView({
     <ConversationTabView
       {...props}
       messageQueue={messageQueue}
+      onSendPendingChange={onSendPendingChange}
       preserveIdleOwnerOnUnmount={needsIdleOwnerHandoff}
     />
   )
@@ -2646,18 +2789,12 @@ export function ConversationDetailPanel() {
   const groupLayout = useTabStore((s) => s.groupLayout)
   const groupOf = useTabStore((s) => s.groupOf)
   const groupSelection = useTabStore((s) => s.groupSelection)
-  const tileByGroup = useTabStore((s) => s.tileByGroup)
   // Narrow: only the drop-TARGET group id (for the shell highlight ring) — the
   // per-frame x/y writes during a drag never re-render the panel.
   const dragOverGroupId = useTabStore((s) => s.tabDrag?.overGroupId ?? null)
   const dragDirection = useTabStore((s) => s.tabDrag?.direction ?? null)
-  const {
-    openNewConversationTab,
-    closePane,
-    switchTab,
-    resizeGroupSplit,
-    onPreviewTabReplaced,
-  } = useTabActions()
+  const { openNewConversationTab, closePane, switchTab, resizeGroupSplit } =
+    useTabActions()
   const collapseSidebarOnNavigate = useCollapseSidebarOnNavigate()
   const newConversation = useMemo(() => {
     const activeTab = tabs.find((tab) => tab.id === activeTabId)
@@ -2666,20 +2803,11 @@ export function ConversationDetailPanel() {
     if (!workingDir) return null
     return { workingDir, folderId: activeTab.folderId }
   }, [tabs, activeTabId, folder?.path])
-  const { releaseSurface } = useAcpActions()
   const { addTask, updateTask } = useTaskContext()
   const [reloadByTabId, setReloadByTabId] = useState<Record<string, number>>({})
   const [detailsOpen, setDetailsOpen] = useState(false)
 
   const exportLabels = useExportLabels()
-
-  // Preview replacement also releases a surface that may already have shed
-  // its heavy UI. Retain the owned session under the same bounded warm budget.
-  useEffect(() => {
-    return onPreviewTabReplaced((replacedTabId) => {
-      releaseSurface(replacedTabId).catch(() => {})
-    })
-  }, [onPreviewTabReplaced, releaseSurface])
 
   // Background turn_complete handler: for conversations not open in tabs.
   // Subscribes via the context's primary `acp://event` listener (single
@@ -2933,36 +3061,7 @@ export function ConversationDetailPanel() {
     return byGroup
   }, [tabs, groupOf, groupLayout, orderedGroupIds])
 
-  const tileTabRefs = useRef<Map<string, HTMLDivElement | null>>(new Map())
   const groupContainerRef = useRef<HTMLDivElement | null>(null)
-
-  // Scroll each TILED group's selected tab into view when the selection (or
-  // the group's tiled-ness) changes — the signature string keeps the effect
-  // from refiring on unrelated tab updates.
-  const tiledSelectionKey = useMemo(
-    () =>
-      orderedGroupIds
-        .filter(
-          (groupId) =>
-            !isMobile &&
-            tileByGroup[groupId] &&
-            (tabsByGroup.get(groupId)?.length ?? 0) > 1 &&
-            groupSelection[groupId] != null
-        )
-        .map((groupId) => groupSelection[groupId])
-        .join("|"),
-    [orderedGroupIds, tileByGroup, tabsByGroup, groupSelection, isMobile]
-  )
-  useEffect(() => {
-    if (!tiledSelectionKey) return
-    for (const selectedId of tiledSelectionKey.split("|")) {
-      tileTabRefs.current.get(selectedId)?.scrollIntoView({
-        behavior: "smooth",
-        inline: "center",
-        block: "nearest",
-      })
-    }
-  }, [tiledSelectionKey])
 
   // Safety valve: if the dragged tab vanishes mid-drag (a remote snapshot
   // closing it), the drag-end callback on its unmounted item never fires —
@@ -2978,22 +3077,17 @@ export function ConversationDetailPanel() {
     return null
   }
 
-  const renderTabWrapper = (
-    tab: (typeof tabs)[number],
-    indexInGroup: number,
-    groupId: string,
-    canTileG: boolean
-  ) => {
+  const renderTabWrapper = (tab: (typeof tabs)[number], groupId: string) => {
     const active = tab.id === activeTabId
     // Mobile is a single-pane navigator even when a desktop folder split is
     // persisted. Only the actual active tab may paint there; per-group
     // selections are kept solely so the desktop split can be restored.
-    const visible = isMobile
-      ? active
-      : canTileG || tab.id === groupSelection[groupId]
+    const visible = isMobile ? active : tab.id === groupSelection[groupId]
+    if (!visible && !isPaneRetained(tab.id)) return null
     const folderPath = allFolders.find((f) => f.id === tab.folderId)?.path
     const view = (
       <LazyConversationTabView
+        conversationStatus={tab.status}
         tabId={tab.id}
         conversationId={tab.conversationId}
         agentType={tab.agentType}
@@ -3007,29 +3101,16 @@ export function ConversationDetailPanel() {
     return (
       <div
         key={tab.id}
-        ref={(el) => {
-          if (el) {
-            tileTabRefs.current.set(tab.id, el)
-          } else {
-            tileTabRefs.current.delete(tab.id)
-          }
-        }}
-        data-tile-scroll-item=""
-        className={cn(
-          canTileG
-            ? cn(
-                "relative h-full min-w-[24rem] flex-1 overflow-hidden",
-                indexInGroup > 0 && "border-l border-border/50"
-              )
-            : visible
-              ? "relative h-full"
-              : "conversation-tab-hidden absolute inset-0 invisible pointer-events-none"
-        )}
+        className={
+          visible
+            ? "relative h-full"
+            : "conversation-tab-hidden absolute inset-0 invisible pointer-events-none"
+        }
         onPointerDownCapture={
           visible && !active ? () => switchTab(tab.id) : undefined
         }
       >
-        {visible && (showSplitLayout || canTileG) && active && (
+        {visible && showSplitLayout && active && (
           <span className="sr-only">{t("activeConversationIndicator")}</span>
         )}
         {/* A backgrounded tab is kept mounted and merely hidden (its session is
@@ -3037,7 +3118,7 @@ export function ConversationDetailPanel() {
             body — so without this it went on painting over whichever tab the
             user switched to. The flag is additive, so a visible tab inside a
             covered workspace stays hidden. */}
-        <OverlayHostHiddenProvider hidden={!canTileG && !visible}>
+        <OverlayHostHiddenProvider hidden={!visible}>
           {view}
         </OverlayHostHiddenProvider>
       </div>
@@ -3051,7 +3132,6 @@ export function ConversationDetailPanel() {
     if (!rect) return null
     const groupTabs = tabsByGroup.get(groupId) ?? []
     const mobileGroupActive = groupTabs.some((tab) => tab.id === activeTabId)
-    const canTileG = !isMobile && !!tileByGroup[groupId] && groupTabs.length > 1
     // Only outer top-edge headers inherit the window-control clearance.
     const touchesTop = rect.y <= GROUP_EDGE_EPSILON
     const touchesLeft = touchesTop && rect.x <= GROUP_EDGE_EPSILON
@@ -3123,18 +3203,7 @@ export function ConversationDetailPanel() {
           </div>
         )}
         <div className="relative min-h-0 flex-1 overflow-hidden">
-          <TileScrollContainer canTile={canTileG}>
-            <div
-              className={cn(
-                "relative h-full",
-                canTileG && "flex min-w-full flex-row"
-              )}
-            >
-              {groupTabs.map((tab, indexInGroup) =>
-                renderTabWrapper(tab, indexInGroup, groupId, canTileG)
-              )}
-            </div>
-          </TileScrollContainer>
+          {groupTabs.map((tab) => renderTabWrapper(tab, groupId))}
           {/* Drop-target cue while a tab from another group hovers here. */}
           {dragOverGroupId === groupId && (
             <div
@@ -3159,12 +3228,6 @@ export function ConversationDetailPanel() {
     )
   }
 
-  // While UNSPLIT, a single header sits fixed above the horizontally-scrolling
-  // tile row, so it never scrolls on the x-axis when conversations are tiled.
-  // It reflects the ACTIVE conversation (title + owning folder). On mobile
-  // there's no tile row — it's simply the sole conversation's header. While
-  // SPLIT, every group shell renders its own title header, so the global one
-  // steps aside. Conversation tab bars are never rendered.
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? null
   const activeTabFolder = activeTab
     ? allFolders.find((f) => f.id === activeTab.folderId)
@@ -3176,15 +3239,6 @@ export function ConversationDetailPanel() {
         {!showSplitLayout && activeTab && (
           <ConversationDetailHeader
             tabId={activeTab.id}
-            selectionActive={
-              !isMobile &&
-              orderedGroupIds.some(
-                (id) =>
-                  tileByGroup[id] && (tabsByGroup.get(id)?.length ?? 0) > 1
-              )
-                ? true
-                : undefined
-            }
             conversationId={activeTab.conversationId}
             runtimeConversationId={activeTab.runtimeConversationId ?? null}
             folderId={activeTab.folderId}

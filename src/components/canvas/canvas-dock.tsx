@@ -540,7 +540,7 @@ function CardActions({
       )}
       <DockButton
         label={t("openInWorkspace")}
-        onClick={() => openConversation(conversation, true)}
+        onClick={() => openConversation(conversation)}
       >
         <ExternalLink className="size-4" />
       </DockButton>

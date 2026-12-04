@@ -501,16 +501,6 @@ export interface CreateChatDirResult {
   path: string
 }
 
-export interface OpenedTab {
-  id: number
-  folder_id: number
-  conversation_id: number | null
-  agent_type: AgentType
-  position: number
-  is_active: boolean
-  is_pinned: boolean
-}
-
 export interface DbConversationSummary {
   hide_from_conversation_list?: boolean
   id: number
@@ -595,37 +585,6 @@ export const FEEDBACK_SETTINGS_CHANGED_EVENT = "feedback-settings://changed"
  *  menu are different windows, so every other window converges on this backend
  *  broadcast. Mirrors the Rust `UI_PREFERENCES_CHANGED_EVENT`. */
 export const UI_PREFERENCES_CHANGED_EVENT = "ui-preferences://changed"
-
-/** Payload for the global `tabs://changed` side-channel that keeps every
- *  client's open-tab set in sync across desktop + browsers. Mirrors the Rust
- *  `TabsChanged` struct. The full conversation-bound tab set is sent as a
- *  snapshot (idempotent apply); `is_active` marks the focused tab, which is
- *  mirrored across clients. `origin` is echoed so the originator ignores its
- *  own broadcast; the sentinel `"server"` marks cascade changes every client
- *  applies. */
-export interface TabsChanged {
-  version: number
-  origin: string
-  tabs: OpenedTab[]
-}
-
-export const TABS_CHANGED_EVENT = "tabs://changed"
-
-/** Response of `list_opened_tabs`: the persisted set + current workspace tab
- *  version (clients seed their compare-and-set / echo logic from it). */
-export interface OpenedTabsSnapshot {
-  items: OpenedTab[]
-  version: number
-}
-
-/** Response of the `save_opened_tabs` compare-and-set. When `accepted` is false
- *  the save was stale (another client won) and `tabs` is the current truth to
- *  reconcile against. */
-export interface SaveTabsOutcome {
-  accepted: boolean
-  version: number
-  tabs: OpenedTab[]
-}
 
 export interface ImportResult {
   imported: number

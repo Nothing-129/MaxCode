@@ -1,3 +1,5 @@
+import { useConversationRuntimeStore } from "@/stores/conversation-runtime-store"
+import { retainedPaneKeys } from "@/lib/conversation-tab-retention"
 import {
   capturePaneDraft,
   readPaneDraftArchive,
@@ -9,11 +11,7 @@ import { create } from "zustand"
 import { useShallow } from "zustand/react/shallow"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { registerBackendScopedStoreReset } from "@/stores/backend-scoped-store-reset"
-import {
-  getFolderConversation,
-  listOpenedTabs,
-  saveOpenedTabs,
-} from "@/lib/api"
+import { getFolderConversation } from "@/lib/api"
 import { resolveDefaultAgent } from "@/lib/resolve-default-agent"
 import {
   CHAT_AGENT_MEMORY_SCOPE,
@@ -32,7 +30,6 @@ import {
   resizeSplitAt,
   singleGroupLayout,
   splitGroup,
-  toggleOrientation,
   type LayoutNode,
   type SplitDirection,
 } from "@/lib/tab-group-layout"
@@ -56,8 +53,6 @@ import type {
   ConversationChange,
   ConversationStatus,
   DbConversationSummary,
-  OpenedTab,
-  TabsChanged,
 } from "@/lib/types"
 
 /**
@@ -69,8 +64,7 @@ import type {
  * `useTabStore(selector)` / `useTabActions()`.
  *
  * The store owns all state, the cross-derive-stable `tabs` derivation, and every
- * mutation + orchestration action (hydration, debounced CAS save, cross-client
- * `tabs://changed` apply, sub-session summary seeding, provisional-agent
+ * mutation + orchestration action (local layout restoration, summary seeding, provisional-agent
  * correction, post-hydration recovery). `TabRuntimeEffects` (in
  * `contexts/tab-context.tsx`) is a thin component that injects the React-land
  * dependencies (i18n labels, `activateConversationPane`, `acpDisconnect`, the
@@ -89,7 +83,6 @@ export interface TabItemInternal {
   runtimeConversationId?: number
   agentType: AgentType
   title: string
-  isPinned: boolean
   workingDir?: string
   status?: ConversationStatus
   /**
@@ -98,7 +91,7 @@ export interface TabItemInternal {
    * from a stale localStorage seed or the AGENT_DISPLAY_ORDER fallback;
    * cleared by `confirmDraftAgent` (user click), `bindConversationTab`
    * (draft → real conversation), or the correction effect (fresh agent
-   * list arrives). **Not persisted** to opened_tabs — hydrated drafts
+   * list arrives). Restored drafts
    * default to false and are re-evaluated only when their agent_type is
    * no longer in the fresh sorted list (the `!sortedAvailableAgents.
    * includes(...)` branch of correction). Internal-only: no UI component
@@ -110,9 +103,7 @@ export interface TabItemInternal {
    * Marks a draft tab as "chat mode" (folderless). Set by `openChatModeTab`,
    * cleared implicitly once the draft binds to a real conversation (whose hidden
    * hidden chat folder then drives chat-mode chrome via `useIsActiveChatMode`).
-   * **Internal-only and never persisted** — drafts (`conversationId == null`) are
-   * not written to opened_tabs, so this flag only ever lives in memory for the
-   * pre-send draft. While set, the draft has no resolvable folder, so the
+   * Saved locally with the pre-send draft. While set, the draft has no resolvable folder, so the
    * composer hides the branch picker and shows the "no-folder" chip.
    */
   isChat?: boolean
@@ -170,22 +161,18 @@ export interface TabStoreState {
   restorePaneDraft: (draftId?: string) => boolean
   rawTabs: TabItemInternal[]
   activeTabId: string | null
-  previewReplacedTabIds: string[]
   draftRetargetRequests: DraftRetargetRequest[]
   tabsHydrated: boolean
   /**
    * IDEA-style split groups (device-local, like tile mode). `groupLayout` is
    * the splitter tree (leaves = groups); `groupOf` maps tab id → group id
    * (missing = first leaf); `groupSelection` is each group's selected tab
-   * (the visible one in non-tiled mode); `tileByGroup` is the per-group tile
-   * flag. Group state never enters the synced `opened_tabs` payload — it is
-   * persisted to localStorage by `persistGroupState` and re-keyed to
+   * (one per pane). The layout and selections are persisted to localStorage by `persistGroupState` and re-keyed to
    * canonical tab ids there so it survives restarts.
    */
   groupLayout: LayoutNode
   groupOf: Record<string, string>
   groupSelection: Record<string, string>
-  tileByGroup: Record<string, boolean>
   /** Folder affinity for a split leaf. Positive values bind a concrete folder;
    *  `OTHER_FOLDER_ZONE_ID` is the trailing catch-all zone. Device-local and
    *  persisted with the split layout. */
@@ -218,21 +205,18 @@ export interface TabStoreState {
   reseedTick: number
   /** Bumped from a save's resolution to re-run the save effect when the local
    *  set moved while the save was in flight. */
-  saveReconcileTick: number
 
   // ── Mutations ──────────────────────────────────────────────────────────────
   openTab: (
     folderId: number,
     conversationId: number,
     agentType: AgentType,
-    pin?: boolean,
     title?: string
   ) => boolean
   /**
    * `recordForReopen: false` closes without offering the tab to
    * `reopen_last_closed_tab`. Pass it whenever the tab is going away because
-   * its conversation no longer exists — resurrecting it would mint a tab (and
-   * an `opened_tabs` row) pointing at a deleted conversation.
+   * its conversation no longer exists — it cannot be reopened.
    */
   closeTab: (tabId: string, options?: { recordForReopen?: boolean }) => void
   openDraftAfterConversationDelete: (
@@ -244,12 +228,8 @@ export interface TabStoreState {
     conversationId: number,
     agentType: AgentType
   ) => void
-  closeOtherTabs: (tabId: string) => void
-  closeAllTabs: () => void
   closeTabsByFolder: (folderId: number) => void
   switchTab: (tabId: string) => void
-  pinTab: (tabId: string) => void
-  toggleGroupTile: (groupId: string) => void
   splitTab: (
     tabId: string,
     direction: SplitDirection,
@@ -273,22 +253,9 @@ export interface TabStoreState {
     workingDir: string,
     side: "left" | "right"
   ) => OpenedDraftTarget | null
-  moveTabToGroup: (
-    tabId: string,
-    targetGroupId: string,
-    opts?: {
-      /** Position within the target group (clamped). Omitted = keep the tab's
-       *  global rawTabs slot (menu moves — no reorder, no synced save). */
-      index?: number
-    }
-  ) => void
   updateTabDrag: (drag: NonNullable<TabStoreState["tabDrag"]>) => void
   endTabDrag: () => void
-  toggleGroupOrientation: (groupId: string) => void
-  dissolveGroup: (groupId: string) => void
   closeGroup: (groupId: string) => void
-  unsplitAll: () => void
-  reorderGroupTabs: (groupId: string, orderedTabs: TabItem[]) => void
   resizeGroupSplit: (
     splitId: string,
     handleIndex: number,
@@ -340,22 +307,14 @@ export interface TabStoreState {
     tabId: string,
     runtimeConversationId: number
   ) => void
-  reorderTabs: (reorderedTabs: TabItem[]) => void
-  consumeRemoteActivation: () => boolean
-  onPreviewTabReplaced: (callback: (tabId: string) => void) => () => void
 
   // ── Orchestration (driven by TabRuntimeEffects) ──────────────────────────────
-  hydrate: () => () => void
-  runSaveEffect: () => void
-  clearSaveTimer: () => void
+  hydrate: () => void
   reconcileChildSummaries: () => void
   handleChildConversationChange: (change: ConversationChange) => void
   handleChildReconnect: () => void
-  handleTabsChanged: (change: TabsChanged) => void
-  refetchTabs: () => Promise<void>
   correctDraftAgents: () => void
   recoverActiveContext: () => void
-  consumePreviewReplaced: () => void
   consumeDraftRetargets: () => void
   syncActiveFolderId: () => void
   persistLastActiveContext: () => void
@@ -370,16 +329,9 @@ export interface TabStoreState {
 }
 
 /** Legacy pre-groups tile flag — read once as the first group's default. */
-const TILE_MODE_STORAGE_KEY = "workspace:tile-mode"
 /** Device-local split-group state (layout tree, assignments, selection, tile
  *  flags), keyed by canonical tab ids. See `persistGroupState`. */
 const TAB_GROUPS_STORAGE_KEY = "workspace:tab-groups:v1"
-
-/** Per-window/session identity stamped on every tab save and echoed back on
- *  `tabs://changed`, so this client ignores its own broadcast (echo
- *  suppression). Regenerated each load — it identifies the window for echo
- *  suppression, not the user, so nothing about it needs to persist. */
-const TAB_ORIGIN = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 
 // ── React-land dependencies, injected by TabRuntimeEffects ─────────────────────
 // Kept out of the reactive store state so updating them never notifies
@@ -408,32 +360,6 @@ function defaultRuntime(): TabRuntime {
 
 let runtime: TabRuntime = defaultRuntime()
 
-// ── Cross-client / coordination state (non-reactive; see original TabProvider) ──
-// `version` — last workspace tab version this client observed/applied; every
-//   save sends it as the CAS `expected_version`.
-// `applyingRemote` — one-shot guard so applying a remote snapshot does not echo
-//   back as a save.
-// `pendingRemote` — a remote change that beat hydration; applied once hydrated.
-// `lastSavedPayload` — JSON of the last persisted payload; draft-only changes
-//   match it and skip the save.
-let version = 0
-let applyingRemote = false
-let remoteActivationPending = false
-let pendingRemote: TabsChanged | null = null
-let lastSavedPayload: string | null = null
-let saveTimer: ReturnType<typeof setTimeout> | null = null
-// Conversation tabs the SERVER is known to hold, as of the last snapshot this
-// client read, applied, or successfully saved. It is the common ancestor of the
-// three-way merge in `applyRemoteSnapshot`: without it, "absent from the
-// snapshot" is ambiguous — a tab another client closed and a tab this client
-// just opened look identical, and adopting the snapshot wholesale silently
-// discards the second. That is not hypothetical: a server-side invalidation
-// bumps the tab version WITHOUT broadcasting when it removes no row (see
-// `delete_conversation_tabs_and_bump`), so a client can sit on a stale version
-// indefinitely and have its next save rejected — which used to erase whatever
-// tab that save was carrying, most visibly the draft that had just bound to a
-// freshly-sent conversation.
-let serverKnownTabKeys = new Set<string>()
 // Last JSON written to TAB_GROUPS_STORAGE_KEY (no-op gate), plus the trailing
 // debounce used while a split divider is being dragged.
 let lastGroupBlob: string | null = null
@@ -443,22 +369,15 @@ let groupPersistTimer: ReturnType<typeof setTimeout> | null = null
 // renderable state). Refreshed whenever `initialTabState()` runs.
 let pendingRestoreDrafts: PersistedDraft[] = []
 let pendingRestoreActiveTab: string | null = null
+const viewsWithWork = new Set<string>()
 let orphanDraftPruneRan = false
-// True once a tab snapshot has actually been read from the backend (hydration,
-// a refetch, or a remote change). Until then the open-tab set is UNKNOWN — a
-// failed `listOpenedTabs` leaves it empty — and treating that emptiness as truth
-// would prune every group assignment, collapse the layout, and write that ruin
-// over the good blob (destroying the user's remembered layout on a transient
-// backend hiccup). Both the invariant prune and the blob write wait for it; the
-// session self-heals the moment any snapshot lands.
-let tabsSnapshotLoaded = false
+
 const childSummaryInFlight = new Set<number>()
 const childSeedBuffer = new Map<
   number,
   { summary?: DbConversationSummary; status?: string; deleted?: boolean }
 >()
 let seedEpoch = 0
-const previewReplacedCallbacks = new Set<(tabId: string) => void>()
 let correctionRan = false
 let recoveryRan = false
 // Tracks the last `conversations` reference recomputeTabs derived against, so
@@ -475,27 +394,6 @@ function makeConversationTabId(
 
 function makeNewConversationTabId(): string {
   return `new-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-}
-
-/** Sync identity of a persisted tab — the canonical tab id, which is exactly the
- *  (folder, agent, conversation) triple the persisted row is keyed by. A bound
- *  draft keeps its volatile `new-*` id, so this is deliberately derived from the
- *  fields rather than read off `tab.id`. Drafts have no sync identity (they are
- *  device-local and never persisted) → `null`. */
-function tabSyncKey(tab: TabItemInternal): string | null {
-  if (tab.conversationId == null) return null
-  return makeConversationTabId(tab.folderId, tab.agentType, tab.conversationId)
-}
-
-function snapshotSyncKeys(items: OpenedTab[]): Set<string> {
-  const keys = new Set<string>()
-  for (const it of items) {
-    if (it.conversation_id == null) continue
-    keys.add(
-      makeConversationTabId(it.folder_id, it.agent_type, it.conversation_id)
-    )
-  }
-  return keys
 }
 
 function findTabIndexForConversation(
@@ -515,44 +413,6 @@ function findTabIndexForConversation(
   )
 }
 
-/**
- * `raw` with the tabs sitting at `slots` rearranged into the order a reorder
- * callback asked for, or `null` when that list is not a permutation of exactly
- * those slots (and so must be ignored).
- *
- * A reorder callback is a request to MOVE tabs, never a new tab set. The
- * distinction matters because `Reorder.Group` emits the order it has measured
- * since its own last render and then drops, by reference, whatever is missing
- * from its current `values` — so mid-drag it can legitimately hand back a list
- * that is short, repeats an id, or carries a tab object from an earlier derive.
- * Resolving every entry back to the live `rawTabs` item by id keeps a drag
- * unable to close a tab, resurrect a closed one, or write a stale copy of a
- * tab's fields over the current one (a draft that bound to a conversation
- * mid-drag would otherwise go back to being an unbound draft).
- */
-function permuteSlots(
-  raw: TabItemInternal[],
-  slots: number[],
-  orderedTabs: TabItem[]
-): TabItemInternal[] | null {
-  if (orderedTabs.length !== slots.length) return null
-  const slotIds = new Set(slots.map((i) => raw[i].id))
-  const seen = new Set<string>()
-  const ordered: TabItemInternal[] = []
-  for (const tab of orderedTabs) {
-    if (!slotIds.has(tab.id) || seen.has(tab.id)) return null
-    seen.add(tab.id)
-    const item = raw.find((t) => t.id === tab.id)
-    if (!item) return null
-    ordered.push(item)
-  }
-  const next = [...raw]
-  slots.forEach((slot, k) => {
-    next[slot] = ordered[k]
-  })
-  return next.every((tab, i) => tab === raw[i]) ? null : next
-}
-
 /** Field-wise equality for derived tab items. Backs the cross-derive reuse in
  *  the `tabs` derivation: an item whose every field matches the previous derive
  *  keeps its old reference, so downstream `Object.is` gates (consumers' memos)
@@ -567,34 +427,12 @@ function sameDerivedTab(a: TabItemInternal, b: TabItemInternal): boolean {
     a.runtimeConversationId === b.runtimeConversationId &&
     a.agentType === b.agentType &&
     a.title === b.title &&
-    a.isPinned === b.isPinned &&
     a.workingDir === b.workingDir &&
     a.status === b.status &&
     a.agentTypeProvisional === b.agentTypeProvisional &&
     a.isChat === b.isChat &&
     a.todoOrigins === b.todoOrigins
   )
-}
-
-/** Build the persisted (synced) tab payload: conversation-bound tabs only
- *  (drafts are device-local), `position` = display index, and `is_active` set on
- *  the focused tab for startup restoration. Used by both the save effect
- *  and remote-apply so their JSON is byte-identical for the no-op gate. */
-function buildPersistItems(
-  tabs: TabItemInternal[],
-  activeTabId: string | null
-): OpenedTab[] {
-  return tabs
-    .filter((tab) => tab.conversationId != null)
-    .map((tab, i) => ({
-      id: 0,
-      folder_id: tab.folderId,
-      conversation_id: tab.conversationId,
-      agent_type: tab.agentType,
-      position: i,
-      is_active: tab.id === activeTabId,
-      is_pinned: tab.isPinned,
-    }))
 }
 
 /** Resolve a tab's group: its assignment when it points at a live leaf, else
@@ -760,6 +598,7 @@ function reusableDraft(
   }
   const inGroup = (tab: TabItemInternal) =>
     tab.conversationId == null &&
+    !viewsWithWork.has(tab.id) &&
     !tab.todoOrigins?.length &&
     groupOfTab(st.groupOf, st.groupLayout, tab.id) === targetGroup
   return (
@@ -813,15 +652,6 @@ function sanitizeStringRecord(value: unknown): Record<string, string> {
   return out
 }
 
-function sanitizeBoolRecord(value: unknown): Record<string, boolean> {
-  const out: Record<string, boolean> = {}
-  if (typeof value !== "object" || value === null) return out
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof v === "boolean") out[k] = v
-  }
-  return out
-}
-
 function sanitizeNumberRecord(value: unknown): Record<string, number> {
   const out: Record<string, number> = {}
   if (typeof value !== "object" || value === null) return out
@@ -832,13 +662,7 @@ function sanitizeNumberRecord(value: unknown): Record<string, number> {
 }
 
 /**
- * A device-local draft tab as stored in the group blob. Drafts never reach
- * `opened_tabs` (the lazy-conversation invariant: no DB row before the first
- * send), so without this a split group holding only a draft — the common
- * "conversation | new conversation" layout — lost its member on restart and
- * `normalizeTree` collapsed the whole group.
- *
- * `index` is the draft's position in `rawTabs` at save time, so restoring
+ * A device-local draft. `index` is the draft's position in `rawTabs` at save time, so restoring
  * splices it back among the conversation tabs instead of appending. `agentType`
  * is written ONLY for an explicitly-chosen agent (`agentTypeProvisional` is
  * falsy) — persisting a provisional pick would launder a cold-start guess into
@@ -931,7 +755,6 @@ function readPersistedGroupState(): {
   groupLayout: LayoutNode
   groupOf: Record<string, string>
   groupSelection: Record<string, string>
-  tileByGroup: Record<string, boolean>
   groupFolder: Record<string, number>
 } {
   pendingRestoreDrafts = []
@@ -940,7 +763,6 @@ function readPersistedGroupState(): {
     groupLayout: singleGroupLayout() as LayoutNode,
     groupOf: {} as Record<string, string>,
     groupSelection: {} as Record<string, string>,
-    tileByGroup: {} as Record<string, boolean>,
     groupFolder: {} as Record<string, number>,
   })
   if (typeof window === "undefined") return fallback()
@@ -960,18 +782,13 @@ function readPersistedGroupState(): {
         const layout = parsed.layout
         return {
           groupLayout: layout,
-          groupOf: sanitizeStringRecord(parsed.assignments),
+          groupOf: {},
           groupSelection: sanitizeStringRecord(parsed.selection),
-          tileByGroup: sanitizeBoolRecord(parsed.tileByGroup),
           groupFolder: sanitizeNumberRecord(parsed.folderBindings),
         }
       }
     }
-    const seeded = fallback()
-    if (localStorage.getItem(TILE_MODE_STORAGE_KEY) === "true") {
-      seeded.tileByGroup[firstLeafId(seeded.groupLayout)] = true
-    }
-    return seeded
+    return fallback()
   } catch {
     return fallback()
   }
@@ -985,18 +802,13 @@ function readPersistedGroupState(): {
 function persistGroupState() {
   if (typeof window === "undefined") return
   const st = useTabStore.getState()
-  // Both gates matter: pre-hydration the state is transient, and after a FAILED
-  // hydration it is missing every conversation tab — writing either would
-  // replace the good blob with a collapsed layout.
-  if (!st.tabsHydrated || !tabsSnapshotLoaded) return
-  const assignments: Record<string, string> = {}
+  // Restore selections before overwriting a layout from an earlier visit.
+  if (!st.tabsHydrated) return
   const drafts: PersistedDraft[] = []
   st.rawTabs.forEach((tab, index) => {
     const group = groupOfTab(st.groupOf, st.groupLayout, tab.id)
+    if (st.groupSelection[group] !== tab.id) return
     if (tab.conversationId != null) {
-      assignments[
-        makeConversationTabId(tab.folderId, tab.agentType, tab.conversationId)
-      ] = group
       return
     }
     drafts.push({
@@ -1026,16 +838,17 @@ function persistGroupState() {
   const activeTab = st.rawTabs.find((t) => t.id === st.activeTabId)
   const blob = JSON.stringify({
     layout: st.groupLayout,
-    assignments,
     selection,
-    tileByGroup: st.tileByGroup,
     folderBindings: st.groupFolder,
     drafts,
-    // Keep device focus immediately, including before the server save fires.
-    activeTab: activeTab?.id ?? null,
-    // Retain the draft field for older clients.
-    activeDraft:
-      activeTab && activeTab.conversationId == null ? activeTab.id : null,
+    activeTab:
+      activeTab?.conversationId != null
+        ? makeConversationTabId(
+            activeTab.folderId,
+            activeTab.agentType,
+            activeTab.conversationId
+          )
+        : (activeTab?.id ?? null),
   })
   if (blob === lastGroupBlob) return
   lastGroupBlob = blob
@@ -1085,7 +898,6 @@ function mergeRestoredDrafts(restored: TabItemInternal[]): {
       conversationId: null,
       agentType: resolved.agentType,
       title: runtime.labels.newConversation,
-      isPinned: true,
       workingDir: draft.workingDir,
       agentTypeProvisional: resolved.provisional,
       ...(draft.isChat === true ? { isChat: true } : {}),
@@ -1123,16 +935,13 @@ function shallowRecordEqual(
  *   3. each group's selection is one of its members, and the focused group's
  *      selection IS the active tab;
  *   4. per-group tile flags only for live groups.
- * Pruning/normalizing waits until the open-tab set is KNOWN — before hydration
- * the blob-seeded canonical-id state matches nothing yet, and after a failed
- * snapshot fetch the set is empty for want of data, not because the tabs closed
- * (selection repair still runs either way, for the live drafts). Never touches
+ * Preserve saved selections until local hydration builds their pane records. Never touches
  * rawTabs/tabs — no recursion with `recomputeTabs`.
  */
 function applyGroupInvariants() {
   const st = useTabStore.getState()
   const openIds = new Set(st.rawTabs.map((t) => t.id))
-  const tabSetKnown = st.tabsHydrated && tabsSnapshotLoaded
+  const tabSetKnown = st.tabsHydrated
 
   let groupOf = st.groupOf
   let layout = st.groupLayout
@@ -1183,7 +992,7 @@ function applyGroupInvariants() {
     )
     if (members.length === 0) {
       // An empty leaf can only stand while the tab set is still unknown; keep
-      // its seeded selection for the repair that follows the real snapshot.
+      // its seeded selection for local hydration.
       const kept = st.groupSelection[groupId]
       if (!tabSetKnown && kept != null) selection[groupId] = kept
       continue
@@ -1199,7 +1008,6 @@ function applyGroupInvariants() {
         : members[0].id
   }
 
-  let tileByGroup = st.tileByGroup
   let groupFolder = st.groupFolder
   if (leaves.length < 2 && Object.keys(groupFolder).length > 0) {
     // Folder affinity describes a left/right relationship. Once one side is
@@ -1208,14 +1016,6 @@ function applyGroupInvariants() {
   }
   if (tabSetKnown) {
     const leafSet = new Set(leaves)
-    let prunedTile: Record<string, boolean> | null = null
-    for (const groupId of Object.keys(tileByGroup)) {
-      if (!leafSet.has(groupId)) {
-        prunedTile = prunedTile ?? { ...tileByGroup }
-        delete prunedTile[groupId]
-      }
-    }
-    if (prunedTile) tileByGroup = prunedTile
     let prunedFolders: Record<string, number> | null = null
     for (const groupId of Object.keys(groupFolder)) {
       if (!leafSet.has(groupId)) {
@@ -1229,7 +1029,6 @@ function applyGroupInvariants() {
   const changed =
     groupOf !== st.groupOf ||
     layout !== st.groupLayout ||
-    tileByGroup !== st.tileByGroup ||
     groupFolder !== st.groupFolder ||
     !shallowRecordEqual(selection, st.groupSelection)
   if (changed) {
@@ -1237,31 +1036,58 @@ function applyGroupInvariants() {
       groupOf,
       groupLayout: layout,
       groupSelection: selection,
-      tileByGroup,
       groupFolder,
     })
   }
   persistGroupState()
 }
 
-/**
- * A folder-bound group is a single active slot, not a conventional tab stack.
- * Opening another conversation in that zone replaces the previous tab while
- * leaving the conversation itself available in the sidebar. This also repairs
- * persisted/remote layouts created before the single-tab rule existed.
- *
- * Returns a fresh state snapshot because callers must derive `tabs` from the
- * filtered `rawTabs`. Removed tabs intentionally do not enter the reopen stack:
- * the user navigated within a folder slot rather than explicitly closing them.
- */
-function enforceFolderZoneSingleTabs(): TabStoreState {
+/** Hidden panes can own live work or be retained for reading. */
+export function isPaneRetained(id: string) {
+  return viewsWithWork.has(id) || retainedPaneKeys.has(id)
+}
+
+export function setPaneRetained(id: string, retained: boolean) {
+  if (retained) retainedPaneKeys.add(id)
+  else if (retainedPaneKeys.delete(id)) recomputeTabs()
+}
+
+export function setPaneWorking(id: string, working: boolean) {
+  if (working) viewsWithWork.add(id)
+  else if (viewsWithWork.delete(id)) recomputeTabs()
+}
+
+/** A manual settlement also releases a warm connection whose pane has closed. */
+export async function releaseSettledConversation(c: DbConversationSummary) {
+  const store = useTabStore.getState()
+  const panes = store.rawTabs.filter((tab) => tab.conversationId === c.id)
+  const keys = new Set([makeConversationTabId(c.folder_id, c.agent_type, c.id)])
+  const sessionStore = useConversationRuntimeStore.getState()
+  const runtimeIds = new Set<number>()
+  for (const [id, session] of sessionStore.byConversationId) {
+    if (id === c.id || session.dbConversationId === c.id) runtimeIds.add(id)
+  }
+  for (const tab of panes) {
+    keys.add(tab.id)
+    runtimeIds.add(c.id)
+    if (tab.runtimeConversationId != null)
+      runtimeIds.add(tab.runtimeConversationId)
+    retainedPaneKeys.delete(tab.id)
+    viewsWithWork.delete(tab.id)
+    store.closeTab(tab.id, { recordForReopen: false })
+  }
+  for (const id of runtimeIds) {
+    sessionStore.actions.removeConversation(id)
+  }
+  await Promise.all([...keys].map((key) => runtime.acpDisconnect(key)))
+}
+
+function enforceSinglePaneSelection(): TabStoreState {
   let st = useTabStore.getState()
   const leaves = leafIds(st.groupLayout)
-  if (leaves.length < 2) return st
 
   const removeIds = new Set<string>()
   for (const groupId of leaves) {
-    if (st.groupFolder[groupId] == null) continue
     const members = st.rawTabs.filter(
       (tab) => groupOfTab(st.groupOf, st.groupLayout, tab.id) === groupId
     )
@@ -1273,7 +1099,7 @@ function enforceFolderZoneSingleTabs(): TabStoreState {
     )
     const keep = active ?? selected ?? members[members.length - 1]
     for (const tab of members) {
-      if (tab.id !== keep.id) removeIds.add(tab.id)
+      if (tab.id !== keep.id && !isPaneRetained(tab.id)) removeIds.add(tab.id)
     }
   }
 
@@ -1306,7 +1132,7 @@ function focusTab(tabId: string) {
   if (useTabStore.getState().activeTabId !== tabId) {
     useTabStore.setState({ activeTabId: tabId })
   }
-  applyGroupInvariants()
+  recomputeTabs()
 }
 
 /**
@@ -1316,7 +1142,7 @@ function focusTab(tabId: string) {
  * rawTabs/childSummaries write, on `conversations` change, and when labels change.
  */
 function recomputeTabs() {
-  const st = enforceFolderZoneSingleTabs()
+  const st = enforceSinglePaneSelection()
   const { rawTabs, childSummaries } = st
   const conversations = useAppWorkspaceStore.getState().conversations
   const prev = st.tabs
@@ -1416,6 +1242,7 @@ function archivePaneDrafts(tabs: TabItemInternal[]) {
     if (draft)
       archive = [...archive.filter((item) => item.tab.id !== tab.id), draft]
   }
+  if (archive === useTabStore.getState().archivedPaneDrafts) return
   writePaneDraftArchive(archive)
   useTabStore.setState({ archivedPaneDrafts: archive })
 }
@@ -1456,7 +1283,6 @@ function makeReplacementDraftTab(preferred?: TabItemInternal): TabItemInternal {
     conversationId: null,
     agentType,
     title: runtime.labels.newConversation,
-    isPinned: true,
     workingDir,
     agentTypeProvisional: provisional,
   }
@@ -1467,7 +1293,6 @@ function initialTabState() {
     archivedPaneDrafts: readPaneDraftArchive(),
     rawTabs: [] as TabItemInternal[],
     activeTabId: null as string | null,
-    previewReplacedTabIds: [] as string[],
     draftRetargetRequests: [] as DraftRetargetRequest[],
     tabsHydrated: false,
     ...readPersistedGroupState(),
@@ -1475,14 +1300,13 @@ function initialTabState() {
     childSummaries: new Map<number, DbConversationSummary>(),
     tabs: [] as TabItemInternal[],
     reseedTick: 0,
-    saveReconcileTick: 0,
   }
 }
 
 export const useTabStore = create<TabStoreState>()((set, get) => ({
   ...initialTabState(),
 
-  openTab: (folderId, conversationId, agentType, pin = false, title) => {
+  openTab: (folderId, conversationId, agentType, title) => {
     const prevState = get()
     const existingIndex = findTabIndexForConversation(
       prevState.rawTabs,
@@ -1493,14 +1317,7 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
 
     if (existingIndex >= 0) {
       const activateTabId = prevState.rawTabs[existingIndex].id
-      if (pin && !prevState.rawTabs[existingIndex].isPinned) {
-        const updated = [...prevState.rawTabs]
-        updated[existingIndex] = { ...updated[existingIndex], isPinned: true }
-        set({ rawTabs: updated, activeTabId: activateTabId })
-        recomputeTabs()
-      } else {
-        focusTab(activateTabId)
-      }
+      focusTab(activateTabId)
       runtime.activateConversationPane()
       return true
     }
@@ -1536,48 +1353,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
       conversationId,
       agentType,
       title: resolvedTitle,
-      isPinned: pin,
-    }
-
-    if (pin) {
-      set({
-        rawTabs: [...prevState.rawTabs, newTab],
-        activeTabId: tabId,
-        groupOf: { ...prevState.groupOf, [tabId]: targetGroup },
-        groupLayout: targetPlan.groupLayout,
-        groupFolder: targetPlan.groupFolder,
-      })
-      recomputeTabs()
-      runtime.activateConversationPane()
-      return true
-    }
-
-    // Preview replacement stays within the focused group — a preview parked in
-    // another group is left alone (the new tab appends instead).
-    const previewIndex = prevState.rawTabs.findIndex(
-      (t) =>
-        !t.isPinned &&
-        groupOfTab(prevState.groupOf, prevState.groupLayout, t.id) ===
-          targetGroup
-    )
-    if (previewIndex >= 0) {
-      const updated = [...prevState.rawTabs]
-      const replacedPreviewTabId = updated[previewIndex].id
-      updated[previewIndex] = newTab
-      set({
-        rawTabs: updated,
-        activeTabId: tabId,
-        groupOf: { ...prevState.groupOf, [tabId]: targetGroup },
-        groupLayout: targetPlan.groupLayout,
-        groupFolder: targetPlan.groupFolder,
-        previewReplacedTabIds: [
-          ...prevState.previewReplacedTabIds,
-          replacedPreviewTabId,
-        ],
-      })
-      recomputeTabs()
-      runtime.activateConversationPane()
-      return true
     }
 
     set({
@@ -1730,65 +1505,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
     return true
   },
 
-  closeOtherTabs: (tabId) => {
-    const prevState = get()
-    const target = prevState.rawTabs.find((tab) => tab.id === tabId)
-    if (!target) return
-    // Group-scoped while split: "others" are the target's group siblings only —
-    // the other groups keep their tabs (IDEA semantics).
-    const { groupOf, groupLayout } = prevState
-    const targetGroup = groupOfTab(groupOf, groupLayout, tabId)
-    const keep =
-      groupLayout.type === "group"
-        ? [target]
-        : prevState.rawTabs.filter(
-            (tab) =>
-              tab.id === tabId ||
-              groupOfTab(groupOf, groupLayout, tab.id) !== targetGroup
-          )
-    if (keep.length === prevState.rawTabs.length) {
-      // Nothing to close (already alone in its group) — just focus.
-      focusTab(tabId)
-      return
-    }
-    const keepIds = new Set(keep.map((tab) => tab.id))
-    for (const tab of prevState.rawTabs) {
-      if (!keepIds.has(tab.id)) {
-        pushClosedTab(snapshotConversationTab(tab))
-      }
-    }
-    set({ rawTabs: keep, activeTabId: tabId })
-    recomputeTabs()
-  },
-
-  closeAllTabs: () => {
-    if (useAppWorkspaceStore.getState().folders.length === 0) {
-      const prevState = get()
-      if (prevState.rawTabs.length === 0 && prevState.activeTabId == null) {
-        return
-      }
-      for (const tab of prevState.rawTabs) {
-        pushClosedTab(snapshotConversationTab(tab))
-      }
-      set({ rawTabs: [], activeTabId: null })
-      recomputeTabs()
-      return
-    }
-
-    const prevState = get()
-    const seedTab =
-      prevState.rawTabs.find((t) => t.conversationId == null && t.workingDir) ??
-      prevState.rawTabs.find((t) => t.id === prevState.activeTabId) ??
-      prevState.rawTabs[0]
-    const replacementTab = makeReplacementDraftTab(seedTab)
-    for (const tab of prevState.rawTabs) {
-      pushClosedTab(snapshotConversationTab(tab))
-    }
-    set({ rawTabs: [replacementTab], activeTabId: replacementTab.id })
-    recomputeTabs()
-    runtime.activateConversationPane()
-  },
-
   closeTabsByFolder: (folderId) => {
     const prevState = get()
     const remaining = prevState.rawTabs.filter((t) => t.folderId !== folderId)
@@ -1814,26 +1530,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
     runtime.activateConversationPane()
   },
 
-  pinTab: (tabId) => {
-    const prev = get().rawTabs
-    const idx = prev.findIndex((t) => t.id === tabId)
-    // No-op when the tab is absent or already pinned — `map` would otherwise
-    // always allocate a new array (and a new object for the matched tab),
-    // needlessly re-rendering that tab's `ownTab` subscriber.
-    if (idx < 0 || prev[idx].isPinned) return
-    const next = prev.map((t, i) => (i === idx ? { ...t, isPinned: true } : t))
-    set({ rawTabs: next })
-    recomputeTabs()
-  },
-
-  toggleGroupTile: (groupId) => {
-    const st = get()
-    set({
-      tileByGroup: { ...st.tileByGroup, [groupId]: !st.tileByGroup[groupId] },
-    })
-    persistGroupState()
-  },
-
   closePane: (tabId) => {
     const st = get()
     if (!st.rawTabs.some((tab) => tab.id === tabId)) return
@@ -1847,10 +1543,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
       : st.archivedPaneDrafts[st.archivedPaneDrafts.length - 1]
     if (!draft) return false
     const destination = resolveTargetGroup(st)
-    const displaced = st.rawTabs.filter(
-      (tab) => groupOfTab(st.groupOf, st.groupLayout, tab.id) === destination
-    )
-    archivePaneDrafts(displaced)
     restorePaneDraftContent(draft)
     const archive = get().archivedPaneDrafts.filter(
       (item) => item.tab.id !== draft.tab.id
@@ -1860,16 +1552,13 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
     delete groupFolder[destination]
     set({
       rawTabs: [
-        ...st.rawTabs.filter(
-          (tab) => !displaced.includes(tab) && tab.id !== draft.tab.id
-        ),
+        ...st.rawTabs.filter((tab) => tab.id !== draft.tab.id),
         draft.tab,
       ],
       groupOf: { ...st.groupOf, [draft.tab.id]: destination },
       groupFolder,
       archivedPaneDrafts: archive,
       activeTabId: draft.tab.id,
-      tileByGroup: { ...st.tileByGroup, [destination]: false },
     })
     recomputeTabs()
     runtime.activateConversationPane()
@@ -1899,10 +1588,9 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
       title:
         formatConversationTitle(conversation.title) ||
         runtime.labels.untitledConversation,
-      isPinned: true,
     }
     const destination = direction ? makeGroupId() : targetGroupId
-    let rawTabs = existing ? [...st.rawTabs] : [...st.rawTabs, tab]
+    const rawTabs = existing ? [...st.rawTabs] : [...st.rawTabs, tab]
     const groupOf = { ...st.groupOf, [tab.id]: destination }
     // Splitting the only visible conversation needs a placeholder in its old
     // pane; otherwise normalization would immediately collapse the new split.
@@ -1927,32 +1615,13 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
         conversationId: null,
         runtimeConversationId: undefined,
         title: runtime.labels.newConversation,
-        isPinned: true,
         ...(isChat ? { folderId: 0, isChat: true, workingDir: undefined } : {}),
       }
       rawTabs.push(draft)
       groupOf[draft.id] = targetGroupId
     }
-    // A center drop replaces the pane, rather than retaining an invisible tab stack.
-    if (!direction) {
-      const displaced = st.rawTabs.filter(
-        (item) =>
-          item.id !== tab.id &&
-          groupOfTab(st.groupOf, st.groupLayout, item.id) === destination
-      )
-      archivePaneDrafts(displaced)
-      const removed = new Set(displaced.map((item) => item.id))
-      rawTabs = rawTabs.filter((item) => !removed.has(item.id))
-      for (const id of removed) {
-        delete groupOf[id]
-        discardAskSelectionPrompts(id)
-      }
-    }
     const groupFolder = { ...st.groupFolder }
     delete groupFolder[destination]
-    rawTabs = rawTabs.map((item) =>
-      item.id === tab.id && !item.isPinned ? { ...item, isPinned: true } : item
-    )
     set({
       rawTabs,
       groupOf,
@@ -2019,7 +1688,7 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
     const sourceGroup = groupOfTab(st.groupOf, st.groupLayout, tabId)
 
     if (opts.move) {
-      // A draft belongs to the group that spawned it (see `moveTabToGroup`);
+      // A draft belongs to the group that spawned it;
       // plain split still seeds the new group with its own draft.
       if (tab.conversationId == null) return
       // Moving the group's only tab would just shift the group — pointless.
@@ -2085,7 +1754,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
         conversationId: null,
         agentType,
         title: runtime.labels.newConversation,
-        isPinned: true,
         workingDir: undefined,
         agentTypeProvisional: provisional,
         isChat: true,
@@ -2102,7 +1770,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
         conversationId: null,
         agentType,
         title: runtime.labels.newConversation,
-        isPinned: true,
         workingDir:
           tab.workingDir ?? folders.find((f) => f.id === tab.folderId)?.path,
         agentTypeProvisional: provisional,
@@ -2124,79 +1791,8 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
     recomputeTabs()
     runtime.activateConversationPane()
   },
-  moveTabToGroup: (tabId, targetGroupId, opts) => {
-    const st = get()
-    const moving = st.rawTabs.find((t) => t.id === tabId)
-    if (!moving) return
-    if (!leafIds(st.groupLayout).includes(targetGroupId)) return
-    if (groupOfTab(st.groupOf, st.groupLayout, tabId) === targetGroupId) return
-    const targetFolder = st.groupFolder[targetGroupId]
-    if (
-      targetFolder != null &&
-      targetFolder !== OTHER_FOLDER_ZONE_ID &&
-      targetFolder !== moving.folderId
-    )
-      return
-    // Drafts are group-bound: each group owns its unsent scratch conversation
-    // (its own composer text, its own folder/agent context), and every group can
-    // spawn one on demand from its own strip. Moving one would leave a group
-    // without its slot and hand another a second. Reordering WITHIN the group is
-    // unaffected (that path never reaches here). The UI hides both move
-    // affordances for drafts; this backstops the programmatic path.
-    if (moving.conversationId == null) return
-
-    if (opts?.index == null) {
-      // Menu move: only the assignment changes — the tab keeps its global
-      // rawTabs slot (group order = filtered order), so the synced payload
-      // stays byte-identical and no save fires.
-      set({
-        groupOf: { ...st.groupOf, [tabId]: targetGroupId },
-        activeTabId: tabId,
-      })
-      recomputeTabs()
-      runtime.activateConversationPane()
-      return
-    }
-
-    // Drag drop: land at `index` within the target group. Splice the tab out,
-    // then insert it before the target group's k-th member (after its last
-    // member when k = member count) — a partition insert, so every OTHER
-    // group's relative order is untouched. rawTabs order changes, which
-    // syncs like any user reorder.
-    const without = st.rawTabs.filter((t) => t.id !== tabId)
-    const memberSlots: number[] = []
-    without.forEach((t, i) => {
-      if (groupOfTab(st.groupOf, st.groupLayout, t.id) === targetGroupId) {
-        memberSlots.push(i)
-      }
-    })
-    const k = Math.max(0, Math.min(opts.index, memberSlots.length))
-    const insertPos =
-      k < memberSlots.length
-        ? memberSlots[k]
-        : memberSlots.length > 0
-          ? memberSlots[memberSlots.length - 1] + 1
-          : without.length
-    const nextRaw = [
-      ...without.slice(0, insertPos),
-      moving,
-      ...without.slice(insertPos),
-    ]
-    set({
-      rawTabs: nextRaw,
-      groupOf: { ...st.groupOf, [tabId]: targetGroupId },
-      activeTabId: tabId,
-    })
-    recomputeTabs()
-    runtime.activateConversationPane()
-  },
-
-  openFolderInSplit: (folderId, workingDir, side) => {
-    // Legacy folder-menu API remains a regular open. Direct drag splits are
-    // independent of folder-bound zones.
-    void side
-    return get().openNewConversationTab(folderId, workingDir)
-  },
+  openFolderInSplit: (folderId, workingDir) =>
+    get().openNewConversationTab(folderId, workingDir),
 
   updateTabDrag: (drag) => {
     const prev = get().tabDrag
@@ -2220,36 +1816,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
     set({ tabDrag: null })
   },
 
-  toggleGroupOrientation: (groupId) => {
-    const st = get()
-    const next = toggleOrientation(st.groupLayout, groupId)
-    if (next === st.groupLayout) return
-    set({ groupLayout: next })
-    persistGroupState()
-  },
-
-  dissolveGroup: (groupId) => {
-    const st = get()
-    const target = neighborGroupId(st.groupLayout, groupId)
-    if (!target) return
-    const groupOf = { ...st.groupOf }
-    for (const tab of st.rawTabs) {
-      if (groupOfTab(st.groupOf, st.groupLayout, tab.id) === groupId) {
-        groupOf[tab.id] = target
-      }
-    }
-    const groupFolder = { ...st.groupFolder }
-    delete groupFolder[groupId]
-    // Merging two folder zones produces a mixed, deliberately-unbound group.
-    delete groupFolder[target]
-    set({
-      groupOf,
-      groupFolder,
-      groupLayout: removeGroup(st.groupLayout, groupId),
-    })
-    recomputeTabs()
-  },
-
   closeGroup: (groupId) => {
     const st = get()
     const leaves = leafIds(st.groupLayout)
@@ -2257,9 +1823,16 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
     const closing = st.rawTabs.filter(
       (tab) => groupOfTab(st.groupOf, st.groupLayout, tab.id) === groupId
     )
-    archivePaneDrafts(closing)
+    archivePaneDrafts(
+      closing.filter(
+        (tab) =>
+          tab.id === st.groupSelection[groupId] || !viewsWithWork.has(tab.id)
+      )
+    )
     const closingIds = new Set(closing.map((tab) => tab.id))
     for (const tab of closing) {
+      if (tab.id !== st.groupSelection[groupId] && viewsWithWork.has(tab.id))
+        continue
       pushClosedTab(snapshotConversationTab(tab))
       discardAskSelectionPrompts(tab.id)
     }
@@ -2297,39 +1870,16 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
       activeTabId = draft.id
       groupOf[draft.id] = firstLeafId(groupLayout)
     }
+    // Closing the visible pane must not interrupt work previously displaced from it.
+    for (const tab of closing) {
+      if (tab.id !== st.groupSelection[groupId] && viewsWithWork.has(tab.id)) {
+        rawTabs.push(tab)
+        groupOf[tab.id] = firstLeafId(groupLayout)
+      }
+    }
     set({ rawTabs, activeTabId, groupOf, groupFolder, groupLayout })
     recomputeTabs()
     runtime.activateConversationPane()
-  },
-
-  unsplitAll: () => {
-    const st = get()
-    if (st.groupLayout.type === "group") return
-    // Everyone falls back to the (kept) first leaf; rawTabs order is already
-    // the merged display order, so the synced payload doesn't change.
-    set({
-      groupLayout: singleGroupLayout(firstLeafId(st.groupLayout)),
-      groupOf: {},
-      groupFolder: {},
-    })
-    recomputeTabs()
-  },
-
-  reorderGroupTabs: (groupId, orderedTabs) => {
-    const st = get()
-    const raw = st.rawTabs
-    const slots: number[] = []
-    raw.forEach((tab, i) => {
-      if (groupOfTab(st.groupOf, st.groupLayout, tab.id) === groupId) {
-        slots.push(i)
-      }
-    })
-    // Partition permutation: only this group's slots move, so the other
-    // groups' persisted positions stay byte-stable.
-    const next = permuteSlots(raw, slots, orderedTabs)
-    if (!next) return
-    set({ rawTabs: next })
-    recomputeTabs()
   },
 
   resizeGroupSplit: (splitId, handleIndex, boundaryFraction) => {
@@ -2343,20 +1893,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
     if (next === st.groupLayout) return
     set({ groupLayout: next })
     schedulePersistGroupState()
-  },
-
-  reorderTabs: (reorderedTabs) => {
-    // The unsplit strip shows every tab, so its slots are the whole array —
-    // otherwise identical to a group reorder, guards included.
-    const raw = get().rawTabs
-    const next = permuteSlots(
-      raw,
-      raw.map((_, i) => i),
-      reorderedTabs
-    )
-    if (!next) return
-    set({ rawTabs: next })
-    recomputeTabs()
   },
 
   openNewConversationTab: (folderId, workingDir, options) => {
@@ -2433,7 +1969,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
         conversationId: null,
         agentType: targetAgent,
         title: runtime.labels.newConversation,
-        isPinned: true,
         workingDir,
         agentTypeProvisional: provisional,
       }
@@ -2570,7 +2105,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
         conversationId: null,
         agentType: targetAgent,
         title: runtime.labels.newConversation,
-        isPinned: true,
         workingDir: undefined,
         agentTypeProvisional: provisional,
         isChat: true,
@@ -2805,226 +2339,44 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
     recomputeTabs()
   },
 
-  consumeRemoteActivation: () => {
-    if (!remoteActivationPending) return false
-    remoteActivationPending = false
-    return true
-  },
-
-  onPreviewTabReplaced: (callback) => {
-    previewReplacedCallbacks.add(callback)
-    return () => {
-      previewReplacedCallbacks.delete(callback)
-    }
-  },
-
   hydrate: () => {
-    let cancelled = false
-    void (async () => {
-      let snapshotLoaded = false
-      try {
-        const snap = await listOpenedTabs()
-        if (cancelled) return
-        snapshotLoaded = true
-        tabsSnapshotLoaded = true
-        version = snap.version
-        serverKnownTabKeys = snapshotSyncKeys(snap.items)
-        const restored: TabItemInternal[] = snap.items.map((it) => ({
-          id:
-            it.conversation_id != null
-              ? makeConversationTabId(
-                  it.folder_id,
-                  it.agent_type,
-                  it.conversation_id
-                )
-              : makeNewConversationTabId(),
-          kind: "conversation",
-          folderId: it.folder_id,
-          conversationId: it.conversation_id,
-          agentType: it.agent_type,
-          title:
-            it.conversation_id != null
-              ? runtime.labels.loadingConversation
-              : runtime.labels.newConversation,
-          isPinned: it.is_pinned,
-        }))
-        const activeItem = snap.items.find(
-          (it) => it.is_active && it.conversation_id != null
+    const state = get()
+    if (state.tabsHydrated) return
+    const restored: TabItemInternal[] = []
+    const groups: Record<string, string> = {}
+    for (const group of leafIds(state.groupLayout)) {
+      const id = state.groupSelection[group]
+      const match = /^conv-(\d+)-(.+)-(\d+)$/.exec(id ?? "")
+      if (!match || groups[id]) continue
+      groups[id] = group
+      restored.push({
+        id,
+        kind: "conversation",
+        folderId: Number(match[1]),
+        agentType: match[2],
+        conversationId: Number(match[3]),
+        title: runtime.labels.loadingConversation,
+      })
+    }
+    const { tabs, groupOf } = mergeRestoredDrafts(restored)
+    const active =
+      tabs.find((t) => t.id === pendingRestoreActiveTab) ??
+      tabs.find((t) => Object.values(state.groupSelection).includes(t.id))
+    set({
+      rawTabs: tabs,
+      groupOf: { ...groups, ...groupOf },
+      activeTabId: active?.id ?? tabs[0]?.id ?? null,
+      tabsHydrated: true,
+    })
+    recomputeTabs()
+    sweepOrphanDraftKeys(
+      () =>
+        new Set(
+          get()
+            .rawTabs.filter((t) => t.conversationId == null)
+            .map((t) => t.id)
         )
-        let restoredActive: string | null = activeItem
-          ? makeConversationTabId(
-              activeItem.folder_id,
-              activeItem.agent_type,
-              activeItem.conversation_id as number
-            )
-          : null
-        // Splice the device-local drafts back in (same frame as the conversation
-        // tabs, so the first invariant pass sees complete groups and can't
-        // collapse a draft-only one).
-        const { tabs: withDrafts, groupOf: draftGroups } =
-          mergeRestoredDrafts(restored)
-        if (
-          pendingRestoreActiveTab != null &&
-          withDrafts.some((tab) => tab.id === pendingRestoreActiveTab)
-        ) {
-          restoredActive = pendingRestoreActiveTab
-        }
-        if (!restoredActive && withDrafts.length > 0) {
-          restoredActive = withDrafts[0].id
-        }
-        set({
-          rawTabs: withDrafts,
-          activeTabId: restoredActive,
-          ...(Object.keys(draftGroups).length > 0
-            ? { groupOf: { ...get().groupOf, ...draftGroups } }
-            : {}),
-        })
-        recomputeTabs()
-        // Baseline from the POST-restore state: drafts never enter the payload,
-        // so restoring focus onto a draft simply means no tab carries
-        // `is_active`. Seeding that as the baseline keeps the restore free of a
-        // CAS save (and of the focus broadcast that would follow it).
-        lastSavedPayload = JSON.stringify(
-          buildPersistItems(withDrafts, restoredActive)
-        )
-      } catch (err) {
-        console.error("[TabStore] listOpenedTabs failed:", err)
-        if (!cancelled) {
-          // The snapshot is the CONVERSATION half only; the drafts are
-          // device-local and still valid, so restore them rather than starting
-          // blank. Everything that could destroy on-disk state — the invariant
-          // prune, the blob write, the composer-key sweep — stays parked behind
-          // `tabsSnapshotLoaded` until a snapshot actually lands (the refetch
-          // that follows the subscription usually rescues it seconds later).
-          const { tabs: draftsOnly, groupOf: draftGroups } =
-            mergeRestoredDrafts(get().rawTabs)
-          if (draftsOnly.length > 0) {
-            const focus =
-              pendingRestoreActiveTab != null &&
-              draftsOnly.some((tab) => tab.id === pendingRestoreActiveTab)
-                ? pendingRestoreActiveTab
-                : draftsOnly[0].id
-            set({
-              rawTabs: draftsOnly,
-              activeTabId: focus,
-              groupOf: { ...get().groupOf, ...draftGroups },
-            })
-            recomputeTabs()
-          }
-          // Drafts contribute nothing to the payload, so this baseline is the
-          // empty list — which stops the save effect from pushing an empty tab
-          // set at the server just because the read failed.
-          lastSavedPayload = JSON.stringify(
-            buildPersistItems(get().rawTabs, get().activeTabId)
-          )
-        }
-      } finally {
-        if (!cancelled) {
-          set({ tabsHydrated: true })
-          // First full invariant pass: with hydration done, blob-seeded group
-          // entries that matched nothing (tabs closed on another client) prune
-          // and ghost empty groups collapse.
-          applyGroupInvariants()
-          // Retire composer drafts left behind by tabs that no longer exist
-          // (crash / pre-per-tab-key builds). The live set is read when the
-          // sweep runs, so a draft opened in the meantime is never swept. Only
-          // safe once the tab set is known — after a failed fetch every key
-          // would look orphaned and the user's unsent text would be deleted.
-          if (snapshotLoaded) {
-            sweepOrphanDraftKeys(
-              () =>
-                new Set(
-                  get()
-                    .rawTabs.filter((tab) => tab.conversationId == null)
-                    .map((tab) => tab.id)
-                )
-            )
-          }
-          // Apply a remote change that raced ahead of hydration. Call
-          // applyRemoteSnapshot directly (not handleTabsChanged): `pending` is
-          // an authoritative server snapshot, and routing it through the live
-          // handler's `version` gate would drop an equal-version reconcile.
-          const pending = pendingRemote
-          if (pending && pending.version > version) {
-            pendingRemote = null
-            applyRemoteSnapshot(pending)
-          }
-        }
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  },
-
-  runSaveEffect: () => {
-    const st = get()
-    if (!st.tabsHydrated) return
-
-    // A remote snapshot just mutated rawTabs/focus — consume the one-shot guard
-    // so we don't echo it back (which would re-broadcast and ping-pong).
-    if (applyingRemote) {
-      applyingRemote = false
-      return
-    }
-
-    const items = buildPersistItems(st.rawTabs, st.activeTabId)
-    const payload = JSON.stringify(items)
-    // Reverted to the last-saved state → cancel any save still armed.
-    if (payload === lastSavedPayload) {
-      if (saveTimer) {
-        clearTimeout(saveTimer)
-        saveTimer = null
-      }
-      return
-    }
-
-    if (saveTimer) clearTimeout(saveTimer)
-    const expectedVersion = version
-    saveTimer = setTimeout(() => {
-      saveTimer = null
-      saveOpenedTabs(items, expectedVersion, TAB_ORIGIN)
-        .then((res) => {
-          version = Math.max(version, res.version)
-          if (!res.accepted) {
-            // Rejected (another client committed first) → adopt server truth.
-            // Apply directly, NOT via handleTabsChanged: we just advanced
-            // `version` to `res.version`, so the live handler's
-            // `change.version <= version` gate would drop this equal-version
-            // snapshot and leave the stale local set in place. applyRemoteSnapshot
-            // reconciles on equal version (its guard is strict `<`).
-            applyRemoteSnapshot({
-              version: res.version,
-              origin: "server",
-              tabs: res.tabs,
-            })
-            return
-          }
-          lastSavedPayload = payload
-          // The server now holds exactly what we sent — unless a newer snapshot
-          // landed while this was in flight, in which case that apply already
-          // recorded the fresher truth and must not be walked back.
-          if (res.version === version) {
-            serverKnownTabKeys = snapshotSyncKeys(res.tabs)
-          }
-          const current = JSON.stringify(
-            buildPersistItems(get().rawTabs, get().activeTabId)
-          )
-          if (current !== lastSavedPayload) {
-            set({ saveReconcileTick: get().saveReconcileTick + 1 })
-          }
-        })
-        .catch(() => {
-          // Ignore save errors; the reconnect refetch reconciles.
-        })
-    }, 500)
-  },
-
-  clearSaveTimer: () => {
-    if (saveTimer) {
-      clearTimeout(saveTimer)
-      saveTimer = null
-    }
+    )
   },
 
   reconcileChildSummaries: () => {
@@ -3091,6 +2443,12 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
   },
 
   handleChildConversationChange: (change) => {
+    if (change.kind === "deleted") {
+      const tab = get().rawTabs.find(
+        (item) => item.conversationId === change.id
+      )
+      if (tab) get().closeTab(tab.id, { recordForReopen: false })
+    }
     const id = change.kind === "upsert" ? change.summary.id : change.id
     if (get().childSummaries.has(id)) {
       if (change.kind === "upsert") {
@@ -3145,62 +2503,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
       recomputeTabs()
     }
     set({ reseedTick: get().reseedTick + 1 })
-  },
-
-  handleTabsChanged: (change) => {
-    if (change.origin === TAB_ORIGIN) {
-      // Our own accepted save, echoed back: nothing to apply, but the snapshot
-      // is authoritative — record it as the merge ancestor in case it beats the
-      // save's own resolution (see `runSaveEffect`).
-      if (change.version > version) {
-        version = change.version
-        serverKnownTabKeys = snapshotSyncKeys(change.tabs)
-      }
-      return
-    }
-    if (change.version <= version) return
-    if (!get().tabsHydrated) {
-      const pending = pendingRemote
-      if (!pending || change.version >= pending.version) {
-        pendingRemote = change
-      }
-      return
-    }
-    applyRemoteSnapshot(change)
-  },
-
-  refetchTabs: async () => {
-    try {
-      const snap = await listOpenedTabs()
-      const change: TabsChanged = {
-        version: snap.version,
-        origin: "server",
-        tabs: snap.items,
-      }
-      if (!get().tabsHydrated) {
-        const pending = pendingRemote
-        if (!pending || snap.version >= pending.version) {
-          pendingRemote = change
-        }
-        return
-      }
-      // While the tab set is still UNKNOWN (hydration failed, so local state is
-      // device-local drafts only) the snapshot's CONTENTS matter, not just its
-      // version: the backend's version key defaults to 0 when absent, so a
-      // non-empty set can legitimately arrive as version 0 and lose the `>`
-      // comparison. Treating that as "nothing new" would mark the set known
-      // while keeping the drafts-only state, and the next invariant pass would
-      // prune the real tabs' groups away and persist the wreckage. Applying is
-      // safe on an equal version — `applyRemoteSnapshot` reconciles rather than
-      // clobbering (its own guard is a strict `<`).
-      if (snap.version > version || !tabsSnapshotLoaded) {
-        applyRemoteSnapshot(change)
-      } else {
-        version = Math.max(version, snap.version)
-      }
-    } catch (err) {
-      console.error("[TabStore] refetchTabs failed:", err)
-    }
   },
 
   correctDraftAgents: () => {
@@ -3290,22 +2592,6 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
       return
     }
     get().openChatModeTab({ rememberContext: false })
-  },
-
-  consumePreviewReplaced: () => {
-    const consumedIds = get().previewReplacedTabIds
-    if (consumedIds.length === 0) return
-    for (const tabId of consumedIds) {
-      for (const cb of previewReplacedCallbacks) {
-        cb(tabId)
-      }
-    }
-    const prev = get().previewReplacedTabIds
-    const matchesPrefix = consumedIds.every(
-      (tabId, index) => prev[index] === tabId
-    )
-    if (!matchesPrefix) return
-    set({ previewReplacedTabIds: prev.slice(consumedIds.length) })
   },
 
   consumeDraftRetargets: () => {
@@ -3470,22 +2756,13 @@ export function useTabActions() {
       closeTab: s.closeTab,
       closeConversationTab: s.closeConversationTab,
       openDraftAfterConversationDelete: s.openDraftAfterConversationDelete,
-      closeOtherTabs: s.closeOtherTabs,
-      closeAllTabs: s.closeAllTabs,
       closeTabsByFolder: s.closeTabsByFolder,
       switchTab: s.switchTab,
-      pinTab: s.pinTab,
-      toggleGroupTile: s.toggleGroupTile,
       splitTab: s.splitTab,
       openFolderInSplit: s.openFolderInSplit,
-      moveTabToGroup: s.moveTabToGroup,
-      toggleGroupOrientation: s.toggleGroupOrientation,
-      dissolveGroup: s.dissolveGroup,
       closeGroup: s.closeGroup,
       closePane: s.closePane,
       restorePaneDraft: s.restorePaneDraft,
-      unsplitAll: s.unsplitAll,
-      reorderGroupTabs: s.reorderGroupTabs,
       resizeGroupSplit: s.resizeGroupSplit,
       updateTabDrag: s.updateTabDrag,
       endTabDrag: s.endTabDrag,
@@ -3497,9 +2774,6 @@ export function useTabActions() {
       addDraftTodoOrigins: s.addDraftTodoOrigins,
       bindConversationTab: s.bindConversationTab,
       setTabRuntimeConversationId: s.setTabRuntimeConversationId,
-      reorderTabs: s.reorderTabs,
-      consumeRemoteActivation: s.consumeRemoteActivation,
-      onPreviewTabReplaced: s.onPreviewTabReplaced,
     }))
   )
 }
@@ -3512,29 +2786,19 @@ export function useTabActions() {
  * the window's lifetime and is never reset.
  */
 export function resetTabStore() {
-  if (saveTimer) {
-    clearTimeout(saveTimer)
-    saveTimer = null
-  }
   if (groupPersistTimer) {
     clearTimeout(groupPersistTimer)
     groupPersistTimer = null
   }
-  version = 0
-  applyingRemote = false
-  remoteActivationPending = false
-  pendingRemote = null
-  lastSavedPayload = null
-  serverKnownTabKeys = new Set()
+  viewsWithWork.clear()
+  retainedPaneKeys.clear()
   lastGroupBlob = null
   childSummaryInFlight.clear()
   childSeedBuffer.clear()
   seedEpoch = 0
-  previewReplacedCallbacks.clear()
   correctionRan = false
   recoveryRan = false
   orphanDraftPruneRan = false
-  tabsSnapshotLoaded = false
   runtime = defaultRuntime()
   lastConversations = useAppWorkspaceStore.getState().conversations
   // Merge (not replace) so the action methods are preserved; only the data
@@ -3545,184 +2809,3 @@ export function resetTabStore() {
 // Reset this backend-scoped store on any (currently-unreachable) in-realm
 // backend switch. See `backend-scoped-store-reset.ts`.
 registerBackendScopedStoreReset(resetTabStore)
-
-/**
- * Standalone `applyRemoteSnapshot` (not a store method: it is only called
- * internally by handleTabsChanged / refetchTabs / hydrate, and closing over the
- * module coordination vars keeps the semantics identical to the former
- * `applyRemoteSnapshot` callback).
- */
-function applyRemoteSnapshot(change: TabsChanged) {
-  // Stale-safe: a snapshot older than what we've applied must not move the UI or
-  // version backwards. Equal versions still reconcile.
-  if (change.version < version) return
-  version = change.version
-  // An authoritative tab set just landed: if hydration had failed, this is what
-  // un-parks the invariant prune and the blob write (see `tabsSnapshotLoaded`).
-  tabsSnapshotLoaded = true
-  // A newer remote truth supersedes any debounced local save still waiting.
-  if (saveTimer) {
-    clearTimeout(saveTimer)
-    saveTimer = null
-  }
-  const snapshotItems = change.tabs.filter((it) => it.conversation_id != null)
-
-  const prev = useTabStore.getState()
-  // ── Three-way merge against `serverKnownTabKeys` (the common ancestor) ──────
-  // A snapshot is the SERVER's set, not a newer truth about ours: the two can
-  // have diverged in both directions since the last sync. Classify per tab
-  // instead of adopting wholesale.
-  const ancestorKeys = serverKnownTabKeys
-  const snapshotKeys = snapshotSyncKeys(snapshotItems)
-  serverKnownTabKeys = snapshotKeys
-  const localKeys = new Set<string>()
-  for (const tb of prev.rawTabs) {
-    const key = tabSyncKey(tb)
-    if (key) localKeys.add(key)
-  }
-  // Present on the server but gone here AND the server already had it at our
-  // last sync → we closed it locally and our save hasn't landed (or was just
-  // rejected). The local close is the newer intent: keep it closed. Anything
-  // else on the server is adopted — including tabs opened on another client.
-  const convItems = snapshotItems.filter((it) => {
-    const key = makeConversationTabId(
-      it.folder_id,
-      it.agent_type,
-      it.conversation_id as number
-    )
-    return localKeys.has(key) || !ancestorKeys.has(key)
-  })
-  // Open here, absent from the snapshot, and never acknowledged by the server →
-  // a local addition the snapshot simply predates (a draft that just bound to a
-  // freshly-created conversation is the important one). Keep it and push it;
-  // dropping it would strand a live, streaming conversation with no tab. A tab
-  // the server DID know and no longer lists was closed elsewhere — that one
-  // still goes away, which is the whole point of the ancestor set.
-  const unsyncedLocal = prev.rawTabs.filter((tb) => {
-    const key = tabSyncKey(tb)
-    if (!key) return false
-    return !snapshotKeys.has(key) && !ancestorKeys.has(key)
-  })
-  // Our set is ahead of the server's in at least one direction, so this apply
-  // must NOT arm the echo guard or seed the no-op baseline — the save effect has
-  // to push the merged set (against the version we just learned) or the
-  // divergence never converges.
-  const diverged =
-    unsyncedLocal.length > 0 || convItems.length !== snapshotItems.length
-
-  const remoteActive = convItems.find((it) => it.is_active)
-  applyingRemote = !diverged
-
-  const prevById = new Map(prev.rawTabs.map((tb) => [tb.id, tb]))
-  const remoteTabs: TabItemInternal[] = convItems.map((it) => {
-    const canonicalId = makeConversationTabId(
-      it.folder_id,
-      it.agent_type,
-      it.conversation_id as number
-    )
-    // Prefer an already-open local tab for this conversation (including a draft
-    // that just bound to it and still carries its `new-*` id) so we keep that
-    // stable id and its live runtime session.
-    const existing =
-      prevById.get(canonicalId) ??
-      prev.rawTabs.find(
-        (tb) =>
-          tb.conversationId === it.conversation_id &&
-          tb.folderId === it.folder_id &&
-          tb.agentType === it.agent_type
-      )
-    return {
-      id: existing?.id ?? canonicalId,
-      kind: "conversation",
-      folderId: it.folder_id,
-      conversationId: it.conversation_id,
-      agentType: it.agent_type,
-      title: existing?.title ?? runtime.labels.loadingConversation,
-      isPinned: it.is_pinned,
-      runtimeConversationId: existing?.runtimeConversationId,
-      status: existing?.status,
-      // Device-local per-tab fields the payload doesn't carry. Rebuilding the
-      // tab from the snapshot must not blank them (a bound chat tab would lose
-      // the scratch working dir it is connected in).
-      workingDir: existing?.workingDir,
-      isChat: existing?.isChat,
-    }
-  })
-
-  const folders = useAppWorkspaceStore.getState().folders
-  // Keep every independent device-local draft that's a folderless
-  // chat draft or whose real folder still exists. Never yank the user off an
-  // in-progress draft.
-  const nextTabs = [...remoteTabs, ...unsyncedLocal]
-  for (const localDraft of prev.rawTabs) {
-    if (localDraft.conversationId != null) continue
-    if (
-      localDraft.isChat === true ||
-      folders.some((f) => f.id === localDraft.folderId)
-    ) {
-      nextTabs.push(localDraft)
-    }
-  }
-
-  // Never leave the workspace blank: synthesize a draft when empty.
-  if (nextTabs.length === 0) {
-    if (folders.length === 0) {
-      lastSavedPayload = diverged ? null : JSON.stringify([])
-      useTabStore.setState({ rawTabs: [], activeTabId: null })
-      recomputeTabs()
-      return
-    }
-    const replacement = makeReplacementDraftTab()
-    lastSavedPayload = diverged
-      ? null
-      : JSON.stringify(buildPersistItems([replacement], replacement.id))
-    useTabStore.setState({
-      rawTabs: [replacement],
-      activeTabId: replacement.id,
-    })
-    recomputeTabs()
-    return
-  }
-
-  const remoteActiveId = remoteActive
-    ? (nextTabs.find(
-        (tb) =>
-          tb.conversationId === remoteActive.conversation_id &&
-          tb.folderId === remoteActive.folder_id &&
-          tb.agentType === remoteActive.agent_type
-      )?.id ?? null)
-    : null
-
-  // Selection belongs to this window. A broadcast, reconnect refetch, or CAS
-  // rejection can carry another window's focus long after a sidebar click.
-  // Sync tab membership without replacing a surviving local selection; only
-  // use the remote focus as a fallback when our selected tab was closed.
-  const activeTab = prev.activeTabId
-    ? nextTabs.find((tb) => tb.id === prev.activeTabId)
-    : undefined
-  const activeStillExists = activeTab != null
-  let nextActiveId: string | null
-  if (activeStillExists) {
-    nextActiveId = prev.activeTabId
-  } else if (remoteActiveId) {
-    nextActiveId = remoteActiveId
-  } else {
-    nextActiveId = nextTabs[0].id
-  }
-
-  // A focus change driven by the remote snapshot must not trip the route-sync
-  // chokepoint into the conversations route.
-  if (nextActiveId !== prev.activeTabId) {
-    remoteActivationPending = true
-  }
-  // Seed the last-saved payload from the state we're about to commit so the
-  // guarded save-effect run is a confirmed no-op AND a passive focus fallback
-  // never propagates to yank another client. When the merge diverged from the
-  // server there is nothing to seed — clearing the baseline is what lets the
-  // save effect push the difference back.
-  lastSavedPayload = diverged
-    ? null
-    : JSON.stringify(buildPersistItems(nextTabs, nextActiveId))
-  useTabStore.setState({ rawTabs: nextTabs, activeTabId: nextActiveId })
-  recomputeTabs()
-}

@@ -2,13 +2,11 @@ import { describe, expect, it } from "vitest"
 import { source } from "./contract-source"
 
 describe("active conversation selection", () => {
-  it("marks only the visible selected pane in split or tiled layouts", () => {
+  it("marks only the visible selected pane in split layouts", () => {
     const panel = source(
       "src/components/conversations/conversation-detail-panel.tsx"
     )
-    expect(panel).toContain(
-      "visible && (showSplitLayout || canTileG) && active"
-    )
+    expect(panel).toContain("visible && showSplitLayout && active")
     expect(panel).not.toContain('data-active-conversation-accent=""')
     expect(panel).toContain("selectionActive={selTab.id === activeTabId}")
     const header = source(
@@ -36,23 +34,10 @@ describe("active conversation selection", () => {
       "src/components/conversations/conversation-detail-panel.tsx"
     )
     const accent = panel
-      .slice(
-        panel.indexOf("{visible && (showSplitLayout || canTileG) && active")
-      )
+      .slice(panel.indexOf("{visible && showSplitLayout && active"))
       .split("<OverlayHostHiddenProvider")[0]
     expect(accent).not.toMatch(
       /animate-|animation|isPrompting|isConnected|focus-within/
-    )
-  })
-
-  it("pairs the pane accent with a tinted selected tab and stronger title", () => {
-    const css = source("src/app/globals.css")
-    const tab = source("src/components/tabs/tab-item.tsx")
-    expect(tab).toContain("aria-selected={isActive}")
-    expect(tab).toContain('isActive && "font-medium"')
-    expect(tab).toContain("h-0.5 rounded-full bg-primary")
-    expect(css).toMatch(
-      /\.browser-tab-item\[data-active="true"\] \.browser-tab-content \{[^}]*background-image: linear-gradient\([^}]*var\(--primary\) 8%/
     )
   })
 })

@@ -43,7 +43,7 @@ use crate::commands::folders::{
 use crate::db::entities::conversation::{self, ConversationStatus};
 use crate::db::entities::work_task::WorkTaskStatus;
 use crate::db::entities::{folder, folder_command};
-use crate::db::service::{conversation_service, tab_service, work_task_service};
+use crate::db::service::{conversation_service, work_task_service};
 use crate::db::AppDatabase;
 use crate::forge::deliver::{
     adopt_pull_request, pull_request_body, writeback_comment_body, DeliveryCtx, ForgeDeliveryApi,
@@ -5704,23 +5704,6 @@ async fn converge_worktree_removal(
     )
     .await
     .unwrap_or(0);
-
-    match tab_service::delete_folder_tabs_and_bump(&db.conn, wt_id).await {
-        Ok(inv) => {
-            if let Some(tabs) = inv.emit {
-                emit_event(
-                    emitter,
-                    crate::web::event_bridge::TABS_CHANGED_EVENT,
-                    crate::web::event_bridge::TabsChanged {
-                        version: inv.version,
-                        origin: "server".to_string(),
-                        tabs,
-                    },
-                );
-            }
-        }
-        Err(e) => tracing::warn!("[work_task] tab cleanup failed for folder {wt_id}: {e}"),
-    }
 
     // Announce the folder drop only when the row really is gone, so a failed
     // write can't leave clients disagreeing with what a refetch would return.

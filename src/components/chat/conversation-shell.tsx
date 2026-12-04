@@ -26,7 +26,7 @@ import type {
   PendingQuestion,
   ClaudeApiRetryState,
 } from "@/contexts/acp-connections-context"
-import type { QueuedMessage } from "@/hooks/use-message-queue"
+import type { QueuedMessage, QueueSaveStatus } from "@/hooks/use-message-queue"
 import { ChatInput } from "@/components/chat/chat-input"
 import type { ComposerInjectContent } from "@/components/chat/message-input"
 import { PermissionDialog } from "@/components/chat/permission-dialog"
@@ -113,7 +113,7 @@ interface ConversationShellProps {
    *  the agent failed to load this session) without hijacking the message
    *  area above. Renders nothing when omitted. */
   composerBanner?: ReactNode
-  /** Optional read-only live-feedback notes list rendered just above the
+  /** Optional read-only live-feedback notes list rendered above the
    *  composer (see `FeedbackNotesDisplay`). Renders nothing when there are no
    *  notes for the current turn. */
   feedbackList?: ReactNode
@@ -126,11 +126,12 @@ interface ConversationShellProps {
   queue?: QueuedMessage[]
   onReconnect?: () => Promise<void>
   onEnqueue?: (draft: PromptDraft, modeId: string | null) => void
-  onQueueReorder?: (items: QueuedMessage[]) => void
+  onQueueReorder?: (items: QueuedMessage[], prioritizeFirst?: boolean) => void
   onQueueEdit?: (id: string) => void
   onQueueDelete?: (id: string) => void
   /** Claude-only, confirmed native delivery. Other agents retain cancellation. */
   onQueueSteer?: (id: string) => Promise<void>
+  queueSaveStatus?: QueueSaveStatus
   queueSteering?: boolean
   getSentHistory?: () => string[]
   editingItemId?: string | null
@@ -215,6 +216,7 @@ export function ConversationShell({
   onQueueEdit,
   onQueueDelete,
   onQueueSteer,
+  queueSaveStatus,
   queueSteering = false,
   getSentHistory,
   editingItemId,
@@ -321,6 +323,7 @@ export function ConversationShell({
               onQueueEdit={onQueueEdit}
               onQueueDelete={onQueueDelete}
               onQueueSteer={onQueueSteer}
+              queueSaveStatus={queueSaveStatus}
               queueSteering={queueSteering}
               getSentHistory={getSentHistory}
               editingItemId={editingItemId}

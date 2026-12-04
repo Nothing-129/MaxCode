@@ -9,8 +9,9 @@ import {
   saveEnabledAcpAgentsCache,
 } from "@/lib/enabled-acp-agents-storage"
 import { onTransportReconnect, subscribe } from "@/lib/platform"
+import { isOfferedForNewConversation } from "@/lib/resolve-default-agent"
 import type { UnsubscribeFn } from "@/lib/transport/types"
-import type { AcpAgentInfo } from "@/lib/types"
+import type { AcpAgentInfo, AcpAgentStatus, AgentType } from "@/lib/types"
 
 const ACP_AGENTS_UPDATED_EVENT = "app://acp-agents-updated"
 
@@ -231,6 +232,43 @@ export function useAcpAgents(): UseAcpAgentsResult {
   const fresh = useAcpAgentsStore((s) => s.fresh)
   const refresh = useAcpAgentsStore((s) => s.reload)
   return { agents, fresh, refresh }
+}
+
+export function useDraftAgentStatus(agentType: AgentType, confirmed: boolean) {
+  const { agents, fresh } = useAcpAgents()
+  const agent = agents.find((item) => item.agent_type === agentType)
+  const available = agent?.enabled === true && agent.available
+  const notInstalled = fresh && available && !agent.installed_version
+  // A confirmed selection can start its own preflight during a registry
+  // scan. A provisional default waits for the other candidates to arrive.
+  const canStart =
+    isOfferedForNewConversation(agentType) &&
+    (fresh
+      ? available && !notInstalled
+      : confirmed && (available || agents.length === 0))
+  return {
+    canStart,
+    canQueue: canStart || (!fresh && isOfferedForNewConversation(agentType)),
+    notInstalled,
+    isAcpAdapter: agent?.is_acp_adapter === true,
+  }
+}
+
+/** A new, unbound draft can use the installation check the live registry
+ * already performed. A cold or refreshing registry still needs a direct check.
+ * The backend verifies the actual installation again when launching the CLI. */
+export function getVerifiedDraftAgent(
+  agentType: AgentType
+): AcpAgentStatus | undefined {
+  const { agents, fresh } = useAcpAgentsStore.getState()
+  if (!fresh || latestSuccessId !== latestRequestId) return
+  return agents.find(
+    (agent) =>
+      agent.agent_type === agentType &&
+      agent.enabled &&
+      agent.available &&
+      agent.installed_version
+  )
 }
 
 /**

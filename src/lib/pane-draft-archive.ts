@@ -25,14 +25,17 @@ export function capturePaneDraft(
   tab: TabItemInternal
 ): ArchivedPaneDraft | null {
   if (tab.conversationId != null) return null
-  const content = loadMessageInputDraftV2(
-    buildNewConversationDraftStorageKey(tab.id)
-  )
+  const content =
+    loadMessageInputDraftV2(buildNewConversationDraftStorageKey(tab.id)) ??
+    (tab.todoOrigins?.length
+      ? { kind: "legacyMarkdown" as const, markdown: "" }
+      : null)
   if (
     !content ||
-    !(content.kind === "doc"
-      ? hasContent(content.doc)
-      : content.markdown.trim())
+    (!tab.todoOrigins?.length &&
+      !(content.kind === "doc"
+        ? hasContent(content.doc)
+        : content.markdown.trim()))
   )
     return null
   return { tab: { ...tab, runtimeConversationId: undefined }, content }

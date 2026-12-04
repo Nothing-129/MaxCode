@@ -1,3 +1,4 @@
+import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
 import type { Mock, MockInstance } from "vitest"
 import { useEffect } from "react"
 import { act, cleanup, render } from "@testing-library/react"
@@ -395,6 +396,38 @@ describe("active keepalive vs background liveness", () => {
       expect(h.acpConnect).toHaveBeenCalledTimes(1)
       expect(h.acpActiveTouchConnection).toHaveBeenCalledWith("spawned-conn")
     } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("keeps a hidden running owner through unread completion and releases it after reading", async () => {
+    vi.useFakeTimers()
+    try {
+      await connectIdleOwner()
+      for (const status of ["in_progress", "pending_review"]) {
+        useAppWorkspaceStore.setState({
+          conversations: [{ id: 42, status } as DbConversationSummary],
+        })
+        useConversationUnreadStore
+          .getState()
+          .applyRemoteState(42, status === "pending_review")
+        h.acpActiveTouchConnection.mockClear()
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(
+            IDLE_WARM_CONNECTION_TTL_MS + IDLE_SWEEP_INTERVAL_MS
+          )
+        })
+        expect(h.acpActiveTouchConnection).toHaveBeenCalledWith("spawned-conn")
+        expect(h.acpDisconnect).not.toHaveBeenCalled()
+      }
+      useConversationUnreadStore.getState().applyRemoteRead(42)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(IDLE_SWEEP_INTERVAL_MS)
+      })
+      expect(h.acpDisconnect).toHaveBeenCalledWith("spawned-conn")
+    } finally {
+      useConversationUnreadStore.getState().clear(42)
+      resetAppWorkspaceStore()
       vi.useRealTimers()
     }
   })

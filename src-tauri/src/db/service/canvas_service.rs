@@ -50,7 +50,7 @@ const MAX_COORD: f64 = 1_000_000.0;
 /// liveness check inside a write transaction cannot interleave with a prune:
 /// add-then-prune gets scrubbed, prune-then-add sees the deleted conversation
 /// and rejects. Mutations are tiny; serializing them is a correctness lock, not
-/// a throughput cap (same reasoning as `tab_service::version_lock`).
+/// a throughput cap.
 fn revision_lock() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     LOCK.get_or_init(|| Mutex::new(()))
@@ -116,8 +116,7 @@ async fn claim_writer<C: ConnectionTrait>(conn: &C) -> Result<(), DbError> {
 /// Read the node set and the revision in a single transaction so a concurrent
 /// mutation can't tear the pair — old nodes stamped with a newer revision would
 /// pass the client's `snapshot.revision >= lastRevision` guard while silently
-/// dropping the concurrent change (same hazard `tab_service::snapshot_tabs`
-/// exists for).
+/// dropping the concurrent change.
 pub async fn snapshot(
     conn: &DatabaseConnection,
 ) -> Result<(Vec<canvas_node::Model>, i64), DbError> {
