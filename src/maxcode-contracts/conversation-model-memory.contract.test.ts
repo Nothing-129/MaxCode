@@ -12,7 +12,7 @@ const call = vi.hoisted(() => vi.fn())
 it("restores Codex launch config before spawning without suppressing warnings", () => {
   const connection = source("src-tauri/src/acp/connection.rs")
   const spawn = connection.slice(
-    connection.indexOf("pub async fn spawn_agent_connection(")
+    connection.indexOf("pub(super) async fn spawn_agent_connection(")
   )
   expect(spawn.indexOf("codex_resume_config(")).toBeGreaterThan(0)
   expect(spawn.indexOf("codex_resume_config(")).toBeLessThan(

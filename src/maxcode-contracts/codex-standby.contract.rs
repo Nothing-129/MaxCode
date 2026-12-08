@@ -5,9 +5,11 @@ use crate::web::event_bridge::{EventEmitter, WebEventBroadcaster};
 #[cfg(unix)]
 #[tokio::test]
 async fn an_unused_process_can_only_be_claimed_once_and_only_by_its_launch_key() {
-    let plan = AcpAgent::from_args(&["/bin/cat"]).unwrap();
-    let mut slot = Slot::default();
-    slot.idle = Some(([1; 32], plan.prestart(None).unwrap()));
+    let plan = AcpAgent::from_args(["/bin/cat"]).unwrap();
+    let mut slot = Slot {
+        idle: Some(([1; 32], plan.prestart(None).unwrap())),
+        ..Default::default()
+    };
     assert!(slot.claim([2; 32]).is_none());
     assert!(slot.claim([1; 32]).is_none());
     slot.idle = Some(([1; 32], plan.prestart(None).unwrap()));
@@ -141,7 +143,7 @@ async fn measure_cold_warm_and_concurrent_codex_drafts() {
 #[tokio::test]
 async fn simultaneous_claims_use_disjoint_input_and_output_streams() {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-    let plan = AcpAgent::from_args(&["/bin/cat"]).unwrap();
+    let plan = AcpAgent::from_args(["/bin/cat"]).unwrap();
     let probe = |text: &'static str| {
         let mut spare = plan.prestart(None).unwrap();
         async move {
@@ -172,7 +174,7 @@ case "$line" in *'"method":"initialize"'*) ;; *) exit 4;; esac
 printf '%s\n' '{"jsonrpc":"2.0","method":"test/before"}' '{"jsonrpc":"2.0","id":-1,"result":{"protocolVersion":1,"agentCapabilities":{},"authMethods":[]}}' '{"jsonrpc":"2.0","method":"test/after"}'
 read -r next
 printf '%s\n' "$next""#;
-    let plan = AcpAgent::from_args(&["/bin/sh", "-c", script]).unwrap();
+    let plan = AcpAgent::from_args(["/bin/sh", "-c", script]).unwrap();
     let mut child = plan.prestart(None).unwrap();
     let req = super::super::connection::initialize_request(
         AgentType::Codex,

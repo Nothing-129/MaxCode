@@ -2,7 +2,8 @@ import { render, screen } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("streamdown", () => ({
+vi.mock("streamdown", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("streamdown")>()),
   Streamdown: ({
     children,
     className,
