@@ -459,13 +459,16 @@ async fn scoped_origin_call(
     if operation.action == "mark_read" {
         execute(
             conn,
-            "INSERT INTO maxcode_todo_read_receipt (todo_id, member_id)
-             SELECT id, ? FROM maxcode_todo_item WHERE id=? AND scope_id=?
-             ON CONFLICT(todo_id, member_id) DO NOTHING",
+            &format!(
+                "INSERT INTO maxcode_todo_read_receipt (todo_id, member_id)
+             SELECT t.id, t.assignee_id FROM maxcode_todo_item t
+             WHERE t.id=? AND t.scope_id=? AND {TODO_IS_UNREAD}
+             ON CONFLICT(todo_id, member_id) DO NOTHING"
+            ),
             vec![
-                scope.self_id.clone().into(),
                 id.clone().into(),
                 scope.id.clone().into(),
+                scope.self_id.clone().into(),
             ],
         )
         .await?;
@@ -501,7 +504,7 @@ async fn scoped_origin_call(
     }
     let found = rows(
         conn,
-        &format!("SELECT t.*, {TODO_IS_UNREAD} AS unread FROM maxcode_todo_item t WHERE t.id=? AND t.scope_id=?"),
+        &format!("SELECT t.*, ({TODO_IS_UNREAD}) AS unread FROM maxcode_todo_item t WHERE t.id=? AND t.scope_id=?"),
         vec![scope.self_id.clone().into(), id.clone().into(), scope.id.clone().into()],
     )
     .await?;

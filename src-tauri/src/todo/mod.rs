@@ -31,8 +31,12 @@ pub mod conversation_sources;
 pub(crate) mod events;
 pub mod storage;
 
-const TODO_IS_UNREAD: &str =
-    "NOT EXISTS (SELECT 1 FROM maxcode_todo_read_receipt r WHERE r.todo_id=t.id AND r.member_id=?)";
+// Only the current member's “Waiting for you” column can contain unread todos.
+const TODO_IS_UNREAD: &str = concat!(
+    "t.status='claimed' AND t.assignee_id IS ? ",
+    "AND NOT EXISTS (SELECT 1 FROM maxcode_todo_read_receipt r ",
+    "WHERE r.todo_id=t.id AND r.member_id=t.assignee_id)"
+);
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct TodoMember {
@@ -561,12 +565,11 @@ async fn scope_state(
     completed_pagination.page = completed_pagination.page.min(last_page);
     let mut todo_rows = rows(
         &txn,
-        &format!("SELECT t.*, {TODO_IS_UNREAD} AS unread FROM maxcode_todo_item t WHERE t.scope_id=? AND t.status!='completed' ORDER BY t.created_at DESC, t.id"),
+        &format!("SELECT t.*, ({TODO_IS_UNREAD}) AS unread FROM maxcode_todo_item t WHERE t.scope_id=? AND t.status!='completed' ORDER BY t.created_at DESC, t.id"),
         vec![self_id.into(), scope.into()],
     )
     .await?;
     let offset = (completed_pagination.page - 1) * completed_pagination.page_size;
-    completed_values.insert(0, self_id.into());
     completed_values.extend([
         (completed_pagination.page_size as i64).into(),
         (offset as i64).into(),
@@ -574,7 +577,7 @@ async fn scope_state(
     todo_rows.extend(
         rows(
             &txn,
-            &format!("SELECT t.*, {TODO_IS_UNREAD} AS unread {completed_filter} ORDER BY t.updated_at DESC, t.id DESC LIMIT ? OFFSET ?"),
+            &format!("SELECT t.*, 0 AS unread {completed_filter} ORDER BY t.updated_at DESC, t.id DESC LIMIT ? OFFSET ?"),
             completed_values,
         )
         .await?,

@@ -3374,7 +3374,7 @@
     {
       "id": "todos.unread",
       "category": "product",
-      "description": "Personal and team to-dos show a per-member unread indicator. Opening one item records a shared server receipt, updates the card and workspace badge across clients, and leaves the item revision independent of reading. Badge counts span scopes and completed pages.",
+      "description": "Only personal and team to-dos in the current member's Waiting for you column can show an unread indicator and count toward the workspace badge. Opening an unread item records a server receipt that syncs across clients without changing the item revision.",
       "origins": ["worktree-2026-12-08"],
       "paths": [
         "src-tauri/src/db/migration/mod.rs",
@@ -3384,6 +3384,7 @@
         "src-tauri/src/web/handlers/todo.rs",
         "src-tauri/src/web/router.rs",
         "src/components/layout/workspace-navigation-rail.tsx",
+        "src/components/todos/board-columns.ts",
         "src/components/todos/todo-card.tsx",
         "src/components/todos/todo-source-detail-dialog.tsx",
         "src/components/todos/todos-page.tsx",

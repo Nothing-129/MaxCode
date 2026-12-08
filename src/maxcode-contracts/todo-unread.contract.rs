@@ -41,17 +41,25 @@ async fn json_call(app: &Router, command: &str, body: JsonValue) -> JsonValue {
 }
 
 #[tokio::test]
-async fn only_opening_the_todo_marks_it_read_across_clients_and_pagination() {
+async fn only_todos_waiting_for_me_are_unread_across_clients_and_pagination() {
     let db = crate::db::test_helpers::fresh_in_memory_db().await;
     let dir = tempfile::tempdir().unwrap();
     let desktop = router(db, dir.path());
     let mobile = desktop.clone();
     let mut created = Vec::new();
-    for title in ["First", "Second"] {
+    for (title, action) in [
+        ("First", None),
+        ("Second", None),
+        ("Unclaimed", None),
+        ("Pending verification", Some("complete")),
+        ("Completed", Some("finish")),
+        ("Older completed", Some("finish")),
+    ] {
+        let assignee = (title != "Unclaimed").then_some("personal");
         let state = json_call(
             &desktop,
             "todo_call",
-            json!({"action":"create", "title":title, "content":"Review", "assignee_id":"personal"}),
+            json!({"action":"create", "title":title, "content":"Review", "assignee_id":assignee}),
         )
         .await;
         let item = state["todos"]
@@ -61,13 +69,15 @@ async fn only_opening_the_todo_marks_it_read_across_clients_and_pagination() {
             .find(|item| item["title"] == title)
             .unwrap();
         created.push(item["id"].clone());
-        assert_eq!(item["unread"], true);
-        json_call(
-            &desktop,
-            "todo_call",
-            json!({"action":"finish", "id":item["id"], "revision":item["revision"]}),
-        )
-        .await;
+        assert_eq!(item["unread"], assignee.is_some());
+        if let Some(action) = action {
+            json_call(
+                &desktop,
+                "todo_call",
+                json!({"action":action, "id":item["id"], "revision":item["revision"]}),
+            )
+            .await;
+        }
     }
     let scope = json!({"scope_id":"personal"});
     let origin = json!({"scope_id":"personal", "todo_id":created[0]});
@@ -78,13 +88,29 @@ async fn only_opening_the_todo_marks_it_read_across_clients_and_pagination() {
     )
     .await;
     assert_eq!(read_only["todo"]["unread"], true);
-    let page = json_call(
-        &mobile,
-        "todo_call",
-        json!({"action":"state", "completed_page_size":1}),
-    )
-    .await;
-    assert_eq!(page["todos"].as_array().unwrap().len(), 1);
+    for page in [1, 2] {
+        let state = json_call(
+            &mobile,
+            "todo_call",
+            json!({"action":"state", "completed_page":page, "completed_page_size":1}),
+        )
+        .await;
+        assert_eq!(state["completed_pagination"]["page"], page);
+        let todos = state["todos"].as_array().unwrap();
+        assert_eq!(todos.len(), 5);
+        for item in todos {
+            assert_eq!(item["unread"], created[..2].contains(&item["id"]));
+        }
+    }
+    for id in &created[2..] {
+        let excluded = json_call(
+            &mobile,
+            "todo_origin_call",
+            json!({"action":"get", "origin":{"scope_id":"personal", "todo_id":id}}),
+        )
+        .await;
+        assert_eq!(excluded["todo"]["unread"], false);
+    }
     assert_eq!(
         json_call(&mobile, "todo_unread_count", scope.clone()).await["count"],
         2
@@ -130,6 +156,22 @@ async fn only_opening_the_todo_marks_it_read_across_clients_and_pagination() {
         json_call(&desktop, "todo_unread_count", scope).await["count"],
         0
     );
+
+    let unclaimed = json!({"scope_id":"personal", "todo_id":created[2]});
+    let opened = json_call(
+        &mobile,
+        "todo_origin_call",
+        json!({"action":"mark_read", "origin":unclaimed}),
+    )
+    .await;
+    assert_eq!(opened["todo"]["unread"], false);
+    let claimed = json_call(
+        &desktop,
+        "todo_origin_call",
+        json!({"action":"claim", "origin":unclaimed, "revision":opened["todo"]["revision"]}),
+    )
+    .await;
+    assert_eq!(claimed["todo"]["unread"], true);
 }
 
 #[tokio::test]
@@ -154,7 +196,23 @@ async fn a_joined_team_syncs_reads_on_its_host_without_marking_for_other_members
     .await
     .unwrap();
     let todo = new_id();
-    execute(&db.conn, "INSERT INTO maxcode_todo_item (id,scope_id,title,content,status,creator_id,created_at,updated_at) VALUES (?,?,'Review','Details','unclaimed',?,'now','now')", vec![todo.clone().into(), team.clone().into(), owner.into()]).await.unwrap();
+    let owner_todo = new_id();
+    for (id, assignee) in [(&todo, &reader), (&owner_todo, &owner)] {
+        execute(
+            &db.conn,
+            "INSERT INTO maxcode_todo_item
+             (id,scope_id,title,content,status,assignee_id,creator_id,created_at,updated_at)
+             VALUES (?,?,'Review','Details','claimed',?,?,'now','now')",
+            vec![
+                id.as_str().into(),
+                team.clone().into(),
+                assignee.as_str().into(),
+                owner.as_str().into(),
+            ],
+        )
+        .await
+        .unwrap();
+    }
     let host = router(db, dir.path());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let host_url = format!("http://{}", listener.local_addr().unwrap());
@@ -184,6 +242,17 @@ async fn a_joined_team_syncs_reads_on_its_host_without_marking_for_other_members
         json_call(&joined, "todo_unread_count", scope.clone()).await["count"],
         1
     );
+    let state = json_call(
+        &joined,
+        "todo_call",
+        json!({"action":"set_mode", "mode":"team", "team_id":team}),
+    )
+    .await;
+    let todos = state["todos"].as_array().unwrap();
+    assert_eq!(todos.len(), 2);
+    for item in todos {
+        assert_eq!(item["unread"], item["id"] == todo);
+    }
     let opened = json_call(
         &joined,
         "todo_origin_call",
@@ -206,9 +275,16 @@ async fn a_joined_team_syncs_reads_on_its_host_without_marking_for_other_members
         0
     );
     assert_eq!(
-        json_call(&host, "todo_unread_count", scope).await["count"],
+        json_call(&host, "todo_unread_count", scope.clone()).await["count"],
         1
     );
+    let owner_item = json_call(
+        &host,
+        "todo_origin_call",
+        json!({"action":"get", "origin":{"scope_id":team, "todo_id":owner_todo}}),
+    )
+    .await;
+    assert_eq!(owner_item["todo"]["unread"], true);
     let rejected = post(&host, "team_todo_unread_count", json!({"token":new_id()})).await;
     assert_eq!(rejected.status(), axum::http::StatusCode::FORBIDDEN);
     serving.abort();
