@@ -160,13 +160,15 @@ describe("MaxCode contract: switching a connecting draft", () => {
     const panel = source(
       "src/components/conversations/conversation-detail-panel.tsx"
     )
-    expect(
-      panel.match(
-        /disabled=\{dbConversationId != null \|\| creatingConversation\}/g
-      )
-    ).toHaveLength(2)
-    expect(
-      panel.match(/if \(createConversationPendingRef.current\) return/g)?.length
-    ).toBeGreaterThanOrEqual(2)
+    expect(panel).toMatch(
+      /<AgentSelector\b[^>]*onSelect=\{handleAgentSelect\}[^>]*onFallback=\{handleAgentFallback\}[^>]*disabled=\{dbConversationId != null \|\| creatingConversation\}/
+    )
+    for (const handler of ["handleAgentSelect", "handleAgentFallback"]) {
+      const start = panel.indexOf(`const ${handler} = useCallback(`)
+      expect(start).toBeGreaterThanOrEqual(0)
+      const body = panel.slice(start, panel.indexOf("\n    },", start))
+      expect(body).toContain("if (dbConvIdRef.current) return")
+      expect(body).toContain("if (createConversationPendingRef.current) return")
+    }
   })
 })
