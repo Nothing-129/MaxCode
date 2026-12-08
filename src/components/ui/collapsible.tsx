@@ -36,7 +36,7 @@ function CollapsibleSummary({
     >
       <ChevronRight
         aria-hidden="true"
-        className="size-3.5 shrink-0 transition-transform rtl:rotate-180 group-data-[state=open]/disclosure:rotate-90 motion-reduce:transition-none"
+        className="size-3.5 shrink-0 transition-transform rtl:rotate-180 group-data-[state=open]/disclosure:rotate-90"
       />
       <span className="min-w-0">{children}</span>
     </CollapsibleTrigger>

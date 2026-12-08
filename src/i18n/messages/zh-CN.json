@@ -6,7 +6,10 @@
     "clearDate": "清除日期"
   },
   "MarkdownTable": {
-    "plainText": "纯文本"
+    "plainText": "纯文本",
+    "copyColumn": "复制单列",
+    "columnCopied": "已复制此列",
+    "copyFailed": "无法复制到剪贴板"
   },
   "CodexQuota": {
     "fiveHourShort": "5h",
@@ -3377,7 +3380,7 @@
         "saving": "正在将排队消息保存到工作区…",
         "localOnly": "队列暂时只在这个页面里。请保持页面打开，等待保存。",
         "checkDelivery": "请先查看对话，确认需要重发后再编辑这条消息。",
-        "waitingConnection": "等待连接，连接就绪后自动发送",
+        "waitingConnection": "正在连接中",
         "connectionSlow": "连接等待较久，消息已保留，尚未发送",
         "connectionFailed": "连接失败，消息已保留，尚未发送",
         "reconnect": "重新连接",
@@ -6224,6 +6227,8 @@
     "markupSend": "保存图片"
   },
   "Todos": {
+    "unread": "未读",
+    "unreadNavigationLabel": "待办，{count} 条未读",
     "viewDetails": "查看详情",
     "allowCodexImport": "允许导入完整 Codex 会话",
     "allowCodexImportHint": "仅支持分享全部轮次。待办成员可导入完整历史、工具调用和思考记录；不包含项目文件和登录凭据。",

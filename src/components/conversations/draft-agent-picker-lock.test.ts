@@ -1,9 +1,6 @@
 /**
- * The tab view's agent pickers lock once the tab is bound to a conversation
- * row, including the first row-write in flight — a saved conversation keeps
- * the agent it was created with — and never because the agent is still connecting: a draft can be switched while its
- * first agent spawns, and `connect()` replaces the abandoned attempt with the
- * agent picked last.
+ * On the welcome screen the user can change agents while connecting.
+ * Binding the first prompt locks the choice; the transcript has no picker.
  *
  * `ConversationTabView` is too heavy to render here (see
  * tab-first-show-auto-connect.test.tsx), so this pins the wiring in its source.
@@ -14,7 +11,7 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 
-describe("ConversationTabView agent pickers", () => {
+describe("ConversationTabView agent picker", () => {
   const panel = readFileSync(
     resolve(
       process.cwd(),
@@ -24,14 +21,11 @@ describe("ConversationTabView agent pickers", () => {
   )
   const pickers = panel.match(/<AgentSelector\b[\s\S]*?\/>/g) ?? []
 
-  it("locks both pickers while binding the first prompt and once saved", () => {
-    // The welcome-mode picker and the docked composer's.
-    expect(pickers).toHaveLength(2)
-    for (const picker of pickers) {
-      expect(picker.match(/\bdisabled=\{([^}]*)\}/)?.[1]).toBe(
-        "dbConversationId != null || creatingConversation"
-      )
-    }
+  it("locks the welcome picker while binding the first prompt and once saved", () => {
+    expect(pickers).toHaveLength(1)
+    expect(pickers[0]?.match(/\bdisabled=\{([^}]*)\}/)?.[1]).toBe(
+      "dbConversationId != null || creatingConversation"
+    )
   })
 
   it("ignores a pick once the tab is bound, whatever the picker shows", () => {

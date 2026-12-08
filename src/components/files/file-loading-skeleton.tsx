@@ -19,18 +19,18 @@ export function FileLoadingSkeleton({
         {Array.from({ length: columns }, (_, column) => (
           <div key={column} className="min-w-0 flex-1 space-y-4 p-4">
             {variant === "media" ? (
-              <Skeleton className="mx-auto mt-6 aspect-video w-4/5 rounded-xl motion-reduce:animate-none" />
+              <Skeleton className="mx-auto mt-6 aspect-video w-4/5 rounded-xl" />
             ) : (
               Array.from({ length: 12 }, (_, row) => (
                 <div key={row} className="flex items-center gap-4">
                   {variant !== "document" && (
-                    <Skeleton className="h-3 w-5 shrink-0 rounded-sm motion-reduce:animate-none" />
+                    <Skeleton className="h-3 w-5 shrink-0 rounded-sm" />
                   )}
                   <Skeleton
                     className={
                       variant === "list"
-                        ? "h-8 rounded-sm motion-reduce:animate-none"
-                        : "h-3 rounded-sm motion-reduce:animate-none"
+                        ? "h-8 rounded-sm"
+                        : "h-3 rounded-sm"
                     }
                     style={{ width: `${[72, 48, 84, 60, 36, 68][row % 6]}%` }}
                   />

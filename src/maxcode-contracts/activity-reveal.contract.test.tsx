@@ -44,10 +44,10 @@ it("keeps history static even if the conversation later resumes", () => {
   view.rerender(<ActivityReveal live>History</ActivityReveal>)
   expect(animate).not.toHaveBeenCalled()
 })
-it("skips expansion for reduced motion", () => {
+it("animates expansion regardless of system motion preferences", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }))
   render(<ActivityReveal live>Activity</ActivityReveal>)
-  expect(animate).not.toHaveBeenCalled()
+  expect(animate).toHaveBeenCalled()
 })
 it("wraps arriving summary intervals in the real renderer", () => {
   expect(source("src/components/message/content-parts-renderer.tsx")).toContain(

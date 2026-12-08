@@ -1,7 +1,7 @@
 "use client"
 
 import type { ConversationFolderPickerOverride } from "@/components/chat/conversation-context-bar"
-import { memo } from "react"
+import { memo, type Ref } from "react"
 import { useTranslations } from "next-intl"
 import type {
   AgentType,
@@ -16,6 +16,7 @@ import type {
 import type { QueuedMessage, QueueSaveStatus } from "@/hooks/use-message-queue"
 import {
   MessageInput,
+  type ComposerDraftHandle,
   type ComposerInjectContent,
 } from "@/components/chat/message-input"
 import { MessageQueueDisplay } from "@/components/chat/message-queue-display"
@@ -92,6 +93,7 @@ interface ChatInputProps {
   allowOfflineCompose?: boolean
   injectContent?: ComposerInjectContent | null
   onInjectConsumed?: () => void
+  composerDraftRef?: Ref<ComposerDraftHandle>
   /** Drop the input's own horizontal padding when an ancestor already supplies
    *  the gutter (the welcome column wraps this in its own `px-4`). */
   flush?: boolean
@@ -149,6 +151,7 @@ export const ChatInput = memo(function ChatInput({
   allowOfflineCompose = false,
   injectContent,
   onInjectConsumed,
+  composerDraftRef,
   flush = false,
   tall = false,
 }: ChatInputProps) {
@@ -273,6 +276,7 @@ export const ChatInput = memo(function ChatInput({
         feedbackAddDisabled={feedbackAddDisabled}
         injectContent={injectContent}
         onInjectConsumed={onInjectConsumed}
+        composerDraftRef={composerDraftRef}
         placeholder={
           isConnecting || selectorsLoading
             ? t("connecting")

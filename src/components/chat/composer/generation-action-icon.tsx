@@ -22,8 +22,7 @@ export function GenerationActionIcon({
       before.ready ||
       running ||
       before.running ||
-      document.hidden ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      document.hidden
     ) {
       return
     }

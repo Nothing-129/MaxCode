@@ -21,7 +21,7 @@ it.each(["code", "diff", "document", "list", "media"] as const)(
       decoration.querySelectorAll('[data-slot="skeleton"]').length
     ).toBeGreaterThan(0)
     for (const block of decoration.querySelectorAll('[data-slot="skeleton"]')) {
-      expect(block).toHaveClass("motion-reduce:animate-none")
+      expect(block).not.toHaveClass("motion-reduce:animate-none")
     }
     expect(container.querySelector("button, input")).toBeNull()
   }
@@ -39,7 +39,7 @@ it.each(["board", "list"] as const)(
     expect(blocks.length).toBeGreaterThan(10)
     for (const block of blocks) {
       expect(block.closest('[aria-hidden="true"]')).not.toBeNull()
-      expect(block).toHaveClass("motion-reduce:animate-none")
+      expect(block).not.toHaveClass("motion-reduce:animate-none")
     }
     expect(container.querySelector("button, input")).toBeNull()
   }

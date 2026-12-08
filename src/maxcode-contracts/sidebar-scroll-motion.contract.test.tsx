@@ -201,14 +201,14 @@ describe("sidebar scroll motion", () => {
     expect(viewport.scrollTop).toBe(50)
     expect(frames.size).toBe(0)
   })
-  it("keeps horizontal gestures, zoom and reduced-motion input native", () => {
+  it("keeps horizontal gestures and zoom native and smooths vertical input", () => {
     render(<Sidebar />)
     expect(wheel({ deltaX: 20, deltaY: 2 }).defaultPrevented).toBe(false)
     expect(wheel({ ctrlKey: true }).defaultPrevented).toBe(false)
     expect(wheel({ shiftKey: true }).defaultPrevented).toBe(false)
     reduced = true
-    expect(wheel().defaultPrevented).toBe(false)
-    expect(frames.size).toBe(0)
+    expect(wheel().defaultPrevented).toBe(true)
+    expect(frames.size).toBe(1)
   })
   it("yields to scrollbar drags, explicit navigation and virtualizer corrections", () => {
     const view = render(<Sidebar />)
@@ -239,7 +239,7 @@ describe("sidebar scroll motion", () => {
       behavior: "smooth",
     })
   })
-  it("keeps already visible and empty groups still, and reveals instantly under reduced motion", () => {
+  it("keeps already visible and empty groups still, and reveals smoothly under reduced motion", () => {
     headerTop = 20
     const visible = render(<Sidebar />)
     fireEvent.click(screen.getByText("Expand"))
@@ -258,10 +258,10 @@ describe("sidebar scroll motion", () => {
     step()
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith({
       top: 36,
-      behavior: "instant",
+      behavior: "smooth",
     })
   })
-  it("retains the virtualizer's pre-collapse pin and makes locate respect reduced motion", () => {
+  it("retains the virtualizer's pre-collapse pin and smooths explicit navigation", () => {
     const list = source(
       "src/components/conversations/sidebar-conversation-list.tsx"
     )
@@ -269,9 +269,7 @@ describe("sidebar scroll motion", () => {
     expect(list).toContain(
       'handle.scrollToIndex(idx, { align: "start", smooth: false })'
     )
-    expect(list).toContain(
-      'smooth: !window.matchMedia("(prefers-reduced-motion: reduce)").matches'
-    )
+    expect(list).toContain("smooth: true")
     for (const key of [
       "folder-",
       "foldergroup-",

@@ -18,11 +18,7 @@ describe("MaxCode contract: elapsed-header disclosure feedback", () => {
     expect(fold).toContain("overflow: hidden")
   })
 
-  it("retains visible feedback without spatial movement in reduced motion", () => {
-    const reduced = fold.slice(fold.indexOf("@media"))
-    expect(reduced).toContain("maxcode-fade-in 120ms")
-    expect(reduced).toContain("maxcode-fade-out 100ms")
-    expect(reduced).not.toContain("animation: none")
-    expect(reduced).not.toContain("animation: reply-fold")
+  it("uses consistent disclosure motion across system preferences", () => {
+    expect(fold).not.toContain("prefers-reduced-motion")
   })
 })

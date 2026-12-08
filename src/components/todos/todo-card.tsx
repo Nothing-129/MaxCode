@@ -237,6 +237,15 @@ export function TodoCard({
         )}
       >
         <h3 className="line-clamp-2 text-sm font-semibold leading-5 wrap-anywhere">
+          {todo.unread && (
+            <>
+              <span className="sr-only">{t("unread")} </span>
+              <span
+                aria-hidden="true"
+                className="me-1.5 inline-block size-2 rounded-full bg-emerald-600 align-[0.05em] dark:bg-emerald-400"
+              />
+            </>
+          )}
           {todo.title}
         </h3>
         {todo.content.trim() && (

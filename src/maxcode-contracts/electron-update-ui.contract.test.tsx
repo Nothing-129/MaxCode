@@ -113,7 +113,7 @@ it("hides the desktop action until download completes and waits for an explicit 
     expect(button.querySelector("svg")).toHaveClass(
       "text-[#216ae4]",
       "size-4",
-      "motion-safe:animate-[update-arrow-nudge_4s_ease-in-out_infinite]"
+      "animate-[update-arrow-nudge_4s_ease-in-out_infinite]"
     )
     expect(button.querySelector("svg")).toHaveAttribute("stroke-width", "2.75")
     expect(button).not.toHaveClass("bg-[#216ae4]")

@@ -1,0 +1,205 @@
+use super::*;
+use crate::acp::manager::ConnectionManager;
+use crate::web::event_bridge::{EventEmitter, WebEventBroadcaster};
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unused_process_can_only_be_claimed_once_and_only_by_its_launch_key() {
+    let plan = AcpAgent::from_args(&["/bin/cat"]).unwrap();
+    let mut slot = Slot::default();
+    slot.idle = Some(([1; 32], plan.prestart(None).unwrap()));
+    assert!(slot.claim([2; 32]).is_none());
+    assert!(slot.claim([1; 32]).is_none());
+    slot.idle = Some(([1; 32], plan.prestart(None).unwrap()));
+    let first = slot.claim([1; 32]).unwrap();
+    assert!(slot.claim([1; 32]).is_none());
+    drop(first);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "uses the locally installed managed Codex and creates empty ACP sessions"]
+async fn measure_cold_warm_and_concurrent_codex_drafts() {
+    use std::time::{Duration, Instant};
+    let manager = ConnectionManager::new();
+    let emitter = EventEmitter::test_web_only(Arc::new(WebEventBroadcaster::new()));
+    let cwd = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_str()
+        .unwrap();
+    async fn open(m: &ConnectionManager, e: &EventEmitter, cwd: &str) -> (String, String, u128) {
+        let t = Instant::now();
+        let id = m
+            .spawn_agent(
+                AgentType::Codex,
+                Some(cwd.to_string()),
+                None,
+                BTreeMap::new(),
+                "web".into(),
+                e.clone(),
+                None,
+                BTreeMap::new(),
+            )
+            .await
+            .unwrap();
+        let (state, _) = m.get_state_and_emitter(&id).await.unwrap();
+        let sid = tokio::time::timeout(Duration::from_secs(60), async {
+            loop {
+                let s = state.read().await;
+                if s.selectors_ready {
+                    break s.external_id.clone().unwrap();
+                }
+                drop(s);
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        (id, sid, t.elapsed().as_millis())
+    }
+    async fn pid(m: &ConnectionManager, id: &str) -> u32 {
+        m.connections.lock().await[id]
+            .child_pid
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+    let mut baseline = vec![];
+    for _ in 0..2 {
+        let run = open(&manager, &emitter, cwd).await;
+        baseline.push(run.2);
+        manager.codex_standby.clear().await;
+        manager.disconnect(&run.0).await.unwrap();
+    }
+    let cold = open(&manager, &emitter, cwd).await;
+    baseline.push(cold.2);
+    let mut samples = vec![];
+    // The first sample crosses the former two-minute expiry.
+    for idle_seconds in [125, 4, 4] {
+        tokio::time::sleep(Duration::from_secs(idle_seconds)).await;
+        let standby_pid = manager
+            .codex_standby
+            .0
+            .lock()
+            .unwrap()
+            .idle
+            .as_ref()
+            .unwrap()
+            .1
+            .pid()
+            .unwrap();
+        let warm = open(&manager, &emitter, cwd).await;
+        assert_eq!(pid(&manager, &warm.0).await, standby_pid);
+        assert_ne!(cold.1, warm.1);
+        samples.push(warm.2);
+        manager.disconnect(&warm.0).await.unwrap();
+    }
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let (a, b) = tokio::join!(open(&manager, &emitter, cwd), open(&manager, &emitter, cwd));
+    assert_ne!(a.0, b.0);
+    assert_ne!(a.1, b.1);
+    assert_ne!(pid(&manager, &a.0).await, pid(&manager, &b.0).await);
+    let (a_state, _) = manager.get_state_and_emitter(&a.0).await.unwrap();
+    let (b_state, _) = manager.get_state_and_emitter(&b.0).await.unwrap();
+    let original = b_state.read().await.current_mode.clone();
+    let alternative = a_state
+        .read()
+        .await
+        .modes
+        .as_ref()
+        .unwrap()
+        .available_modes
+        .iter()
+        .find(|m| Some(&m.id) != original.as_ref())
+        .unwrap()
+        .id
+        .clone();
+    manager.set_mode(&a.0, alternative.clone()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if a_state.read().await.current_mode.as_deref() == Some(alternative.as_str()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(b_state.read().await.current_mode, original);
+    manager.disconnect(&a.0).await.unwrap();
+    let (other, _) = manager.get_state_and_emitter(&b.0).await.unwrap();
+    let other = other.read().await;
+    assert!(other.selectors_ready);
+    assert_eq!(other.external_id.as_deref(), Some(b.1.as_str()));
+    drop(other);
+    manager.disconnect_all().await;
+    eprintln!(
+        "Codex selectors ready, ms: cold={:?} warm={:?} concurrent=[{}, {}]",
+        baseline, samples, a.2, b.2
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn simultaneous_claims_use_disjoint_input_and_output_streams() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let plan = AcpAgent::from_args(&["/bin/cat"]).unwrap();
+    let probe = |text: &'static str| {
+        let mut spare = plan.prestart(None).unwrap();
+        async move {
+            let (mut input, output, _, mut child) = spare.take_live().unwrap();
+            let pid = child.id().unwrap();
+            input.write_all(text.as_bytes()).await.unwrap();
+            drop(input);
+            let mut output = BufReader::new(output).lines();
+            assert_eq!(
+                output.next_line().await.unwrap().as_deref(),
+                Some(text.trim_end())
+            );
+            assert!(output.next_line().await.unwrap().is_none());
+            assert!(child.wait().await.unwrap().success());
+            pid
+        }
+    };
+    let (a, b) = tokio::join!(probe("only A\n"), probe("only B\n"));
+    assert_ne!(a, b);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn warm_initialize_preserves_notifications_and_leaves_the_session_unopened() {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    let script = r#"read -r line
+case "$line" in *'"method":"initialize"'*) ;; *) exit 4;; esac
+printf '%s\n' '{"jsonrpc":"2.0","method":"test/before"}' '{"jsonrpc":"2.0","id":-1,"result":{"protocolVersion":1,"agentCapabilities":{},"authMethods":[]}}' '{"jsonrpc":"2.0","method":"test/after"}'
+read -r next
+printf '%s\n' "$next""#;
+    let plan = AcpAgent::from_args(&["/bin/sh", "-c", script]).unwrap();
+    let mut child = plan.prestart(None).unwrap();
+    let req = super::super::connection::initialize_request(
+        AgentType::Codex,
+        super::super::host_tools_policy::HostToolsPolicy::from_env(&BTreeMap::new()),
+    );
+    child.initialize(&req).await.unwrap();
+    let (response, prefix) = child.take_handshake();
+    assert!(response.is_some());
+    let (mut input, output, _, mut proc) = child.take_live().unwrap();
+    input.write_all(b"session/new from owner\n").await.unwrap();
+    drop(input);
+    let mut lines = BufReader::new(std::io::Cursor::new(prefix).chain(output)).lines();
+    assert!(lines
+        .next_line()
+        .await
+        .unwrap()
+        .unwrap()
+        .contains("test/before"));
+    assert!(lines
+        .next_line()
+        .await
+        .unwrap()
+        .unwrap()
+        .contains("test/after"));
+    assert_eq!(
+        lines.next_line().await.unwrap().as_deref(),
+        Some("session/new from owner")
+    );
+    assert!(proc.wait().await.unwrap().success());
+}

@@ -12,12 +12,16 @@ import {
 } from "react"
 import { onTransportReconnect, subscribe } from "@/lib/platform"
 import { toErrorMessage } from "@/lib/app-error"
+import { useTodoUnreadCount } from "@/hooks/use-todo-unread-count"
 import {
   todoCall,
+  todoOriginCall,
   todoScopeKey,
+  type TodoOrigin,
   type TodoRequest,
   type TodoScheduleFilter,
   type TodoState,
+  type TodoTeam,
 } from "@/lib/todos"
 
 import { todoToday } from "@/lib/todo-schedule"
@@ -29,7 +33,9 @@ interface TodosViewContextValue {
   error: string | null
   busy: boolean
   attentionCount: number
+  unreadCount: number
   refetch: (queueIfPending?: boolean) => Promise<void>
+  markRead: (origin: TodoOrigin) => Promise<void>
   mutate: (request: TodoRequest) => Promise<TodoState>
   viewMode: "board" | "list"
   setViewMode: (mode: "board" | "list") => void
@@ -86,6 +92,7 @@ export function reconcileTodoState(
 
 export function TodosViewProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<TodoState | null>(null)
+  const [knownTeams, setKnownTeams] = useState<TodoTeam[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -111,6 +118,16 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
 
   const accept = useCallback((next: TodoState) => {
     setState((previous) => reconcileTodoState(previous, next))
+    setKnownTeams((previous) =>
+      previous.length === next.teams.length &&
+      previous.every(
+        (team, index) =>
+          team.id === next.teams[index].id &&
+          team.is_local === next.teams[index].is_local
+      )
+        ? previous
+        : next.teams
+    )
     setError(next.connection_error ?? null)
     setLoading(false)
     setCompletedPageLoading(false)
@@ -294,6 +311,16 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
   const refreshVisible = useCallback(() => {
     if (document.visibilityState !== "hidden") void refetch(true)
   }, [refetch])
+  const { count: unreadCount, refresh: refreshUnread } =
+    useTodoUnreadCount(knownTeams)
+  const markRead = useCallback(
+    async (origin: TodoOrigin) => {
+      await todoOriginCall({ origin, action: "mark_read" })
+      refreshUnread(origin.scope_id)
+      if (origin.scope_id === selectedScope.current) refreshVisible()
+    },
+    [refreshUnread, refreshVisible]
+  )
 
   useEffect(() => {
     void refetch()
@@ -309,6 +336,7 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
       if (now - lastWake < 1000) return
       lastWake = now
       void refetch(true)
+      refreshUnread()
     }
     const offline = () => {
       lastWake = -Infinity
@@ -320,12 +348,13 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
         subscribe<{ scope_id?: string; selection_changed?: boolean }>(
           "todos://changed",
           ({ scope_id, selection_changed }) => {
+            if (disposed) return
+            refreshUnread(scope_id)
             if (
-              !disposed &&
-              (selection_changed ||
-                !scope_id ||
-                !selectedScope.current ||
-                scope_id === selectedScope.current)
+              selection_changed ||
+              !scope_id ||
+              !selectedScope.current ||
+              scope_id === selectedScope.current
             ) {
               refreshVisible()
             }
@@ -336,7 +365,11 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
         if (disposed) dispose?.()
         else {
           unlisten = dispose
-          stopReconnect = onTransportReconnect(refreshVisible)
+          refreshUnread()
+          stopReconnect = onTransportReconnect(() => {
+            refreshVisible()
+            refreshUnread()
+          })
         }
       })
       .catch(() => {})
@@ -352,18 +385,34 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("online", wake)
       window.removeEventListener("offline", offline)
     }
-  }, [refetch, refreshVisible, invalidateReads])
+  }, [refetch, refreshVisible, refreshUnread, invalidateReads])
 
   const remoteTeamId =
     state?.mode === "team"
-      ? state.teams.find(
+      ? knownTeams.find(
           (team) => team.id === state.active_team_id && !team.is_local
         )?.id
       : undefined
   useEffect(() => {
-    if (remoteTeamId)
-      return subscribeRemoteTodoChanges(remoteTeamId, refreshVisible)
-  }, [remoteTeamId, refreshVisible])
+    if (!remoteTeamId) return
+    return subscribeRemoteTodoChanges(remoteTeamId, () => {
+      refreshVisible()
+      refreshUnread(remoteTeamId)
+    })
+  }, [remoteTeamId, refreshVisible, refreshUnread])
+
+  useEffect(() => {
+    const inactiveTeams = knownTeams.filter(
+      ({ id, is_local }) => !is_local && id !== remoteTeamId
+    )
+    if (!inactiveTeams.length) return
+    // Keep inactive team counts fresh without occupying a browser connection
+    // with a permanent event stream for every team.
+    const timer = window.setInterval(() => {
+      for (const { id } of inactiveTeams) refreshUnread(id)
+    }, 15_000)
+    return () => window.clearInterval(timer)
+  }, [knownTeams, remoteTeamId, refreshUnread])
 
   const scope = state ? todoScopeKey(state) : null
   useEffect(() => {
@@ -400,7 +449,9 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
       error,
       busy,
       attentionCount,
+      unreadCount,
       refetch,
+      markRead,
       mutate,
       viewMode,
       setViewMode,
@@ -416,7 +467,9 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
       error,
       busy,
       attentionCount,
+      unreadCount,
       refetch,
+      markRead,
       mutate,
       viewMode,
       setViewMode,

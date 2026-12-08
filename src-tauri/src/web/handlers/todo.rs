@@ -232,6 +232,24 @@ pub async fn team_todo_search(
     ))
 }
 
+pub async fn todo_unread_count(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(request): Json<sources::TodoUnreadCountRequest>,
+) -> Result<Response, AppCommandError> {
+    Ok(no_store(
+        sources::unread_count(&state.db.conn, request).await?,
+    ))
+}
+
+pub async fn team_todo_unread_count(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(request): Json<sources::TeamTodoUnreadCountRequest>,
+) -> Result<Response, AppCommandError> {
+    Ok(no_store(
+        sources::member_unread_count(&state.db.conn, request).await?,
+    ))
+}
+
 pub async fn team_todo_origin_call(
     Extension(state): Extension<Arc<AppState>>,
     Json(request): Json<sources::TeamTodoOriginCallRequest>,

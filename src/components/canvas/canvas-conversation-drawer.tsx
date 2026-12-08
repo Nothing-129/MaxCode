@@ -75,7 +75,7 @@ export function CanvasConversationDrawer({
                   status={status}
                   size="sm"
                   className={cn(
-                    status === "in_progress" && "motion-safe:animate-pulse"
+                    status === "in_progress" && "animate-pulse"
                   )}
                 />
               )}

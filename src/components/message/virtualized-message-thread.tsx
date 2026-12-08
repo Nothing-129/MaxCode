@@ -371,7 +371,7 @@ function VirtualizedMessageThreadImpl<T>({
                       <>
                         <Loader2
                           aria-hidden="true"
-                          className="h-3 w-3 animate-spin motion-reduce:animate-none"
+                          className="h-3 w-3 animate-spin"
                         />
                         {loadingOlderLabel}
                       </>

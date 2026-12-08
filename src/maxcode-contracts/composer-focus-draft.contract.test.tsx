@@ -1,7 +1,7 @@
 import { render, screen, waitFor, cleanup, act } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { NextIntlClientProvider } from "next-intl"
-import type { ComponentProps } from "react"
+import { createRef, type ComponentProps } from "react"
 import type { Editor } from "@tiptap/core"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -172,7 +172,10 @@ vi.mock("@/hooks/use-appearance", async (importOriginal) => ({
 import enMessages from "@/i18n/messages/en.json"
 import type { PromptCapabilitiesInfo } from "@/lib/types"
 
-import { MessageInput } from "@/components/chat/message-input"
+import {
+  MessageInput,
+  type ComposerDraftHandle,
+} from "@/components/chat/message-input"
 
 const CAPS: PromptCapabilitiesInfo = {
   image: true,
@@ -189,6 +192,42 @@ function renderInput(
     </NextIntlClientProvider>
   )
 }
+
+describe("editing a sent message", () => {
+  it("replaces the draft immediately even while the connection is unavailable", async () => {
+    const draftKey = "test:edit-sent-message"
+    const composerDraftRef = createRef<ComposerDraftHandle>()
+    const onSend = vi.fn()
+    saveMessageInputDraftV2(draftKey, {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "draft" }] },
+      ],
+    })
+    const view = renderInput({
+      composerDraftRef,
+      draftStorageKey: draftKey,
+      disabled: true,
+      onSend,
+    })
+    try {
+      await waitFor(() =>
+        expect(composerHandle.current?.getText()).toBe("draft")
+      )
+      act(() => {
+        expect(composerDraftRef.current?.replaceText("再查下")).toBe(true)
+        expect(composerHandle.current?.getText()).toBe("再查下")
+      })
+      await waitFor(() =>
+        expect(composerHandle.current?.getEditor()?.view.dom).toHaveFocus()
+      )
+      expect(onSend).not.toHaveBeenCalled()
+    } finally {
+      view.unmount()
+      clearMessageInputDraftV2(draftKey)
+    }
+  })
+})
 
 describe("tab-activation auto-focus", () => {
   afterEach(() => cleanup())

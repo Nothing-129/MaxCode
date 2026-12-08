@@ -42,11 +42,11 @@ it("does not split emoji or combining characters", () => {
     )
   ).toEqual(["👨‍👩‍👧‍👦", "é", "？"])
 })
-it("reveals once without changing layout and honors reduced motion", () => {
+it("reveals once without changing layout under either motion preference", () => {
   const css = source("src/app/motion.css")
   const rules = css.slice(css.indexOf("/* Reserve the complete greeting"))
   expect(rules).toContain("step-end var(--character-delay) both")
   expect(rules).not.toMatch(/infinite|width:|transform:|display: none/)
-  expect(rules).toContain("prefers-reduced-motion: reduce")
-  expect(rules).toContain("animation: none")
+  expect(rules).not.toContain("prefers-reduced-motion: reduce")
+  expect(rules).not.toContain("animation: none")
 })

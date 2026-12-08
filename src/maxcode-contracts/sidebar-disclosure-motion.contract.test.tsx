@@ -137,7 +137,7 @@ describe("sidebar group disclosure motion", () => {
     expect(cancel.mock.calls.length).toBeGreaterThan(count)
   })
 
-  it("uses immediate expansion for reduced motion", () => {
+  it("animates disclosure even with reduced motion requested", () => {
     vi.spyOn(window, "matchMedia").mockReturnValue({
       matches: true,
     } as MediaQueryList)
@@ -145,10 +145,10 @@ describe("sidebar group disclosure motion", () => {
     fireEvent.click(screen.getByText("Toggle"))
     expect(screen.getByRole("button", { name: "child" })).toBeVisible()
     fireEvent.click(screen.getByText("Toggle"))
-    expect(animate).not.toHaveBeenCalled()
+    expect(animate).toHaveBeenCalled()
     expect(
       screen.getByTestId("list").querySelector("[data-sidebar-disclosure-exit]")
-    ).toBeNull()
+    ).not.toBeNull()
   })
 
   it("wires folder, todo and section toggles without altering virtualizer sizes", () => {

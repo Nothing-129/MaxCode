@@ -49,8 +49,7 @@ export function useComposerHeightMotion(
         !resized &&
         !openingOnTouch &&
         Math.abs(previous - target.height) > 1 &&
-        !document.hidden &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        !document.hidden
       ) {
         animation = root.animate(
           [{ height: `${from}px` }, { height: `${target.height}px` }],

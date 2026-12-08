@@ -28,7 +28,7 @@ export function handleMiddleClickClose(
  * Works in non-secure contexts (HTTP over LAN) where the async Clipboard API is
  * unavailable. Returns whether the copy succeeded.
  */
-function legacyCopyText(text: string): boolean {
+function legacyCopyText(text: string, container = document.body): boolean {
   try {
     const textarea = document.createElement("textarea")
     textarea.value = text
@@ -39,12 +39,13 @@ function legacyCopyText(text: string): boolean {
     textarea.style.top = `${window.pageYOffset || document.documentElement.scrollTop}px`
     textarea.style.opacity = "0"
     textarea.style.pointerEvents = "none"
+    const previousFocus = document.activeElement
     const selectionApi = document.getSelection()
     const previousRange =
       selectionApi && selectionApi.rangeCount > 0
         ? selectionApi.getRangeAt(0).cloneRange()
         : null
-    document.body.appendChild(textarea)
+    container.appendChild(textarea)
     textarea.focus({ preventScroll: true })
     textarea.select()
     textarea.setSelectionRange(0, text.length)
@@ -55,6 +56,9 @@ function legacyCopyText(text: string): boolean {
       ok = false
     }
     textarea.remove()
+    if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+      previousFocus.focus({ preventScroll: true })
+    }
     if (previousRange) {
       try {
         const selection = document.getSelection()
@@ -70,12 +74,7 @@ function legacyCopyText(text: string): boolean {
   }
 }
 
-/**
- * Write text to the clipboard. Falls back to `legacyCopyText` when the async
- * Clipboard API is unavailable (non-secure contexts such as HTTP over LAN).
- */
-export async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (typeof window === "undefined") return false
+async function writeClipboardText(text: string): Promise<boolean> {
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text)
@@ -84,27 +83,43 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
       // fall through to legacy path
     }
   }
-  return legacyCopyText(text)
+  return false
+}
+
+/**
+ * Write text to the clipboard. Falls back to `legacyCopyText` when the async
+ * Clipboard API is unavailable (non-secure contexts such as HTTP over LAN).
+ */
+export async function copyTextToClipboard(
+  text: string,
+  container?: HTMLElement
+): Promise<boolean> {
+  if (typeof window === "undefined") return false
+  if (window.isSecureContext !== false && (await writeClipboardText(text))) {
+    return true
+  }
+  return legacyCopyText(text, container)
 }
 
 /**
  * Copy text to the clipboard from inside a Radix menu item
  * (`ContextMenuItem` / `DropdownMenuItem`).
  *
- * Radix menus trap focus while open. `copyTextToClipboard`'s fallback (hidden
- * textarea + `execCommand`, used in non-secure contexts such as the web build
- * served over HTTP/LAN where `navigator.clipboard` is unavailable) must focus
- * that textarea, which the focus trap steals back — so a copy fired straight
- * from `onSelect`/`onClick` silently fails in the web build. Deferring to the
- * next tick lets the menu close and release focus first, then the write
- * succeeds. Plain buttons aren't focus-trapped — call `copyTextToClipboard`
- * directly there. Resolves once the deferred write completes.
+ * Start the native write during the user's gesture. The legacy textarea must
+ * wait for the Radix menu to release focus. HTTP uses that fallback directly,
+ * including when `installClipboardFallback` has installed a shim. When a
+ * dialog stays open, use it as the textarea container to keep focus inside.
  */
-export function copyTextFromMenu(text: string): Promise<boolean> {
+export async function copyTextFromMenu(
+  text: string,
+  container?: HTMLElement
+): Promise<boolean> {
+  if (typeof window === "undefined") return false
+  if (window.isSecureContext !== false && (await writeClipboardText(text))) {
+    return true
+  }
   return new Promise((resolve) => {
-    setTimeout(() => {
-      void copyTextToClipboard(text).then(resolve)
-    }, 0)
+    setTimeout(() => resolve(legacyCopyText(text, container)), 0)
   })
 }
 

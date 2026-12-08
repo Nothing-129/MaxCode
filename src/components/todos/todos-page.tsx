@@ -318,6 +318,7 @@ function TodosWorkspace({
     busy,
     error,
     refetch,
+    markRead,
     viewMode,
     setCompletedPage,
     completedPageLoading,
@@ -330,7 +331,8 @@ function TodosWorkspace({
   const [editor, setEditor] = useState<Todo | null>(null)
   const [detailId, setDetailId] = useState<string | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
-  const hasScope = state.mode === "personal" || state.active_team_id !== null
+  const scopeId = state.mode === "personal" ? "personal" : state.active_team_id
+  const hasScope = scopeId !== null
   const canWrite = hasScope && state.self_id !== null && !error && !busy
   const activeTeam = state.teams.find(
     (team) => team.id === state.active_team_id
@@ -434,7 +436,17 @@ function TodosWorkspace({
         selfId={state.self_id}
         disabled={!canWrite}
         list={list}
-        onOpen={() => setDetailId(todo.id)}
+        onOpen={() => {
+          setDetailId(todo.id)
+          if (todo.unread && scopeId) {
+            void markRead({ scope_id: scopeId, todo_id: todo.id }).catch(
+              (cause) =>
+                toast.error(
+                  t("operationFailed", { reason: toErrorMessage(cause) })
+                )
+            )
+          }
+        }}
         onEdit={() => setEditor(todo)}
         onDelete={() => setDeleteId(todo.id)}
         onAction={(action) => todoAction(todo, action)}
@@ -681,11 +693,7 @@ function TodosWorkspace({
       )}
       {editor && (
         <TodoEditorDialog
-          scopeId={
-            state?.mode === "team"
-              ? (state.active_team_id ?? undefined)
-              : "personal"
-          }
+          scopeId={scopeId ?? undefined}
           key={`${editor.id}:${editor.revision}`}
           todo={editor}
           draft={null}

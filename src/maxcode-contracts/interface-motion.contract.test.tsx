@@ -1,3 +1,4 @@
+import { globSync } from "node:fs"
 import { useRef } from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -68,13 +69,9 @@ describe("MaxCode contract: consistent interface motion", () => {
     expect(screen.getByRole("textbox")).toBeVisible()
   })
 
-  it("keeps reduced-motion feedback spatially still and exits finite", () => {
+  it("keeps transitions consistent and exits finite", () => {
     const css = source("src/app/motion.css")
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion"))
-    expect(reduced).toContain("animation-name: maxcode-fade-in")
-    expect(reduced).toContain("animation-name: maxcode-fade-out")
-    expect(reduced).toContain("scale: none")
-    expect(reduced).toContain("translate: none")
+    expect(css).not.toContain("prefers-reduced-motion")
     expect(css).not.toContain("transition-property: all")
     expect(css).not.toContain("forwards")
     expect(source("src/app/globals.css")).toContain('@import "./motion.css"')
@@ -105,4 +102,23 @@ describe("MaxCode contract: consistent interface motion", () => {
       "maxcode-collapsible"
     )
   })
+})
+
+it("uses the project animations regardless of the system motion preference", () => {
+  const app = globSync(
+    "src/{app,components,hooks,lib}/**/*.{css,tsx,ts}"
+  ).filter((file) => !file.includes(".test."))
+  const dependencies = [
+    "node_modules/thinking-orbs/dist/index.es.js",
+    "node_modules/thinking-orbs/dist/index.cjs",
+    "node_modules/sonner/dist/styles.css",
+    "node_modules/sonner/dist/index.js",
+    "node_modules/sonner/dist/index.mjs",
+  ]
+  const overrides =
+    /prefers-reduced-motion|motion-(?:safe|reduce):|useReducedMotion\b/
+  const filesWithOverrides = [...app, ...dependencies].filter((file) =>
+    overrides.test(source(file))
+  )
+  expect(filesWithOverrides).toEqual([])
 })

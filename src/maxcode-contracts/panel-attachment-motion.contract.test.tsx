@@ -139,7 +139,7 @@ describe("panel and attachment motion", () => {
     expect(css).toContain("transition: flex-grow 240ms ease-out")
     expect(
       source("src/components/chat/composer/composer-image-thumbnails.tsx")
-    ).toContain('layout={reduced ? false : "position"}')
+    ).toContain('layout="position"')
     expect(source("src/app/interaction-motion.css")).toContain(
       "grid-template-rows: 0fr"
     )

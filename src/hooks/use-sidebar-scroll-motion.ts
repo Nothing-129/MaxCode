@@ -40,7 +40,6 @@ export function useSidebarScrollMotion(viewport: HTMLElement | null) {
     let position = target
     let velocity = 0
     let lastTime = 0
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)")
     const stop = () => {
       if (frame !== null) cancelAnimationFrame(frame)
       frame = null
@@ -83,8 +82,7 @@ export function useSidebarScrollMotion(viewport: HTMLElement | null) {
         event.defaultPrevented ||
         event.ctrlKey ||
         event.metaKey ||
-        event.shiftKey ||
-        reduced.matches
+        event.shiftKey
       ) {
         stop()
         return
@@ -135,7 +133,6 @@ export function useSidebarScrollMotion(viewport: HTMLElement | null) {
     viewport.addEventListener("pointerdown", cancel)
     viewport.addEventListener("touchstart", cancel, { passive: true })
     viewport.addEventListener("keydown", cancel)
-    reduced.addEventListener("change", cancel)
     return () => {
       cancel()
       viewport.removeEventListener("wheel", wheel)
@@ -143,7 +140,6 @@ export function useSidebarScrollMotion(viewport: HTMLElement | null) {
       viewport.removeEventListener("pointerdown", cancel)
       viewport.removeEventListener("touchstart", cancel)
       viewport.removeEventListener("keydown", cancel)
-      reduced.removeEventListener("change", cancel)
       stopWheel.current = () => {}
     }
   }, [viewport, cancel])
@@ -177,9 +173,7 @@ export function useSidebarScrollMotion(viewport: HTMLElement | null) {
       if (delta <= 0 || next.top < head.bottom - 1) return
       viewport.scrollBy({
         top: delta,
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
+        behavior: "smooth",
       })
     })
   })

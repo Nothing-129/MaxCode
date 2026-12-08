@@ -1,5 +1,5 @@
 import type { ConversationFolderPickerOverride } from "@/components/chat/conversation-context-bar"
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 import { ApiRetryBanner } from "@/components/chat/api-retry-banner"
 import type {
   AgentType,
@@ -28,7 +28,10 @@ import type {
 } from "@/contexts/acp-connections-context"
 import type { QueuedMessage, QueueSaveStatus } from "@/hooks/use-message-queue"
 import { ChatInput } from "@/components/chat/chat-input"
-import type { ComposerInjectContent } from "@/components/chat/message-input"
+import type {
+  ComposerDraftHandle,
+  ComposerInjectContent,
+} from "@/components/chat/message-input"
 import { PermissionDialog } from "@/components/chat/permission-dialog"
 import { QuestionDialog } from "@/components/chat/question-dialog"
 import { AskQuestionCard } from "@/components/chat/ask-question-card"
@@ -161,6 +164,7 @@ interface ConversationShellProps {
    *  once the composer has taken it. */
   injectContent?: ComposerInjectContent | null
   onInjectConsumed?: () => void
+  composerDraftRef?: Ref<ComposerDraftHandle>
 }
 
 export function ConversationShell({
@@ -230,6 +234,7 @@ export function ConversationShell({
   topBanner,
   injectContent,
   onInjectConsumed,
+  composerDraftRef,
 }: ConversationShellProps) {
   return (
     <div className="relative flex h-full min-h-0 flex-col">
@@ -338,6 +343,7 @@ export function ConversationShell({
               feedbackAddDisabled={feedbackAddDisabled}
               injectContent={injectContent}
               onInjectConsumed={onInjectConsumed}
+              composerDraftRef={composerDraftRef}
             />
           </div>
         )}

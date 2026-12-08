@@ -50,6 +50,19 @@ describe("device-local pane selection", () => {
     ).toEqual(["conv-1-codex-878"])
   })
 
+  it("opens a fresh local draft on mobile startup and restores focus on refresh", () => {
+    open(42)
+    resetTabStore()
+    store().hydrate(true)
+    expect(ids()).toEqual([null])
+    const draftId = store().activeTabId
+    restore()
+    expect(store().activeTabId).toBe(draftId)
+    open(43)
+    restore()
+    expect(ids()).toEqual([43])
+  })
+
   it("restores both sides of a desktop split and focus after replacing one side", () => {
     open(1)
     store().openConversationInGroup(

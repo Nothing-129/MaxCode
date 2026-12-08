@@ -6,7 +6,10 @@
     "clearDate": "Datum löschen"
   },
   "MarkdownTable": {
-    "plainText": "Nur Text"
+    "plainText": "Nur Text",
+    "copyColumn": "Einzelne Spalte kopieren",
+    "columnCopied": "Spalte kopiert",
+    "copyFailed": "Kopieren in die Zwischenablage fehlgeschlagen"
   },
   "CodexQuota": {
     "fiveHourShort": "5h",
@@ -3377,7 +3380,7 @@
         "saving": "Nachrichten in der Warteschlange werden im Arbeitsbereich gespeichert…",
         "localOnly": "Die Warteschlange befindet sich nur auf dieser Seite. Lass sie geöffnet, bis die Nachrichten gespeichert sind.",
         "checkDelivery": "Prüfe die Unterhaltung, bevor du diese Nachricht bearbeitest und erneut sendest.",
-        "waitingConnection": "Warte auf Verbindung. Nachrichten werden automatisch gesendet, sobald sie bereit ist.",
+        "waitingConnection": "Verbindung wird hergestellt",
         "connectionSlow": "Die Verbindung dauert länger. Deine Nachrichten bleiben erhalten und wurden noch nicht gesendet.",
         "connectionFailed": "Verbindung fehlgeschlagen. Deine Nachrichten bleiben erhalten und wurden noch nicht gesendet.",
         "reconnect": "Erneut verbinden",
@@ -6224,6 +6227,8 @@
     "markupSend": "Bild speichern"
   },
   "Todos": {
+    "unread": "Ungelesen",
+    "unreadNavigationLabel": "Aufgaben, {count} ungelesen",
     "viewDetails": "Details anzeigen",
     "allowCodexImport": "Import der gesamten Codex-Sitzung erlauben",
     "allowCodexImportHint": "Beim Teilen aller Runden verfügbar. Aufgabenmitglieder erhalten Verlauf, Werkzeugaufrufe und Denkprotokolle. Projektdateien und Zugangsdaten sind nicht enthalten.",

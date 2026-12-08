@@ -209,10 +209,6 @@ function SkillBar({
   )
 }
 
-const prefersReducedMotion = () =>
-  typeof window !== "undefined" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches
-
 // How far one rail-arrow press travels, as a share of the visible width. A
 // nudge, not a page: at 0.4 the bars glide by roughly a couple at a time and
 // the ones you were reading stay on screen, so the rail reads as one continuous
@@ -327,7 +323,7 @@ function SkillRail({
     const sign = getComputedStyle(el).direction === "rtl" ? -1 : 1
     el.scrollBy({
       left: Math.max(120, el.clientWidth * RAIL_STEP_RATIO) * direction * sign,
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
+      behavior: "smooth",
     })
   }, [])
 

@@ -400,6 +400,7 @@ fn prune_reaped(draining: &mut DrainingChildren) {
 }
 
 pub struct ConnectionManager {
+    pub(super) codex_standby: Arc<super::codex_standby::CodexStandby>,
     pub(crate) connections: Arc<Mutex<HashMap<String, AgentConnection>>>,
     /// Connections whose teardown was requested but whose child process has
     /// not been reaped yet.
@@ -558,6 +559,7 @@ impl ConnectionManager {
     pub fn new() -> Self {
         Self {
             connections: Arc::new(Mutex::new(HashMap::new())),
+            codex_standby: Arc::default(),
             external_restore_lock: Arc::new(tokio::sync::RwLock::new(())),
             draining: Arc::new(Mutex::new(Vec::new())),
             spawn_locks: Arc::new(Mutex::new(HashMap::new())),
@@ -576,6 +578,7 @@ impl ConnectionManager {
     pub fn clone_ref(&self) -> Self {
         Self {
             connections: self.connections.clone(),
+            codex_standby: self.codex_standby.clone(),
             external_restore_lock: self.external_restore_lock.clone(),
             draining: self.draining.clone(),
             spawn_locks: self.spawn_locks.clone(),
@@ -625,6 +628,7 @@ impl ConnectionManager {
     fn with_spawn_handshake_timeout(timeout: Duration) -> Self {
         Self {
             connections: Arc::new(Mutex::new(HashMap::new())),
+            codex_standby: Arc::default(),
             external_restore_lock: Arc::new(tokio::sync::RwLock::new(())),
             draining: Arc::new(Mutex::new(Vec::new())),
             spawn_locks: Arc::new(Mutex::new(HashMap::new())),
@@ -805,6 +809,14 @@ impl ConnectionManager {
         // installs the SessionStarted dedup signal on the state, registers
         // a cleanup hook, and returns the rx half of the signal. Any spawn
         // failure short-circuits before we touch the rx wait.
+        let fresh_codex =
+            agent_type == AgentType::Codex && session_id.is_none() && owner_window_label == "web";
+        let (warm_tx, standby) = if fresh_codex {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            (Some(tx), Some((self.codex_standby.clone(), rx)))
+        } else {
+            (None, None)
+        };
         let session_started_rx = spawn_agent_connection(
             connection_id.clone(),
             agent_type,
@@ -818,6 +830,7 @@ impl ConnectionManager {
             preferred_config_values,
             self.delegation_snapshot(),
             self.terminal_shell_config.clone(),
+            standby,
         )
         .await?;
 
@@ -838,6 +851,12 @@ impl ConnectionManager {
                 elapsed.as_millis(),
                 timeout.as_millis(),
             );
+        } else if let Some(warm_tx) = warm_tx {
+            tokio::spawn(async move {
+                if session_started_rx.await.is_ok() {
+                    let _ = warm_tx.send(());
+                }
+            });
         }
         // session_started_rx (in the no-dedup branch) is dropped here. tx
         // staying inside SessionState gets dropped naturally when the
@@ -2881,6 +2900,9 @@ impl ConnectionManager {
     /// [`Self::lock_out_new_connections`] BEFORE calling, as `disconnect_all`'s
     /// shutdown caller does by construction.
     pub async fn disconnect_by_agent_type(&self, agent_type: AgentType) -> usize {
+        if agent_type == AgentType::Codex {
+            self.codex_standby.clear().await;
+        }
         let cmd_txs: Vec<tokio::sync::mpsc::Sender<ConnectionCommand>> = {
             let mut connections = self.connections.lock().await;
             let ids: Vec<String> = connections
@@ -2998,6 +3020,7 @@ impl ConnectionManager {
     /// `child_pid == 0` (never spawned, already finished, or a test/viewer entry
     /// that owns no process) is skipped.
     pub async fn disconnect_all(&self) -> usize {
+        self.codex_standby.clear().await;
         let handles: Vec<(
             tokio::sync::mpsc::Sender<ConnectionCommand>,
             Arc<std::sync::atomic::AtomicU32>,
@@ -3065,7 +3088,9 @@ impl ConnectionManager {
     /// is dropped. The caller must enumerate live connections only AFTER
     /// holding this, never before.
     pub async fn lock_out_new_connections(&self) -> tokio::sync::OwnedRwLockWriteGuard<()> {
-        self.external_restore_lock.clone().write_owned().await
+        let guard = self.external_restore_lock.clone().write_owned().await;
+        self.codex_standby.clear().await;
+        guard
     }
 
     pub async fn list_connections(&self) -> Vec<ConnectionInfo> {

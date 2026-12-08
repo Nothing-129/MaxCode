@@ -214,7 +214,7 @@ export const ConversationMessageRail = memo(function ConversationMessageRail({
                 ) : (
                   <span
                     className={cn(
-                      "h-px w-1.5 rounded-full bg-foreground/25 transition-[width,background-color] duration-150 group-hover/rail:w-3 group-hover/tick:!w-6 group-hover/tick:bg-foreground/85 group-focus-visible/tick:!w-6 group-focus-visible/tick:bg-foreground/85 motion-reduce:transition-none",
+                      "h-px w-1.5 rounded-full bg-foreground/25 transition-[width,background-color] duration-150 group-hover/rail:w-3 group-hover/tick:!w-6 group-hover/tick:bg-foreground/85 group-focus-visible/tick:!w-6 group-focus-visible/tick:bg-foreground/85",
                       entry.id === active &&
                         "bg-foreground/60 group-hover/rail:w-4"
                     )}

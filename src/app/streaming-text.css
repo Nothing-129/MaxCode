@@ -4,10 +4,3 @@
 .chat-markdown [data-sd-animate] {
   animation-duration: 350ms;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .chat-markdown [data-sd-animate],
-  .chat-markdown [data-sd-animate-marker]::marker {
-    animation: none;
-  }
-}

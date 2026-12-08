@@ -6,7 +6,10 @@
     "clearDate": "日付をクリア"
   },
   "MarkdownTable": {
-    "plainText": "プレーンテキスト"
+    "plainText": "プレーンテキスト",
+    "copyColumn": "1 列をコピー",
+    "columnCopied": "列をコピーしました",
+    "copyFailed": "クリップボードにコピーできませんでした"
   },
   "CodexQuota": {
     "fiveHourShort": "5h",
@@ -3377,7 +3380,7 @@
         "saving": "待機中のメッセージをワークスペースに保存しています…",
         "localOnly": "キューはこのページにのみ保持されています。保存が完了するまでページを開いたままにしてください。",
         "checkDelivery": "会話を確認し、再送が必要な場合はこのメッセージを編集してください。",
-        "waitingConnection": "接続待ちです。準備ができ次第、自動送信します。",
+        "waitingConnection": "接続中",
         "connectionSlow": "接続に時間がかかっています。メッセージは保持され、まだ送信されていません。",
         "connectionFailed": "接続に失敗しました。メッセージは保持され、まだ送信されていません。",
         "reconnect": "再接続",
@@ -6224,6 +6227,8 @@
     "markupSend": "画像を保存"
   },
   "Todos": {
+    "unread": "未読",
+    "unreadNavigationLabel": "ToDo、未読 {count} 件",
     "viewDetails": "詳細を表示",
     "allowCodexImport": "Codex セッション全体のインポートを許可",
     "allowCodexImportHint": "全ラウンドの共有時に利用できます。ToDo メンバーは履歴、ツール呼び出し、思考記録をインポートできます。プロジェクトファイルと認証情報は含まれません。",

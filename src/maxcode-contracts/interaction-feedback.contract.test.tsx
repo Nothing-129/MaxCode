@@ -179,7 +179,7 @@ describe("interaction feedback", () => {
     render(view(ledger, "complete"))
     expect(animate).toHaveBeenCalledTimes(1)
   })
-  it("removes spatial travel when reduced motion is enabled", () => {
+  it("keeps sent bubbles static under either system preference", () => {
     vi.stubGlobal(
       "matchMedia",
       vi.fn(() => ({ matches: true }))

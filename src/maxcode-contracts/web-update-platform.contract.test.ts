@@ -39,7 +39,7 @@ describe("MaxCode contract: updater and release channel", () => {
     expect(status).toContain("text-[#216ae4]")
     expect(status).not.toContain("bg-[#216ae4]")
     expect(status).toContain(
-      "motion-safe:animate-[update-arrow-nudge_4s_ease-in-out_infinite]"
+      "animate-[update-arrow-nudge_4s_ease-in-out_infinite]"
     )
     const styles = source("src/app/globals.css")
     expect(styles).toContain("@keyframes update-arrow-nudge")

@@ -10,7 +10,6 @@ import {
   useState,
 } from "react"
 import { SelectionIndicator } from "@/components/shared/selection-indicator"
-import { useMediaQuery } from "@/hooks/use-media-query"
 import { Reorder } from "motion/react"
 import {
   FileText,
@@ -318,7 +317,6 @@ const FileWorkspaceTabItem = memo(function FileWorkspaceTabItem({
     onSwitch(tab.id)
   }, [onSwitch, tab.id])
 
-  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)")
   const whileDrag = useMemo(() => ({ scale: 1.03 }), [])
 
   return (
@@ -327,7 +325,7 @@ const FileWorkspaceTabItem = memo(function FileWorkspaceTabItem({
       value={tab}
       layout="position"
       transition={{
-        layout: { duration: reducedMotion ? 0 : 0.2, ease: "easeOut" },
+        layout: { duration: 0.2, ease: "easeOut" },
       }}
       data-file-tab-id={tab.id}
       drag="x"

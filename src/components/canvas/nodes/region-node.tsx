@@ -196,7 +196,7 @@ export const RegionNode = memo(function RegionNode({
             className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-1.5 py-px font-mono text-[10px] font-medium leading-4 text-primary"
             title={t("runningCount", { count: runningCount })}
           >
-            <span className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
+            <span className="size-1.5 rounded-full bg-primary animate-pulse" />
             {runningCount}
           </span>
         )}

@@ -6,7 +6,10 @@
     "clearDate": "날짜 지우기"
   },
   "MarkdownTable": {
-    "plainText": "일반 텍스트"
+    "plainText": "일반 텍스트",
+    "copyColumn": "열 하나 복사",
+    "columnCopied": "열을 복사했습니다",
+    "copyFailed": "클립보드에 복사하지 못했습니다"
   },
   "CodexQuota": {
     "fiveHourShort": "5h",
@@ -3377,7 +3380,7 @@
         "saving": "대기 중인 메시지를 작업 공간에 저장하는 중…",
         "localOnly": "대기열이 현재 페이지에만 있습니다. 저장될 때까지 페이지를 열어 두세요.",
         "checkDelivery": "대화를 확인한 뒤 다시 보내야 하면 이 메시지를 편집하세요.",
-        "waitingConnection": "연결 대기 중입니다. 준비되면 자동으로 전송됩니다.",
+        "waitingConnection": "연결 중",
         "connectionSlow": "연결이 지연되고 있습니다. 메시지는 보관되었으며 아직 전송되지 않았습니다.",
         "connectionFailed": "연결에 실패했습니다. 메시지는 보관되었으며 아직 전송되지 않았습니다.",
         "reconnect": "다시 연결",
@@ -6224,6 +6227,8 @@
     "markupSend": "이미지 저장"
   },
   "Todos": {
+    "unread": "읽지 않음",
+    "unreadNavigationLabel": "할 일, 읽지 않은 항목 {count}개",
     "viewDetails": "상세 보기",
     "allowCodexImport": "전체 Codex 세션 가져오기 허용",
     "allowCodexImportHint": "모든 대화를 공유할 때 사용할 수 있습니다. 할 일 구성원에게 전체 기록, 도구 호출 및 추론 기록이 제공됩니다. 프로젝트 파일과 인증 정보는 포함되지 않습니다.",

@@ -211,7 +211,7 @@ describe("adaptive assistant streaming", () => {
     expect(container.querySelector("[data-sd-animate]")).toBeNull()
   })
 
-  it("bypasses typing and fade when reduced motion is requested", () => {
+  it("continues typing when reduced motion is requested", () => {
     vi.spyOn(window, "matchMedia").mockImplementation(
       (query) =>
         ({
@@ -227,8 +227,7 @@ describe("adaptive assistant streaming", () => {
     rerender(
       <MessageResponse mode="streaming">{"开头新增文字"}</MessageResponse>
     )
-    expect(container.textContent).toBe("开头新增文字")
-    expect(container.querySelector("[data-sd-animate]")).toBeNull()
-    expect(frames.size).toBe(0)
+    expect(container.textContent).toBe("开头")
+    expect(frames.size).toBeGreaterThan(0)
   })
 })

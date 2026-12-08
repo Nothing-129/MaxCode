@@ -115,13 +115,13 @@ describe("refined interface motion", () => {
     view.rerender(<List order={["b", "a"]} />)
     expect(animate).not.toHaveBeenCalled()
   })
-  it("does not animate list movement under reduced motion", () => {
+  it("animates list movement under reduced motion", () => {
     vi.spyOn(window, "matchMedia").mockReturnValue({
       matches: true,
     } as MediaQueryList)
     const view = render(<List order={["a", "b"]} />)
     view.rerender(<List order={["b", "a"]} />)
-    expect(animate).not.toHaveBeenCalled()
+    expect(animate).toHaveBeenCalled()
   })
   it("measures the editor document and changes shell height without replacing focus/draft", () => {
     const view = render(<Composer />)
@@ -201,14 +201,14 @@ describe("refined interface motion", () => {
       /@media \(pointer: coarse\)\s*\{\s*\.maxcode-attachment-tray\[data-open="true"\]\s*\{[^}]*transition-property: opacity;/
     )
   })
-  it("does not animate composer geometry when reduced motion is enabled", () => {
+  it("animates composer geometry when reduced motion is enabled", () => {
     vi.spyOn(window, "matchMedia").mockReturnValue({
       matches: true,
     } as MediaQueryList)
     render(<Composer />)
     height = 140
     act(() => resize([], {} as ResizeObserver))
-    expect(animate).not.toHaveBeenCalled()
+    expect(animate).toHaveBeenCalled()
   })
   it("fades status changes only, keeping history mounts still", () => {
     const view = render(<StatusText value="running">Running</StatusText>)
@@ -230,7 +230,7 @@ describe("refined interface motion", () => {
     expect(card).not.toContain("<SelectionIndicator")
     expect(card).toContain("bg-[#eaeaea] dark:bg-white/[0.1]")
     const indicator = source("src/components/shared/selection-indicator.tsx")
-    expect(indicator).toContain("reduced ? 0 : durationMs / 1000")
+    expect(indicator).toContain("duration: durationMs / 1000")
   })
   it("wires the effects into production surfaces", () => {
     const bindings = [

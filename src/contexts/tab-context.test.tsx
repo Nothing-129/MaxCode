@@ -20,6 +20,11 @@ import {
 } from "@/stores/tab-store"
 import {} from "@/lib/message-input-draft"
 
+const freshMobileEntry = vi.hoisted(() => vi.fn(() => false))
+vi.mock("@/lib/mobile-workspace-entry", () => ({
+  isFreshMobileWorkspaceEntry: freshMobileEntry,
+}))
+
 const getFolderConversationMock = vi.fn()
 const setActiveFolderIdMock = vi.fn()
 const activateConversationPaneMock = vi.fn()
@@ -713,6 +718,34 @@ describe("TabProvider post-hydration recovery", () => {
       latestContext?.switchTab("conv-1-codex-1")
     })
     await waitFor(() => expect(clearLastActiveContextMock).toHaveBeenCalled())
+  })
+
+  it("starts on a project draft and keeps a subsequently selected chat through wake", async () => {
+    useTabStore.getState().hydrate()
+    useTabStore.getState().openTab(2, 2, "codex")
+    resetTabStore()
+    useAppWorkspaceStore.setState({ foldersHydrated: false })
+    freshMobileEntry.mockReturnValue(true)
+    try {
+      renderTabs()
+      expect(useTabStore.getState().tabsHydrated).toBe(false)
+      act(() => useAppWorkspaceStore.setState({ foldersHydrated: true }))
+      await waitFor(() =>
+        expect(useTabStore.getState().tabsHydrated).toBe(true)
+      )
+      expect(useTabStore.getState().rawTabs).toMatchObject([
+        { conversationId: null, folderId: 2, workingDir: "/other" },
+      ])
+      openConversationTab(1, 1, "First")
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"))
+        window.dispatchEvent(new Event("focus"))
+        window.dispatchEvent(new Event("pageshow"))
+      })
+      expect(useTabStore.getState().activeTabId).toBe("conv-1-codex-1")
+    } finally {
+      freshMobileEntry.mockReturnValue(false)
+    }
   })
 
   it("does not recover when persisted tabs hydrate non-empty", async () => {

@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, type ReactNode } from "react"
+import { isFreshMobileWorkspaceEntry } from "@/lib/mobile-workspace-entry"
 import { useTranslations } from "next-intl"
 import { useShallow } from "zustand/react/shallow"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
@@ -98,7 +99,13 @@ export function TabProvider({ children }: TabProviderProps) {
   }, [draftRetargetRequests])
 
   // Restore this device’s selected panes on mount.
-  useEffect(() => useTabStore.getState().hydrate(), [])
+  useEffect(() => {
+    const tabs = useTabStore.getState()
+    if (tabs.tabsHydrated) return
+    const fresh = isFreshMobileWorkspaceEntry()
+    if (fresh && !foldersHydrated) return
+    tabs.hydrate(fresh)
+  }, [foldersHydrated])
 
   // Reconcile the sub-session summary cache to the open child tabs.
   useEffect(() => {

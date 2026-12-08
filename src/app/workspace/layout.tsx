@@ -88,6 +88,7 @@ import {
   ResizablePanelGroup,
 } from "@/components/ui/resizable"
 import { cn } from "@/lib/utils"
+import { isFreshMobileWorkspaceEntry } from "@/lib/mobile-workspace-entry"
 import { isNativeDesktop } from "@/lib/platform"
 import {
   MAC_TRAFFIC_LIGHT_INSET,
@@ -1334,13 +1335,15 @@ function FolderLayoutShell({ children }: { children: React.ReactNode }) {
 // search dialog, run history) also call openConversations() directly.
 function WorkbenchRouteConversationSync() {
   const activeTabId = useTabStore((s) => s.activeTabId)
-  const { openConversations } = useWorkbenchRoute()
+  const { openConversations, setRoute } = useWorkbenchRoute()
   const prevRef = useRef(activeTabId)
   useEffect(() => {
     if (prevRef.current === activeTabId) return
+    const entering = prevRef.current == null && activeTabId != null
     prevRef.current = activeTabId
-    openConversations()
-  }, [activeTabId, openConversations])
+    if (entering && isFreshMobileWorkspaceEntry()) setRoute("conversations")
+    else openConversations()
+  }, [activeTabId, openConversations, setRoute])
   return null
 }
 

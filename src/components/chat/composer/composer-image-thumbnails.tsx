@@ -2,7 +2,6 @@
 
 import { useState, type ReactNode } from "react"
 import { AnimatePresence, motion, useIsPresent } from "motion/react"
-import { useMediaQuery } from "@/hooks/use-media-query"
 import { ScreenshotMarkupDialog } from "./image-markup-dialog"
 import type { MarkupMark } from "@/lib/image-markup"
 import { toast } from "sonner"
@@ -84,7 +83,6 @@ export function ComposerImageThumbnails({
     ? (attachments.find((a) => a.id === previewId) ?? null)
     : null
   const previewDisplay = preview ? toDisplay(preview) : null
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)")
 
   return (
     <>
@@ -92,15 +90,15 @@ export function ComposerImageThumbnails({
         {attachments.map((attachment) => (
           <motion.div
             key={attachment.id}
-            layout={reduced ? false : "position"}
+            layout="position"
             initial={{
               opacity: 0,
-              y: reduced ? 0 : 4,
+              y: 4,
             }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{
-              duration: reduced ? 0.1 : 0.18,
+              duration: 0.18,
             }}
             className="relative w-56 min-w-0 max-w-full shrink-0"
             data-attachment-tile={attachment.id}
@@ -151,10 +149,10 @@ export function ComposerImageThumbnails({
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
-                      transition={{ duration: reduced ? 0 : 0.14 }}
+                      transition={{ duration: 0.14 }}
                       className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-background/50"
                     >
-                      <Loader2 className="h-4 w-4 animate-spin text-foreground/80 motion-reduce:animate-none" />
+                      <Loader2 className="h-4 w-4 animate-spin text-foreground/80" />
                     </motion.div>
                   ) : null}
                 </AnimatePresence>

@@ -16,16 +16,13 @@ export function useListReflow(
     animations.current = []
     const bounds = root.getBoundingClientRect()
     const next = new Map<string, { x: number; y: number }>()
-    const reduced =
-      document.hidden ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
     root.querySelectorAll<HTMLElement>("[data-motion-item]").forEach((node) => {
       const id = node.dataset.motionItem!
       const rect = node.getBoundingClientRect()
       const point = { x: rect.left - bounds.left, y: rect.top - bounds.top }
       next.set(id, point)
       const previous = positions.current.get(id)
-      if (!previous || reduced || !node.animate) return
+      if (!previous || document.hidden || !node.animate) return
       const x = previous.x - point.x
       const y = previous.y - point.y
       if (Math.abs(x) + Math.abs(y) < 1) return

@@ -1,0 +1,118 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index f1089af1ab1b0f49935016fe8312373f3ac4e492..a32bb756fde0fc533db889309f94c231b6f196e5 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -53,18 +53,6 @@ function useResolvedDark(theme, hostRef) {
+   }, [theme, hostRef]);
+   return dark;
+ }
+-function useReducedMotion() {
+-  const [reduced, setReduced] = react.useState(false);
+-  react.useEffect(() => {
+-    if (typeof matchMedia === "undefined") return;
+-    const mq2 = matchMedia("(prefers-reduced-motion: reduce)");
+-    setReduced(mq2.matches);
+-    const on = (e) => setReduced(e.matches);
+-    mq2.addEventListener("change", on);
+-    return () => mq2.removeEventListener("change", on);
+-  }, []);
+-  return reduced;
+-}
+ const GRAVITY_DEFAULTS = Object.freeze({
+   reach: 160,
+   strength: 11,
+@@ -166,7 +154,6 @@ function swapBlockedBy() {
+   if (disabled) return disabledReason || "disabled by a fail-safe";
+   if (!sprite) return "no pointer sprite set";
+   if (!spriteImg) return "pointer sprite still loading";
+-  if (mq("(prefers-reduced-motion: reduce)")) return "prefers-reduced-motion is on";
+   if (mq("(forced-colors: active)")) return "forced colours are active";
+   if (!mq("(pointer: fine)") || !mq("(hover: hover)")) return "no fine pointer";
+   if ((window.devicePixelRatio || 1) !== spriteDpr) return "display scale changed since the sprite was set — reload";
+@@ -672,7 +659,6 @@ function ThinkingOrb({
+     if (!canvas || !gravity) return;
+     return attachGravity(canvas, gravity === true ? true : gravity);
+   }, [gravityKey]);
+-  const reduced = useReducedMotion();
+   react.useEffect(() => {
+     const canvas = ref.current;
+     if (!canvas) return;
+@@ -693,10 +679,6 @@ function ThinkingOrb({
+       ctx.clearRect(0, 0, size, size);
+       engine.paintFrame(ctx, frameFn(size, tSec, opts), dark, tint);
+     };
+-    if (reduced) {
+-      frame(0.6);
+-      return;
+-    }
+     let raf2 = 0;
+     let running = false;
+     const loop = () => {
+@@ -731,7 +713,7 @@ function ThinkingOrb({
+       io == null ? void 0 : io.disconnect();
+       document.removeEventListener("visibilitychange", onVis);
+     };
+-  }, [state, size, dark, speed, paused, reduced, color, dots, dotSize, optsKey, customFrame]);
++  }, [state, size, dark, speed, paused, color, dots, dotSize, optsKey, customFrame]);
+   return /* @__PURE__ */ jsxRuntime.jsx(
+     "canvas",
+     {
+diff --git a/dist/index.es.js b/dist/index.es.js
+index 599fadc46778bb163cff5dc64ad8ab35efe1a960..429d7b71d1bf623b6825cafd54ee4e9eef3e37fd 100644
+--- a/dist/index.es.js
++++ b/dist/index.es.js
+@@ -52,18 +52,6 @@ function useResolvedDark(theme, hostRef) {
+   }, [theme, hostRef]);
+   return dark;
+ }
+-function useReducedMotion() {
+-  const [reduced, setReduced] = useState(false);
+-  useEffect(() => {
+-    if (typeof matchMedia === "undefined") return;
+-    const mq2 = matchMedia("(prefers-reduced-motion: reduce)");
+-    setReduced(mq2.matches);
+-    const on = (e2) => setReduced(e2.matches);
+-    mq2.addEventListener("change", on);
+-    return () => mq2.removeEventListener("change", on);
+-  }, []);
+-  return reduced;
+-}
+ const GRAVITY_DEFAULTS = Object.freeze({
+   reach: 160,
+   strength: 11,
+@@ -165,7 +153,6 @@ function swapBlockedBy() {
+   if (disabled) return disabledReason || "disabled by a fail-safe";
+   if (!sprite) return "no pointer sprite set";
+   if (!spriteImg) return "pointer sprite still loading";
+-  if (mq("(prefers-reduced-motion: reduce)")) return "prefers-reduced-motion is on";
+   if (mq("(forced-colors: active)")) return "forced colours are active";
+   if (!mq("(pointer: fine)") || !mq("(hover: hover)")) return "no fine pointer";
+   if ((window.devicePixelRatio || 1) !== spriteDpr) return "display scale changed since the sprite was set — reload";
+@@ -671,7 +658,6 @@ function ThinkingOrb({
+     if (!canvas || !gravity) return;
+     return attachGravity(canvas, gravity === true ? true : gravity);
+   }, [gravityKey]);
+-  const reduced = useReducedMotion();
+   useEffect(() => {
+     const canvas = ref.current;
+     if (!canvas) return;
+@@ -692,10 +678,6 @@ function ThinkingOrb({
+       ctx.clearRect(0, 0, size, size);
+       paintFrame(ctx, frameFn(size, tSec, opts), dark, tint);
+     };
+-    if (reduced) {
+-      frame(0.6);
+-      return;
+-    }
+     let raf2 = 0;
+     let running = false;
+     const loop = () => {
+@@ -730,7 +712,7 @@ function ThinkingOrb({
+       io == null ? void 0 : io.disconnect();
+       document.removeEventListener("visibilitychange", onVis);
+     };
+-  }, [state, size, dark, speed, paused, reduced, color, dots, dotSize, optsKey, customFrame]);
++  }, [state, size, dark, speed, paused, color, dots, dotSize, optsKey, customFrame]);
+   return /* @__PURE__ */ jsx(
+     "canvas",
+     {

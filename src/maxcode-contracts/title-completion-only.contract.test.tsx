@@ -175,7 +175,7 @@ describe("MaxCode: provisional conversation titles", () => {
     expect(view.getByText("Another tab")).toBeVisible()
   })
 
-  it("replaces the title immediately when reduced motion is enabled", () => {
+  it("crossfades the title when reduced motion is enabled", async () => {
     const matchMedia = window.matchMedia
     const preference = vi
       .spyOn(window, "matchMedia")
@@ -188,8 +188,10 @@ describe("MaxCode: provisional conversation titles", () => {
       view.rerender(
         withIntl(<ConversationDetailHeader {...A} title="Generated topic" />)
       )
-      expect(view.queryByText(A.title)).toBeNull()
-      expect(view.getByText("Generated topic")).toBeVisible()
+      expect(view.queryByText(A.title)).toBeInTheDocument()
+      await waitFor(() =>
+        expect(view.getByText("Generated topic")).toBeVisible()
+      )
     } finally {
       preference.mockRestore()
     }

@@ -15,7 +15,9 @@ overrides:
   eslint-plugin-react-hooks: 7.0.1
 
 patchedDependencies:
+  sonner@2.0.8: 26a2e9f24fbe2c5f5f30565cd513f8a1068612306a57ee0eb9b255302301c920
   streamdown@2.7.1: 37dc22ee017cf9114cea238a0a4ea19ff599b2380dcb9b2529014158178b73ea
+  thinking-orbs@0.3.2: 1d92bd015f696a3e28ab22f7d616d7f13fca2c33480a551a8519ae8d8ac4b01c
 
 importers:
 
@@ -185,7 +187,7 @@ importers:
         version: 1.9.1
       sonner:
         specifier: ^2.0.8
-        version: 2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 2.0.8(patch_hash=26a2e9f24fbe2c5f5f30565cd513f8a1068612306a57ee0eb9b255302301c920)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       streamdown:
         specifier: 2.7.1
         version: 2.7.1(patch_hash=37dc22ee017cf9114cea238a0a4ea19ff599b2380dcb9b2529014158178b73ea)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -197,7 +199,7 @@ importers:
         version: 4.3.3
       thinking-orbs:
         specifier: 0.3.2
-        version: 0.3.2(react@19.3.1)
+        version: 0.3.2(patch_hash=1d92bd015f696a3e28ab22f7d616d7f13fca2c33480a551a8519ae8d8ac4b01c)(react@19.3.1)
       use-stick-to-bottom:
         specifier: ^1.1.6
         version: 1.1.6(react@19.3.1)
@@ -13943,7 +13945,7 @@ snapshots:
       ip-address: 10.7.5
       smart-buffer: 4.2.0
 
-  sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  sonner@2.0.8(patch_hash=26a2e9f24fbe2c5f5f30565cd513f8a1068612306a57ee0eb9b255302301c920)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -14171,7 +14173,7 @@ snapshots:
       mkdirp: 0.5.6
       rimraf: 2.6.3
 
-  thinking-orbs@0.3.2(react@19.3.1):
+  thinking-orbs@0.3.2(patch_hash=1d92bd015f696a3e28ab22f7d616d7f13fca2c33480a551a8519ae8d8ac4b01c)(react@19.3.1):
     dependencies:
       react: 19.3.1
 

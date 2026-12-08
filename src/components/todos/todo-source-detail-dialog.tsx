@@ -46,7 +46,7 @@ export function TodoSourceDetailDialog({
   onClose: () => void
 }) {
   const t = useTranslations("Todos")
-  const { refetch } = useTodosView()
+  const { refetch, markRead } = useTodosView()
   const [detail, setDetail] = useState<TodoOriginResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -56,6 +56,7 @@ export function TodoSourceDetailDialog({
   const sequence = useRef(0)
   const reading = useRef<number | null>(null)
   const writing = useRef(false)
+  const opening = useRef(true)
 
   const read = useCallback(async () => {
     if (reading.current !== null || writing.current) return
@@ -66,6 +67,17 @@ export function TodoSourceDetailDialog({
       if (alive.current && seq === sequence.current) {
         setDetail(next)
         setError(null)
+        if (opening.current) {
+          opening.current = false
+          if (next.todo?.unread) {
+            void markRead(origin).catch((cause) => {
+              if (alive.current)
+                toast.error(
+                  t("operationFailed", { reason: toErrorMessage(cause) })
+                )
+            })
+          }
+        }
       }
     } catch (cause) {
       if (alive.current && seq === sequence.current)
@@ -74,7 +86,7 @@ export function TodoSourceDetailDialog({
       if (reading.current === seq) reading.current = null
       if (alive.current && seq === sequence.current) setLoading(false)
     }
-  }, [origin])
+  }, [markRead, origin, t])
 
   const invalidateReads = useCallback(() => {
     alive.current = false

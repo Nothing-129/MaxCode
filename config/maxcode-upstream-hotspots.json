@@ -9,7 +9,7 @@
         "worktree-2026-11-25",
         "worktree-2026-12-02"
       ],
-      "description": "The experimental view shares the standard sidebar header and conversation update-time filter, with pinned conversations exempt from the time range in the list and search, and has a flat title and transcript search, project filters showing one badge or two overlapping badges, a compose palette, compact snoozed and settled shelves, and local snooze schedules. Snooze presets and custom date inputs calculate and display Beijing time (Asia/Shanghai), regardless of device or provider timezone. The compose picker lists only open root projects and omits shortcut hints and local chat/project creation hotkeys. Project folder icons and chat bubbles both use 12px with a 1.5 stroke, with a 6px project label gap. All project badges, including MaxCode, use neutral outline folder icons without colored tiles or initials in rows, search and filters, independent of saved folder colors. A subtle inset divider and vertical spacing mark the end of the pinned rows. Recent conversations follow their last update time and the experimental list has no drag-and-drop actions. Projectless sessions display a single outline chat bubble in a 12px slot without a tile background and the Chat label. Agent icons in experimental conversation rows retain their original color at 70% opacity. The selected experimental conversation has a persistent neutral background without a leading stripe, distinct from neutral hover. Experimental conversation titles use regular weight, including unread and running conversations; section headings use semibold weight. Running and completed shelf headers have transparent backgrounds including on hover. Their icons, labels and counts match the row status colors (#1677FF for running and #52C41A for completed). Settled has a neutral archive icon. Open running and completed headers have no extra gap before their first row. Counts follow their labels and the status cues remain visible when collapsed. Full-size experimental rows with an unread completion use #52C41A for the checkmark and medium-weight Done label, including pinned and ordinary rows. Other experimental rows use the timestamp when no status takes priority, and the standard conversation list retains its unread dot. Runtime requests, including delegated approval and input, and terminal failures can wake snoozed threads early. Ordinary timestamp labels reuse the standard sidebar relative-time formatter with the last update time. Connection setup preserves the existing conversation row time or reminder and keeps the conversation out of the running shelf. An executing turn takes priority over a second connection preparing. The settled shelf replaces only the legacy manual completed status and action; the completed shelf still shows execution-finished unread sessions until viewed. Upgrade migrates legacy completed top-level regular and chat conversations using their previous update timestamp, preserving existing settlements and explicit undos. New turn completions appear in the completed shelf until viewed, then return to the ordinary list. The running shelf opens with every matching conversation visible and hides all its rows when collapsed. Settlement and undo sync across clients, and legacy local settlements import only into untouched rows. The settled shelf starts collapsed and remembers manual toggles. Mobile keeps the settled shelf visible with a zero count when no sessions match. Running rows use #1677FF for the 10px rotating arc on a faint ring (stationary with reduced motion), the visible Running label and the medium-weight tabular MM:SS or H:MM:SS timer that ticks each second. Automation conversations use the active run’s persisted start time, including unopened and reused chats, and clear it when the conversation stops running. Goal rows keep their goal label. Runtime status takes priority over the individually dismissible wake badge and unread completion. Manual wake clears the snooze. Inactive conversations can show their unsent draft. Running rows keep their activity status visible on hover and omit the inline snooze and settle controls. On other rows, inline controls use the row background and appear on hover or while their menu is open; the draft badge, pin indicator, timestamp, status and wake badge hide when these controls appear. The wake badge does not reserve space to the right of the controls. Tab skips these actions and focusing the row preserves its status label. The list, search results and shelves use the standard conversation view's edge-aligned overlay scrollbar and eased wheel motion. The search field is transparent until hovered. Project filtering is toolbar-only. Context actions and snooze choices have leading icons. The context menu supports settlement and undo, scoped todo linking, session details and confirmed deletion.",
+      "description": "The experimental view shares the standard sidebar header and conversation update-time filter, with pinned conversations exempt from the time range in the list and search, and has a flat title and transcript search, project filters showing one badge or two overlapping badges, a compose palette, compact snoozed and settled shelves, and local snooze schedules. Snooze presets and custom date inputs calculate and display Beijing time (Asia/Shanghai), regardless of device or provider timezone. The compose picker lists only open root projects and omits shortcut hints and local chat/project creation hotkeys. Project folder icons and chat bubbles both use 12px with a 1.5 stroke, with a 6px project label gap. All project badges, including MaxCode, use neutral outline folder icons without colored tiles or initials in rows, search and filters, independent of saved folder colors. A subtle inset divider and vertical spacing mark the end of the pinned rows. Recent conversations follow their last update time and the experimental list has no drag-and-drop actions. Projectless sessions display a single outline chat bubble in a 12px slot without a tile background and the Chat label. Agent icons in experimental conversation rows retain their original color at 70% opacity. The selected experimental conversation has a persistent neutral background without a leading stripe, distinct from neutral hover. Experimental conversation titles use regular weight, including unread and running conversations; section headings use semibold weight. Running and completed shelf headers have transparent backgrounds including on hover. Their icons, labels and counts match the row status colors (#1677FF for running and #52C41A for completed). Settled has a neutral archive icon. Open running and completed headers have no extra gap before their first row. Counts follow their labels and the status cues remain visible when collapsed. Full-size experimental rows with an unread completion use #52C41A for the checkmark and medium-weight Done label, including pinned and ordinary rows. Other experimental rows use the timestamp when no status takes priority, and the standard conversation list retains its unread dot. Runtime requests, including delegated approval and input, and terminal failures can wake snoozed threads early. Ordinary timestamp labels reuse the standard sidebar relative-time formatter with the last update time. Connection setup preserves the existing conversation row time or reminder and keeps the conversation out of the running shelf. An executing turn takes priority over a second connection preparing. The settled shelf replaces only the legacy manual completed status and action; the completed shelf still shows execution-finished unread sessions until viewed. Upgrade migrates legacy completed top-level regular and chat conversations using their previous update timestamp, preserving existing settlements and explicit undos. New turn completions appear in the completed shelf until viewed, then return to the ordinary list. The running shelf opens with every matching conversation visible and hides all its rows when collapsed. Settlement and undo sync across clients, and legacy local settlements import only into untouched rows. The settled shelf starts collapsed and remembers manual toggles. Mobile keeps the settled shelf visible with a zero count when no sessions match. Running rows use #1677FF for the 10px rotating arc on a faint ring, the visible Running label and the medium-weight tabular MM:SS or H:MM:SS timer that ticks each second. Automation conversations use the active run’s persisted start time, including unopened and reused chats, and clear it when the conversation stops running. Goal rows keep their goal label. Runtime status takes priority over the individually dismissible wake badge and unread completion. Manual wake clears the snooze. Inactive conversations can show their unsent draft. Running rows keep their activity status visible on hover and omit the inline snooze and settle controls. On other rows, inline controls use the row background and appear on hover or while their menu is open; the draft badge, pin indicator, timestamp, status and wake badge hide when these controls appear. The wake badge does not reserve space to the right of the controls. Tab skips these actions and focusing the row preserves its status label. The list, search results and shelves use the standard conversation view's edge-aligned overlay scrollbar and eased wheel motion. The search field is transparent until hovered. Project filtering is toolbar-only. Context actions and snooze choices have leading icons. The context menu supports settlement and undo, scoped todo linking, session details and confirmed deletion.",
       "paths": [
         "src/components/conversations/conversation-lab.tsx",
         "src/hooks/use-sidebar-scroll-motion.ts",
@@ -369,15 +369,20 @@
       "origins": [
         "worktree-2026-11-13"
       ],
-      "description": "Restore device-local function navigation and active conversation on reentry, including focus changes before the server save debounce; invalid or removed selections fall back safely. Preserve legacy draft restoration and live tab synchronization.",
+      "description": "On a fresh ordinary mobile entry show a new conversation draft. Keep the selection on refresh and background return, honor explicit links, and restore desktop focus on reentry, including focus changes before the server save debounce; invalid or removed selections fall back safely. Preserve legacy draft restoration and live tab synchronization.",
       "paths": [
+        "src/lib/mobile-workspace-entry.ts",
+        "src/app/workspace/layout.tsx",
+        "src/contexts/tab-context.tsx",
         "src/contexts/sidebar-navigation-context.tsx",
         "src/contexts/workbench-route-context.tsx",
         "src/hooks/use-persisted-navigation.ts",
         "src/stores/tab-store.ts"
       ],
       "contracts": [
-        "src/maxcode-contracts/navigation-reentry.contract.test.tsx"
+        "src/maxcode-contracts/navigation-reentry.contract.test.tsx",
+        "src/maxcode-contracts/mobile-workspace-entry.contract.test.ts",
+        "src/maxcode-contracts/conversation-local-selection.contract.test.ts"
       ]
     },
     {
@@ -806,11 +811,14 @@
       "id": "chat.composer-suggestion-height",
       "category": "product",
       "origins": [
-        "worktree-2026-11-05"
+        "worktree-2026-11-05",
+        "worktree-2026-12-08"
       ],
-      "description": "Adopting a single-line prompt suggestion preserves composer height. The inline suggestion action leaves the 32px toolbar and its 4px bottom inset intact; motion CSS must not override that floor. Compact and tall editable floors include the action row and padding.",
+      "description": "Showing or dismissing any prompt suggestion preserves the editor and toolbar height. A single-line draft stays at the same height, and typed or adopted multiline content grows with the document. The inline suggestion action leaves the 32px toolbar and its 4px bottom inset intact; motion CSS must not override that floor. Compact and tall editable floors include the action row and padding.",
       "paths": [
         "src/app/interaction-motion.css",
+        "src/app/globals.css",
+        "src/components/chat/composer/rich-composer.tsx",
         "src/components/chat/message-input.tsx",
         "src/components/chat/composer/composer-sizing.ts",
         "src/components/chat/composer/accept-prompt-suggestion.tsx",
@@ -843,9 +851,10 @@
       "origins": [
         "worktree-2026-11-02",
         "worktree-2026-11-20",
-        "worktree-2026-11-27"
+        "worktree-2026-11-27",
+        "worktree-2026-12-08"
       ],
-      "description": "Empty composers show one bent-arrow adoption button after the suggestion on desktop and phones. The icon is centered within the suggestion line and stays outside the editable document. Wrapped suggestions contribute their full height to the shared editor scroll area. Placeholder taps only focus; adopting fills and focuses without submitting or overwriting a live draft. An unmodified Tab in the empty editor still adopts the suggestion.",
+      "description": "Empty composers show one bent-arrow adoption button after the suggestion on desktop and phones. The icon is centered within the suggestion line and stays outside the editable document. Suggestions overlay the first line with visual ellipsis while keeping the full text available for adoption. Placeholder taps only focus; adopting fills and focuses without submitting or overwriting a live draft. An unmodified Tab in the empty editor still adopts the suggestion.",
       "paths": [
         "src/components/chat/message-input.tsx",
         "src/components/chat/composer/rich-composer.tsx",
@@ -1030,7 +1039,7 @@
       "origins": [
         "worktree-2026-10-30"
       ],
-      "description": "Reveal the new-chat greeting once per mount, grapheme by grapheme, with the selected C speed (25ms per grapheme after a 40ms initial delay, capped at a 900ms reveal span), preserving full layout and accessible text. Reduced motion shows the full greeting immediately.",
+      "description": "Reveal the new-chat greeting once per mount, grapheme by grapheme, with the selected C speed (25ms per grapheme after a 40ms initial delay, capped at a 900ms reveal span), preserving full layout and accessible text.",
       "paths": [
         "src/components/chat/welcome-hero.tsx",
         "src/app/motion.css"
@@ -1165,7 +1174,7 @@
       "origins": [
         "worktree-2026-10-29"
       ],
-      "description": "Active work headings and only the trailing live tool-count summary share a CSS-only 1.8s sheen; earlier summaries and summaries followed by prose stay static without opacity or layout changes. Waiting headings share the continuous sheen; completed and historical labels remain static; hidden views pause and reduced motion or forced colors disable the sheen.",
+      "description": "Active work headings and only the trailing live tool-count summary share a CSS-only 1.8s sheen; earlier summaries and summaries followed by prose stay static without opacity or layout changes. Waiting headings share the continuous sheen; completed and historical labels remain static; hidden views pause and forced colors disable the sheen.",
       "paths": [
         "src/components/message/turn-status.tsx",
         "src/components/message/completed-turn-content.tsx",
@@ -1202,7 +1211,7 @@
       "origins": [
         "worktree-2026-10-28"
       ],
-      "description": "New live tool summary intervals expand their occupied height over 320ms without fading text. Count updates and historical summaries do not replay; interaction cancels the entrance and reduced motion skips it.",
+      "description": "New live tool summary intervals expand their occupied height over 320ms without fading text. Count updates and historical summaries do not replay; interaction cancels the entrance.",
       "paths": [
         "src/components/message/activity-reveal.tsx",
         "src/components/message/content-parts-renderer.tsx"
@@ -1217,7 +1226,7 @@
       "origins": [
         "worktree-2026-10-28"
       ],
-      "description": "Active live output follows line-height and viewport growth through a shared visibly eased spring rather than instant bottom jumps. Preserve viewport measurements across send and streaming transitions so browser scroll clamping does not cancel following. User escape remains respected; initial history, inactive views and reduced motion retain instant positioning. Send motion keeps its independent tuning. Idle content remeasurement pins only from the actual old or new bottom, rather than the near-bottom threshold.",
+      "description": "Active live output follows line-height and viewport growth through a shared visibly eased spring rather than instant bottom jumps. Preserve viewport measurements across send and streaming transitions so browser scroll clamping does not cancel following. User escape remains respected; initial history and inactive views retain instant positioning. Send motion keeps its independent tuning. Idle content remeasurement pins only from the actual old or new bottom, rather than the near-bottom threshold.",
       "paths": [
         "src/components/ai-elements/message-thread.tsx",
         "src/components/message/message-list-view.tsx"
@@ -1233,7 +1242,7 @@
       "origins": [
         "worktree-2026-10-28"
       ],
-      "description": "Sent user bubbles remain static without scaling, translation or opacity animation, with a 320ms composer collapse and one shared moderate-speed spring across explicit sends, content resize and viewport resize; history positioning remains instant. History does not replay and reduced motion skips the send animation.",
+      "description": "Sent user bubbles remain static without scaling, translation or opacity animation, with a 320ms composer collapse and one shared moderate-speed spring across explicit sends, content resize and viewport resize; history positioning remains instant. History does not replay.",
       "paths": [
         "src/components/message/turn-feedback.tsx",
         "src/components/message/message-list-view.tsx",
@@ -1283,7 +1292,7 @@
       "origins": [
         "worktree-2026-10-28"
       ],
-      "description": "Sidebar vertical wheel input, including fractional and continuous OS samples, follows one critically damped frame-driven trajectory with preserved velocity and subpixel position. No device heuristics switch mid-gesture to native jumps; horizontal gestures and zoom remain native. Pointer/keyboard input, explicit navigation, virtualizer corrections and unmount cancel pending easing. Explicit group expansion reveals only clipped newly inserted content while retaining its header; locate-active respects reduced motion, and pre-collapse virtualizer pinning stays instant. Reduced motion keeps wheel input native and expansion reveal immediate.",
+      "description": "Sidebar vertical wheel input, including fractional and continuous OS samples, follows one critically damped frame-driven trajectory with preserved velocity and subpixel position. No device heuristics switch mid-gesture to native jumps; horizontal gestures and zoom remain native. Pointer/keyboard input, explicit navigation, virtualizer corrections and unmount cancel pending easing. Explicit group expansion reveals only clipped newly inserted content while retaining its header; locate-active scrolls smoothly, and pre-collapse virtualizer pinning stays instant.",
       "paths": [
         "src/hooks/use-sidebar-scroll-motion.ts",
         "src/components/conversations/sidebar-conversation-list.tsx"
@@ -1313,7 +1322,7 @@
       "origins": [
         "worktree-2026-10-28"
       ],
-      "description": "Session drawers share the message skeleton during initial resolution. File cold loads use code, split diff, document, list or image-shaped placeholders; existing content remains mounted during refresh. Todo initial loads follow board/list mode. All placeholders expose localized status, hide decoration and honor reduced motion; errors and operation indicators retain their behavior.",
+      "description": "Session drawers share the message skeleton during initial resolution. File cold loads use code, split diff, document, list or image-shaped placeholders; existing content remains mounted during refresh. Todo initial loads follow board/list mode. All placeholders expose localized status and hide decoration; errors and operation indicators retain their behavior.",
       "paths": [
         "src/components/message/subagent-session-dialog.tsx",
         "src/components/message/message-list-skeleton.tsx",
@@ -1337,7 +1346,7 @@
       "origins": [
         "worktree-2026-10-28"
       ],
-      "description": "Empty conversation history loads show themed message-shaped skeletons in the shared responsive chat column, with an accessible localized status and reduced-motion support. Cached or live messages remain visible during background refresh; loaded history retains its existing entry transition.",
+      "description": "Empty conversation history loads show themed message-shaped skeletons in the shared responsive chat column, with an accessible localized status. Cached or live messages remain visible during background refresh; loaded history retains its existing entry transition.",
       "paths": [
         "src/components/message/message-list-skeleton.tsx",
         "src/components/message/message-list-view.tsx"
@@ -1473,7 +1482,7 @@
       "origins": [
         "worktree-2026-10-27"
       ],
-      "description": "Auxiliary and terminal contents fade and slide with the existing toggle-only panel geometry. Closing auxiliary content stays mounted for the exit and hidden panels are inert. Attachment thumbnails enter/exit with position reflow, removed controls become inert immediately, upload overlays fade out without replacing the image, and a shared tray preserves the final card exit while its height collapses. On touch devices the opening tray takes its final height immediately and the composer skips that height animation. Later text edits retain their normal motion. Reduced motion suppresses travel and tray height animation.",
+      "description": "Auxiliary and terminal contents fade and slide with the existing toggle-only panel geometry. Closing auxiliary content stays mounted for the exit and hidden panels are inert. Attachment thumbnails enter/exit with position reflow, removed controls become inert immediately, upload overlays fade out without replacing the image, and a shared tray preserves the final card exit while its height collapses. On touch devices the opening tray takes its final height immediately and the composer skips that height animation. Later text edits retain their normal motion.",
       "paths": [
         "src/app/workspace/layout.tsx",
         "src/app/motion.css",
@@ -1496,7 +1505,7 @@
       "origins": [
         "worktree-2026-10-27"
       ],
-      "description": "Explicit folder, folder-group, todo-group and section toggles reveal visible rows and move following rows in 260ms; removed rows fade in inert, inaccessible snapshots for 180ms. Virtual row dimensions, scroll-before-collapse pinning, focus and toggle semantics remain immediate. Initial loads and status updates do not animate; scrolling, repeated toggles and unmount cancel transitions; reduced motion skips travel.",
+      "description": "Explicit folder, folder-group, todo-group and section toggles reveal visible rows and move following rows in 260ms; removed rows fade in inert, inaccessible snapshots for 180ms. Virtual row dimensions, scroll-before-collapse pinning, focus and toggle semantics remain immediate. Initial loads and status updates do not animate; scrolling, repeated toggles and unmount cancel transitions.",
       "paths": [
         "src/hooks/use-sidebar-disclosure-motion.ts",
         "src/components/conversations/sidebar-conversation-list.tsx",
@@ -1567,7 +1576,7 @@
       "origins": [
         "worktree-2026-10-27"
       ],
-      "description": "When the actual send disabled gate becomes ready, the arrow lifts visibly once for 380ms with a single 480ms expanding/fading neutral gray halo, while button colors transition for 280ms. Further typing does not replay it; restored drafts and generation completion do not bounce. Clearing cancels the animation; reduced motion and hidden documents skip travel.",
+      "description": "When the actual send disabled gate becomes ready, the arrow lifts visibly once for 380ms with a single 480ms expanding/fading neutral gray halo, while button colors transition for 280ms. Further typing does not replay it; restored drafts and generation completion do not bounce. Clearing cancels the animation; hidden documents skip travel.",
       "paths": [
         "src/components/chat/message-input.tsx",
         "src/components/chat/composer/generation-action-icon.tsx",
@@ -1583,7 +1592,7 @@
       "origins": [
         "worktree-2026-10-27"
       ],
-      "description": "Running stop buttons breathe a faint decorative halo on a stable circle; hover/press provide scale feedback and persistent stop/send glyphs crossfade in 160ms. Actions remain immediate, decorative glyphs are hidden from accessibility, and reduced motion removes halo/travel while shortening the opacity transition.",
+      "description": "Running stop buttons breathe a faint decorative halo on a stable circle; hover/press provide scale feedback and persistent stop/send glyphs crossfade in 160ms. Actions remain immediate and decorative glyphs are hidden from accessibility.",
       "paths": [
         "src/components/chat/message-input.tsx",
         "src/components/chat/composer/generation-action-icon.tsx",
@@ -1611,13 +1620,17 @@
       "id": "chat.table-plain-text-copy",
       "category": "product",
       "origins": [
-        "worktree-2026-10-27"
+        "worktree-2026-10-27",
+        "worktree-2026-12-08"
       ],
-      "description": "Markdown tables in answers and reasoning offer plain text copying with three spaces between rendered cells and newlines between rows, alongside Markdown, CSV and TSV. Plain text uses only text/plain, including in fullscreen.",
+      "description": "Markdown tables in answers and reasoning offer whole-table plain text copying with three spaces between rendered cells and newlines between rows, alongside Markdown, CSV and TSV. Clicking a column heading copies only that column's body cells as plain text, including empty rows, with no table controls in rich whole-table output. Both copy actions work in fullscreen, including on HTTP LAN connections.",
       "paths": [
         "src/components/ai-elements/markdown-table.tsx",
         "src/components/ai-elements/message.tsx",
-        "src/components/ai-elements/reasoning.tsx"
+        "src/components/ai-elements/reasoning.tsx",
+        "src/app/globals.css",
+        "src/i18n/messages/",
+        "src/lib/utils.ts"
       ],
       "contracts": [
         "src/maxcode-contracts/table-plain-text-copy.contract.test.tsx"
@@ -1665,7 +1678,7 @@
       "origins": [
         "worktree-2026-10-27"
       ],
-      "description": "Conversation switches fade only the message reading content from 0.15 to full opacity in 280ms, starting before paint, after active content is ready; cached reactivation also fades. Composer and toolbar remain still, scroll entry stays instantaneous, token updates do not replay the fade, and reduced motion uses 120ms opacity-only feedback.",
+      "description": "Conversation switches fade only the message reading content from 0.15 to full opacity in 280ms, starting before paint, after active content is ready; cached reactivation also fades. Composer and toolbar remain still, scroll entry stays instantaneous, token updates do not replay the fade.",
       "paths": [
         "src/hooks/use-surface-transition.ts",
         "src/components/ai-elements/message-thread.tsx",
@@ -1681,7 +1694,7 @@
       "origins": [
         "worktree-2026-10-27"
       ],
-      "description": "Composer config and mode menus are non-modal so one press closes the old selector and opens the next, including the searchable model popover. Hints are suppressed while open. Radix dropdown/popover animation variants target data-state; composer menus enter in 180ms and exit in 120ms without intercepting clicks while closing. Reduced motion uses opacity-only feedback; Escape returns focus and nested dialogs stay open.",
+      "description": "Composer config and mode menus are non-modal so one press closes the old selector and opens the next, including the searchable model popover. Hints are suppressed while open. Radix dropdown/popover animation variants target data-state; composer menus enter in 180ms and exit in 120ms without intercepting clicks while closing. Escape returns focus and nested dialogs stay open.",
       "paths": [
         "src/components/chat/session-config-selector.tsx",
         "src/components/chat/mode-selector.tsx",
@@ -1702,7 +1715,7 @@
       "origins": [
         "worktree-2026-10-27"
       ],
-      "description": "Sidebar selection travels in 320ms with stronger background contrast and a raised virtual-row stacking context to avoid sibling occlusion; tab underlines travel independently of content. Composer height preserves editor/focus; todo position reflow skips initial loads and resets on scroll. Tool labels, reasoning, loading and copy feedback use short fades; new message entrances travel 4px. Reduced motion suppresses spatial travel.",
+      "description": "Sidebar selection travels in 320ms with stronger background contrast and a raised virtual-row stacking context to avoid sibling occlusion; tab underlines travel independently of content. Composer height preserves editor/focus; todo position reflow skips initial loads and resets on scroll. Tool labels, reasoning, loading and copy feedback use short fades; new message entrances travel 4px.",
       "paths": [
         "src/app/interaction-motion.css",
         "src/app/globals.css",
@@ -1733,7 +1746,7 @@
         "worktree-2026-10-27",
         "worktree-2026-12-04"
       ],
-      "description": "Live assistant Markdown buffers appended deltas with adaptive typing. Desktop clients fade each new character over 350ms. Mobile browsers and app shells stream the same text without per-character animation elements in either orientation. Larger backlogs accelerate. Finished, replaced, background and reduced-motion text is immediate. Preserve grapheme boundaries, Markdown rendering and stable existing text.",
+      "description": "Live assistant Markdown buffers appended deltas with adaptive typing. Desktop clients fade each new character over 350ms. Mobile browsers and app shells stream the same text without per-character animation elements in either orientation. Larger backlogs accelerate. Finished, replaced and background text is immediate. Preserve grapheme boundaries, Markdown rendering and stable existing text.",
       "paths": [
         "src/hooks/use-adaptive-streaming-text.ts",
         "src/app/streaming-text.css",
@@ -2277,7 +2290,7 @@
     {
       "id": "chat.reply-fold-motion",
       "category": "product",
-      "description": "Manual disclosure toggles release bottom following before changing height so the viewport does not chase the animation. Elapsed-header disclosures visibly expand over 320ms and collapse over 220ms with arrow rotation. Reduced motion preserves short opacity feedback without height travel. Open-on-mount history does not replay entry animation.",
+      "description": "Manual disclosure toggles release bottom following before changing height so the viewport does not chase the animation. Elapsed-header disclosures visibly expand over 320ms and collapse over 220ms with arrow rotation. Open-on-mount history does not replay entry animation.",
       "origins": [
         "worktree-2026-10-23"
       ],
@@ -2348,7 +2361,7 @@
     {
       "id": "appearance.interaction-feedback",
       "category": "product",
-      "description": "Animate new sends and first nonempty replies when visible, recording completion only after the animation finishes; retry cancelled entrances. Crossfade pending text and softly settle only the existing status heading on observed completion; no transient tail checkmark or final-body animation. Fade the scroll-to-bottom control, preserve sidebar contents through close, fade sidebar/terminal contents, and animate confirmed copy/save success. Respect reduced motion and preserve scroll, drafts, and execution hierarchy.",
+      "description": "Animate new sends and first nonempty replies when visible, recording completion only after the animation finishes; retry cancelled entrances. Crossfade pending text and softly settle only the existing status heading on observed completion; no transient tail checkmark or final-body animation. Fade the scroll-to-bottom control, preserve sidebar contents through close, fade sidebar/terminal contents, and animate confirmed copy/save success. Preserve scroll, drafts, and execution hierarchy.",
       "origins": [
         "worktree-2026-10-23"
       ],
@@ -2385,7 +2398,7 @@
     {
       "id": "chat.waiting-response-motion",
       "category": "product",
-      "description": "Pending replies show three staggered upstream-style dots with accessible waiting text; confirmation remains explicit. Reply handoff fades the same dots. Reduced motion stops dots and hidden tabs pause them. The live status bar retains its text animation.",
+      "description": "Pending replies show three staggered upstream-style dots with accessible waiting text; confirmation remains explicit. Reply handoff fades the same dots. Hidden tabs pause them. The live status bar retains its text animation.",
       "origins": [
         "worktree-2026-10-23"
       ],
@@ -2403,11 +2416,13 @@
     {
       "id": "appearance.interface-motion",
       "category": "product",
-      "description": "Shared 220ms entry/140ms exit rhythm for overlays, tab and workbench/settings navigation, button feedback and opt-in Radix collapsibles. Preserve mounted drafts, scroll geometry and streaming rows; reduced motion retains short opacity feedback without slide/zoom/height motion.",
+      "description": "Shared 220ms entry/140ms exit rhythm for overlays, tab and workbench/settings navigation, button feedback and opt-in Radix collapsibles. Preserve mounted drafts, scroll geometry and streaming rows. System motion preferences do not alter project animations.",
       "origins": [
         "worktree-2026-10-23"
       ],
       "paths": [
+        "patches/sonner@2.0.8.patch",
+        "patches/thinking-orbs@0.3.2.patch",
         "src/app/motion.css",
         "src/app/globals.css",
         "src/app/workspace/layout.tsx",
@@ -3347,6 +3362,32 @@
       ]
     },
     {
+      "id": "todos.unread",
+      "category": "product",
+      "description": "Personal and team to-dos show a per-member unread indicator. Opening one item records a shared server receipt, updates the card and workspace badge across clients, and leaves the item revision independent of reading. Badge counts span scopes and completed pages.",
+      "origins": ["worktree-2026-12-08"],
+      "paths": [
+        "src-tauri/src/db/migration/mod.rs",
+        "src-tauri/src/db/migration/m20261208_000001_todo_read_receipt.rs",
+        "src-tauri/src/todo/mod.rs",
+        "src-tauri/src/todo/conversation_sources.rs",
+        "src-tauri/src/web/handlers/todo.rs",
+        "src-tauri/src/web/router.rs",
+        "src/components/layout/workspace-navigation-rail.tsx",
+        "src/components/todos/todo-card.tsx",
+        "src/components/todos/todo-source-detail-dialog.tsx",
+        "src/components/todos/todos-page.tsx",
+        "src/contexts/todos-view-context.tsx",
+        "src/hooks/use-todo-unread-count.ts",
+        "src/i18n/messages/",
+        "src/lib/todos.ts",
+        "src/maxcode-contracts/todo-unread.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/todo-unread.contract.test.tsx"
+      ]
+    },
+    {
       "id": "todos.blue-theme",
       "category": "product",
       "description": "Todo surfaces and portalled editors, team dialogs and menus use send-button blue #216ae4 for primary actions and neutral gray for keyboard focus. Personal/team scope switches expose pressed state and use a solid blue selected button with white text.",
@@ -3689,9 +3730,23 @@
       ]
     },
     {
+      "id": "runtime.codex-draft-standby",
+      "category": "runtime",
+      "description": "A fresh Codex conversation may exclusively claim one unused managed CLI process for the same working directory and launch settings. Only a successful fresh session primes the next process. A standby completes only ACP initialize, passes that response and any buffered notifications to its exclusive owner, and stays available across idle periods until claimed or cleared.",
+      "origins": ["worktree-2026-12-04"],
+      "paths": [
+        "src-tauri/src/acp/codex_standby.rs",
+        "src-tauri/src/acp/agent_process.rs",
+        "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/acp/manager.rs",
+        "src/maxcode-contracts/codex-standby.contract.rs"
+      ],
+      "contracts": ["src/maxcode-contracts/codex-standby.contract.test.ts"]
+    },
+    {
       "id": "chat.connection-submit-queue",
       "category": "product",
-      "description": "Submitting while connecting or initializing immediately opens the transcript and displays the editable user message, attachments and connection status there. Reconnect preserves pending messages, preview tabs are pinned, and delivery runs in order once selectors, agent and cwd are ready. A stable ID reconciles each waiting message with its delivered turn. Mid-reply follow-ups use the composer queue. Queued image encoding follows negotiated capabilities.",
+      "description": "Submitting while connecting or initializing opens the transcript with the user message and attachments, without per-bubble queue actions. The agent picker stays on the welcome screen. Pending bubbles appear immediately. The connecting hint with an always-spinning icon appears two seconds after submission if still waiting. Waiting, slow connection and retry feedback is centered within the conversation pane. Reconnect preserves pending messages, preview tabs are pinned, and delivery runs in order once selectors, agent and cwd are ready. A stable ID reconciles each waiting message with its delivered turn. Mid-reply follow-ups use the composer queue. Queued image encoding follows negotiated capabilities.",
       "origins": [
         "worktree-2026-10-10",
         "worktree-2026-12-04"
@@ -4296,7 +4351,7 @@
     {
       "id": "chat.activity-feedback",
       "category": "product",
-      "description": "Observed agent phases distinguish waiting, thinking, output, parallel tools and blocking user decisions. Tool status icons animate only in-place transitions, never history mounts; disclosure and output DOM stay intact. Reduced motion disables effects and hidden/offscreen running icons pause. The live stats orb follows the observed phase; see chat.live-turn-status-text-only.",
+      "description": "Observed agent phases distinguish waiting, thinking, output, parallel tools and blocking user decisions. Tool status icons animate only in-place transitions, never history mounts; disclosure and output DOM stay intact. Hidden/offscreen running icons pause. The live stats orb follows the observed phase; see chat.live-turn-status-text-only.",
       "origins": [
         "worktree-2026-09-20"
       ],
@@ -4328,7 +4383,7 @@
     {
       "id": "chat.live-turn-status-text-only",
       "category": "product",
-      "description": "One decorative ThinkingOrbs canvas displays at 16px using the 20px preset in the bottom status row. It stays mounted across waiting, reasoning, tool execution, context compaction, output, retry and completion. Awaiting user input holds a still frame. A row that renders completion animates the orb once and then holds still. Reduced motion displays a still frame. Localized phase copy and elapsed time appear alongside the canvas. Legacy activity glyphs stay on tool cards.",
+      "description": "One decorative ThinkingOrbs canvas displays at 16px using the 20px preset in the bottom status row. It stays mounted across waiting, reasoning, tool execution, context compaction, output, retry and completion. Awaiting user input holds a still frame. A row that renders completion animates the orb once and then holds still. Localized phase copy and elapsed time appear alongside the canvas. Legacy activity glyphs stay on tool cards.",
       "origins": [
         "worktree-2026-09-21",
         "worktree-2026-11-23"
@@ -5089,7 +5144,7 @@
     {
       "id": "workspace.update-action-color",
       "category": "product",
-      "description": "The sidebar version button stays neutral. Its update arrow is 16px with a 2.75 stroke and #216AE4 color, briefly nudging downward every four seconds only when reduced motion is not requested; update errors retain the destructive color.",
+      "description": "The sidebar version button stays neutral. Its update arrow is 16px with a 2.75 stroke and #216AE4 color, briefly nudging downward every four seconds; update errors retain the destructive color.",
       "origins": [
         "worktree-2026-09-10",
         "worktree-2026-09-26"
@@ -5766,7 +5821,7 @@
     {
       "id": "sidebar.product-wordmark",
       "category": "product",
-      "description": "Desktop sidebar uses an enlarged MaxCode wordmark (28px slash, 24px Max and 22px Code) with a 4.2px round-capped cobalt-blue slash (#285ee1 light, #82a4ff dark), shared by its base and animated overlay. Any in-progress workspace conversation activates a blue-cyan-purple gradient flowing over 3.6 seconds and a 1.8-second slash-only breathing cycle (scaleY 0.82 to 1.08, opacity 0.5 to 1), without glow or traveling highlights; it fades out when all work settles and stays static cobalt under reduced motion. SVG gradient IDs are instance-local. Text remains still, with one accessible product name and no navigation stop.",
+      "description": "Desktop sidebar uses an enlarged MaxCode wordmark (28px slash, 24px Max and 22px Code) with a 4.2px round-capped cobalt-blue slash (#285ee1 light, #82a4ff dark), shared by its base and animated overlay. Any in-progress workspace conversation activates a blue-cyan-purple gradient flowing over 3.6 seconds and a 1.8-second slash-only breathing cycle (scaleY 0.82 to 1.08, opacity 0.5 to 1), without glow or traveling highlights; it fades out when all work settles. SVG gradient IDs are instance-local. Text remains still, with one accessible product name and no navigation stop.",
       "origins": [
         "worktree-2026-09-08"
       ],
@@ -5782,21 +5837,27 @@
     {
       "id": "messages.edit-sent-message",
       "category": "product",
-      "description": "An edit icon beside Copy immediately stops an active reply and replaces/focuses the normal composer with the original user text. It exits queue-edit mode and never opens a dialog or automatically sends. Workspace clients can edit whether they own or attach to the connection. Read-only transcripts hide the action. Wide text rows reserve its space on initial display so enabling edit after connection does not reflow the bubble. Wide touch layouts show the action without hover.",
-      "origins": ["worktree-2026-09-08", "worktree-2026-12-02"],
+      "description": "An edit icon beside Copy is available as soon as the workspace shows its composer, independent of connection readiness. Clicking fills the ready composer in the click handler, requests focus and, during an active reply, requests cancellation without waiting for it. Draft restoration or an in-progress queue edit can defer the replacement. The action exits queue-edit mode without opening a dialog or automatically sending. Read-only transcripts hide it. Wide text rows preserve the action slot and wide touch layouts show it without hover.",
+      "origins": ["worktree-2026-09-08", "worktree-2026-12-02", "worktree-2026-12-07"],
       "paths": [
         "src/app/globals.css",
+        "src/components/chat/chat-input.tsx",
+        "src/components/chat/conversation-shell.tsx",
+        "src/components/chat/message-input.tsx",
         "src/components/message/sent-message-edit-button.tsx",
         "src/components/message/message-list-view.tsx",
         "src/components/conversations/conversation-detail-panel.tsx",
         "src/i18n/messages/"
       ],
-      "contracts": ["src/maxcode-contracts/edit-sent-message.contract.test.tsx"]
+      "contracts": [
+        "src/maxcode-contracts/edit-sent-message.contract.test.tsx",
+        "src/maxcode-contracts/composer-focus-draft.contract.test.tsx"
+      ]
     },
     {
       "id": "workspace.mobile-header",
       "category": "product",
-      "description": "Mobile shares a single canvas-colored header with the active title. Long titles stay on one line between the controls and show an ellipsis. On both platforms the header shows the hostname for an unlocked bare-URL title while it waits for the generated topic. Automatic title changes crossfade in place within the same tab. Tab switches, manually named titles, and reduced-motion mode show the current title immediately. Use the same sidebar panel icon as desktop with the existing mobile touch target. Secondary workspace actions stay in the tools menu to preserve title width. Omit the terminal toggle and the duplicate settings entry from the mobile tools menu; settings remain in the sidebar. Desktop title placement is unchanged.",
+      "description": "Mobile shares a single canvas-colored header with the active title. Long titles stay on one line between the controls and show an ellipsis. On both platforms the header shows the hostname for an unlocked bare-URL title while it waits for the generated topic. Automatic title changes crossfade in place within the same tab. Tab switches and manually named titles show the current title immediately. Use the same sidebar panel icon as desktop with the existing mobile touch target. Secondary workspace actions stay in the tools menu to preserve title width. Omit the terminal toggle and the duplicate settings entry from the mobile tools menu; settings remain in the sidebar. Desktop title placement is unchanged.",
       "origins": [
         "worktree-2026-09-08",
         "worktree-2026-11-19"
@@ -7461,7 +7522,7 @@
       "origins": [
         "worktree-2026-11-04"
       ],
-      "description": "Shared skeleton placeholders and pending generated images show a theme-aware sweeping highlight instead of barely visible opacity pulses. Decoration alone moves without changing layout. Reduced motion removes the sweep and hidden conversation tabs pause it. Pending images expose a busy status; failures remove loading feedback.",
+      "description": "Shared skeleton placeholders and pending generated images show a theme-aware sweeping highlight instead of barely visible opacity pulses. Decoration alone moves without changing layout. Hidden conversation tabs pause it. Pending images expose a busy status; failures remove loading feedback.",
       "paths": [
         "src/components/ui/skeleton.tsx",
         "src/components/message/generated-images-block.tsx",

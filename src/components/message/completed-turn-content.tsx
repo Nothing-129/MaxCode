@@ -329,7 +329,7 @@ export const CompletedTurnContent = memo(function CompletedTurnContent({
           {hasActivity && (
             <ChevronRightIcon
               aria-hidden="true"
-              className="size-3.5 shrink-0 opacity-50 transition-transform duration-300 ease-in-out group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+              className="size-3.5 shrink-0 opacity-50 transition-transform duration-300 ease-in-out group-data-[state=open]:rotate-90"
             />
           )}
         </CollapsibleTrigger>

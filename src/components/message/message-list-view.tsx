@@ -1086,12 +1086,9 @@ const AutoScrollOnSend = memo(function AutoScrollOnSend({
 
     // Follow the input shell's collapse and the new row in one continuous
     // scroll, instead of restarting the scroll on the following frame.
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches
     void scrollToBottom({
-      animation: reduced ? "instant" : SEND_SCROLL_ANIMATION,
-      duration: reduced ? 0 : 1000,
+      animation: SEND_SCROLL_ANIMATION,
+      duration: 1000,
     })
   }, [scrollToBottom, signal])
 
@@ -1140,12 +1137,8 @@ export function MessageListView({
     if (!submittedQueue?.length) return undefined
     return new Set(timelineTurns.map(({ turn }) => turn.id))
   }, [submittedQueue, timelineTurns])
-  // While another client is sending, its echoed turn can arrive before the
-  // queue acknowledgement. Keep recovery controls if the sender disconnects.
   const visibleSubmissions = submittedQueue?.filter(
-    (item) =>
-      !renderedSubmissionTurnIds?.has(item.id) ||
-      (!pendingSubmissions?.steering && (item.attempt || item.flushBlocked))
+    (item) => !renderedSubmissionTurnIds?.has(item.id)
   )
   const hasPendingSubmissions = Boolean(visibleSubmissions?.length)
 
@@ -1759,7 +1752,6 @@ export function MessageListView({
               <PendingSubmissions
                 {...pendingSubmissions}
                 queue={visibleSubmissions}
-                renderedTurnIds={renderedSubmissionTurnIds}
               />
             ) : null}
           </VirtualizedMessageThread>

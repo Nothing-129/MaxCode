@@ -66,15 +66,3 @@
     stop-color: #a855f7;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .glow {
-    display: none;
-    transition: none;
-  }
-
-  .slash[data-working="true"],
-  .slash[data-working="true"] stop {
-    animation: none;
-  }
-}

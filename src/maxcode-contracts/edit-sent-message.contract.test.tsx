@@ -31,7 +31,7 @@ describe("MaxCode: edit sent messages", () => {
     expect(screen.queryByRole("button")).toBeNull()
   })
 
-  it("keeps the desktop edit slot in place while a cold connection becomes editable", () => {
+  it("keeps the desktop edit slot stable when the composer becomes available", () => {
     const parts = [
       { type: "text" as const, text: "每天处理积分任务。".repeat(100) },
     ]
@@ -49,19 +49,17 @@ describe("MaxCode: edit sent messages", () => {
     expect(button).toHaveClass("maxcode-user-message-action")
   })
 
-  it("offers edit to workspace clients that attach to a shared connection", () => {
+  it("offers edit as soon as the workspace shows its composer", () => {
     const source = readFileSync(
       "src/components/conversations/conversation-detail-panel.tsx",
       "utf8"
     )
-    const availability = source.slice(
-      source.indexOf("const canEditSentMessage"),
-      source.indexOf("const tSentEdit")
+    expect(source).toContain(
+      "const composerAvailable = !isWelcomeMode && !acpLoadError"
     )
-    expect(availability).toMatch(
-      /composerAvailable\s*&&\s*\(connectionReady \|\| connStatus === "prompting"\)/
+    expect(source).toContain(
+      "onEditMessage={composerAvailable ? handleEditSentMessage : undefined}"
     )
-    expect(availability).not.toContain("isViewer")
   })
 
   it("immediately stops and fills the normal composer without a dialog or automatic send", () => {
@@ -73,18 +71,18 @@ describe("MaxCode: edit sent messages", () => {
       source.indexOf("const handleEditSentMessage"),
       source.indexOf("const messageListNode")
     )
-    expect(handler).toContain("if (!canEditSentMessage || !text.trim()) return")
+    expect(handler).toContain("if (!text.trim()) return")
     expect(handler).toContain("mqCancelEditing()")
+    expect(handler).toContain("composerDraftRef.current?.replaceText(text)")
     expect(handler).toContain('setComposerInject({ text, mode: "replace" })')
+    expect(handler).not.toMatch(/await|connectionReady/)
     expect(handler).toContain('if (connStatus === "prompting")')
     expect(handler).toContain("acpActions.cancel(tabId)")
     expect(handler).not.toMatch(
       /mqRequeueFront|mqEnqueue|handleSend|lifecycleSend/
     )
     expect(source).not.toContain("SentMessageEditor")
-    expect(source).toContain(
-      "onEditMessage={canEditSentMessage ? handleEditSentMessage : undefined}"
-    )
+    expect(source).toContain("composerDraftRef={composerDraftRef}")
     const list = readFileSync(
       "src/components/message/message-list-view.tsx",
       "utf8"
@@ -93,17 +91,5 @@ describe("MaxCode: edit sent messages", () => {
       /<UserMessageCopyButton[^>]+\/>\s*<SentMessageEditButton/
     )
     expect(list).toContain("onEditMessage={onEditMessage}")
-    const composer = readFileSync(
-      "src/components/chat/message-input.tsx",
-      "utf8"
-    )
-    const replace = composer.slice(
-      composer.indexOf("handle.setText(payload.text)"),
-      composer.indexOf(
-        "setComposerEmpty(false)",
-        composer.indexOf("handle.setText(payload.text)")
-      )
-    )
-    expect(replace).toContain("handle.focus()")
   })
 })

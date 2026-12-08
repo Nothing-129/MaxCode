@@ -2,7 +2,18 @@ import { describe, expect, it } from "vitest"
 import { COMPOSER_SIZING } from "@/components/chat/composer/composer-sizing"
 import { source } from "./contract-source"
 
-describe("suggestion adoption preserves single-line composer height", () => {
+describe("suggestion visibility preserves the composer height", () => {
+  it("lays the preview over the first line without reserving document height", () => {
+    const css = source("src/app/globals.css")
+    const preview = css.match(
+      /\.codeg-composer \.codeg-composer-suggestion-preview\s*\{([^}]+)\}/
+    )?.[1]
+
+    expect(preview).toContain("position: absolute")
+    expect(preview).toContain("inset-block-start: 0")
+    expect(preview).toContain("inset-inline: 0")
+  })
+
   it("keeps suggestion adoption outside the 32px action row", () => {
     const input = source("src/components/chat/message-input.tsx")
     expect(input).toContain(

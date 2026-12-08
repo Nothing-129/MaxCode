@@ -9,6 +9,7 @@ import {
   useWorkbenchRoute,
 } from "@/contexts/workbench-route-context"
 import { useAutomationsView } from "@/contexts/automations-view-context"
+import { useOptionalTodosView } from "@/contexts/todos-view-context"
 import { openSettingsWindow } from "@/lib/api"
 import { SidebarCodexQuota } from "./sidebar-codex-quota"
 import { SidebarRailIcon } from "./sidebar-navigation-icon"
@@ -20,7 +21,7 @@ import { isNativeDesktop } from "@/lib/platform"
 import { cn } from "@/lib/utils"
 
 const railDestinationClassName =
-  "relative flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-clip-content p-0.5 motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+  "relative flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-clip-content p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 const selectedDestinationClassName =
   "bg-[#eaeaea] text-sidebar-foreground dark:bg-sidebar-foreground/[0.06]"
 const unselectedDestinationClassName =
@@ -30,12 +31,14 @@ export function WorkspaceNavigationRail({
   mobile = false,
 }: { mobile?: boolean } = {}) {
   const t = useTranslations("Folder.sidebar.navigation")
+  const todoText = useTranslations("Todos")
   const { isMac: platformIsMac } = usePlatform()
   const navigation = useSidebarNavigation()
   const update = useAppUpdate()
   const { routeId, setRoute } = useWorkbenchRoute()
   const { isOpen, toggle, close } = useSidebarContext()
   const { unseenFailures } = useAutomationsView()
+  const unreadCount = useOptionalTodosView()?.unreadCount ?? 0
   if (!navigation) return null
 
   const active = isTaskWorkspaceRoute(routeId)
@@ -60,12 +63,16 @@ export function WorkspaceNavigationRail({
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
         {navigation.order.map((id) => {
           const selected = active === id
+          const hasUnread = id === "tasks" && unreadCount > 0
+          const label = hasUnread
+            ? todoText("unreadNavigationLabel", { count: unreadCount })
+            : t(id)
           return (
             <button
               key={id}
               type="button"
-              title={t(id)}
-              aria-label={t(id)}
+              title={label}
+              aria-label={label}
               aria-current={selected ? "page" : undefined}
               onClick={() => {
                 if (id === "automations" || id === "tasks") {
@@ -86,6 +93,14 @@ export function WorkspaceNavigationRail({
               )}
             >
               <SidebarRailIcon name={id} selected={selected} />
+              {hasUnread && (
+                <span
+                  aria-hidden="true"
+                  className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-700 px-0.5 text-[9px] leading-none font-semibold text-white tabular-nums"
+                >
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
               {id === "automations" && unseenFailures > 0 && (
                 <span className="absolute right-1 top-1 size-1.5 rounded-full bg-destructive" />
               )}

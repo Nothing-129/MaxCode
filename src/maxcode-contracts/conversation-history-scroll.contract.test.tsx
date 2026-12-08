@@ -120,13 +120,13 @@ describe("MaxCode contract: instant history positioning and manual bottom naviga
     )
     expect(thread).not.toContain("if (!sendWindow.running) return")
   })
-  it("keeps reduced-motion sends instant", () => {
+  it("keeps send scrolling smooth under either system setting", () => {
     context.reducedMotion = true
     const view = render(<MessageThread sendSignal={1}>{null}</MessageThread>)
     view.rerender(<MessageThread sendSignal={2}>{null}</MessageThread>)
     expect(threadOptions).toHaveBeenLastCalledWith({
       initial: "instant",
-      resize: "instant",
+      resize: SEND_SCROLL_ANIMATION,
     })
   })
 
@@ -149,7 +149,7 @@ describe("MaxCode contract: instant history positioning and manual bottom naviga
     view.rerender(<MessageThread streaming>{null}</MessageThread>)
     expect(threadOptions).toHaveBeenLastCalledWith({
       initial: "instant",
-      resize: "instant",
+      resize: STREAM_SCROLL_ANIMATION,
     })
   })
 
@@ -178,7 +178,7 @@ describe("MaxCode contract: instant history positioning and manual bottom naviga
     await waitFor(() => expect(screen.queryByRole("button")).toBeNull())
   })
 
-  it("uses instant positioning for reduced motion in both paths", async () => {
+  it("positions history instantly and animates the return button under either setting", async () => {
     context.reducedMotion = true
     context.isAtBottom = false
     context.scrollToBottom.mockResolvedValue(true)
@@ -192,7 +192,7 @@ describe("MaxCode contract: instant history positioning and manual bottom naviga
       fireEvent.click(screen.getByRole("button"))
     })
     expect(context.scrollToBottom).toHaveBeenCalledWith({
-      animation: "instant",
+      animation: THREAD_SCROLL_ANIMATION,
     })
   })
 

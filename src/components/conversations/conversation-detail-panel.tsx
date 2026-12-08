@@ -82,7 +82,10 @@ import { AgentSelector } from "@/components/chat/agent-selector"
 import { ChatInput } from "@/components/chat/chat-input"
 import { WelcomeHero } from "@/components/chat/welcome-hero"
 import { QuickActions } from "@/components/chat/quick-actions"
-import type { ComposerInjectContent } from "@/components/chat/message-input"
+import type {
+  ComposerDraftHandle,
+  ComposerInjectContent,
+} from "@/components/chat/message-input"
 import { GroupSplitHandle } from "@/components/conversations/group-split-handle"
 import {
   OverlayHostHiddenProvider,
@@ -378,6 +381,7 @@ const ConversationTabView = memo(function ConversationTabView({
   // docked one — so a single slot can serve both.
   const [composerInject, setComposerInject] =
     useState<ComposerInjectContent | null>(null)
+  const composerDraftRef = useRef<ComposerDraftHandle>(null)
 
   const hasPersistedConversation = dbConversationId != null
 
@@ -673,8 +677,13 @@ const ConversationTabView = memo(function ConversationTabView({
     [msgQueue]
   )
   const composerQueue = useMemo(
-    () => msgQueue.filter((item) => !item.submittedAt),
-    [msgQueue]
+    () =>
+      msgQueue.filter(
+        (item) =>
+          !item.submittedAt ||
+          (item.id !== mqSteeringItemId && (item.attempt || item.flushBlocked))
+      ),
+    [msgQueue, mqSteeringItemId]
   )
   // A drag changes only the visible rows. Preserve the other queue's FIFO slots.
   const reorderVisibleQueue = useCallback(
@@ -2181,37 +2190,26 @@ const ConversationTabView = memo(function ConversationTabView({
     [acpActions, tabId]
   )
 
-  // The docked composer is the only place a quote can land, so the selection
-  // bubble offers "quote" exactly when that composer is on screen (see
-  // `hideInput` below). Without a composer the inject would never be consumed
-  // and the action would silently do nothing.
+  // Quote and edit write to the docked composer (see `hideInput` below).
+  // Both can write a local draft before the connection is ready to send.
   const composerAvailable = !isWelcomeMode && !acpLoadError
 
-  // Attached workspace clients can send and stop on the shared connection too.
-  // Read-only transcripts do not mount this composer or its edit handler.
-  const canEditSentMessage =
-    composerAvailable && (connectionReady || connStatus === "prompting")
   const tSentEdit = useTranslations("Folder.chat.messageList")
   const handleEditSentMessage = useCallback(
     (text: string) => {
-      if (!canEditSentMessage || !text.trim()) return
+      if (!text.trim()) return
       // Leave queue-edit mode so the corrected text uses the normal Send action.
       mqCancelEditing()
-      setComposerInject({ text, mode: "replace" })
+      if (!composerDraftRef.current?.replaceText(text)) {
+        setComposerInject({ text, mode: "replace" })
+      }
       if (connStatus === "prompting") {
         void acpActions.cancel(tabId).catch(() => {
           toast.error(tSentEdit("editStopFailed"))
         })
       }
     },
-    [
-      canEditSentMessage,
-      mqCancelEditing,
-      connStatus,
-      acpActions,
-      tabId,
-      tSentEdit,
-    ]
+    [mqCancelEditing, connStatus, acpActions, tabId, tSentEdit]
   )
 
   const messageListNode = (
@@ -2246,12 +2244,7 @@ const ConversationTabView = memo(function ConversationTabView({
                     !!conn.error ||
                     !!composerBlockedMessage,
                   onReconnect: handleQueueReconnect,
-                  onEdit: handleQueueEdit,
-                  onDelete: mqRemove,
-                  onReorder: reorderVisibleQueue,
                   saveStatus: queueSaveStatus,
-                  steering: mqSteeringItemId !== null,
-                  editingItemId: mqEditingItemId,
                 }
               : undefined
           }
@@ -2263,7 +2256,7 @@ const ConversationTabView = memo(function ConversationTabView({
           onNewSession={
             canShowDetailErrorActions ? handleOpenNewSession : undefined
           }
-          onEditMessage={canEditSentMessage ? handleEditSentMessage : undefined}
+          onEditMessage={composerAvailable ? handleEditSentMessage : undefined}
           onQuoteSelection={
             composerAvailable ? handleQuoteSelection : undefined
           }
@@ -2456,6 +2449,7 @@ const ConversationTabView = memo(function ConversationTabView({
       columnResize={!isWelcomeMode}
       injectContent={composerInject}
       onInjectConsumed={handleComposerInjectConsumed}
+      composerDraftRef={composerDraftRef}
       composerBanner={acpLoadErrorBanner}
       feedbackList={
         feedback.showList ? (
@@ -2610,17 +2604,9 @@ const ConversationTabView = memo(function ConversationTabView({
         </ScrollArea>
       ) : showDraftHeader ? (
         <div className="flex h-full min-h-0 flex-col">
-          <div className="px-4 pt-3 pb-2">
-            <AgentSelector
-              defaultAgentType={selectedAgent}
-              onSelect={handleAgentSelect}
-              onFallback={handleAgentFallback}
-              onOpenAgentsSettings={handleOpenAgentsSettings}
-              // Same draft/saved rule as the welcome-mode picker above.
-              disabled={dbConversationId != null || creatingConversation}
-            />
-            {composerBlockedMessage ? (
-              <div className="mt-2 flex w-full items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+          {composerBlockedMessage && (
+            <div className="px-4 pt-3 pb-2">
+              <div className="flex w-full items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
                 <button
                   type="button"
                   onClick={handleOpenAgentsSettings}
@@ -2639,8 +2625,8 @@ const ConversationTabView = memo(function ConversationTabView({
                   </button>
                 ) : null}
               </div>
-            ) : null}
-          </div>
+            </div>
+          )}
           <div className="min-h-0 flex-1">{messageListNode}</div>
         </div>
       ) : (

@@ -80,7 +80,7 @@ function LabActivityIcon({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "inline-block shrink-0 rounded-full border-[1.5px] border-current/25 border-t-current border-r-current motion-safe:animate-spin",
+        "inline-block shrink-0 rounded-full border-[1.5px] border-current/25 border-t-current border-r-current animate-spin",
         className
       )}
     />

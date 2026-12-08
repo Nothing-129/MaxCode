@@ -6,7 +6,10 @@
     "clearDate": "Borrar fecha"
   },
   "MarkdownTable": {
-    "plainText": "Texto sin formato"
+    "plainText": "Texto sin formato",
+    "copyColumn": "Copiar una columna",
+    "columnCopied": "Columna copiada",
+    "copyFailed": "No se pudo copiar al portapapeles"
   },
   "CodexQuota": {
     "fiveHourShort": "5h",
@@ -3377,7 +3380,7 @@
         "saving": "Guardando los mensajes en cola en el espacio de trabajo…",
         "localOnly": "La cola solo está en esta página. Mantenla abierta hasta que se guarden los mensajes.",
         "checkDelivery": "Revisa la conversación antes de editar y reenviar este mensaje.",
-        "waitingConnection": "Esperando conexión. Los mensajes se enviarán automáticamente cuando esté lista.",
+        "waitingConnection": "Conectando",
         "connectionSlow": "La conexión está tardando. Tus mensajes se conservan y aún no se han enviado.",
         "connectionFailed": "La conexión falló. Tus mensajes se conservan y aún no se han enviado.",
         "reconnect": "Reconectar",
@@ -6224,6 +6227,8 @@
     "markupSend": "Guardar imagen"
   },
   "Todos": {
+    "unread": "Sin leer",
+    "unreadNavigationLabel": "Tareas, {count} sin leer",
     "viewDetails": "Ver detalles",
     "allowCodexImport": "Permitir importar toda la sesión de Codex",
     "allowCodexImportHint": "Disponible al compartir todas las rondas. Los miembros reciben el historial completo, las llamadas a herramientas y el razonamiento. No incluye archivos del proyecto ni credenciales.",

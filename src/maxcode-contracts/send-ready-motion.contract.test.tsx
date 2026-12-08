@@ -86,14 +86,14 @@ describe("send readiness motion", () => {
     expect(animate).not.toHaveBeenCalled()
   })
 
-  it("skips the lift for reduced motion", () => {
+  it("keeps the lift for reduced motion", () => {
     vi.spyOn(window, "matchMedia").mockReturnValue({
       matches: true,
     } as MediaQueryList)
     const view = render(<GenerationActionIcon running={false} />)
     view.rerender(<GenerationActionIcon running={false} ready />)
-    expect(animate).not.toHaveBeenCalled()
-    expect(animateHalo).not.toHaveBeenCalled()
+    expect(animate).toHaveBeenCalled()
+    expect(animateHalo).toHaveBeenCalled()
   })
 
   it("shares the actual disabled gate and softly transitions both foreground and background", () => {

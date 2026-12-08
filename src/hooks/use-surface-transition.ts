@@ -30,13 +30,10 @@ export function useSurfaceTransition(
     const resolvedDuration = Number.isFinite(configuredDuration)
       ? configuredDuration
       : 220
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches
     const animation = node.animate(
-      [{ opacity: reduced ? 0.65 : initialOpacity }, { opacity: 1 }],
+      [{ opacity: initialOpacity }, { opacity: 1 }],
       {
-        duration: reduced ? Math.min(resolvedDuration, 120) : resolvedDuration,
+        duration: resolvedDuration,
         easing:
           style.getPropertyValue("--motion-ease").trim() ||
           "cubic-bezier(0.22, 1, 0.36, 1)",

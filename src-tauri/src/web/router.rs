@@ -55,6 +55,10 @@ pub fn build_router(
         )
         .route("/todo_search", post(handlers::todo::todo_search))
         .route(
+            "/todo_unread_count",
+            post(handlers::todo::todo_unread_count),
+        )
+        .route(
             "/todo_origin_call",
             post(handlers::todo::todo_origin_call)
                 .layer(DefaultBodyLimit::max(crate::todo::TODO_REQUEST_MAX_BYTES)),
@@ -1844,6 +1848,10 @@ pub fn build_router(
             post(handlers::todo::team_todo_codex_session),
         )
         .route("/team_todo_search", post(handlers::todo::team_todo_search))
+        .route(
+            "/team_todo_unread_count",
+            post(handlers::todo::team_todo_unread_count),
+        )
         .route(
             "/team_todo_origin_call",
             post(handlers::todo::team_todo_origin_call)

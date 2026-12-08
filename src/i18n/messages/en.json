@@ -6,7 +6,10 @@
     "clearDate": "Clear date"
   },
   "MarkdownTable": {
-    "plainText": "Plain text"
+    "plainText": "Plain text",
+    "copyColumn": "Copy one column",
+    "columnCopied": "Column copied",
+    "copyFailed": "Could not copy to the clipboard"
   },
   "CodexQuota": {
     "fiveHourShort": "5h",
@@ -3377,7 +3380,7 @@
         "saving": "Saving queued messages to the workspace…",
         "localOnly": "The queue is only in this page. Keep it open until the messages are saved.",
         "checkDelivery": "Check the conversation before editing and resending this message.",
-        "waitingConnection": "Waiting for connection — messages will send automatically when ready.",
+        "waitingConnection": "Connecting",
         "connectionSlow": "Connection is taking longer. Your messages are kept and have not been sent.",
         "connectionFailed": "Connection failed. Your messages are kept and have not been sent.",
         "reconnect": "Reconnect",
@@ -6224,6 +6227,8 @@
     "markupSend": "Save image"
   },
   "Todos": {
+    "unread": "Unread",
+    "unreadNavigationLabel": "To-dos, {count} unread",
     "viewDetails": "View details",
     "allowCodexImport": "Allow importing the full Codex session",
     "allowCodexImportHint": "Available when sharing all rounds. Includes full history, tool calls and reasoning for todo members. Project files and credentials are not included.",

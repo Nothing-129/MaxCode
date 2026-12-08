@@ -42,7 +42,7 @@ it("uses a steady CSS highlight and stops it for accessibility and hidden views"
   // sweep on dark themes. Foreground-colored sweeps look almost static.
   expect(rules).toContain("var(--background) 50%")
   expect(rules).not.toContain("var(--foreground) 50%")
-  expect(rules).toContain("prefers-reduced-motion: reduce")
+  expect(rules).not.toContain("prefers-reduced-motion: reduce")
   expect(rules).toContain("animation: none")
   expect(rules).toContain("animation-play-state: paused")
   expect(rules).toContain("color: CanvasText")

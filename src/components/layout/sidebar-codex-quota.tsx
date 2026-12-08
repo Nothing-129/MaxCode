@@ -179,7 +179,7 @@ export function SidebarCodexQuota({
                 value={remaining(window.used_percent)}
                 className="h-1.5 overflow-hidden rounded-full bg-foreground/10"
                 indicatorClassName={cn(
-                  "h-full rounded-full transition-transform duration-300 motion-reduce:transition-none",
+                  "h-full rounded-full transition-transform duration-300",
                   remaining(window.used_percent) <= 10
                     ? "bg-destructive"
                     : remaining(window.used_percent) <= 20

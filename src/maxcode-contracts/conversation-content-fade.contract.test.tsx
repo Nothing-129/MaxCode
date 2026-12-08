@@ -97,13 +97,13 @@ describe("conversation reading-area fade", () => {
     view.unmount()
     expect(cancel).toHaveBeenCalledTimes(1)
   })
-  it("uses a shorter opacity-only fade for reduced motion", () => {
+  it("uses the standard fade under either motion preference", () => {
     vi.spyOn(window, "matchMedia").mockReturnValue({
       matches: true,
     } as MediaQueryList)
     render(<Conversation />)
-    expect(animate).toHaveBeenCalledWith([{ opacity: 0.65 }, { opacity: 1 }], {
-      duration: 120,
+    expect(animate).toHaveBeenCalledWith([{ opacity: 0.15 }, { opacity: 1 }], {
+      duration: 280,
       easing: "cubic-bezier(0.22, 1, 0.36, 1)",
     })
   })

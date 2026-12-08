@@ -60,6 +60,7 @@ mod m20261124_000001_conversation_lab_settlement;
 mod m20261125_000001_migrate_completed_conversations_to_settlement;
 mod m20261204_000001_conversation_message_queue;
 mod m20261204_000002_retire_opened_tabs;
+mod m20261208_000001_todo_read_receipt;
 pub struct Migrator;
 
 #[async_trait::async_trait]
@@ -126,6 +127,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261125_000001_migrate_completed_conversations_to_settlement::Migration),
             Box::new(m20261204_000001_conversation_message_queue::Migration),
             Box::new(m20261204_000002_retire_opened_tabs::Migration),
+            Box::new(m20261208_000001_todo_read_receipt::Migration),
         ]
     }
 }

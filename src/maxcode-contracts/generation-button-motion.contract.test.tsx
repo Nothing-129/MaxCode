@@ -43,17 +43,12 @@ describe("generation button motion", () => {
     expect(send).toContain("onClick={handleSend}")
   })
 
-  it("breathes only the halo, crossfades glyphs, and suppresses travel for reduced motion", () => {
+  it("breathes only the halo, crossfades glyphs, and preserves travel across system preferences", () => {
     const css = source("src/app/interaction-motion.css")
     expect(css).toContain("maxcode-generation-halo 2s ease-in-out infinite")
     expect(css).toContain("transition: opacity 160ms ease-out")
     expect(css).toContain("scale: 1.04")
     expect(css).toContain("scale: 0.94")
-    const reduced = css.slice(
-      css.indexOf("@media (prefers-reduced-motion: reduce)")
-    )
-    expect(reduced).toContain("scale: 1")
-    expect(reduced).toContain("animation: none")
-    expect(reduced).toContain("transition-duration: 100ms")
+    expect(css).not.toContain("prefers-reduced-motion")
   })
 })

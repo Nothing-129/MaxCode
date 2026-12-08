@@ -20,3 +20,10 @@ Docker must copy `patches/` before its frozen install.
 On a Streamdown upgrade, review the lifecycle fix and regenerate or remove this
 patch only after checking cancellation and real component unmount behavior.
 Tauri and OverlayScrollbars patches from upstream are intentionally not included.
+
+## Sonner and Thinking Orbs
+
+MaxCode uses the same project animations for both system motion preferences.
+Sonner 2.0.8 ships its toast styles as CSS and embeds them in both JS entry
+points. Thinking Orbs 0.3.2 implements its own media listener in both JS
+entry points. Recheck these paths and the interface-motion contract on upgrades.

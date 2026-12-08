@@ -53,20 +53,14 @@ describe("MaxCode contract: sidebar wordmark", () => {
     expect(working()).toBe("false")
   })
 
-  it("keeps reduced-motion users static and fades only the slash overlay", () => {
+  it("keeps the gradient active and fades the slash overlay", () => {
     const css = source("src/components/layout/sidebar-wordmark.module.css")
     expect(css).toContain("gradientFlow 3.6s linear infinite")
     expect(css).toContain(
       "blueBreath 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite"
     )
     expect(css).toContain("transition: opacity 300ms ease")
-    const reducedMotion = css.slice(
-      css.indexOf("@media (prefers-reduced-motion: reduce)")
-    )
-    expect(reducedMotion).toContain("display: none")
-    expect(reducedMotion).toContain("transition: none")
-    expect(reducedMotion).toContain("animation: none")
-    expect(reducedMotion).toContain('.slash[data-working="true"],')
+    expect(css).not.toContain("prefers-reduced-motion")
   })
 
   it("enlarges the wordmark and keeps the breathing gradient free of glow or light bands", () => {

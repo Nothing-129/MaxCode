@@ -1,5 +1,6 @@
 "use client"
 
+import { MOBILE_USER_AGENT } from "@/lib/mobile-workspace-entry"
 import type { UIMessage } from "ai"
 import type { ComponentProps, HTMLAttributes, ReactElement } from "react"
 
@@ -13,7 +14,6 @@ import {
 } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { useAdaptiveStreamingText } from "@/hooks/use-adaptive-streaming-text"
-import { useMediaQuery } from "@/hooks/use-media-query"
 import { useTranslations } from "next-intl"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import {
@@ -527,11 +527,6 @@ const STREAMING_FADE = {
   stagger: 0,
 } as const
 
-// The app shells also identify themselves when requesting a desktop site.
-// Rotating a phone or narrowing a desktop window should keep its fade policy.
-const MOBILE_USER_AGENT =
-  /\b(?:Android|iPhone|iPad|iPod|Mobile)\b|\bMaxCode(?:Android|iOS)\//i
-
 /**
  * How remend repairs an unclosed link while the text is still streaming: it
  * shows the link's text, and nothing else, until the closing `)` arrives.
@@ -565,9 +560,11 @@ function MessageResponseImpl({
   remend,
   ...props
 }: MessageResponseProps) {
-  const motionAllowed = useMediaQuery("(prefers-reduced-motion: no-preference)")
-  const animate = mode === "streaming" && motionAllowed
-  const fadeCharacters = animate && !MOBILE_USER_AGENT.test(navigator.userAgent)
+  const animate = mode === "streaming"
+  const fadeCharacters =
+    animate &&
+    typeof navigator !== "undefined" &&
+    !MOBILE_USER_AGENT.test(navigator.userAgent)
   const displayed = useAdaptiveStreamingText(
     typeof children === "string" ? children : "",
     animate

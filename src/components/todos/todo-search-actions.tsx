@@ -34,7 +34,7 @@ export function TodoSearchActions({ canWrite }: { canWrite: boolean }) {
         }}
       >
         <RefreshCw
-          className={cn("size-3.5", refreshing && "motion-safe:animate-spin")}
+          className={cn("size-3.5", refreshing && "animate-spin")}
           aria-hidden="true"
         />
       </Button>

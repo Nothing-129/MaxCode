@@ -16,7 +16,7 @@ it("reserves a responsive transcript column with a quiet accessible loading stat
     placeholders.querySelectorAll('[data-slot="skeleton"]').length
   ).toBeGreaterThan(0)
   for (const block of placeholders.querySelectorAll('[data-slot="skeleton"]')) {
-    expect(block).toHaveClass("motion-reduce:animate-none")
+    expect(block).not.toHaveClass("motion-reduce:animate-none")
   }
   expect(container.querySelector("button, input, svg")).toBeNull()
 })
@@ -26,8 +26,8 @@ it("only replaces the empty initial load, preserving cached and live content dur
     "src/components/message/message-list-view.tsx",
     "utf8"
   )
-  expect(source).toContain(
-    "const hasRenderableContent = threadItems.length > 0 || Boolean(liveMessage)"
+  expect(source).toMatch(
+    /const hasRenderableContent =\s*threadItems.length > 0 \|\| Boolean\(liveMessage\) \|\| hasPendingSubmissions/
   )
   expect(source).toMatch(
     /if \(detailLoading && !hasRenderableContent\) \{\s*return <MessageListSkeleton label=\{t\("loading"\)\} \/>/

@@ -26,11 +26,7 @@ export function useSidebarDisclosureMotion(ref: RefObject<HTMLElement | null>) {
 
   const prepare = useCallback(() => {
     const root = ref.current
-    if (
-      !root ||
-      document.hidden ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
+    if (!root || document.hidden) {
       clear()
       return
     }
@@ -59,11 +55,7 @@ export function useSidebarDisclosureMotion(ref: RefObject<HTMLElement | null>) {
     pending.current = null
     const root = ref.current
     if (!root || !previous?.size) return
-    if (
-      document.hidden ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return
+    if (document.hidden) return
     const bounds = root.getBoundingClientRect()
     const current = new Set<string>()
     root.querySelectorAll<HTMLElement>(ROW).forEach((node) => {

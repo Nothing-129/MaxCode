@@ -13,7 +13,15 @@ import {
   showComposerConfigInSettings,
 } from "@/lib/composer-config-visibility"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react"
 import { useTranslations } from "next-intl"
 import {
   consumeFirstPromptRecovery,
@@ -209,6 +217,11 @@ export interface ComposerInjectContent {
   blocks?: PromptInputBlock[]
 }
 
+export interface ComposerDraftHandle {
+  /** False when a pending draft restore or injection must settle first. */
+  replaceText: (text: string) => boolean
+}
+
 interface MessageInputProps {
   onSend: (draft: PromptDraft, modeId?: string | null) => void
   placeholder?: string
@@ -303,6 +316,7 @@ interface MessageInputProps {
   getSentHistory?: () => string[]
   injectContent?: ComposerInjectContent | null
   onInjectConsumed?: () => void
+  composerDraftRef?: Ref<ComposerDraftHandle>
   /**
    * Give the composer box the roomier floor, for the welcome (new-conversation)
    * input; active and historical conversations keep the compact default. Owned
@@ -422,6 +436,7 @@ export function MessageInput({
   steerChannel = "pull",
   injectContent,
   onInjectConsumed,
+  composerDraftRef,
   getSentHistory,
   tall = false,
 }: MessageInputProps) {
@@ -664,7 +679,6 @@ export function MessageInput({
   // it never re-runs and clobbers later user edits.
   useEffect(() => {
     if (!composerReady || hydratedRef.current) return
-    hydratedRef.current = true
     if (!editorRef.current) return
     // Bookkeeping stays synchronous so the sibling re-hydrate effect below sees
     // the claimed item and doesn't double-hydrate; only the editor mutation is
@@ -681,6 +695,7 @@ export function MessageInput({
     const raf = requestAnimationFrame(() => {
       const ed = editorRef.current
       if (!ed) return
+      hydratedRef.current = true
       if (
         isEditingQueueItem &&
         (editingDraftBlocks != null || editingDraftText != null)
@@ -853,6 +868,28 @@ export function MessageInput({
     onInjectConsumed,
     hydrateFromBlocks,
   ])
+
+  useImperativeHandle(
+    composerDraftRef,
+    () => ({
+      replaceText(text) {
+        const handle = editorRef.current
+        // The deferred path preserves ordering with draft restore and queue edits.
+        if (
+          !handle ||
+          !hydratedRef.current ||
+          isEditingQueueItem ||
+          injectContent
+        ) {
+          return false
+        }
+        handle.setText(text)
+        handle.focus()
+        return true
+      },
+    }),
+    [injectContent, isEditingQueueItem]
+  )
 
   // A skill / expert badge freezes its invocation prefix (`$` for Codex, `/`
   // elsewhere) at insert time. On the welcome page users routinely click a

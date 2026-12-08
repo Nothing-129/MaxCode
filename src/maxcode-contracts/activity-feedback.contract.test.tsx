@@ -246,13 +246,12 @@ describe("motion budget contract", () => {
     expect(disconnect).toHaveBeenCalledOnce()
   })
 
-  it("disables every new animation for reduced motion and never animates card layout", () => {
+  it("animates visible icons independently of the system preference without moving cards", () => {
     const css = readFileSync(
       "src/components/shared/activity-status-icon.module.css",
       "utf8"
     )
-    expect(css).toContain("prefers-reduced-motion: reduce")
-    expect(css).toContain("animation: none !important")
+    expect(css).not.toContain("prefers-reduced-motion: reduce")
     expect(css).toContain("animation-play-state: paused")
     expect(css).not.toMatch(
       /(?:height|width|margin|padding):.*(?:transition|animation)/

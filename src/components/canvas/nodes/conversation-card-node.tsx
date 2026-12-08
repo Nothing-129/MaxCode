@@ -93,7 +93,7 @@ export const ConversationCardNode = memo(function ConversationCardNode({
         "canvas-board-units flex h-full w-full flex-col overflow-hidden rounded-xl border bg-card px-2.5 py-2 transition-colors",
         "border-foreground/15 hover:border-foreground/30",
         running &&
-          "ring-1 ring-primary/30 motion-safe:[animation:canvas-breathe_2.6s_ease-in-out_infinite]",
+          "ring-1 ring-primary/30 [animation:canvas-breathe_2.6s_ease-in-out_infinite]",
         selected && "border-primary ring-2 ring-primary/25",
         mirrored && "border-primary/50 ring-2 ring-primary/15"
       )}
@@ -119,7 +119,7 @@ export const ConversationCardNode = memo(function ConversationCardNode({
         <ConversationStatusDot
           status={status}
           size="sm"
-          className={cn(running && "motion-safe:animate-pulse")}
+          className={cn(running && "animate-pulse")}
         />
         {/* The model sits with the agent it belongs to — "which brain is this"
             is one fact, and splitting it across the card's two ends made the

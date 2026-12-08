@@ -41,14 +41,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .maxcode-waiting-label {
-    background-image: none;
-    color: inherit;
-    animation: maxcode-waiting-breathe 2s ease-in-out infinite;
-  }
-}
-
 @media (forced-colors: active) {
   .maxcode-waiting-label {
     background-image: none;
@@ -150,8 +142,6 @@
   animation: maxcode-collapse-out var(--motion-exit) ease-in;
 }
 
-/* Keep a short fade as feedback when reduced motion is enabled, without
-   zoom/slide/height travel. Exit animations still complete Radix presence. */
 @keyframes maxcode-fade-in {
   from {
     opacity: 0;
@@ -176,37 +166,6 @@
   }
   &[data-state="closed"] {
     animation-name: maxcode-fade-out;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --motion-enter: 140ms;
-    --motion-exit: 100ms;
-  }
-  :is(
-    [data-slot="dialog-content"],
-    [data-slot="alert-dialog-content"],
-    [data-slot="popover-content"],
-    [data-slot="dropdown-menu-content"],
-    [data-slot="dropdown-menu-sub-content"],
-    [data-slot="context-menu-content"],
-    [data-slot="context-menu-sub-content"],
-    [data-slot="select-content"]:not([data-align-trigger="true"]),
-    .maxcode-collapsible
-  ) {
-    &[data-state="open"] {
-      animation-name: maxcode-fade-in;
-    }
-    &[data-state="closed"] {
-      animation-name: maxcode-fade-out;
-    }
-  }
-  [data-slot="button"]:active:not(:disabled):not([aria-disabled="true"]):not(
-      [aria-haspopup]
-    ) {
-    scale: none;
-    translate: none;
   }
 }
 
@@ -244,17 +203,6 @@
 .maxcode-panel-content[data-panel-open="true"] {
   opacity: 1;
 }
-@media (prefers-reduced-motion: reduce) {
-  .maxcode-success-feedback,
-  [data-sonner-toast][data-type="success"] [data-icon] {
-    animation: maxcode-fade-in 120ms ease-out;
-  }
-  .maxcode-panel-content {
-    transition: none;
-    transform: none !important;
-  }
-}
-
 /* Match the upstream pending response rhythm without moving the transcript. */
 .maxcode-waiting-dot {
   animation: maxcode-waiting-breathe 1.4s ease-in-out infinite;
@@ -269,12 +217,6 @@
 [hidden] .maxcode-waiting-dot {
   animation-play-state: paused;
 }
-@media (prefers-reduced-motion: reduce) {
-  .maxcode-waiting-dot {
-    animation: none;
-  }
-}
-
 /* Live transcript labels: change highlight only, never opacity or geometry. */
 @supports (background-clip: text) or (-webkit-background-clip: text) {
   .maxcode-turn-status.maxcode-live-activity-label,
@@ -297,14 +239,6 @@
 [hidden] .maxcode-live-activity-label {
   animation-play-state: paused;
 }
-@media (prefers-reduced-motion: reduce) {
-  .maxcode-turn-status.maxcode-live-activity-label,
-  .maxcode-live-activity-label {
-    animation: none;
-    background-image: none;
-    color: inherit;
-  }
-}
 @media (forced-colors: active) {
   .maxcode-turn-status.maxcode-live-activity-label,
   .maxcode-live-activity-label {
@@ -321,7 +255,4 @@
 }
 .maxcode-welcome-character {
   animation: maxcode-welcome-type 1ms step-end var(--character-delay) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .maxcode-welcome-character { animation: none; }
 }

@@ -53,7 +53,7 @@ describe("MaxCode: waiting response text animation", () => {
     const css = source("src/app/motion.css")
     expect(css).toContain("animation-delay: 0.2s")
     expect(css).toContain("animation-delay: 0.4s")
-    expect(css).toMatch(
+    expect(css).not.toMatch(
       /prefers-reduced-motion: reduce[^}]*\.maxcode-waiting-dot\s*\{\s*animation: none/s
     )
     const pending = source("src/components/message/turn-status.tsx")
@@ -64,7 +64,7 @@ describe("MaxCode: waiting response text animation", () => {
   it("uses CSS-only motion, keeps reduced-motion text visible and pauses hidden tabs", () => {
     const css = source("src/app/motion.css")
     expect(css).toContain("maxcode-waiting-shine 1.8s linear infinite")
-    expect(css).toMatch(
+    expect(css).not.toMatch(
       /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.maxcode-waiting-label\s*\{\s*background-image: none;\s*color: inherit;\s*animation: maxcode-waiting-breathe/
     )
     expect(css).toContain(".conversation-tab-hidden .maxcode-waiting-label")

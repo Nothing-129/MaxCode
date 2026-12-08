@@ -17,7 +17,7 @@ export function AcceptPromptSuggestion({
   return (
     <button
       type="button"
-      className="pointer-events-auto relative z-10 ms-0.5 inline-flex h-[1.5em] w-6 cursor-pointer items-center justify-center align-top after:absolute after:inset-x-0 after:-inset-y-0.5 focus-visible:outline-2 focus-visible:outline-ring supports-[height:1lh]:h-[1lh]"
+      className="pointer-events-auto relative z-10 ms-0.5 inline-flex h-[1.5em] w-6 shrink-0 cursor-pointer items-center justify-center align-top after:absolute after:inset-x-0 after:-inset-y-0.5 focus-visible:outline-2 focus-visible:outline-ring supports-[height:1lh]:h-[1lh]"
       aria-label={label}
       onClick={() => {
         const editor = editorRef.current

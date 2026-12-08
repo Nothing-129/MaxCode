@@ -309,7 +309,7 @@ export interface TabStoreState {
   ) => void
 
   // ── Orchestration (driven by TabRuntimeEffects) ──────────────────────────────
-  hydrate: () => void
+  hydrate: (startNewDraft?: boolean) => void
   reconcileChildSummaries: () => void
   handleChildConversationChange: (change: ConversationChange) => void
   handleChildReconnect: () => void
@@ -2339,7 +2339,7 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
     recomputeTabs()
   },
 
-  hydrate: () => {
+  hydrate: (startNewDraft = false) => {
     const state = get()
     if (state.tabsHydrated) return
     const restored: TabItemInternal[] = []
@@ -2368,6 +2368,16 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
       activeTabId: active?.id ?? tabs[0]?.id ?? null,
       tabsHydrated: true,
     })
+    if (startNewDraft && active) {
+      const { folders } = useAppWorkspaceStore.getState()
+      const folder = folders.find((item) => item.id === active.folderId)
+      const options = { freshDraft: true, rememberContext: false }
+      if (folder) {
+        get().openNewConversationTab(folder.id, folder.path, options)
+      } else {
+        get().openChatModeTab(options)
+      }
+    }
     recomputeTabs()
     sweepOrphanDraftKeys(
       () =>

@@ -37,6 +37,21 @@ pub struct TodoSearchRequest {
     pub query: SearchQuery,
 }
 
+#[derive(Deserialize)]
+pub struct TodoUnreadCountRequest {
+    pub scope_id: String,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct TeamTodoUnreadCountRequest {
+    pub token: String,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct TodoUnreadCount {
+    pub count: u64,
+}
+
 #[derive(Deserialize, Serialize)]
 pub struct TeamTodoSearchRequest {
     pub token: String,
@@ -255,6 +270,48 @@ fn remote_url(team: &TeamRecord) -> Result<&str, AppCommandError> {
         .ok_or_else(|| AppCommandError::configuration_missing("Team address missing"))
 }
 
+async fn scoped_unread_count(
+    conn: &DatabaseConnection,
+    scope: &Scope,
+) -> Result<TodoUnreadCount, AppCommandError> {
+    let counted = rows(
+        conn,
+        &format!("SELECT COUNT(*) AS count FROM maxcode_todo_item t WHERE t.scope_id=? AND {TODO_IS_UNREAD}"),
+        vec![scope.id.clone().into(), scope.self_id.clone().into()],
+    )
+    .await?;
+    Ok(TodoUnreadCount {
+        count: field::<i64>(&counted[0], "count")? as u64,
+    })
+}
+
+pub async fn unread_count(
+    conn: &DatabaseConnection,
+    request: TodoUnreadCountRequest,
+) -> Result<TodoUnreadCount, AppCommandError> {
+    let scope = local_scope(conn, &request.scope_id).await?;
+    if let Some(team) = scope.remote() {
+        let request = TeamTodoUnreadCountRequest {
+            token: team.member_token.clone(),
+        };
+        return tokio::time::timeout(
+            std::time::Duration::from_secs(8),
+            remote_json(remote_url(team)?, "team_todo_unread_count", &request),
+        )
+        .await
+        .map_err(|_| AppCommandError::network("Team unread count timed out"))?;
+    }
+    scoped_unread_count(conn, &scope).await
+}
+
+pub async fn member_unread_count(
+    conn: &DatabaseConnection,
+    request: TeamTodoUnreadCountRequest,
+) -> Result<TodoUnreadCount, AppCommandError> {
+    let scope = member_scope(conn, request.token).await?;
+    scoped_unread_count(conn, &scope).await
+}
+
 async fn scoped_search(
     conn: &DatabaseConnection,
     scope: &Scope,
@@ -386,6 +443,7 @@ async fn scoped_origin_call(
     if !matches!(
         operation.action.as_str(),
         "get"
+            | "mark_read"
             | "update"
             | "claim"
             | "release"
@@ -398,7 +456,20 @@ async fn scoped_origin_call(
     ) {
         return Err(AppCommandError::invalid_input("Unsupported todo action"));
     }
-    if operation.action != "get" {
+    if operation.action == "mark_read" {
+        execute(
+            conn,
+            "INSERT INTO maxcode_todo_read_receipt (todo_id, member_id)
+             SELECT id, ? FROM maxcode_todo_item WHERE id=? AND scope_id=?
+             ON CONFLICT(todo_id, member_id) DO NOTHING",
+            vec![
+                scope.self_id.clone().into(),
+                id.clone().into(),
+                scope.id.clone().into(),
+            ],
+        )
+        .await?;
+    } else if operation.action != "get" {
         if rows(
             conn,
             "SELECT id FROM maxcode_todo_item WHERE id=? AND scope_id=?",
@@ -430,8 +501,8 @@ async fn scoped_origin_call(
     }
     let found = rows(
         conn,
-        "SELECT * FROM maxcode_todo_item WHERE id=? AND scope_id=?",
-        vec![id.clone().into(), scope.id.clone().into()],
+        &format!("SELECT t.*, {TODO_IS_UNREAD} AS unread FROM maxcode_todo_item t WHERE t.id=? AND t.scope_id=?"),
+        vec![scope.self_id.clone().into(), id.clone().into(), scope.id.clone().into()],
     )
     .await?;
     let todo = found.first().map(todo_item).transpose()?;

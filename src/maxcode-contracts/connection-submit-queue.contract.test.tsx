@@ -139,10 +139,6 @@ function QueuedComposer({
             waiting={!ready && status !== "prompting"}
             failed={status === "error"}
             onReconnect={async () => {}}
-            onEdit={edit}
-            onDelete={queue.remove}
-            onReorder={queue.reorder}
-            editingItemId={null}
           />
         )}
       </section>
@@ -189,7 +185,7 @@ describe("MaxCode connection-time local submission", () => {
       displayText: text,
       blocks: [{ type: "text", text }],
     }
-    const submittedAt = "2026-12-04T09:00:00Z"
+    const submittedAt = new Date(Date.now() - 3_000).toISOString()
     const queue = [
       { id: "queued-a", draft, submittedAt, modeId: null },
       {
@@ -200,7 +196,6 @@ describe("MaxCode connection-time local submission", () => {
         attempt: "other-client",
       },
     ]
-    const remove = vi.fn()
     const view = render(
       <NextIntlClientProvider locale="en" messages={enMessages} timeZone="UTC">
         <WorkbenchRouteProvider>
@@ -215,10 +210,6 @@ describe("MaxCode connection-time local submission", () => {
               waiting: true,
               failed: false,
               onReconnect: async () => {},
-              onEdit: vi.fn(),
-              onDelete: remove,
-              onReorder: vi.fn(),
-              editingItemId: null,
             }}
           />
         </WorkbenchRouteProvider>
@@ -226,7 +217,7 @@ describe("MaxCode connection-time local submission", () => {
     )
     expect(screen.getAllByText(text)).toHaveLength(2)
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Waiting for connection"
+      "Connecting"
     )
     for (const [index, item] of queue.entries()) {
       await act(async () => {
@@ -251,8 +242,7 @@ describe("MaxCode connection-time local submission", () => {
         1 - index
       )
     }
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }))
-    expect(remove).toHaveBeenCalledWith("queued-b")
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull()
   })
 
   it("keeps Enter submissions through a full remount during a reply and sends once when the turn ends", async () => {
@@ -304,9 +294,7 @@ describe("MaxCode connection-time local submission", () => {
       )
       expect(transcript.getByText("first")).toBeVisible()
       expect(screen.getAllByText("first")).toHaveLength(1)
-      expect(transcript.getByRole("status")).toHaveTextContent(
-        "Waiting for connection"
-      )
+      expect(transcript.queryByRole("status")).toBeNull()
       expect(onSend).not.toHaveBeenCalled()
       pasteText(editor, "second")
       await waitFor(() => expect(editor.textContent).toBe("second"))
@@ -344,7 +332,7 @@ describe("MaxCode connection-time local submission", () => {
     }
   )
 
-  it("keeps failed-connection messages editable and removable", async () => {
+  it("keeps failed-connection bubbles visible without item actions", async () => {
     userEvent.setup()
     const onSend = vi.fn()
     const { rerender } = render(
@@ -362,18 +350,12 @@ describe("MaxCode connection-time local submission", () => {
     )
     expect(screen.getByRole("status")).toHaveTextContent("Connection failed")
     expect(screen.getByText("revise me")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }))
-    await waitFor(() => expect(editor.textContent).toBe("revise me"))
-    fireEvent.click(screen.getByTitle("Send"))
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }))
-    expect(screen.queryByRole("status")).toBeNull()
-    rerender(
-      <QueuedComposer
-        status="connected"
-        selectorsReady={true}
-        onSend={onSend}
-      />
+    const transcript = within(
+      screen.getByRole("region", { name: "Conversation" })
     )
+    expect(transcript.getAllByRole("button")).toEqual([
+      transcript.getByRole("button", { name: "Reconnect" }),
+    ])
     expect(onSend).not.toHaveBeenCalled()
   })
 
@@ -405,7 +387,7 @@ describe("MaxCode connection-time local submission", () => {
       button.click()
       fireEvent.keyDown(editor, { key: "Enter", code: "Enter" })
     })
-    expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(1)
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull()
     expect(
       within(screen.getByRole("region", { name: "Conversation" })).getByAltText(
         "queue.png"
@@ -477,6 +459,7 @@ describe("MaxCode connection-time local submission", () => {
     render(
       <NextIntlClientProvider locale="en" messages={enMessages}>
         <QueueConnectionStatus
+          submittedAt={new Date().toISOString()}
           waiting
           failed={false}
           onReconnect={onReconnect}
@@ -484,7 +467,14 @@ describe("MaxCode connection-time local submission", () => {
       </NextIntlClientProvider>
     )
     expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull()
-    act(() => vi.advanceTimersByTime(15_000))
+    act(() => vi.advanceTimersByTime(1_999))
+    expect(screen.queryByRole("status")).toBeNull()
+    act(() => vi.advanceTimersByTime(1))
+    const connecting = screen.getByRole("status")
+    expect(connecting.querySelector("svg")).toHaveClass("animate-spin")
+    expect(connecting).toHaveTextContent("Connecting")
+    expect(connecting.parentElement).toHaveClass("justify-center", "text-center")
+    act(() => vi.advanceTimersByTime(13_000))
     expect(screen.getByRole("status")).toHaveTextContent("have not been sent")
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Reconnect" }))
@@ -535,6 +525,12 @@ describe("MaxCode connection-time local submission", () => {
     expect(panel.match(/queue=\{composerQueue\}/g)).toHaveLength(2)
     expect(panel).toContain("queue: transcriptQueue")
     expect(panel).toContain("transcriptQueue.length === 0")
+    const welcome = panel.indexOf("<WelcomeHero")
+    const submitted = panel.indexOf(") : showDraftHeader ?", welcome)
+    expect(welcome).toBeGreaterThanOrEqual(0)
+    expect(submitted).toBeGreaterThan(welcome)
+    expect(panel.slice(welcome, submitted)).toContain("<AgentSelector")
+    expect(panel.slice(submitted)).not.toContain("<AgentSelector")
     expect(panel).toMatch(
       /isConnectionReady\([\s\S]*?conn\.selectorsReady\s*\)/
     )

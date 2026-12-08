@@ -20,8 +20,7 @@ export const SentMessageEditButton = memo(function SentMessageEditButton({
     .map((part) => part.text ?? "")
     .join("\n\n")
   if (!text.trim()) return null
-  // Connection readiness can change after history paints. Keep the desktop
-  // action slot in the row so enabling edit cannot rewrap the user text.
+  // Keep the text width stable across surfaces with and without a composer.
   return (
     <span className="flex size-6 shrink-0 self-end max-md:hidden">
       {onEdit && (

@@ -2,7 +2,9 @@ packages:
   - electron
 
 patchedDependencies:
+  sonner@2.0.8: patches/sonner@2.0.8.patch
   streamdown@2.7.1: patches/streamdown@2.7.1.patch
+  thinking-orbs@0.3.2: patches/thinking-orbs@0.3.2.patch
 
 overrides:
   # Security fixes within the existing dependency major versions.

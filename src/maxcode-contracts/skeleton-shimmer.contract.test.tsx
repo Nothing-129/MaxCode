@@ -36,7 +36,7 @@ it("gives shared loading placeholders a moving highlight without pulsing their c
   expect(placeholder).not.toHaveClass("animate-pulse")
 })
 
-it("uses theme colors, stops travel for reduced motion and pauses hidden placeholders", () => {
+it("uses theme colors, pauses hidden placeholders", () => {
   const css = readFileSync("src/app/interaction-motion.css", "utf8")
   expect(css).toMatch(
     /\.maxcode-skeleton::before\s*\{[^}]*pointer-events: none;[^}]*var\(--foreground\)[^}]*animation: maxcode-skeleton-shine/
@@ -44,7 +44,7 @@ it("uses theme colors, stops travel for reduced motion and pauses hidden placeho
   expect(css).toMatch(
     /\.conversation-tab-hidden \.maxcode-skeleton::before,\s*\[hidden\] \.maxcode-skeleton::before\s*\{\s*animation-play-state: paused;/
   )
-  expect(css).toMatch(
+  expect(css).not.toMatch(
     /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.maxcode-skeleton::before\s*\{\s*animation: none;\s*content: none;/
   )
 })

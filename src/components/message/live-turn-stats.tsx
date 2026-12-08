@@ -360,7 +360,7 @@ export function LiveTurnStats({
           className={cn(
             "-me-px shrink-0",
             settled &&
-              "motion-safe:animate-in fade-in-70 zoom-in-90 duration-200"
+              "animate-in fade-in-70 zoom-in-90 duration-200"
           )}
         />
         <span className="inline-flex items-baseline gap-2">

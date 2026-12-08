@@ -795,17 +795,19 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
             >
               {attachmentContent}
             </EditorFileAttachments>
-            <div
-              className="px-4 pt-4 pb-3"
-              data-composer-suggestion={suggestionPreview ? "" : undefined}
-            >
-              {suggestionPreview && (
-                <div className="codeg-composer-suggestion-preview">
-                  {suggestionPreview}
-                  {suggestionAction}
-                </div>
-              )}
-              <EditorContent editor={editor} />
+            <div className="px-4 pt-4 pb-3">
+              <div
+                className="relative"
+                data-composer-suggestion={suggestionPreview ? "" : undefined}
+              >
+                {suggestionPreview && (
+                  <div className="codeg-composer-suggestion-preview">
+                    <span className="truncate">{suggestionPreview}</span>
+                    {suggestionAction}
+                  </div>
+                )}
+                <EditorContent editor={editor} />
+              </div>
             </div>
           </div>
         </ScrollArea>

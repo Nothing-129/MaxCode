@@ -8,7 +8,6 @@ import { Loader2, X } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { AttachmentTray } from "./attachment-tray"
 import { ReferenceBadge } from "./badges/reference-badge"
-import { useMediaQuery } from "@/hooks/use-media-query"
 import type { ReferenceAttrs } from "./types"
 import {
   ATTACHMENT_CARD_CLASS,
@@ -73,7 +72,7 @@ function UploadingFileCard({ name }: { name: string }) {
       <div className={ATTACHMENT_CARD_CLASS}>
         <Loader2
           aria-hidden="true"
-          className="mx-2 size-5 shrink-0 text-muted-foreground motion-safe:animate-spin"
+          className="mx-2 size-5 shrink-0 text-muted-foreground animate-spin"
         />
         <AttachmentDetails name={name} />
         <span className="shrink-0 text-xs text-muted-foreground">
@@ -98,7 +97,6 @@ export function EditorFileAttachments({
   attachmentsPresent?: boolean
   pendingFileUploads?: PendingFileUpload[]
 }) {
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)")
   const files =
     useEditorState({
       editor,
@@ -142,11 +140,11 @@ export function EditorFileAttachments({
         {files.map((file) => (
           <motion.div
             key={file.key}
-            layout={reduced ? false : "position"}
-            initial={{ opacity: 0, y: reduced ? 0 : 4 }}
+            layout="position"
+            initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: reduced ? 0.1 : 0.18 }}
+            transition={{ duration: 0.18 }}
             className="relative w-56 min-w-0 max-w-full shrink-0"
             data-editor-file-card=""
             data-selected={file.selected}

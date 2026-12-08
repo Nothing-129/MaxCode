@@ -1626,10 +1626,7 @@
 /* The forge workbench's "a request is out" sweep (see `PendingBar`). Its own
    keyframes rather than an animation utility: the travel is expressed in the
    SWEEP's width, not the track's, so it has to run from fully off one edge
-   (-100%) to fully off the other (300% of a one-third-wide element). Not gated
-   on `prefers-reduced-motion` — it is the only thing on the page that says a
-   slow forge is still answering, and it moves along one axis at a constant
-   rate. */
+   (-100%) to fully off the other (300% of a one-third-wide element). */
 @keyframes forge-progress {
   from {
     transform: translateX(-100%);
@@ -1922,17 +1919,6 @@
   }
 }
 
-/* Reduced motion retains opacity feedback without moving the grid track.
-   Closing keeps a finite animation so instant-collapsible can unmount it. */
-@media (prefers-reduced-motion: reduce) {
-  .reply-fold-body[data-state="open"].reply-fold-enter {
-    animation: maxcode-fade-in 120ms ease-out;
-  }
-  .reply-fold-body[data-state="closed"] {
-    animation: maxcode-fade-out 100ms ease-in forwards;
-  }
-}
-
 /* Welcome-page quick actions: the skill rail (see quick-actions.tsx). A plain
    horizontal scroller — paging is done by the two arrow buttons calling
    `scrollBy`, so nothing here animates. The native scrollbar is hidden: the row
@@ -2011,12 +1997,6 @@
    and vice versa. */
 .panel-slide-animating > [data-panel] {
   transition: flex-grow 240ms ease-out;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .panel-slide-animating > [data-panel] {
-    transition: none;
-  }
 }
 
 /* Keep-alive conversation tabs (see ConversationDetailPanel) hide the inactive
@@ -2590,19 +2570,14 @@ div.monaco-diff-editor.side-by-side .editor.modified {
   pointer-events: none;
 }
 
-/* Count wrapped suggestions in the scrollable height. The empty editor
-   shares the same cell, so the caret stays at the start of the first line. */
-[data-composer-suggestion] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-[data-composer-suggestion] > * {
-  grid-area: 1 / 1;
-}
-
+/* The preview sits over the first editor line and contributes no height. */
 .codeg-composer .codeg-composer-suggestion-preview {
   color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
   pointer-events: none;
   user-select: none;
 }
@@ -2813,11 +2788,6 @@ div.monaco-diff-editor.side-by-side .editor.modified {
   transition: opacity 150ms ease;
   pointer-events: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .browser-tab-hover::before {
-    transition: none;
-  }
-}
 .browser-tab-hover:hover::before {
   opacity: 1;
 }
@@ -2848,11 +2818,6 @@ div.monaco-diff-editor.side-by-side .editor.modified {
   pointer-events: none;
   opacity: 0;
   transition: opacity 150ms ease;
-}
-@media (prefers-reduced-motion: reduce) {
-  .browser-tab-seat {
-    transition: none;
-  }
 }
 .browser-tab-item[data-active="true"] .browser-tab-seat {
   opacity: 1;
@@ -3441,6 +3406,14 @@ div.monaco-diff-editor.side-by-side .editor.modified {
 }
 [data-streamdown="table-header-cell"] {
   padding-block: 0.5em;
+}
+[data-streamdown="table-header-cell"]:has(> [data-table-column-copy]) {
+  position: relative;
+  padding-inline-end: 2em;
+}
+[data-table-column-label] :is(a, button) {
+  position: relative;
+  z-index: 1;
 }
 [data-streamdown="table-fullscreen"] [data-streamdown="table-header"] {
   background-color: var(--background);

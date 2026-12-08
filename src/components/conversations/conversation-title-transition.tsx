@@ -1,7 +1,6 @@
 import { AnimatePresence, motion, useIsPresent } from "motion/react"
 import type { ReactNode } from "react"
 
-import { useMediaQuery } from "@/hooks/use-media-query"
 
 function TitleLayer({ children }: { children: ReactNode }) {
   const isPresent = useIsPresent()
@@ -32,8 +31,7 @@ export function ConversationTitleTransition({
   titleLocked?: boolean
   children: ReactNode
 }) {
-  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)")
-  if (reducedMotion || titleLocked) return children
+  if (titleLocked) return children
 
   return (
     <AnimatePresence key={tabId} initial={false}>

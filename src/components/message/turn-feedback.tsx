@@ -32,9 +32,6 @@ export function TurnFeedback({
     if (feedbackKind === "complete" && !ledger.has(`${token}:observed-reply`))
       return
     if (feedbackKind === "reply") ledger.add(`${token}:observed-reply`)
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches
     const animations: Animation[] = []
     let finished = false
     let started = false
@@ -66,21 +63,12 @@ export function TurnFeedback({
       const animation = target.animate(
         feedbackKind === "complete"
           ? [{ opacity: 0.65 }, { opacity: 1 }]
-          : reduced
-            ? [{ opacity: reduced ? 0.2 : 0 }, { opacity: 1 }]
-            : [
-                { opacity: 0, transform: "translateY(4px)" },
-                { opacity: 1, transform: "translateY(0)" },
-              ],
+          : [
+              { opacity: 0, transform: "translateY(4px)" },
+              { opacity: 1, transform: "translateY(0)" },
+            ],
         {
-          duration:
-            feedbackKind === "complete"
-              ? reduced
-                ? 120
-                : 240
-              : reduced
-                ? 120
-                : 200,
+          duration: feedbackKind === "complete" ? 240 : 200,
           easing: "cubic-bezier(0.22, 1, 0.36, 1)",
         }
       )

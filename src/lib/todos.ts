@@ -26,6 +26,7 @@ export interface Todo {
   assignee_id: string | null
   creator_id: string
   revision: number
+  unread?: boolean
   due_date?: string | null
   priority?: TodoPriority | null
   source_url: string | null
@@ -101,6 +102,7 @@ export interface TodoOriginRequest {
   origin: TodoOrigin
   action:
     | "get"
+    | "mark_read"
     | "update"
     | "claim"
     | "release"
@@ -248,6 +250,15 @@ export async function todoCall(request: TodoRequest): Promise<TodoState> {
     ...state,
     todos: state.todos.map((todo) => normalizeTodoReference(todo, state.mode)),
   }
+}
+
+export async function todoUnreadCount(scopeId: string): Promise<number> {
+  const { count } = await getTransport().call<{ count: number }>(
+    "todo_unread_count",
+    { scope_id: scopeId },
+    { timeoutMs: 12_000 }
+  )
+  return count
 }
 
 /** Local conversation identities never leave the user's own backend. */

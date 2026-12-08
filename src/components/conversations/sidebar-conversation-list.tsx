@@ -2381,7 +2381,7 @@ export function SidebarConversationList({
       if (index < 0) return
       virtualizerRef.current?.scrollToIndex(index, {
         align: "center",
-        smooth: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        smooth: true,
       })
     }
 
@@ -3609,7 +3609,7 @@ export function SidebarConversationList({
               onClick={() => handleNewConversationForFolder(id)}
               title={newConversationLabel}
               aria-label={`${newConversationLabel}: ${label}`}
-              className="mr-1.5 flex size-6 shrink-0 cursor-pointer items-center justify-end rounded-md text-muted-foreground/90 opacity-0 motion-safe:transition-[color,opacity] motion-safe:duration-150 group-hover/recent-folder:opacity-100 hover:text-sidebar-foreground active:bg-interaction-hover focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(hover:none)]:opacity-100"
+              className="mr-1.5 flex size-6 shrink-0 cursor-pointer items-center justify-end rounded-md text-muted-foreground/90 opacity-0 transition-[color,opacity] duration-150 group-hover/recent-folder:opacity-100 hover:text-sidebar-foreground active:bg-interaction-hover focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(hover:none)]:opacity-100"
             >
               <SquarePen aria-hidden="true" className="size-3.5" />
             </button>

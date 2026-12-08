@@ -384,7 +384,7 @@ it("shows the running label between the animated indicator and the fixed-width t
     expect(label).not.toHaveClass("sr-only")
     expect(label.previousElementSibling).toHaveAttribute("aria-hidden", "true")
     expect(label.previousElementSibling).toHaveClass(
-      "motion-safe:animate-spin",
+      "animate-spin",
       "size-2.5",
       "border-[1.5px]",
       "border-t-current",

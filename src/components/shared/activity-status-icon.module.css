@@ -122,10 +122,3 @@
     transform: rotate(360deg);
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .root .face,
-  .root .glyph {
-    animation: none !important;
-  }
-}

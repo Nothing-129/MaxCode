@@ -149,7 +149,7 @@ export function StatusBarUpdate({ inline = false }: { inline?: boolean } = {}) {
           <LoaderCircle
             aria-hidden="true"
             className={cn(
-              "size-3 shrink-0 animate-spin motion-reduce:animate-none",
+              "size-3 shrink-0 animate-spin",
               showAction && "text-[#216ae4]"
             )}
           />
@@ -163,7 +163,7 @@ export function StatusBarUpdate({ inline = false }: { inline?: boolean } = {}) {
             <ArrowDown
               aria-hidden="true"
               strokeWidth={2.75}
-              className="size-4 shrink-0 text-[#216ae4] motion-safe:animate-[update-arrow-nudge_4s_ease-in-out_infinite]"
+              className="size-4 shrink-0 text-[#216ae4] animate-[update-arrow-nudge_4s_ease-in-out_infinite]"
             />
           )
         ) : (

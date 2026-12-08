@@ -48,7 +48,7 @@ describe("desktop and touch composer suggestion adoption", () => {
     expect(focus).not.toHaveBeenCalled()
   })
 
-  it("renders the entire long preview inside the scroll area until the user enters text", async () => {
+  it("keeps the full suggestion in the single-line preview until the user enters text", async () => {
     const editorRef = createRef<RichComposerHandle>()
     const suggestion =
       "请先整理这次讨论里的待办事项，再按负责人列出每一项，并标出还需要确认的细节。"
@@ -62,6 +62,7 @@ describe("desktop and touch composer suggestion adoption", () => {
     )
 
     const preview = await screen.findByText(suggestion)
+    expect(preview).toHaveClass("truncate")
     expect(container.querySelector(".codeg-composer-scroll")).toContainElement(
       preview
     )
@@ -81,6 +82,6 @@ describe("desktop and touch composer suggestion adoption", () => {
     const icon = button.querySelector("svg")
     expect(icon).toHaveAttribute("aria-hidden", "true")
     expect(icon).not.toHaveClass("md:hidden")
-    expect(button).toHaveClass("supports-[height:1lh]:h-[1lh]", "align-top")
+    expect(button).toHaveClass("supports-[height:1lh]:h-[1lh]", "shrink-0")
   })
 })

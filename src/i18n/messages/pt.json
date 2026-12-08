@@ -6,7 +6,10 @@
     "clearDate": "Limpar data"
   },
   "MarkdownTable": {
-    "plainText": "Texto simples"
+    "plainText": "Texto simples",
+    "copyColumn": "Copiar uma coluna",
+    "columnCopied": "Coluna copiada",
+    "copyFailed": "Não foi possível copiar para a área de transferência"
   },
   "CodexQuota": {
     "fiveHourShort": "5h",
@@ -3377,7 +3380,7 @@
         "saving": "Salvando as mensagens na fila no espaço de trabalho…",
         "localOnly": "A fila está apenas nesta página. Mantenha-a aberta até que as mensagens sejam salvas.",
         "checkDelivery": "Verifique a conversa antes de editar e reenviar esta mensagem.",
-        "waitingConnection": "Aguardando conexão. As mensagens serão enviadas automaticamente quando estiver pronta.",
+        "waitingConnection": "Conectando",
         "connectionSlow": "A conexão está demorando. Suas mensagens foram mantidas e ainda não foram enviadas.",
         "connectionFailed": "A conexão falhou. Suas mensagens foram mantidas e ainda não foram enviadas.",
         "reconnect": "Reconectar",
@@ -6224,6 +6227,8 @@
     "markupSend": "Salvar imagem"
   },
   "Todos": {
+    "unread": "Não lida",
+    "unreadNavigationLabel": "Tarefas, {count} não lidas",
     "viewDetails": "Ver detalhes",
     "allowCodexImport": "Permitir importar toda a sessão do Codex",
     "allowCodexImportHint": "Disponível ao compartilhar todas as rodadas. Os membros recebem o histórico completo, chamadas de ferramentas e raciocínio. Não inclui arquivos do projeto nem credenciais.",

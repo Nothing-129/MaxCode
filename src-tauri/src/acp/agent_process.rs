@@ -25,7 +25,9 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use agent_client_protocol::schema::v1::{EnvVariable, McpServer, McpServerStdio};
+use agent_client_protocol::schema::v1::{
+    EnvVariable, InitializeRequest, InitializeResponse, McpServer, McpServerStdio,
+};
 use agent_client_protocol::{Client, Conductor, ConnectTo, Lines, Role};
 use tokio::process::Child;
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
@@ -244,10 +246,157 @@ fn make_unc_batch_command_line(
 /// the connection ends with an error if the process exits early.
 pub struct AcpAgent {
     server: McpServer,
+    pub(super) standby: Option<StandbyProcess>,
+    handshake_tx: Option<tokio::sync::oneshot::Sender<InitializeResponse>>,
     debug_callback: Option<DebugCallback>,
     current_dir: Option<PathBuf>,
     spawn_callback: Option<Arc<dyn Fn(u32) + Send + Sync + 'static>>,
     exit_callback: Option<Arc<dyn Fn() + Send + Sync + 'static>>,
+}
+
+type ProcessPipes = (
+    tokio::process::ChildStdin,
+    tokio::process::ChildStdout,
+    tokio::process::ChildStderr,
+    Child,
+);
+
+/// An unclaimed process owns its pipes exclusively. Only the ACP initialize
+/// handshake may have been written. Dropping a reservation reaps its entire tree.
+pub(super) struct StandbyProcess {
+    pipes: Option<ProcessPipes>,
+    initialized: Option<InitializeResponse>,
+    unread: Vec<u8>,
+    scratch: Option<super::scratch_dir::LaunchScratch>,
+}
+
+impl StandbyProcess {
+    /// Consume only our initialize response. If the adapter asks the host to do
+    /// anything before replying, discard this speculative process.
+    pub(super) async fn initialize(&mut self, params: &InitializeRequest) -> Option<()> {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+        let (input, output, _, _) = self.pipes.as_mut()?;
+        let mut request = serde_json::to_vec(&serde_json::json!({
+            "jsonrpc":"2.0","id":-1,"method":"initialize","params":params
+        }))
+        .ok()?;
+        request.push(b'\n');
+        input.write_all(&request).await.ok()?;
+        input.flush().await.ok()?;
+        let mut reader = BufReader::new(output);
+        let mut line = Vec::new();
+        // Bound malformed or unexpected replies, including notifications before
+        // the response. Leave any prefetched bytes available to the real client.
+        const LIMIT: usize = 1024 * 1024;
+        loop {
+            let remaining = LIMIT.checked_sub(self.unread.len())?;
+            line.clear();
+            (&mut reader)
+                .take(remaining as u64)
+                .read_until(b'\n', &mut line)
+                .await
+                .ok()?;
+            if line.last() != Some(&b'\n') {
+                return None;
+            }
+            let msg: serde_json::Value = serde_json::from_slice(&line).ok()?;
+            if msg["jsonrpc"] != "2.0" {
+                return None;
+            }
+            if msg.get("id").is_none() && msg["method"].is_string() {
+                self.unread.extend_from_slice(&line);
+                continue;
+            }
+            if msg["id"] != -1 || msg.get("method").is_some() || msg.get("error").is_some() {
+                return None;
+            }
+            self.initialized = Some(serde_json::from_value(msg.get("result")?.clone()).ok()?);
+            self.unread.extend_from_slice(reader.buffer());
+            return Some(());
+        }
+    }
+    pub(super) fn take_handshake(&mut self) -> (Option<InitializeResponse>, Vec<u8>) {
+        (self.initialized.take(), std::mem::take(&mut self.unread))
+    }
+
+    #[cfg(test)]
+    pub(super) fn pid(&self) -> Option<u32> {
+        self.pipes.as_ref()?.3.id()
+    }
+
+    pub(super) fn take_live(&mut self) -> Option<ProcessPipes> {
+        if !matches!(self.pipes.as_mut()?.3.try_wait(), Ok(None)) {
+            return None;
+        }
+        self.pipes.take()
+    }
+
+    fn reap(&mut self, done: Option<tokio::sync::oneshot::Sender<()>>) {
+        let scratch = self.scratch.take();
+        if let Some((_, _, _, child)) = self.pipes.take() {
+            let held = std::sync::Mutex::new(Some((scratch, done)));
+            drop(ChildGuard {
+                child: Some(child),
+                exit_callback: Some(Arc::new(move || {
+                    if let Some((scratch, done)) = held.lock().unwrap().take() {
+                        if let Some(scratch) = scratch {
+                            scratch.release();
+                        }
+                        if let Some(done) = done {
+                            let _ = done.send(());
+                        }
+                    }
+                })),
+            });
+        } else if let Some(scratch) = scratch {
+            scratch.release();
+        }
+    }
+
+    pub(super) async fn stop(mut self) {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.reap(Some(tx));
+        if tokio::time::timeout(std::time::Duration::from_secs(3), rx)
+            .await
+            .is_err()
+        {
+            tracing::warn!("[ACP] timed out reaping unused Codex process");
+        }
+    }
+}
+
+impl Drop for StandbyProcess {
+    fn drop(&mut self) {
+        self.reap(None);
+    }
+}
+
+impl AcpAgent {
+    pub(super) fn standby_handshake(
+        &mut self,
+    ) -> Option<tokio::sync::oneshot::Receiver<InitializeResponse>> {
+        self.standby.as_ref()?.initialized.as_ref()?;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.handshake_tx = Some(tx);
+        Some(rx)
+    }
+    pub(super) fn prestart(
+        &self,
+        scratch: Option<super::scratch_dir::LaunchScratch>,
+    ) -> Option<StandbyProcess> {
+        let mut process = StandbyProcess {
+            pipes: None,
+            initialized: None,
+            unread: Vec::new(),
+            scratch,
+        };
+        process.pipes = Some(self.spawn_process().ok()?);
+        Some(process)
+    }
+
+    pub(super) fn launch_spec(&self) -> &McpServer {
+        &self.server
+    }
 }
 
 impl std::fmt::Debug for AcpAgent {
@@ -273,6 +422,8 @@ impl AcpAgent {
     pub fn new(server: McpServer) -> Self {
         Self {
             server,
+            standby: None,
+            handshake_tx: None,
             debug_callback: None,
             current_dir: None,
             spawn_callback: None,
@@ -708,7 +859,7 @@ impl AcpAgentCounterpartRole for Conductor {}
 
 impl<Counterpart: AcpAgentCounterpartRole> ConnectTo<Counterpart> for AcpAgent {
     async fn connect_to(
-        self,
+        mut self,
         client: impl ConnectTo<Counterpart::Counterpart>,
     ) -> Result<(), agent_client_protocol::Error> {
         use futures::io::BufReader;
@@ -716,7 +867,36 @@ impl<Counterpart: AcpAgentCounterpartRole> ConnectTo<Counterpart> for AcpAgent {
         use futures::AsyncWriteExt;
         use futures::StreamExt;
 
-        let (child_stdin, child_stdout, child_stderr, child) = self.spawn_process()?;
+        let mut unread = Vec::new();
+        let handshake_tx = self.handshake_tx.take();
+        let warmed = self.standby.as_mut().and_then(StandbyProcess::take_live);
+        let (child_stdin, child_stdout, child_stderr, child) = match warmed {
+            Some(pipes) => {
+                let mut standby = self.standby.take().unwrap();
+                let (response, prefix) = standby.take_handshake();
+                if let (Some(tx), Some(response)) = (handshake_tx, response) {
+                    let _ = tx.send(response);
+                }
+                unread = prefix;
+                let scratch = standby.scratch.take();
+                let scratch = std::sync::Mutex::new(scratch);
+                let previous = self.exit_callback.take();
+                self.exit_callback = Some(Arc::new(move || {
+                    if let Some(callback) = &previous {
+                        callback();
+                    }
+                    if let Some(scratch) = scratch.lock().unwrap().take() {
+                        scratch.release();
+                    }
+                }));
+                pipes
+            }
+            None => {
+                drop(handshake_tx);
+                drop(self.standby.take());
+                self.spawn_process()?
+            }
+        };
 
         // Publish the OS pid to the spawn callback so the host can kill the
         // process tree deterministically at shutdown rather than relying solely
@@ -767,19 +947,17 @@ impl<Counterpart: AcpAgentCounterpartRole> ConnectTo<Counterpart> for AcpAgent {
         let child_monitor = monitor_child(child, stderr_rx, self.exit_callback.clone());
 
         // Convert stdio to line streams with optional debug inspection
+        use futures::AsyncReadExt;
+        let stdout = futures::io::Cursor::new(unread).chain(child_stdout.compat());
         let incoming_lines = if let Some(callback) = self.debug_callback.clone() {
-            Box::pin(
-                BufReader::new(child_stdout.compat())
-                    .lines()
-                    .inspect(move |result| {
-                        if let Ok(line) = result {
-                            callback(line, LineDirection::Stdout);
-                        }
-                    }),
-            )
+            Box::pin(BufReader::new(stdout).lines().inspect(move |result| {
+                if let Ok(line) = result {
+                    callback(line, LineDirection::Stdout);
+                }
+            }))
                 as std::pin::Pin<Box<dyn futures::Stream<Item = std::io::Result<String>> + Send>>
         } else {
-            Box::pin(BufReader::new(child_stdout.compat()).lines())
+            Box::pin(BufReader::new(stdout).lines())
         };
         let incoming_lines = incoming_lines.map(|line| line.map(omit_null_error_data));
 
@@ -870,6 +1048,8 @@ impl AcpAgent {
 
         Ok(AcpAgent {
             server: McpServer::Stdio(McpServerStdio::new(name, command).args(cmd_args).env(env)),
+            standby: None,
+            handshake_tx: None,
             debug_callback: None,
             current_dir: None,
             spawn_callback: None,

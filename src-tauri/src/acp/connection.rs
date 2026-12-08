@@ -1449,7 +1449,7 @@ fn ensure_pi_acp_max_support(command: &Path) -> Result<(), AcpError> {
     Ok(())
 }
 
-async fn build_agent(
+pub(super) async fn build_agent(
     agent_type: AgentType,
     runtime_env: &BTreeMap<String, String>,
     cwd: &Path,
@@ -1940,7 +1940,7 @@ const ACP_CONNECTION_STACK_SIZE: usize = 8 * 1024 * 1024;
 /// exits (timeout, error, or clean disconnect), so the manager never
 /// leaks stale entries after a connection tears down.
 #[allow(clippy::too_many_arguments)]
-pub async fn spawn_agent_connection(
+pub(super) async fn spawn_agent_connection(
     connection_id: String,
     agent_type: AgentType,
     working_dir: Option<String>,
@@ -1953,6 +1953,10 @@ pub async fn spawn_agent_connection(
     preferred_config_values: BTreeMap<String, String>,
     delegation_injection: Option<DelegationInjection>,
     terminal_shell_config: TerminalShellRuntimeConfig,
+    standby: Option<(
+        Arc<super::codex_standby::CodexStandby>,
+        tokio::sync::oneshot::Receiver<()>,
+    )>,
 ) -> Result<tokio::sync::oneshot::Receiver<()>, AcpError> {
     let inherited_codex_config = std::env::var("CODEX_CONFIG").ok();
     if let Some(config) = super::conversation_model_config::codex_resume_config(
@@ -2056,7 +2060,7 @@ pub async fn spawn_agent_connection(
     // `None` (isolation off, or the directory could not be created) means the
     // child inherits the ambient temp dir exactly as it did before.
     let scratch = crate::acp::scratch_dir::create();
-    let agent = match build_agent(
+    let mut agent = match build_agent(
         agent_type,
         &runtime_env,
         &launch_cwd,
@@ -2081,6 +2085,17 @@ pub async fn spawn_agent_connection(
             return Err(e);
         }
     };
+    if let Some((pool, ready)) = standby {
+        pool.prepare_next(
+            &mut agent,
+            scratch.as_ref(),
+            &launch_cwd,
+            &runtime_env,
+            wants_prompt_suggestions,
+            ready,
+        );
+    }
+    let warmed_handshake = agent.standby_handshake();
     let agent = agent
         .on_spawn({
             let child_pid = Arc::clone(&child_pid);
@@ -2218,6 +2233,7 @@ pub async fn spawn_agent_connection(
                 let delegation_for_cleanup = delegation_injection.clone();
                 let result = run_connection(
                     agent,
+                    warmed_handshake,
                     conn_id.clone(),
                     agent_type,
                     working_dir,
@@ -4964,6 +4980,14 @@ fn build_new_session_request(
     req
 }
 
+pub(super) fn initialize_request(
+    agent_type: AgentType,
+    host_tools: HostToolsPolicy,
+) -> InitializeRequest {
+    InitializeRequest::new(ProtocolVersion::V1)
+        .client_capabilities(build_client_capabilities(agent_type, host_tools))
+}
+
 fn build_load_session_request(
     agent_type: AgentType,
     session_id: SessionId,
@@ -5654,6 +5678,9 @@ fn canonical_spec_to_mcp_server(name: &str, spec: &serde_json::Value) -> Result<
 async fn run_connection(
     // The launched agent process; any transport to an agent in tests.
     agent: impl ConnectTo<Client>,
+    warmed_handshake: Option<
+        tokio::sync::oneshot::Receiver<agent_client_protocol::schema::v1::InitializeResponse>,
+    >,
     connection_id: String,
     agent_type: AgentType,
     working_dir: Option<String>,
@@ -6067,8 +6094,7 @@ async fn run_connection(
             let state = state_outer;
             let agent_name_for_log = registry::get_agent_meta(agent_type).name;
 
-            let init_request = InitializeRequest::new(ProtocolVersion::V1)
-                .client_capabilities(build_client_capabilities(agent_type, host_tools));
+            let init_request = initialize_request(agent_type, host_tools);
             // Bound the Initialize handshake so an outdated / incompatible
             // cached binary that never responds can't leave the frontend
             // stuck on "Connecting...". A healthy agent answers in <1s; we
@@ -6088,7 +6114,12 @@ async fn run_connection(
                 &handshake,
                 tokio::time::timeout(
                     std::time::Duration::from_secs(60),
-                    cx.send_request_to(Agent, init_request).block_task(),
+                    async {
+                        if let Some(handshake) = warmed_handshake {
+                            if let Ok(response) = handshake.await {return Ok(response);}
+                        }
+                        cx.send_request_to(Agent, init_request).block_task().await
+                    },
                 ),
             )
             .await?
@@ -26627,6 +26658,7 @@ mod tests {
                 .spawn(move || {
                     let ended = runtime.block_on(run_connection(
                         client_end,
+                        None,
                         "conn-handshake".to_string(),
                         agent_type,
                         Some(cwd.to_string_lossy().into_owned()),

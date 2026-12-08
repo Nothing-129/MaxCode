@@ -55,7 +55,7 @@ export function SettingsAbout({ compact = false }: { compact?: boolean } = {}) {
       >
         {busy ? (
           <LoaderCircle
-            className="size-[1.125rem] animate-spin motion-reduce:animate-none"
+            className="size-[1.125rem] animate-spin"
             strokeWidth={1.7}
           />
         ) : (

@@ -14,12 +14,7 @@ export function ActivityReveal({
   const [enter] = useState(live)
   useLayoutEffect(() => {
     const node = ref.current
-    if (
-      !enter ||
-      !node?.animate ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return
+    if (!enter || !node?.animate) return
     const height = node.getBoundingClientRect().height
     if (height <= 0) return
     const overflow = node.style.overflow

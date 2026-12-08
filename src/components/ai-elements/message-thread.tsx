@@ -3,7 +3,6 @@
 import type { ComponentProps } from "react"
 
 import { AnimatePresence, motion } from "motion/react"
-import { useMediaQuery } from "@/hooks/use-media-query"
 import { useSurfaceTransition } from "@/hooks/use-surface-transition"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -250,7 +249,6 @@ export const MessageThread = ({
   ready = true,
   ...props
 }: MessageThreadProps) => {
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)")
   const [sendWindow, setSendWindow] = useState({
     entryKey,
     signal: sendSignal,
@@ -263,8 +261,8 @@ export const MessageThread = ({
       running: sendWindow.entryKey === entryKey,
     })
   }
-  const sending = sendWindow.running && active && !reduced
-  const followingStream = streaming && active && !reduced
+  const sending = sendWindow.running && active
+  const followingStream = streaming && active
   const settleSend = useCallback(() => {
     setSendWindow((current) => ({ ...current, running: false }))
   }, [])
@@ -367,7 +365,6 @@ export const MessageThreadScrollButton = ({
   const { isAtBottom, scrollToBottom } = useStickToBottomContext()
   const [returningToBottom, setReturningToBottom] = useState(false)
 
-  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)")
   const handleScrollToBottom = useCallback(() => {
     if (returningToBottom) return
     setReturningToBottom(true)
@@ -375,10 +372,10 @@ export const MessageThreadScrollButton = ({
     // visible until the scroll actually finishes, then let it fade out.
     void Promise.resolve(
       scrollToBottom({
-        animation: reducedMotion ? "instant" : THREAD_SCROLL_ANIMATION,
+        animation: THREAD_SCROLL_ANIMATION,
       })
     ).finally(() => setReturningToBottom(false))
-  }, [scrollToBottom, reducedMotion, returningToBottom])
+  }, [scrollToBottom, returningToBottom])
 
   return (
     <AnimatePresence>
@@ -388,7 +385,7 @@ export const MessageThreadScrollButton = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, pointerEvents: "none" }}
-          transition={{ duration: reducedMotion ? 0.1 : 0.16 }}
+          transition={{ duration: 0.16 }}
           className="pointer-events-none absolute inset-0 z-10"
         >
           <Button
