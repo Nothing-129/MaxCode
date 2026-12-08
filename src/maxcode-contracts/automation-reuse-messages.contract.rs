@@ -301,6 +301,7 @@ async fn another_user_turn_cannot_settle_an_unadmitted_automation_prompt() {
     };
     let complete = || {
         event(AcpEvent::TurnComplete {
+            origin: Default::default(),
             session_id: "native".into(),
             stop_reason: "end_turn".into(),
             agent_type: "codex".into(),

@@ -16,6 +16,7 @@ async fn codex_goal_end_reclaims_asks_once_without_touching_other_turns() {
         );
         initial.status = ConnectionStatus::Connected;
         let state = Arc::new(RwLock::new(initial));
+        let perms = PendingPermissions::default();
         let mut cb = CodeBuddyLiveState {
             codex_open_goal: Some("goal".into()),
             ..Default::default()
@@ -28,6 +29,7 @@ async fn codex_goal_end_reclaims_asks_once_without_touching_other_turns() {
         sync_codex_goal_turn(
             &state,
             &EventEmitter::Noop,
+            &perms,
             AgentType::Codex,
             &active,
             &mut cb,
@@ -44,6 +46,7 @@ async fn codex_goal_end_reclaims_asks_once_without_touching_other_turns() {
             sync_codex_goal_turn(
                 &state,
                 &EventEmitter::Noop,
+                &perms,
                 AgentType::Codex,
                 &idle,
                 &mut cb,
@@ -54,6 +57,7 @@ async fn codex_goal_end_reclaims_asks_once_without_touching_other_turns() {
             close_codex_goal_turn(
                 &state,
                 &EventEmitter::Noop,
+                &perms,
                 AgentType::Codex,
                 "thread",
                 reason,
@@ -73,6 +77,7 @@ async fn codex_goal_end_reclaims_asks_once_without_touching_other_turns() {
         close_codex_goal_turn(
             &state,
             &EventEmitter::Noop,
+            &perms,
             AgentType::Codex,
             "thread",
             reason,

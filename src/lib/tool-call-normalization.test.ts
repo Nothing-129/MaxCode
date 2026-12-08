@@ -1328,3 +1328,18 @@ describe("normalizeToolName collapses the codeg-mcp workbench companions", () =>
     expect(normalizeToolName("task_update")).toBe("taskupdate")
   })
 })
+
+describe("Codex ACP MCP names", () => {
+  it("uses the same name for a native tool call and its stored history", () => {
+    const rawInput = JSON.stringify({
+      server: "example",
+      tool: "note",
+      arguments: { body: "*** Begin Patch" },
+    })
+    for (const title of ["example: note", "mcp.example.note"]) {
+      expect(inferLiveToolName({ title, kind: "other", rawInput })).toBe(
+        normalizeToolName("mcp__example__note")
+      )
+    }
+  })
+})

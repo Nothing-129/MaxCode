@@ -1,5 +1,11 @@
 # MaxCode 下游功能清单
 
+2026-12-08 上游会话和运行稳定性。Claude ACP 升到 0.115.0，恢复会话时显示无效设置或旧版 CLI 的具体原因。Antigravity 1.5.25 的自动标题在重开时保留，成功的 `/compact` 在实时回复和历史中显示压缩卡片。ZCode 0.105.0 支持 Windows 全局及自定义目录安装，Grok 升到 1.0.104。Windows 按进程身份收尾，无交互 Git 命令默认使用空标准输入。契约 `upstream-session-reliability.contract.test.ts`，沿用 Antigravity 和 ZCode 契约。
+
+2026-12-08 Codex ACP 升到 2.13.0，兼容 MCP 工具名和异步提问结果。自动续跑结束时清理待回答请求，已排队的新消息由自己的回合完成。契约 `codex-goal-continuation.contract.test.tsx`。
+
+2026-12-08 网页凭据缺失或过期时重新加载登录页。后台会话继续接收消息，隐藏的消息列表暂停刷新，计时和活动动画暂停，切回后立即显示最新内容。契约 `upstream-login-recovery.contract.test.tsx` 与 `hidden-conversation-performance.contract.test.tsx`。
+
 2026-12-08 点击会话里 Markdown 表格的表头可复制这一列的正文。每条记录占一行，保留空白行。右上角复制菜单提供整表纯文本、Markdown、CSV 和 TSV。普通和全屏视图均支持。契约 `table-plain-text-copy.contract.test.tsx`，热点 `chat.table-plain-text-copy`。
 
 2026-12-08 左侧功能栏「待办」显示个人和各团队的未读总数。列表及看板在未读标题旁显示绿点，打开详情后移除该待办的绿点并更新数字。浏览、筛选和翻页保留未读状态。服务器按成员记录已读状态，连接同一服务的电脑和手机自动同步。工作台在前台时，每隔 15 秒刷新未选中的远程团队的未读数。升级后，尚无阅读记录的历史待办首次显示为未读。契约 `todo-unread.contract.rs`、`todo-unread.contract.test.tsx`，热点 `todos.unread`。

@@ -817,7 +817,7 @@ mod adapter_tests {
         );
         assert_eq!(
             info.adapter_package,
-            "@agentclientprotocol/claude-agent-acp@0.113.0"
+            "@agentclientprotocol/claude-agent-acp@0.115.0"
         );
         assert_eq!(info.adapter_cmd, "claude-agent-acp");
         assert!(!info.adapter_installed);
@@ -836,7 +836,7 @@ mod adapter_tests {
         let info = info_for(AgentType::Codex, None, true);
         assert_eq!(
             info.adapter_package,
-            "@agentclientprotocol/codex-acp@2.12.1"
+            "@agentclientprotocol/codex-acp@2.13.0"
         );
         assert_eq!(info.adapter_cmd, "codex-acp");
         assert!(info.adapter_installed);
@@ -848,7 +848,7 @@ mod adapter_tests {
     #[test]
     fn zcode_adapter_info_keeps_the_vendor_runtime_separate() {
         let info = info_for(AgentType::Zcode, Some("/home/user/.local/bin/zcode"), false);
-        assert_eq!(info.adapter_package, "zcode-acp-server@0.96.4");
+        assert_eq!(info.adapter_package, "zcode-acp-server@0.105.0");
         assert_eq!(info.adapter_cmd, "zcode-acp-server");
         assert!(!info.adapter_installed);
         assert_eq!(info.native_cmd, "zcode");

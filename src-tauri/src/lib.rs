@@ -38,6 +38,7 @@ pub mod pet_state_mapper;
 pub mod pets;
 
 pub mod process;
+pub mod process_tree;
 mod session_title;
 pub mod supervise;
 mod terminal;

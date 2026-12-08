@@ -187,6 +187,7 @@ export type MessageThreadProps = ComponentProps<typeof StickToBottom> & {
   streaming?: boolean
   active?: boolean
   ready?: boolean
+  instantResize?: boolean
 }
 
 export function ConversationEntryPosition({
@@ -247,6 +248,7 @@ export const MessageThread = ({
   streaming = false,
   active = true,
   ready = true,
+  instantResize = false,
   ...props
 }: MessageThreadProps) => {
   const [sendWindow, setSendWindow] = useState({
@@ -261,8 +263,8 @@ export const MessageThread = ({
       running: sendWindow.entryKey === entryKey,
     })
   }
-  const sending = sendWindow.running && active
-  const followingStream = streaming && active
+  const sending = sendWindow.running && active && !instantResize
+  const followingStream = streaming && active && !instantResize
   const settleSend = useCallback(() => {
     setSendWindow((current) => ({ ...current, running: false }))
   }, [])

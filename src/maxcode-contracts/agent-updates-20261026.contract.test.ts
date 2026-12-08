@@ -5,12 +5,12 @@ describe("reviewed October 26 agent updates", () => {
   it("keeps the seven-agent catalog and reviewed pins", () => {
     const registry = source("src-tauri/src/acp/registry.rs")
     for (const pkg of [
-      "claude-agent-acp@0.113.0",
-      "codex-acp@2.12.1",
-      "grok@1.0.77",
+      "claude-agent-acp@0.115.0",
+      "codex-acp@2.13.0",
+      "grok@1.0.104",
       "pi-acp@0.0.34",
       "deepseek-acp@0.9.0",
-      "zcode-acp-server@0.96.4",
+      "zcode-acp-server@0.105.0",
       "agy_cli_mac_arm64.tar.gz",
     ])
       expect(registry).toContain(pkg)

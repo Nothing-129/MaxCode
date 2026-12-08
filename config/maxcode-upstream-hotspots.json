@@ -1892,14 +1892,22 @@
       "id": "chat.codex-goal-continuation",
       "category": "runtime",
       "origins": [
-        "worktree-2026-10-26"
+        "worktree-2026-10-26",
+        "f1fc2c35e",
+        "f8ac2324d"
       ],
-      "description": "Codex server-initiated goal turns use native threadStatus active/idle to announce prompting before streamed output and settle captured turns. Stored active goals alone never imply execution; cancellation, terminal goal updates and newly admitted prompts close synthetic turns without reopening on late chunks. Ending a goal turn reclaims pending question and plan responders before removing their cards, exactly once.",
+      "description": "Codex server-initiated goal turns use native threadStatus active/idle to announce prompting before streamed output and settle captured turns. Stored active goals alone never imply execution; cancellation, terminal goal updates and newly admitted prompts close synthetic turns without reopening on late chunks. Ending a goal turn reclaims pending question and plan responders before removing their cards, exactly once. Repeated active flags after stop or takeover do not reopen the continuation. Its completion never settles another prompt, work task, automation run, or delegation.",
       "paths": [
         "src-tauri/src/acp/connection.rs",
         "src/components/message/goal-tool-call.tsx",
         "src/maxcode-contracts/codex-goal-continuation.contract.rs",
-        "src/maxcode-contracts/codex-goal-cleanup.contract.rs"
+        "src/maxcode-contracts/codex-goal-cleanup.contract.rs",
+        "src-tauri/src/acp/types.rs",
+        "src-tauri/src/acp/lifecycle.rs",
+        "src-tauri/src/automation/engine.rs",
+        "src-tauri/src/work_task/engine.rs",
+        "src-tauri/src/parsers/codex_async_questions.rs",
+        "src/lib/tool-call-normalization.ts"
       ],
       "contracts": [
         "src/maxcode-contracts/codex-goal-continuation.contract.test.tsx"
@@ -2643,7 +2651,7 @@
     {
       "id": "agents.zcode-upstream-20261020",
       "category": "runtime",
-      "description": "ZCode follows the upstream community zcode-acp-server integration (currently 0.96.4): discover official runtime and compatible Node, honor explicit absolute/PATH overrides, confirm a new session mode, forward MCP and record separate ACP history. Remove all prior MaxCode-specific SQLite history, alias migration, model normalization and default-disabled behavior, while keeping structured auto-titles through supports_dedicated_auto_title like the other maintained CLI agents. Electron and the seven-agent catalog remain the host boundaries. Negotiated images and resources, canonical cache usage, summed busy windows per prompt, and cancellation tails stay in one reply without billing another prompt. Recognize Arch zcode-bin, and record a bridge failure notice with a bare end_turn and no usage as a refusal while preserving a completed reply when only its held follow-up was blocked.",
+      "description": "ZCode follows the upstream community zcode-acp-server integration (currently 0.105.0): discover official runtime and compatible Node, honor explicit absolute/PATH overrides, confirm a new session mode, forward MCP and record separate ACP history. Remove all prior MaxCode-specific SQLite history, alias migration, model normalization and default-disabled behavior, while keeping structured auto-titles through supports_dedicated_auto_title like the other maintained CLI agents. Electron and the seven-agent catalog remain the host boundaries. Negotiated images and resources, canonical cache usage, summed busy windows per prompt, and cancellation tails stay in one reply without billing another prompt. Recognize Arch zcode-bin, and record a bridge failure notice with a bare end_turn and no usage as a refusal while preserving a completed reply when only its held follow-up was blocked. Discover Windows per-machine and recorded custom installations.",
       "origins": [
         "610b2a36d",
         "67d257faf",
@@ -2659,7 +2667,9 @@
         "546605db5",
         "a6f30fae5",
         "ace77d678",
-        "71e8618fc"
+        "71e8618fc",
+        "820a0b375",
+        "45ba3ebd6"
       ],
       "paths": [
         "src-tauri/src/acp/zcode.rs",
@@ -7301,12 +7311,14 @@
     {
       "id": "runtime.antigravity-failures-and-history",
       "category": "runtime",
-      "description": "Read Antigravity CLI terminal failures from the active Gemini home and show one transcript failure line, including across a live snapshot attach. Preserve ordinary reply content and older history. Read each reply's model from gen_metadata and use Antigravity's context-window sizes on reopen.",
+      "description": "Read Antigravity CLI terminal failures from the active Gemini home and show one transcript failure line, including across a live snapshot attach. Preserve ordinary reply content and older history. Read each reply's model from gen_metadata and use Antigravity's context-window sizes on reopen. Keep CLI-generated titles on reload and surface completed Antigravity /compact checkpoints as standard cards in live and saved history.",
       "origins": [
         "fe17c5e16",
         "b4b5326e7",
         "66a192b23",
-        "0c3c78b82"
+        "0c3c78b82",
+        "5b1afd601",
+        "e84d7d8fd"
       ],
       "paths": [
         "src-tauri/src/acp/connection.rs",
@@ -7798,6 +7810,63 @@
         "src/maxcode-contracts/todo-board-presentation.contract.test.ts",
         "src/maxcode-contracts/todo-creation-metadata.contract.test.tsx",
         "src/maxcode-contracts/desktop-todo-group-layout.contract.test.tsx"
+      ]
+    },
+    {
+      "id": "runtime.reviewed-session-and-windows-reliability",
+      "category": "runtime",
+      "description": "Show the Claude CLI explanation for invalid settings and old configured executables during session restore. Windows agent teardown walks verified child processes, and unattended commands default stdin to null so an invalid inherited handle cannot prevent a Git spawn.",
+      "origins": [
+        "c891720df",
+        "7e452e102",
+        "27941cafe",
+        "faa9212c2"
+      ],
+      "paths": [
+        "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/acp/agent_process.rs",
+        "src-tauri/src/acp/manager.rs",
+        "src-tauri/src/process.rs",
+        "src-tauri/src/process_tree.rs",
+        "src/maxcode-contracts/upstream-session-reliability.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/upstream-session-reliability.contract.test.ts"
+      ]
+    },
+    {
+      "id": "web.expired-login-recovery",
+      "category": "platform",
+      "description": "Missing or expired browser credentials navigate to a fresh login page. A temporary server failure keeps the reconnect path. Electron uses its managed launch credentials.",
+      "origins": [
+        "a5273ac4e"
+      ],
+      "paths": [
+        "src/app/page.tsx",
+        "src/lib/transport/web-auth.ts"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/upstream-login-recovery.contract.test.tsx"
+      ]
+    },
+    {
+      "id": "chat.hidden-conversation-performance",
+      "category": "runtime",
+      "description": "Covered, inactive and hidden-document conversations detach their transcript subscribers and pause live timers and the activity orb while the runtime store keeps all streamed content. Returning shows the latest transcript immediately, preserves pending history navigation, and catches up without a scroll spring.",
+      "origins": [
+        "87eef51ca"
+      ],
+      "paths": [
+        "src/hooks/use-visible-runtime-session.ts",
+        "src/lib/document-visibility.ts",
+        "src/components/message/message-list-view.tsx",
+        "src/components/message/live-turn-stats.tsx",
+        "src/components/message/use-message-nav-jump.ts",
+        "src/components/ai-elements/message-thread.tsx",
+        "src/app/globals.css"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/hidden-conversation-performance.contract.test.tsx"
       ]
     }
   ],

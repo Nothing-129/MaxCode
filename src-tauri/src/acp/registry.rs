@@ -191,7 +191,7 @@ impl AcpAgentMeta {
 /// — drops privileges to `nobody` unless told otherwise. Passing it everywhere
 /// would risk a hard "unknown flag" startup error on the Windows build, which
 /// need not link the same initializer.
-const ANTIGRAVITY_CLI_VERSION: &str = "1.5.20";
+const ANTIGRAVITY_CLI_VERSION: &str = "1.5.25";
 
 /// The six release archives for [`ANTIGRAVITY_CLI_VERSION`], one per target
 /// `current_platform()` can name.
@@ -210,33 +210,33 @@ const ANTIGRAVITY_CLI_VERSION: &str = "1.5.20";
 const ANTIGRAVITY_PLATFORMS: &[PlatformBinary] = &[
     PlatformBinary {
         platform: "darwin-aarch64",
-        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_mac_arm64.tar.gz",
-        sha256: Some("361b26b1425890022e53d38c8ad5744fe769ead87cc1ec81c722f2c8d1ee7d2e"),
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.25/agy_cli_mac_arm64.tar.gz",
+        sha256: Some("e9ed99d5c5fda4dd3e426382e1b4d89965f52bfedea5883f9539225cb3f408c7"),
     },
     PlatformBinary {
         platform: "darwin-x86_64",
-        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_mac_x64.tar.gz",
-        sha256: Some("57f24d7068cf49f023759a3f930cd9aabc40e973b754d300d2a7191bbec1e13a"),
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.25/agy_cli_mac_x64.tar.gz",
+        sha256: Some("bd2b65c41a0d5790f162de3b47b5769612d2919a264ef0115aa7eada95fe4782"),
     },
     PlatformBinary {
         platform: "linux-aarch64",
-        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_linux_arm64.tar.gz",
-        sha256: Some("561694715657ff8d3e790fd723de0a5e8be624e95f8b839f171cbafdf334ab9b"),
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.25/agy_cli_linux_arm64.tar.gz",
+        sha256: Some("b0b2245872d8d1663d62567ecb8c58138c92597aca8ebaabcdfa30b03bfb9115"),
     },
     PlatformBinary {
         platform: "linux-x86_64",
-        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_linux_x64.tar.gz",
-        sha256: Some("7a29d559fed896471a846e067023eee84e4bed60654f1dd0c9e00f70671565eb"),
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.25/agy_cli_linux_x64.tar.gz",
+        sha256: Some("1b46028b579c9e14ddff352caa5d921a4e9c6bd81cdfa936ab4c48ec5c217210"),
     },
     PlatformBinary {
         platform: "windows-aarch64",
-        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_windows_arm64.zip",
-        sha256: Some("d6fb805e5c500588194a5d1a67cada866752168c55ad30eb921ec0362102cae8"),
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.25/agy_cli_windows_arm64.zip",
+        sha256: Some("70267399fe65711c07d066fb6bd350ec9703d5b4226c06566bf08be32f8db4b0"),
     },
     PlatformBinary {
         platform: "windows-x86_64",
-        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.20/agy_cli_windows_x64.zip",
-        sha256: Some("a5980b15ee373157734f78b897a37e27e3868af4341a3ef97f247ec6185c9d5f"),
+        url: "https://github.com/google-antigravity/antigravity-cli/releases/download/1.5.25/agy_cli_windows_x64.zip",
+        sha256: Some("de7196fff446bd7cc853f14b31f7cb6976fd67efec94a8fc9ee16d92f7581093"),
     },
 ];
 
@@ -1492,11 +1492,12 @@ pub fn get_agent_meta(agent_type: AgentType) -> AcpAgentMeta {
                 // cancelled-turn reports and interim background results;
                 // offer predicted prompts and preserve Remote Control sessions.
                 // Fork children exclude inherited usage and wait for real results.
-                // 0.113.0: Claude Code 2.1.331 with startup Remote Control.
+                // Startup Remote Control arrived in 0.113.0. Version 0.115.0
+                // preserves the startup errors and compaction ancestry.
                 // Loaded compaction replay is suppressed in connection.rs;
                 // Fable 5.2 model migration and summary framing are adapted.
-                version: "0.113.0",
-                package: "@agentclientprotocol/claude-agent-acp@0.113.0",
+                version: "0.115.0",
+                package: "@agentclientprotocol/claude-agent-acp@0.115.0",
                 cmd: "claude-agent-acp",
                 args: &[],
                 env: &[],
@@ -2149,10 +2150,10 @@ pub fn get_agent_meta(agent_type: AgentType) -> AcpAgentMeta {
             distribution: AgentDistribution::Npx {
                 // Reviewed 8b95fc1c: app-server crash classification, thread names,
                 // cache-write accounting and strict owned catalog validation.
-                // 2.12.1: Codex ^0.172.0. Async questions yield to newer asks;
+                // 2.13.0: native MCP names and declined async question outcomes;
                 // provider mismatch preserves history; forks carry MCP servers.
-                version: "2.12.1",
-                package: "@agentclientprotocol/codex-acp@2.12.1",
+                version: "2.13.0",
+                package: "@agentclientprotocol/codex-acp@2.13.0",
                 cmd: "codex-acp",
                 args: &[],
                 env: &[],
@@ -2505,8 +2506,8 @@ pub fn get_agent_meta(agent_type: AgentType) -> AcpAgentMeta {
             // permission flags and connection-scope setup notification handling.
             distribution: AgentDistribution::Npx {
                 // Reviewed 001ee728: background task labels name the original command.
-                version: "1.0.77",
-                package: "@xai-official/grok@1.0.77",
+                version: "1.0.104",
+                package: "@xai-official/grok@1.0.104",
                 cmd: "grok",
                 // Only the ACP subcommand lives here. Grok's ROOT-level launch
                 // flags (`--no-auto-update` always, `--permission-mode <value>`
@@ -2803,13 +2804,13 @@ pub fn get_agent_meta(agent_type: AgentType) -> AcpAgentMeta {
             description: "Official ZCode runtime via the community ACP bridge",
             // The bridge uses the installed official CLI. Launch supplies the
             // discovered CLI and compatible Node, and history stays in ACP.
-            // 0.96.4 retains the mode gate and per-prompt usage. Since 0.96.3,
+            // 0.105.0 retains the mode gate and per-prompt usage. Since 0.96.3,
             // failed prompts can answer end_turn without usage after streaming
             // a notice; PromptOutcome maps that to refusal. 0.96.1 adds the
             // Arch zcode-bin entry to the Linux desktop discovery path.
             distribution: AgentDistribution::Npx {
-                version: "0.96.4",
-                package: "zcode-acp-server@0.96.4",
+                version: "0.105.0",
+                package: "zcode-acp-server@0.105.0",
                 cmd: "zcode-acp-server",
                 args: &["server"],
                 env: &[],
@@ -2896,12 +2897,12 @@ mod tests {
         };
         assert_eq!(
             (version, cmd, args),
-            ("1.5.20", "antigravity", &["acp"][..])
+            ("1.5.25", "antigravity", &["acp"][..])
         );
         assert!(dir_entry.is_none());
         assert_eq!(platforms.len(), 6);
         assert!(platforms.iter().all(
-            |p| p.url.contains("/1.5.20/") && p.sha256.is_some_and(|digest| digest.len() == 64)
+            |p| p.url.contains("/1.5.25/") && p.sha256.is_some_and(|digest| digest.len() == 64)
         ));
     }
 
@@ -3082,14 +3083,14 @@ mod tests {
     fn registry_pins_current_acp_agent_versions() {
         assert_npx_version(
             AgentType::Zcode,
-            "0.96.4",
-            "zcode-acp-server@0.96.4",
+            "0.105.0",
+            "zcode-acp-server@0.105.0",
             Some("22.0.0"),
         );
         assert_npx_version(
             AgentType::ClaudeCode,
-            "0.113.0",
-            "@agentclientprotocol/claude-agent-acp@0.113.0",
+            "0.115.0",
+            "@agentclientprotocol/claude-agent-acp@0.115.0",
             Some("22.0.0"),
         );
         assert_npx_version(
@@ -3124,15 +3125,15 @@ mod tests {
         );
         assert_npx_version(
             AgentType::Codex,
-            "2.12.1",
-            "@agentclientprotocol/codex-acp@2.12.1",
+            "2.13.0",
+            "@agentclientprotocol/codex-acp@2.13.0",
             Some("20.3.0"),
         );
         assert_npx_version(AgentType::Pi, "0.0.34", "pi-acp@0.0.34", Some("22.0.0"));
         assert_npx_version(
             AgentType::Grok,
-            "1.0.77",
-            "@xai-official/grok@1.0.77",
+            "1.0.104",
+            "@xai-official/grok@1.0.104",
             Some("20.0.0"),
         );
         assert_npx_version(

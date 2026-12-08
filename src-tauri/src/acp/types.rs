@@ -371,6 +371,22 @@ pub fn async_task_state_is_terminal(state: &str) -> bool {
     matches!(state, "completed" | "failed" | "stopped")
 }
 
+/// Distinguishes an agent's own continuation from the caller's queued prompt.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnCompletionOrigin {
+    #[default]
+    Prompt,
+    AgentInitiated,
+    AgentInitiatedSuperseded,
+}
+
+impl TurnCompletionOrigin {
+    fn is_prompt(&self) -> bool {
+        *self == Self::Prompt
+    }
+}
+
 /// Events pushed from Rust backend to frontend via Tauri event system.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -468,6 +484,8 @@ pub enum AcpEvent {
     PermissionResolved { request_id: String },
     /// Turn completed
     TurnComplete {
+        #[serde(default, skip_serializing_if = "TurnCompletionOrigin::is_prompt")]
+        origin: TurnCompletionOrigin,
         session_id: String,
         stop_reason: String,
         agent_type: String,

@@ -169,7 +169,7 @@ describe("MaxCode second upstream batch", () => {
 
   it("updates only the selected adapter pins and retains Grok session routing", () => {
     const registry = source("src-tauri/src/acp/registry.rs")
-    expect(registry).toContain("@xai-official/grok@1.0.77")
+    expect(registry).toContain("@xai-official/grok@1.0.104")
     expect(registry).toContain("agy_cli_mac_x64.tar.gz")
     expect(registry).toContain("ClaimNullSessionIds")
   })
