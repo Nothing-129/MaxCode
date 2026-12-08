@@ -1,5 +1,11 @@
 # MaxCode 下游功能清单
 
+2026-12-08 上游会话和运行稳定性。Claude ACP 升到 0.115.0，恢复会话时显示无效设置或旧版 CLI 的具体原因。Antigravity 1.5.25 的自动标题在重开时保留，成功的 `/compact` 在实时回复和历史中显示压缩卡片。ZCode 0.105.0 支持 Windows 全局及自定义目录安装，Grok 升到 1.0.104。Windows 按进程身份收尾，无交互 Git 命令默认使用空标准输入。契约 `upstream-session-reliability.contract.test.ts`，沿用 Antigravity 和 ZCode 契约。
+
+2026-12-08 Codex ACP 升到 2.13.0，兼容 MCP 工具名和异步提问结果。自动续跑结束时清理待回答请求，已排队的新消息由自己的回合完成。契约 `codex-goal-continuation.contract.test.tsx`。
+
+2026-12-08 网页凭据缺失或过期时重新加载登录页。后台会话继续接收消息，隐藏的消息列表暂停刷新，计时和活动动画暂停，切回后立即显示最新内容。契约 `upstream-login-recovery.contract.test.tsx` 与 `hidden-conversation-performance.contract.test.tsx`。
+
 2026-12-04 手机显示当前对话，桌面按分屏各记一个对话。切换时释放旧的空闲页面，正在回复或排队的会话可继续执行。设备各自恢复选中的对话。升级时移除旧后台标签表。契约 `conversation-local-selection.contract.test.ts`，热点 `conversation.window-local-selection`。
 
 独立设置页的「返回应用」回到工作台，内嵌设置则返回原会话。桌面设置沿用工作台的 MaxCode 标识、侧栏底色和线性图标，底部集中展示版本和更新操作。设置分组共用浅底细边圆角框，已有分栏编辑器保留单层外框。外观、版本控制和系统表单同样将标题放在控件上方；快捷键使用紧凑键帽，智能体和快捷消息用侧栏底色区分列表与详情。常规设置采用单栏，分组标题位于操作区上方，同组设置共享浅底面板。

@@ -185,7 +185,8 @@ pub trait SessionQuestionAccess: Send + Sync {
         parent_connection_id: &str,
         questions: Vec<QuestionSpec>,
     ) -> Option<RegisteredQuestion> {
-        self.register_question(parent_connection_id, questions).await
+        self.register_question(parent_connection_id, questions)
+            .await
     }
 
     /// Cancel a pending question — the companion's tool call was canceled
@@ -1333,10 +1334,7 @@ pub fn classify_elicitation(raw: &Value, peer: ElicitationPeer) -> Result<Elicit
     // ONLY as this elicitation, never as a stream tool_call.
     questions.tool_call_id = tool_call_id;
     questions.async_delivery = matches!(peer, ElicitationPeer::Codex(_))
-        && raw
-            .pointer("/_meta/codex/delivery")
-            .and_then(Value::as_str)
-            == Some("async");
+        && raw.pointer("/_meta/codex/delivery").and_then(Value::as_str) == Some("async");
     Ok(ElicitationPlan::Questions(questions))
 }
 
@@ -1739,11 +1737,32 @@ pub fn elicitation_decline_response() -> CreateElicitationResponse {
     CreateElicitationResponse::new(ElicitationAction::Decline)
 }
 
+/// A request that was never shown has neither an answer nor a user decision.
+pub fn elicitation_unanswered_response() -> CreateElicitationResponse {
+    CreateElicitationResponse::new(ElicitationAction::Accept(ElicitationAcceptAction::new()))
+}
+
 /// The elicitation reply when the pending card is torn down without a user
 /// choice (turn cancel, disconnect): `Cancel`, mirroring codex-acp's own
 /// "cancelled" outcome mapping.
 pub fn elicitation_cancel_response() -> CreateElicitationResponse {
     CreateElicitationResponse::new(ElicitationAction::Cancel)
+}
+
+/// The elicitation reply when codeg drops a question card the user never
+/// answered: it was cancelled, its connection tore down, or an async question
+/// gave way to a newer one. Declined, so codex proceeds with its own judgment —
+/// but an async question (`async_delivery`) is cancelled: from codex-acp
+/// 2.13.0 (#806) the outcome of an async form reaches a turn still running as
+/// its answer text, and nobody declined this one; it went away unanswered
+/// ("The user cancelled the question form without answering."). Once the turn
+/// has ended neither is sent anywhere.
+pub fn dropped_question_response(async_delivery: bool) -> CreateElicitationResponse {
+    if async_delivery {
+        elicitation_cancel_response()
+    } else {
+        elicitation_decline_response()
+    }
 }
 
 /// Build the `raw_input` (questions) for the in-stream `AskQuestionResultCard`
@@ -1924,7 +1943,10 @@ mod tests {
         let asked: Vec<&str> = q.specs.iter().map(|s| s.question.as_str()).collect();
         assert_eq!(
             asked,
-            ["Which environment should I deploy to?", "Anything else I should know?"]
+            [
+                "Which environment should I deploy to?",
+                "Anything else I should know?"
+            ]
         );
         // `_meta` is an open namespace: another speaker's `codex` block decides nothing.
         let other = expect_questions(classify_elicitation(&raw, ElicitationPeer::Other).unwrap());
@@ -3031,6 +3053,16 @@ mod tests {
         assert_eq!(v["action"], "decline");
         let v = serde_json::to_value(elicitation_cancel_response()).unwrap();
         assert_eq!(v["action"], "cancel");
+    }
+
+    #[test]
+    fn a_dropped_async_question_is_cancelled_and_a_blocking_one_declined() {
+        // codex-acp 2.13.0 steers an async form's outcome into the running
+        // turn as its answer; codeg dropping the card is no user's decline.
+        let v = serde_json::to_value(dropped_question_response(true)).unwrap();
+        assert_eq!(v["action"], "cancel");
+        let v = serde_json::to_value(dropped_question_response(false)).unwrap();
+        assert_eq!(v["action"], "decline");
     }
 
     #[test]

@@ -50,6 +50,7 @@ use crate::acp::terminal_runtime::{
     TerminalRuntime, TerminalRuntimeError, TerminalShellRuntimeConfig,
 };
 use crate::acp::types::RemoteControlInfo;
+use crate::acp::types::TurnCompletionOrigin;
 use crate::acp::types::{
     AcpEvent, AsyncTaskDelta, AsyncTaskUsage, AvailableCommandInfo, ConnectionStatus,
     GrokModelCatalog, GrokModelSpec, PermissionOptionInfo, PlanEntryInfo, PluginLoadFailure,
@@ -7749,15 +7750,24 @@ async fn handle_elicitation_request(
         // Question-style (codex `request_user_input`, generic MCP forms):
         // bridge into the same ask card as the codeg-mcp ask tool.
         crate::acp::question::ElicitationPlan::Questions(questions) => {
+            // A hidden async question has no user decision to steer back.
+            let not_asked = || {
+                if questions.async_delivery {
+                    serde_json::to_value(crate::acp::question::elicitation_unanswered_response())
+                        .unwrap_or_default()
+                } else {
+                    decline()
+                }
+            };
             let Some((question_access, ask_cfg)) = access else {
-                let _ = responder.respond(decline());
+                let _ = responder.respond(not_asked());
                 return;
             };
             // Same kill switch as the codeg-mcp ask tool and the grok bridge:
             // when the user has turned ask_user_question off, decline so codex
             // proceeds.
             if !ask_cfg.is_enabled().await {
-                let _ = responder.respond(decline());
+                let _ = responder.respond(not_asked());
                 return;
             }
             // register_question consumes the specs; `questions` keeps its copy
@@ -7774,7 +7784,7 @@ async fn handle_elicitation_request(
             };
             let Some(registered) = registered else {
                 // Connection gone, or an ask is already pending on this connection.
-                let _ = responder.respond(decline());
+                let _ = responder.respond(not_asked());
                 return;
             };
             // The user answers out-of-band (the `answer_question` endpoint
@@ -7864,9 +7874,9 @@ async fn handle_elicitation_request(
                         }
                         crate::acp::question::build_elicitation_response(&questions, &outcome)
                     }
-                    // Sender dropped: canceled or the connection tore down.
-                    // Decline so codex proceeds with its own judgment.
-                    Some(Err(_)) => crate::acp::question::elicitation_decline_response(),
+                    Some(Err(_)) => {
+                        crate::acp::question::dropped_question_response(questions.async_delivery)
+                    }
                 };
                 let _ = responder.respond(serde_json::to_value(response).unwrap_or_default());
             });
@@ -10318,37 +10328,78 @@ fn claude_startup_failure_reason(e: &agent_client_protocol::Error) -> Option<&st
         .filter(|reason| !reason.is_empty())
 }
 
+/// Whether claude-agent-acp 0.114.0 (#1719) refused to start a session because
+/// Claude Code skipped a settings file it could not use: one that is not JSON,
+/// or fails the CLI's validation (`permissions.deny: Expected array, but
+/// received string`). Before, the CLI ran without that file's permission
+/// rules, sandbox settings and hooks, and nothing said so. The adapter reads
+/// the list from the `get_settings` answer of every start and refuses with
+/// `-32603`, the message naming each file and what is wrong with it, and
+/// `data.settingsErrors` holding the CLI's entries (`{file, path, message}`).
+/// No `startupFailureReason` comes with it. Measured on `session/new`,
+/// `session/load` and `session/resume`, a broken `~/.claude/settings.json`
+/// refusing all three alike.
+fn claude_skipped_settings(e: &agent_client_protocol::Error) -> bool {
+    e.data
+        .as_ref()
+        .and_then(|data| data.get("settingsErrors"))
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|errors| !errors.is_empty())
+}
+
 /// Whether a failed `session/load` (or `session/resume`) is Claude Code
 /// refusing to start for a reason of the machine it runs on: a proxy setting
 /// that is no URL, managed settings or an organization policy it cannot apply,
 /// a CLI below the required version, an unusable temp directory, a required
-/// sandbox that cannot run, …. Those refuse every session the same way, so the
-/// `session/new` fallback would only announce a fresh start and fail as well,
-/// while the session itself is fine. The reasons of the session
+/// sandbox that cannot run, a settings file it skipped
+/// ([`claude_skipped_settings`]), …. Those refuse every session the same way,
+/// so the `session/new` fallback would only announce a fresh start and fail as
+/// well, while the session itself is fine. The reasons of the session
 /// ([`classify_session_load_error`]) and those a sign-in fixes (`authRequired`,
 /// which keeps the ladder's own handling) are not this.
 fn claude_refused_to_start(e: &agent_client_protocol::Error) -> bool {
-    claude_startup_failure_reason(e).is_some()
-        && !matches!(
-            e.code,
-            agent_client_protocol::schema::v1::ErrorCode::AuthRequired
-        )
-        && classify_session_load_error(e).is_none()
+    if matches!(
+        e.code,
+        agent_client_protocol::schema::v1::ErrorCode::AuthRequired
+    ) {
+        return false;
+    }
+    claude_executable_too_old(e)
+        || ((claude_startup_failure_reason(e).is_some() || claude_skipped_settings(e))
+            && classify_session_load_error(e).is_none())
+}
+
+/// Whether claude-agent-acp 0.114.0 (#1741) refused a start because the CLI
+/// that `CLAUDE_CODE_EXECUTABLE` names is too old for MCP servers (before
+/// 2.1.326) or settings (before 2.1.328) over stdin, which it now uses for
+/// every CLI. codeg passes that variable through from the agent's env and
+/// gives every Claude session MCP servers, so such a CLI fails every start.
+/// The adapter's message says what to do ("Update it to 2.1.328 or newer, or
+/// unset CLAUDE_CODE_EXECUTABLE …"); `data.details` holds the CLI's own
+/// failure, which for settings starts "Claude Code process exited …" — a
+/// session-gone marker of [`classify_session_load_failure`]. So this
+/// is checked ahead of that classification: it is the machine, not the
+/// session, and the Reload banner would drop the advice.
+fn claude_executable_too_old(e: &agent_client_protocol::Error) -> bool {
+    e.message
+        .contains("The Claude Code that CLAUDE_CODE_EXECUTABLE names (")
+        && e.message.contains(") is too old")
 }
 
 /// An agent's error as the user reads it: its `Display`, the message followed
 /// by `data` as JSON, except that a `data` holding nothing but Claude Code's
-/// startup-failure reason is left out. That reason is the machine-readable
-/// twin of the message, which already is the CLI's sentence about it (see
-/// [`claude_startup_failure_reason`]), so it would only add
-/// `{"startupFailureReason": "proxy_invalid"}` under the advice.
+/// startup-failure reason, or nothing but the settings files it skipped, is
+/// left out. Either is the machine-readable twin of the message, which already
+/// says it (see [`claude_startup_failure_reason`], [`claude_skipped_settings`]),
+/// so it would only add `{"startupFailureReason": "proxy_invalid"}`, or each
+/// file's path and fault a second time, under the advice.
 pub(crate) fn agent_error_text(e: &agent_client_protocol::Error) -> String {
     let reason_only = e
         .data
         .as_ref()
         .and_then(serde_json::Value::as_object)
         .is_some_and(|data| data.len() == 1)
-        && claude_startup_failure_reason(e).is_some();
+        && (claude_startup_failure_reason(e).is_some() || claude_skipped_settings(e));
     if reason_only && !e.message.is_empty() {
         e.message.clone()
     } else {
@@ -11241,10 +11292,10 @@ async fn run_conversation_loop(
                                     if prompted && agent_type == AgentType::Zcode {
                                         record_transcript_update(agent_type, &notif.session_id.0, &notif.update);
                                     }
-                                    sync_codex_goal_turn(&st, &h, agent_type, &notif.update, &mut cb_state, delegation_injection).await;
+                                    sync_codex_goal_turn(&st, &h, perms, agent_type, &notif.update, &mut cb_state, delegation_injection).await;
                                     emit_conversation_update(&st, &h, agent_type, notif.update, cwd_opt, &mut raw_output_cache, &mut cb_state).await;
                                     if cb_state.codex_goal_turn && cb_state.codex_open_goal.is_none() {
-                                        close_codex_goal_turn(&st, &h, agent_type, &notif.session_id.0, "end_turn", &mut cb_state, delegation_injection).await;
+                                        close_codex_goal_turn(&st, &h, perms, agent_type, &notif.session_id.0, "end_turn", &mut cb_state, delegation_injection).await;
                                     }
                                     Ok(())
                                 },
@@ -11361,6 +11412,7 @@ async fn run_conversation_loop(
                     close_codex_goal_turn(
                         state,
                         emitter,
+                        perms,
                         agent_type,
                         &agent_turn_session_id,
                         "cancelled",
@@ -11592,6 +11644,10 @@ async fn run_conversation_loop(
                             let runtime = terminal_runtime.clone();
                             let session_id = sid.clone();
                             let cwd_opt = Some(cwd);
+                            if let Some(status) = codex_thread_status(&dispatch, agent_type, &sid.0) {
+                                cb_state.codex_thread_active = status == "active";
+                                cb_state.codex_turn_suppressed = cb_state.codex_thread_active;
+                            }
                             // ZCode's billing reports are per busy window,
                             // unlike the standard context-occupancy
                             // usage_update channel, and this prompt's windows
@@ -11926,6 +11982,7 @@ async fn run_conversation_loop(
                                         state,
                                         emitter,
                                         AcpEvent::TurnComplete {
+                                            origin: Default::default(),
                                             session_id: sid.0.to_string(),
                                             stop_reason: reason_str.into(),
                                             agent_type: agent_type.to_string(),
@@ -11997,6 +12054,27 @@ async fn run_conversation_loop(
                                     AcpEvent::SessionFailure { record: record.clone() },
                                 )
                                 .await;
+                            }
+                            // Antigravity runs `/compact` without a word on the
+                            // update channel; only its trajectory says the turn
+                            // compacted (see `antigravity_turn_compaction`).
+                            // That card IS the turn's output, so the turn is
+                            // not "empty".
+                            if agent_type == AgentType::Antigravity
+                                && matches!(response.stop_reason, StopReason::EndTurn)
+                                && terminal_failure.is_none()
+                                && !probe.saw_agent_output
+                            {
+                                if let Some(card) = antigravity_turn_compaction(
+                                    state,
+                                    &sid.0,
+                                    turn_started_at_ms,
+                                )
+                                .await
+                                {
+                                    probe.saw_agent_output = true;
+                                    emit_with_state(state, emitter, card).await;
+                                }
                             }
                             let reason = if agent_type == AgentType::Zcode {
                                 probe
@@ -12074,6 +12152,7 @@ async fn run_conversation_loop(
                                 state,
                                 emitter,
                                 AcpEvent::TurnComplete {
+                                    origin: Default::default(),
                                     session_id: sid.0.to_string(),
                                     stop_reason: reason_str.into(),
                                     agent_type: agent_type.to_string(),
@@ -12382,6 +12461,7 @@ async fn run_conversation_loop(
                                         state,
                                         emitter,
                                         AcpEvent::TurnComplete {
+                                            origin: Default::default(),
                                             session_id: sid.0.to_string(),
                                             stop_reason: "cancelled".into(),
                                             agent_type: agent_type.to_string(),
@@ -12634,10 +12714,10 @@ async fn run_conversation_loop(
                 // now, like the mid-turn Cancel does — without waiting on the
                 // agent's own `turn_completed`, which the closed turn then
                 // ignores. That is the one idle turn with a `TurnComplete`.
-                cb_state.codex_thread_active = false;
                 close_codex_goal_turn(
                     state,
                     emitter,
+                    perms,
                     agent_type,
                     &agent_turn_session_id,
                     "cancelled",
@@ -15244,6 +15324,52 @@ async fn antigravity_turn_failure(
     })
 }
 
+/// The compaction card for an Antigravity turn that compacted the context.
+///
+/// agy 1.5.20 answers `/compact` with one `usage_update` and `end_turn` —
+/// nothing a user can see — so codeg took the turn for one that "sent only
+/// status updates" and reported it failed, though the conversation WAS
+/// summarized. The `CHECKPOINT` step the compaction stores
+/// (`parsers::antigravity::newest_round_compaction`, on disk before the
+/// response is sent) is shown as the shared compaction card, as a reopened
+/// session shows it.
+async fn antigravity_turn_compaction(
+    state: &Arc<RwLock<SessionState>>,
+    session_id: &str,
+    turn_started_at_ms: u64,
+) -> Option<AcpEvent> {
+    let home = state.read().await.antigravity_gemini_home.clone()?;
+    let since = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(
+        i64::try_from(turn_started_at_ms).ok()?,
+    )?;
+    let session = session_id.to_string();
+    let position = tokio::task::spawn_blocking(move || {
+        let dir = crate::parsers::antigravity::cli_sessions_dir(&home);
+        crate::parsers::antigravity::newest_round_compaction(&dir, &session, since)
+    })
+    .await
+    .ok()??;
+    Some(antigravity_compaction_card(session_id, position))
+}
+
+/// The compaction card [`antigravity_turn_compaction`] emits for the
+/// `CHECKPOINT` step at `position`: the bare versioned marker, since agy
+/// records no token counts on the step.
+fn antigravity_compaction_card(session_id: &str, position: usize) -> AcpEvent {
+    AcpEvent::ToolCall {
+        tool_call_id: format!("antigravity:{session_id}:{position}:compaction"),
+        title: "Context compaction".to_string(),
+        kind: "other".to_string(),
+        status: "completed".to_string(),
+        content: None,
+        raw_input: None,
+        raw_output: None,
+        locations: None,
+        meta: Some(serde_json::json!({ "contextCompaction": { "version": 1 } })),
+        images: None,
+    }
+}
+
 /// The terminal AIR failure riding on a prompt RESPONSE's `_meta`, if any.
 ///
 /// With `jetbrains.air` negotiated, BOTH adapters deliver a turn's terminal
@@ -15692,6 +15818,7 @@ struct CodeBuddyLiveState {
     /// A server-initiated goal turn, which has no session/prompt response.
     codex_goal_turn: bool,
     codex_thread_active: bool,
+    codex_turn_suppressed: bool,
     /// Monotonic per-connection counter for synthetic goal tool-call ids. Occurrence
     /// (not content) addressing keeps two runs that share an objective from
     /// colliding in the reducer's id-keyed live block list.
@@ -17368,12 +17495,46 @@ fn grok_workflow_state(status: &str) -> String {
     .to_string()
 }
 
+fn codex_update_thread_status(update: &SessionUpdate) -> Option<&str> {
+    let SessionUpdate::SessionInfoUpdate(info) = update else {
+        return None;
+    };
+    info.meta
+        .as_ref()?
+        .get("codex")?
+        .pointer("/threadStatus/type")?
+        .as_str()
+}
+
+fn codex_thread_status<'a>(
+    dispatch: &'a Dispatch,
+    agent_type: AgentType,
+    session_id: &str,
+) -> Option<&'a str> {
+    let Dispatch::Notification(message) = dispatch else {
+        return None;
+    };
+    if agent_type != AgentType::Codex
+        || message.method() != "session/update"
+        || message.params.get("sessionId")?.as_str()? != session_id
+        || message.params.pointer("/update/sessionUpdate")?.as_str()? != "session_info_update"
+    {
+        return None;
+    }
+    message
+        .params
+        .pointer("/update/_meta/codex/threadStatus/type")?
+        .as_str()
+}
+
 /// Codex goal continuations have no client prompt response. Use the adapter's
 /// native thread status to announce their lifecycle BEFORE streaming any chunks;
 /// otherwise frontend reducers correctly discard those chunks as out-of-turn.
+#[allow(clippy::too_many_arguments)]
 async fn sync_codex_goal_turn(
     state: &Arc<RwLock<SessionState>>,
     emitter: &EventEmitter,
+    perms: &PendingPermissions,
     agent_type: AgentType,
     update: &SessionUpdate,
     cb_state: &mut CodeBuddyLiveState,
@@ -17382,36 +17543,35 @@ async fn sync_codex_goal_turn(
     if agent_type != AgentType::Codex {
         return;
     }
-    let thread_status = match update {
-        SessionUpdate::SessionInfoUpdate(info) => info
-            .meta
-            .as_ref()
-            .and_then(|meta| meta.get("codex"))
-            .and_then(|meta| meta.get("threadStatus"))
-            .and_then(|status| status.get("type"))
-            .and_then(serde_json::Value::as_str),
-        _ => None,
-    };
-    if let Some(status) = thread_status {
+    if let Some(status) = codex_update_thread_status(update) {
         cb_state.codex_thread_active = status == "active";
-    }
-    if matches!(thread_status, Some("idle" | "notLoaded" | "systemError")) {
-        let session_id = state.read().await.external_id.clone().unwrap_or_default();
-        close_codex_goal_turn(
-            state,
-            emitter,
-            agent_type,
-            &session_id,
-            "end_turn",
-            cb_state,
-            delegation_injection,
-        )
-        .await;
-        return;
+        let stop_reason = match status {
+            "idle" => Some("end_turn"),
+            "notLoaded" => Some("cancelled"),
+            "systemError" => Some("unknown"),
+            _ => None,
+        };
+        if let Some(reason) = stop_reason {
+            let session_id = state.read().await.external_id.clone().unwrap_or_default();
+            close_codex_goal_turn(
+                state,
+                emitter,
+                perms,
+                agent_type,
+                &session_id,
+                reason,
+                cb_state,
+                delegation_injection,
+            )
+            .await;
+            cb_state.codex_turn_suppressed = false;
+            return;
+        }
     }
     // Only native busy status is evidence of execution. An active goal in
     // history, or a late chunk following cancellation, must not start a turn.
     if cb_state.codex_goal_turn
+        || cb_state.codex_turn_suppressed
         || cb_state.codex_open_goal.is_none()
         || !cb_state.codex_thread_active
     {
@@ -17434,9 +17594,11 @@ async fn sync_codex_goal_turn(
     .await;
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn close_codex_goal_turn(
     state: &Arc<RwLock<SessionState>>,
     emitter: &EventEmitter,
+    perms: &PendingPermissions,
     agent_type: AgentType,
     session_id: &str,
     stop_reason: &str,
@@ -17446,14 +17608,22 @@ async fn close_codex_goal_turn(
     if !std::mem::take(&mut cb_state.codex_goal_turn) {
         return;
     }
+    cb_state.codex_turn_suppressed = true;
+    let origin = if state.read().await.turn_in_flight {
+        TurnCompletionOrigin::AgentInitiatedSuperseded
+    } else {
+        TurnCompletionOrigin::AgentInitiated
+    };
     // Reclaim parked asks before TurnComplete removes their UI cards. This
     // covers stop, pause/clear, native idle and replacement by a new prompt.
     let connection_id = state.read().await.connection_id.clone();
     cancel_agent_turn_asks(delegation_injection, &connection_id).await;
-    emit_with_state(
+    drain_permissions_then_emit(
+        perms,
         state,
         emitter,
         AcpEvent::TurnComplete {
+            origin,
             session_id: session_id.to_string(),
             stop_reason: stop_reason.to_string(),
             agent_type: agent_type.to_string(),
@@ -17658,6 +17828,7 @@ async fn close_grok_agent_turn(
         state,
         emitter,
         AcpEvent::TurnComplete {
+            origin: Default::default(),
             session_id: session_id.to_string(),
             stop_reason: stop_reason.to_string(),
             agent_type: agent_type.to_string(),
@@ -26046,6 +26217,77 @@ mod tests {
         let tail = StderrTail::new();
         let probe = TurnOutputProbe::new(0);
         assert!(build_empty_turn_details(&probe, &tail).is_none());
+    }
+
+    /// agy 1.5.20 runs `/compact` with one `usage_update` and `end_turn`; the
+    /// trajectory's `CHECKPOINT` step is what turns that from an "only status
+    /// updates" failure into the compaction card (issue #1382).
+    #[tokio::test]
+    async fn an_antigravity_compact_turn_is_a_compaction_card_not_an_empty_turn() {
+        const SESSION: &str = "7f1c2a10-6a9e-4c1b-9d55-0b9e3f4d2c11";
+        let dir = tempfile::tempdir().unwrap();
+        let state = Arc::new(RwLock::new(SessionState::new(
+            "conn-agy".to_string(),
+            AgentType::Antigravity,
+            None,
+            "win".to_string(),
+            None,
+        )));
+        state.write().await.antigravity_gemini_home = Some(dir.path().to_path_buf());
+        let sessions = crate::parsers::antigravity::cli_sessions_dir(dir.path());
+        std::fs::create_dir_all(&sessions).unwrap();
+        let started_at_ms = 1_700_000_000_000;
+        // Nothing on disk yet: no card.
+        assert!(antigravity_turn_compaction(&state, SESSION, started_at_ms)
+            .await
+            .is_none());
+
+        crate::parsers::antigravity::write_test_compaction_round(&sessions, SESSION, 1_700_000_000);
+        let card = antigravity_turn_compaction(&state, SESSION, started_at_ms)
+            .await
+            .expect("the turn compacted");
+        match &card {
+            AcpEvent::ToolCall {
+                tool_call_id,
+                status,
+                meta,
+                ..
+            } => {
+                assert_eq!(tool_call_id, &format!("antigravity:{SESSION}:1:compaction"));
+                assert_eq!(status, "completed");
+                assert_eq!(
+                    meta.as_ref().map(|m| &m["contextCompaction"]),
+                    Some(&serde_json::json!({ "version": 1 }))
+                );
+            }
+            other => panic!("expected a compaction card, got {other:?}"),
+        }
+        // A turn that began after that round is not the one that compacted.
+        assert!(
+            antigravity_turn_compaction(&state, SESSION, started_at_ms + 1_000)
+                .await
+                .is_none()
+        );
+
+        // The turn the card stands for reads as a clean `end_turn`; the same
+        // turn without it was the reported "only status updates" failure.
+        let mut probe = TurnOutputProbe::new(0);
+        probe.note_update(
+            AgentType::Antigravity,
+            &serde_json::from_value::<SessionUpdate>(serde_json::json!({
+                "sessionUpdate": "usage_update", "used": 11030, "size": 1048576
+            }))
+            .unwrap(),
+        );
+        let stderr = StderrTail::new();
+        let (reason, report) = finish_turn_reason(&probe, "end_turn", &stderr);
+        assert_eq!(reason, "empty");
+        assert_eq!(report.map(|r| r.cause), Some(EmptyTurnCause::MetadataOnly));
+        probe.saw_agent_output = true;
+        assert_eq!(
+            finish_turn_reason(&probe, "end_turn", &stderr).0,
+            "end_turn"
+        );
     }
 
     #[test]
@@ -37137,3 +37379,7 @@ mod conversation_fast_mode_wire_contract;
 #[cfg(test)]
 #[path = "../../../src/maxcode-contracts/codex-resume-notice.contract.rs"]
 mod codex_resume_notice_contract;
+
+#[cfg(test)]
+#[path = "../../../src/maxcode-contracts/upstream-session-reliability.contract.rs"]
+mod maxcode_upstream_session_reliability_contract;

@@ -23,5 +23,6 @@ export function redirectToCodegLogin(): void {
   if (getElectronBridge()) return
   if (window.location.pathname.startsWith("/login")) return
   localStorage.removeItem(TOKEN_KEY)
-  window.location.href = "/login"
+  // Reload the document so the expired connection state cannot cover login.
+  window.location.replace("/login")
 }

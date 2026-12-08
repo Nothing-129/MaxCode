@@ -5624,6 +5624,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
             status: "connected",
             stopReason: e.stop_reason,
           })
+          if (e.origin === "agent_initiated_superseded") break
           // Detect pending question from tool calls in the completed turn
           const turnConn = storeRef.current.connections.get(contextKey)
           if (turnConn?.liveMessage) {

@@ -27,6 +27,7 @@ use tokio::sync::{Mutex, Notify};
 use tokio::time::MissedTickBehavior;
 
 use crate::acp::manager::ConnectionManager;
+use crate::acp::types::TurnCompletionOrigin;
 use crate::acp::types::{
     AcpEvent, ConnectionStatus, EventEnvelope, PromptCapabilitiesInfo, PromptInputBlock,
 };
@@ -2182,7 +2183,11 @@ impl TaskEngine {
             };
             match event {
                 Ok(env) if env.connection_id == conn_id => match &env.payload {
-                    AcpEvent::TurnComplete { stop_reason, .. } => {
+                    AcpEvent::TurnComplete {
+                        origin: TurnCompletionOrigin::Prompt,
+                        stop_reason,
+                        ..
+                    } => {
                         self.mark_compaction_turn(conn_id, env.seq).await;
                         return match stop_reason.as_str() {
                             "cancelled" | "canceled" => CompactOutcome::new("canceled", None),
@@ -2488,7 +2493,11 @@ impl TaskEngine {
 
     async fn on_event(self: &Arc<Self>, env: &EventEnvelope) {
         match &env.payload {
-            AcpEvent::TurnComplete { stop_reason, .. } => {
+            AcpEvent::TurnComplete {
+                origin: TurnCompletionOrigin::Prompt,
+                stop_reason,
+                ..
+            } => {
                 // A pre-prompt compaction's completion is the LAUNCH's signal,
                 // never the round's — see `compaction_turns` for why the index
                 // alone cannot tell them apart from in here.
@@ -6794,7 +6803,7 @@ async fn write_setup_marker(wt_path: &str) {
 /// `commands::office_tools::stream_install_or_kill_tree`.
 async fn kill_process_tree(pid: Option<u32>) {
     let Some(pid) = pid else { return };
-    if let Err(e) = kill_tree::tokio::kill_tree(pid).await {
+    if let Err(e) = crate::process_tree::tokio::kill_tree(pid).await {
         tracing::warn!("[work_task] kill_tree failed for setup pid {pid}: {e}");
     }
 }
@@ -11046,6 +11055,7 @@ mod tests {
         engine.bus.send(std::sync::Arc::new(env(
             PARENT_CONN,
             AcpEvent::TurnComplete {
+                origin: Default::default(),
                 session_id: "s-1".into(),
                 stop_reason: "end_turn".into(),
                 agent_type: "claude_code".into(),
@@ -12153,6 +12163,7 @@ mod tests {
                 seq: 1,
                 connection_id: COMPACT_CONN.to_string(),
                 payload: AcpEvent::TurnComplete {
+                    origin: Default::default(),
                     session_id: "sess".to_string(),
                     stop_reason: stop_reason.to_string(),
                     agent_type: AgentType::ClaudeCode.to_string(),
@@ -12288,6 +12299,7 @@ mod tests {
             seq,
             connection_id: conn_id.to_string(),
             payload: AcpEvent::TurnComplete {
+                origin: Default::default(),
                 session_id: "sess".to_string(),
                 stop_reason: stop_reason.to_string(),
                 agent_type: AgentType::ClaudeCode.to_string(),

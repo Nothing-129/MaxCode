@@ -8,11 +8,10 @@ import {
 import { useConversationOutline } from "@/hooks/use-conversation-outline"
 import { useMessageNavJump } from "./use-message-nav-jump"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import {
-  selectTimelineTurns,
-  useConversationRuntimeActions,
-  useConversationRuntimeStore,
-} from "@/stores/conversation-runtime-store"
+import { useConversationRuntimeActions } from "@/stores/conversation-runtime-store"
+import { useOverlayHostHidden } from "@/components/ui/overlay-host-hidden"
+import { useVisibleRuntimeSession } from "@/hooks/use-visible-runtime-session"
+import { useDocumentVisible } from "@/lib/document-visibility"
 import { isWindowedDetail } from "@/lib/turn-window"
 import { TurnFeedback } from "./turn-feedback"
 import {
@@ -1124,17 +1123,28 @@ export function MessageListView({
   const t = useTranslations("Folder.chat.messageList")
   const sharedT = useTranslations("Folder.chat.shared")
   const modelLabel = useModelLabels(agentType)
-  // Subscribe to only this conversation's session + derived timeline. Another
-  // conversation's streaming token no longer re-renders this view; the timeline
-  // selector returns a reference-stable array (memoized per session object) so
-  // unrelated dispatches are inert here.
-  const session = useConversationRuntimeStore(
-    (s) => s.byConversationId.get(conversationId) ?? null
+  const documentVisible = useDocumentVisible()
+  const hostHidden = useOverlayHostHidden()
+  const visible = isActive && !hostHidden && documentVisible
+  const { session, timelineTurns } = useVisibleRuntimeSession(
+    conversationId,
+    visible
   )
+  const [snapOnReveal, setSnapOnReveal] = useState(false)
+  if (!visible && !snapOnReveal) setSnapOnReveal(true)
+  useEffect(() => {
+    if (!visible || !snapOnReveal) return
+    // Give the virtualized rows a frame to catch up before resuming the spring.
+    let inner = 0
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setSnapOnReveal(false))
+    })
+    return () => {
+      cancelAnimationFrame(outer)
+      cancelAnimationFrame(inner)
+    }
+  }, [visible, snapOnReveal])
   const liveMessage = session?.liveMessage ?? null
-  const timelineTurns = useConversationRuntimeStore((s) =>
-    selectTimelineTurns(s, conversationId)
-  )
   const submittedQueue = pendingSubmissions?.queue
   const renderedSubmissionTurnIds = useMemo(() => {
     if (!submittedQueue?.length) return undefined
@@ -1629,6 +1639,7 @@ export function MessageListView({
     scrollApiRef,
     smooth: true,
     loadOlderTurnsThrough,
+    held: !visible,
   })
   const selectRailEntry = useCallback(
     (entry: MessageRailEntry) =>
@@ -1737,6 +1748,7 @@ export function MessageListView({
           streaming={connStatus === "prompting" || liveMessage != null}
           active={isActive}
           ready={!detailLoading}
+          instantResize={snapOnReveal}
         >
           <AutoScrollOnSend signal={sendSignal} />
           <VirtualizedMessageThread
@@ -1769,6 +1781,7 @@ export function MessageListView({
           <LiveTurnStats
             message={liveMessage}
             retrying={retrying}
+            paused={!visible}
             awaitingUser={awaitingUser}
             isStreaming={connStatus === "prompting"}
           />

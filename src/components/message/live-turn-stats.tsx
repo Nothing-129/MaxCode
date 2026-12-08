@@ -35,6 +35,7 @@ interface LiveTurnStatsProps {
   isStreaming?: boolean
   awaitingUser?: boolean
   retrying?: boolean
+  paused?: boolean
 }
 
 interface LineChangeStats {
@@ -326,17 +327,22 @@ export function LiveTurnStats({
   isStreaming = true,
   awaitingUser = false,
   retrying = false,
+  paused = false,
 }: LiveTurnStatsProps) {
   const t = useTranslations("Folder.chat.liveTurnStats")
   const compactionText = useTranslations("Folder.chat.contextCompaction")
   const [elapsed, setElapsed] = useState(() => Date.now() - message.startedAt)
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setElapsed(Date.now() - message.startedAt)
-    }, 1_000)
-    return () => clearInterval(timer)
-  }, [message.startedAt])
+    if (paused) return
+    const tick = () => setElapsed(Date.now() - message.startedAt)
+    const resume = setTimeout(tick, 0)
+    const timer = setInterval(tick, 1_000)
+    return () => {
+      clearTimeout(resume)
+      clearInterval(timer)
+    }
+  }, [message.startedAt, paused])
 
   const activity = getAgentActivity(message, isStreaming, awaitingUser)
   const settled = activity === "settled"
@@ -354,7 +360,7 @@ export function LiveTurnStats({
           size={20}
           style={{ width: 16, height: 16 }}
           speed={settled ? 0 : 1}
-          paused={settled || phase === "awaitingUser"}
+          paused={paused || settled || phase === "awaitingUser"}
           aria-hidden="true"
           data-orb-state={orbState}
           className={cn(

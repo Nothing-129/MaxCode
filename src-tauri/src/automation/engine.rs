@@ -24,6 +24,7 @@ use tokio::time::MissedTickBehavior;
 
 use super::messages::MessageListeners;
 use crate::acp::manager::ConnectionManager;
+use crate::acp::types::TurnCompletionOrigin;
 use crate::acp::types::{AcpEvent, EventEnvelope, PromptInputBlock};
 use crate::acp::InternalEventBus;
 use crate::commands::acp::{build_session_runtime_env, verify_agent_installed};
@@ -1021,7 +1022,12 @@ impl AutomationEngine {
             }
             return;
         }
-        let AcpEvent::TurnComplete { stop_reason, .. } = &env.payload else {
+        let AcpEvent::TurnComplete {
+            origin: TurnCompletionOrigin::Prompt,
+            stop_reason,
+            ..
+        } = &env.payload
+        else {
             return;
         };
         let conn_id = env.connection_id.clone();

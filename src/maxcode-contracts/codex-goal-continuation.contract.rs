@@ -25,6 +25,7 @@ fn state() -> Arc<RwLock<SessionState>> {
 #[tokio::test]
 async fn goal_continuation_announces_streaming_before_content_and_settles_on_native_idle() {
     let state = state();
+    let perms = PendingPermissions::default();
     let mut cb = CodeBuddyLiveState {
         codex_open_goal: Some("Analyze calls".into()),
         ..Default::default()
@@ -33,6 +34,7 @@ async fn goal_continuation_announces_streaming_before_content_and_settles_on_nat
     sync_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::Codex,
         &status("active"),
         &mut cb,
@@ -51,6 +53,7 @@ async fn goal_continuation_announces_streaming_before_content_and_settles_on_nat
     sync_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::Codex,
         &chunk,
         &mut cb,
@@ -74,6 +77,7 @@ async fn goal_continuation_announces_streaming_before_content_and_settles_on_nat
     sync_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::Codex,
         &status("idle"),
         &mut cb,
@@ -93,6 +97,7 @@ async fn goal_continuation_announces_streaming_before_content_and_settles_on_nat
     sync_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::Codex,
         &status("active"),
         &mut cb,
@@ -105,10 +110,12 @@ async fn goal_continuation_announces_streaming_before_content_and_settles_on_nat
 #[tokio::test]
 async fn history_non_goal_other_agents_and_admitted_prompts_do_not_open_goal_turns() {
     let state = state();
+    let perms = PendingPermissions::default();
     let mut cb = CodeBuddyLiveState::default();
     sync_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::Codex,
         &status("active"),
         &mut cb,
@@ -122,6 +129,7 @@ async fn history_non_goal_other_agents_and_admitted_prompts_do_not_open_goal_tur
     sync_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::Codex,
         &chunk,
         &mut cb,
@@ -135,6 +143,7 @@ async fn history_non_goal_other_agents_and_admitted_prompts_do_not_open_goal_tur
     sync_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::ClaudeCode,
         &status("active"),
         &mut cb,
@@ -146,6 +155,7 @@ async fn history_non_goal_other_agents_and_admitted_prompts_do_not_open_goal_tur
     sync_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::Codex,
         &status("active"),
         &mut cb,
@@ -158,6 +168,7 @@ async fn history_non_goal_other_agents_and_admitted_prompts_do_not_open_goal_tur
 #[tokio::test]
 async fn cancellation_closes_once_and_late_chunks_do_not_reopen() {
     let state = state();
+    let perms = PendingPermissions::default();
     let mut cb = CodeBuddyLiveState {
         codex_open_goal: Some("Analyze calls".into()),
         ..Default::default()
@@ -165,16 +176,17 @@ async fn cancellation_closes_once_and_late_chunks_do_not_reopen() {
     sync_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::Codex,
         &status("active"),
         &mut cb,
         None,
     )
     .await;
-    cb.codex_thread_active = false;
     close_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::Codex,
         "thread-goal",
         "cancelled",
@@ -186,6 +198,7 @@ async fn cancellation_closes_once_and_late_chunks_do_not_reopen() {
     close_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::Codex,
         "thread-goal",
         "end_turn",
@@ -198,6 +211,7 @@ async fn cancellation_closes_once_and_late_chunks_do_not_reopen() {
     sync_codex_goal_turn(
         &state,
         &EventEmitter::Noop,
+        &perms,
         AgentType::Codex,
         &chunk,
         &mut cb,
@@ -205,4 +219,97 @@ async fn cancellation_closes_once_and_late_chunks_do_not_reopen() {
     )
     .await;
     assert!(!cb.codex_goal_turn);
+}
+
+#[tokio::test]
+async fn displaced_continuation_does_not_complete_the_admitted_prompt_or_reopen() {
+    let state = state();
+    let perms = PendingPermissions::default();
+    let mut live = CodeBuddyLiveState {
+        codex_open_goal: Some("keep checking".into()),
+        ..Default::default()
+    };
+    let mut events = state.read().await.event_stream().subscribe();
+    sync_codex_goal_turn(
+        &state,
+        &EventEmitter::Noop,
+        &perms,
+        AgentType::Codex,
+        &status("active"),
+        &mut live,
+        None,
+    )
+    .await;
+    assert!(live.codex_goal_turn);
+    state.write().await.turn_in_flight = true;
+    close_codex_goal_turn(
+        &state,
+        &EventEmitter::Noop,
+        &perms,
+        AgentType::Codex,
+        "thread-goal",
+        "cancelled",
+        &mut live,
+        None,
+    )
+    .await;
+    assert!(
+        state.read().await.turn_in_flight,
+        "the newly admitted prompt still owns the gate"
+    );
+    let mut completion = None;
+    while let Ok(event) = events.try_recv() {
+        if let AcpEvent::TurnComplete {
+            origin,
+            stop_reason,
+            ..
+        } = &event.payload
+        {
+            completion = Some((*origin, stop_reason.clone()));
+        }
+    }
+    assert_eq!(
+        completion,
+        Some((
+            TurnCompletionOrigin::AgentInitiatedSuperseded,
+            "cancelled".into()
+        ))
+    );
+
+    state.write().await.turn_in_flight = false;
+    sync_codex_goal_turn(
+        &state,
+        &EventEmitter::Noop,
+        &perms,
+        AgentType::Codex,
+        &status("active"),
+        &mut live,
+        None,
+    )
+    .await;
+    assert!(
+        !live.codex_goal_turn,
+        "a repeated active flag after takeover cannot reopen the turn"
+    );
+    sync_codex_goal_turn(
+        &state,
+        &EventEmitter::Noop,
+        &perms,
+        AgentType::Codex,
+        &status("idle"),
+        &mut live,
+        None,
+    )
+    .await;
+    sync_codex_goal_turn(
+        &state,
+        &EventEmitter::Noop,
+        &perms,
+        AgentType::Codex,
+        &status("active"),
+        &mut live,
+        None,
+    )
+    .await;
+    assert!(live.codex_goal_turn, "a new active period can stream again");
 }

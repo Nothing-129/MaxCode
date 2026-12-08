@@ -520,7 +520,7 @@ async fn run_tool_install(mut cmd: tokio::process::Command, prefix: &Path) -> Re
         }
         Err(_) => {
             if let Some(pid) = pid {
-                let _ = kill_tree::tokio::kill_tree(pid).await;
+                let _ = crate::process_tree::tokio::kill_tree(pid).await;
             }
             let _ = child.kill().await;
             Err("Tool installation timed out".into())
@@ -682,7 +682,7 @@ async fn prepare_at(
             Ok(result) => result.map_err(|e| e.to_string())?,
             Err(_) => {
                 if let Some(pid) = pid {
-                    let _ = kill_tree::tokio::kill_tree(pid).await;
+                    let _ = crate::process_tree::tokio::kill_tree(pid).await;
                 }
                 let _ = child.kill().await;
                 return Err("npm auto update timed out after 10 minutes".into());

@@ -2034,6 +2034,14 @@
   transition-property: none !important;
 }
 
+/* Pause decorative loops while a kept-mounted surface is covered. */
+.conversation-tab-hidden
+  :is(.animate-pulse, .animate-ping, .animate-bounce, .forge-progress),
+.conversation-tab-hidden
+  .maxcode-generation-button[data-generation-running="true"]::before {
+  animation-play-state: paused;
+}
+
 /* Same class, the OTHER way a kept-mounted subtree keeps painting: `visibility`
    inherits, so a descendant that declares its own `visibility: visible` opts back
    in — and Monaco's diff editor declares exactly that. DiffEditorWidget writes an

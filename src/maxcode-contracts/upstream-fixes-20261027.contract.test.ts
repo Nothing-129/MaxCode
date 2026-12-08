@@ -122,7 +122,7 @@ describe("reviewed October 27 upstream fixes", () => {
       "mod maxcode_claude_097_advisor_contract;"
     )
     expect(source("src-tauri/src/acp/registry.rs")).toContain(
-      "claude-agent-acp@0.113.0"
+      "claude-agent-acp@0.115.0"
     )
     const connection = source("src-tauri/src/acp/connection.rs")
     expect(connection).toContain(
