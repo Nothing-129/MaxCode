@@ -74,9 +74,7 @@ export function CanvasConversationDrawer({
                 <ConversationStatusDot
                   status={status}
                   size="sm"
-                  className={cn(
-                    status === "in_progress" && "animate-pulse"
-                  )}
+                  className={cn(status === "in_progress" && "animate-pulse")}
                 />
               )}
               <DrawerTitle className="min-w-0 flex-1 truncate text-sm font-semibold">

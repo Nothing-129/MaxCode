@@ -20,7 +20,9 @@ describe("Codex draft process isolation", () => {
     const pool = acp("codex_standby.rs")
     expect(pool).toContain("plan.prestart(scratch)")
     expect(pool).toContain("child.initialize(&request)")
-    expect(pool).not.toMatch(/session\/new|session\/prompt|run_conversation_loop/)
+    expect(pool).not.toMatch(
+      /session\/new|session\/prompt|run_conversation_loop/
+    )
     expect(acp("agent_process.rs")).toContain("self.pipes.take()")
   })
 })

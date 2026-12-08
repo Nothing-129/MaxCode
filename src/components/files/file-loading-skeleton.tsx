@@ -28,9 +28,7 @@ export function FileLoadingSkeleton({
                   )}
                   <Skeleton
                     className={
-                      variant === "list"
-                        ? "h-8 rounded-sm"
-                        : "h-3 rounded-sm"
+                      variant === "list" ? "h-8 rounded-sm" : "h-3 rounded-sm"
                     }
                     style={{ width: `${[72, 48, 84, 60, 36, 68][row % 6]}%` }}
                   />

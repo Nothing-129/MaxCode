@@ -1,7 +1,6 @@
 import { AnimatePresence, motion, useIsPresent } from "motion/react"
 import type { ReactNode } from "react"
 
-
 function TitleLayer({ children }: { children: ReactNode }) {
   const isPresent = useIsPresent()
 

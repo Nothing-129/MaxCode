@@ -365,8 +365,7 @@ export function LiveTurnStats({
           data-orb-state={orbState}
           className={cn(
             "-me-px shrink-0",
-            settled &&
-              "animate-in fade-in-70 zoom-in-90 duration-200"
+            settled && "animate-in fade-in-70 zoom-in-90 duration-200"
           )}
         />
         <span className="inline-flex items-baseline gap-2">

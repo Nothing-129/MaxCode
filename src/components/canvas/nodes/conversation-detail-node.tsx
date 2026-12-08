@@ -195,9 +195,7 @@ export const ConversationDetailNode = memo(function ConversationDetailNode({
           <ConversationStatusDot
             status={status}
             size="sm"
-            className={cn(
-              status === "in_progress" && "animate-pulse"
-            )}
+            className={cn(status === "in_progress" && "animate-pulse")}
           />
         </>
       }

@@ -216,9 +216,7 @@ describe("MaxCode connection-time local submission", () => {
       </NextIntlClientProvider>
     )
     expect(screen.getAllByText(text)).toHaveLength(2)
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Connecting"
-    )
+    expect(screen.getByRole("status")).toHaveTextContent("Connecting")
     for (const [index, item] of queue.entries()) {
       await act(async () => {
         const { appendOptimisticTurn } =
@@ -473,7 +471,10 @@ describe("MaxCode connection-time local submission", () => {
     const connecting = screen.getByRole("status")
     expect(connecting.querySelector("svg")).toHaveClass("animate-spin")
     expect(connecting).toHaveTextContent("Connecting")
-    expect(connecting.parentElement).toHaveClass("justify-center", "text-center")
+    expect(connecting.parentElement).toHaveClass(
+      "justify-center",
+      "text-center"
+    )
     act(() => vi.advanceTimersByTime(13_000))
     expect(screen.getByRole("status")).toHaveTextContent("have not been sent")
     await act(async () => {

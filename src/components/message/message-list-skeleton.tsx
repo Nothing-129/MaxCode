@@ -22,9 +22,7 @@ export function MessageListSkeleton({ label }: { label: string }) {
                 <Skeleton className="h-3 w-[92%]" />
                 <Skeleton className="h-3 w-3/4" />
               </div>
-              {index === 0 && (
-                <Skeleton className="h-20 w-full rounded-xl" />
-              )}
+              {index === 0 && <Skeleton className="h-20 w-full rounded-xl" />}
               <Skeleton className="h-3 w-2/5" />
             </div>
           </div>
