@@ -62,6 +62,7 @@ mod m20261204_000001_conversation_message_queue;
 mod m20261204_000002_retire_opened_tabs;
 mod m20261208_000001_todo_read_receipt;
 mod m20261210_000001_personal_assistant;
+mod m20261210_000002_personal_assistant_schedule;
 pub struct Migrator;
 
 #[async_trait::async_trait]
@@ -130,6 +131,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261204_000002_retire_opened_tabs::Migration),
             Box::new(m20261208_000001_todo_read_receipt::Migration),
             Box::new(m20261210_000001_personal_assistant::Migration),
+            Box::new(m20261210_000002_personal_assistant_schedule::Migration),
         ]
     }
 }

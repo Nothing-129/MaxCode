@@ -92,7 +92,7 @@ describe("MaxCode contract: selected upstream runtime integration", () => {
     )
     const registry = source("src-tauri/src/acp/registry.rs")
     expect(registry).toContain("claude-agent-acp@0.115.0")
-    expect(registry).toContain("codex-acp@2.13.0")
+    expect(registry).toContain("codex-acp@2.13.1-preview.13")
     const cargo = source("src-tauri/Cargo.toml")
     const dependency = cargo.split("agent-client-protocol =")[1]?.split("\n")[0]
     expect(dependency).not.toContain("unstable_end_turn_token_usage")

@@ -135,7 +135,7 @@ pub async fn preferences_for_connect(
         .unwrap_or_default();
     defaults.retain(|id, _| {
         !is_model_config_id(id)
-            && !is_codex_fast_config_id(agent_type, id)
+            && !is_codex_speed_toggle_id(agent_type, id)
             && !is_permission_config_id(id)
             && id != SESSION_MODE_KEY
             && !values.contains_key(id)
@@ -154,8 +154,8 @@ fn is_model_config_id(id: &str) -> bool {
     )
 }
 
-pub(super) fn is_codex_fast_config_id(agent_type: AgentType, id: &str) -> bool {
-    agent_type == AgentType::Codex && matches!(id, "fast-mode" | "fast_mode")
+pub(super) fn is_codex_speed_toggle_id(agent_type: AgentType, id: &str) -> bool {
+    agent_type == AgentType::Codex && matches!(id, "fast-mode" | "fast_mode" | "ultrafast-mode")
 }
 
 fn model_config_values(
@@ -167,7 +167,7 @@ fn model_config_values(
         .filter(|option| {
             matches!(option.category.as_deref(), Some("model" | "thought_level"))
                 || is_model_config_id(&option.id)
-                || is_codex_fast_config_id(agent_type, &option.id)
+                || is_codex_speed_toggle_id(agent_type, &option.id)
                 || is_permission_option(option)
         })
         .filter_map(|option| match &option.kind {
@@ -175,7 +175,7 @@ fn model_config_values(
                 Some((option.id.clone(), select.current_value.clone()))
             }
             SessionConfigKindInfo::Boolean(boolean)
-                if is_codex_fast_config_id(agent_type, &option.id)
+                if is_codex_speed_toggle_id(agent_type, &option.id)
                     || is_permission_option(option) =>
             {
                 Some((option.id.clone(), boolean.current_value.to_string()))

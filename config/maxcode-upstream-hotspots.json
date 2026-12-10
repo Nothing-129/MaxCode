@@ -5,7 +5,7 @@
       "id": "workbench.personal-assistants",
       "category": "product",
       "origins": ["5acfb353c", "19bf02f39", "worktree-2026-12-10"],
-      "description": "Personal Assistants opens its own workbench area on desktop and mobile. Named profiles persist their conversation agent, task agent, persona, rules, memory and task instructions. Assistant conversations reopen in the same dedicated workspace and stay out of the regular conversation list. Explicit dispatch creates one linked project worktree task with its original request and the assistant's task instructions. Assistant tasks wait for manual review before merging.",
+      "description": "Personal Assistants opens its own workbench area on desktop and mobile. The editor starts with a name and a plain-language description with an example. Both agent selectors, rules, memory and task instructions are available in collapsed advanced settings. Saving the basic fields preserves advanced values and uses the default agents for new profiles. Assistant conversations reopen in the same dedicated workspace and stay out of the regular conversation list. Explicit dispatch creates one linked project worktree task with its original request and the assistant's task instructions. Assistant tasks wait for manual review before merging.",
       "paths": [
         "src/app/workspace/layout.tsx",
         "src/contexts/workbench-route-context.tsx",
@@ -31,6 +31,31 @@
         "src-tauri/src/work_task/engine.rs"
       ],
       "contracts": ["src/maxcode-contracts/personal-assistants.contract.test.tsx"]
+    },
+    {
+      "id": "workbench.personal-assistant-schedules",
+      "category": "product",
+      "origins": [
+        "486ad9f89",
+        "57f79212d",
+        "f00a427aa",
+        "worktree-2026-12-10"
+      ],
+      "description": "Personal assistant routines and reminders belong to their own assistant. Cron wakes reuse its private conversation and follow Codeg's trial and missed-run rules. Due reminders and reports appear in assistant activity, and actionable results use MaxCode's notification settings. Existing Automations remain independent.",
+      "paths": [
+        "src-tauri/src/personal_assistant_schedule/",
+        "src-tauri/src/db/migration/m20261210_000002_personal_assistant_schedule.rs",
+        "src-tauri/src/web/handlers/personal_assistant_schedule.rs",
+        "src-tauri/src/bin/codeg_server.rs",
+        "src-tauri/src/web/router.rs",
+        "src/components/personal-assistants/",
+        "src/contexts/acp-connections-context.tsx",
+        "src/app/workspace/layout.tsx",
+        "src/lib/personal-assistants-api.ts"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/personal-assistant-schedule.contract.test.tsx"
+      ]
     },
     {
       "id": "sidebar.experimental-conversation-inbox",
@@ -3723,9 +3748,10 @@
     {
       "id": "chat.codex-conversation-fast-mode",
       "category": "product",
-      "description": "Codex Fast mode belongs to each conversation: confirmed Fast values persist with the model, history restoration never replays another conversation's Fast default, and legacy histories retain native values. New sessions keep the recent Fast preference. Select and boolean option representations preserve the same choice.",
+      "description": "Codex Fast and Ultrafast choices belong to each conversation and persist with the model. History restoration keeps its own choices or the native values for legacy histories. New sessions keep the latest speed preference, and boolean and select options preserve the same choice.",
       "origins": [
-        "worktree-2026-11-10"
+        "worktree-2026-11-10",
+        "worktree-2026-12-10"
       ],
       "paths": [
         "src/lib/selector-prefs-storage.ts",
@@ -7331,14 +7357,15 @@
     {
       "id": "runtime.selected-agent-upgrades-20261201",
       "category": "runtime",
-      "description": "Pin Codex ACP 2.12.1 and Claude ACP 0.113.0. Preserve MaxCode's Codex provider-bound recovery and catalog normalization, and keep startup Remote Control eligible for idle cleanup. Launch Antigravity's verified native CLI 1.5.20 and use its own sign-in; read both Antigravity session trees and copy a legacy SQLite trajectory including WAL into the CLI tree on resume.",
+      "description": "Pin Codex ACP to 2.13.1-preview.13 by default so eligible Codex sessions can use Ultrafast. Keep the reviewed Claude ACP pin. Preserve MaxCode's Codex provider-bound recovery and catalog normalization, and keep startup Remote Control eligible for idle cleanup. Launch Antigravity's verified native CLI 1.5.20 and use its own sign-in; read both Antigravity session trees and copy a legacy SQLite trajectory including WAL into the CLI tree on resume.",
       "origins": [
         "14df5029e",
         "db1747018",
         "b7be22871",
         "c9aff9d7c",
         "c5650de28",
-        "0985791fe"
+        "0985791fe",
+        "worktree-2026-12-10"
       ],
       "paths": [
         "src-tauri/src/acp/registry.rs",
@@ -7719,9 +7746,10 @@
         "worktree-2026-11-17",
         "worktree-2026-11-18",
         "worktree-2026-11-19",
-        "worktree-2026-11-28"
+        "worktree-2026-11-28",
+        "worktree-2026-12-10"
       ],
-      "description": "Automation and task editors, task settings and delegation defaults reuse the composer model and mode menus while preserving inherited and explicit overrides. Project, model, reasoning and permission menus share soft neutral floating surfaces, trailing checkmarks and consistent label/description hierarchy, retaining keyboard behavior and available viewport bounds. Adapt reference proportions to the workbench: 296px detail menus, 16px outer radius, 6px inset, 8px vertical row padding and 14px/12px text hierarchy. Keep Fast visible outside the options scroller in regular, searchable and compact model menus. Draw the divider between Fast and the model list, below Fast in compact menus and above Fast in wide menus. The Codex chat composer combines model search, current-model reasoning, available speed tiers, and permission in one popover with a per-conversation model, reasoning and speed summary trigger. The summary uses the compact Codex model label without a GPT prefix. The model panel opens permissions in a separate anchored overlay so the panel does not grow; permission rows keep their full height and the overlay scrolls independently when space is limited, showing permission names, existing icons and the selected checkmark without descriptions. The composer summary shows model and reasoning in the previous selector’s medium-weight muted foreground. Picker labels reuse existing Codex option names and recommendations. Searchable model popovers focus the popup on mobile layouts or with a coarse primary pointer, leaving search unfocused until tapped. The model search and reasoning columns share aligned dividers that do not change color on focus. The reasoning column visually shows only the current model in its heading. Model and reasoning rows are borderless, with a fill and checkmark for the selection. The model column includes historical options by default and uses an auto-hiding overlay scrollbar. The picker footer uses compact vertical spacing and borderless speed and permission controls. The speed control uses segmented choices, mapping binary Fast to Standard and Fast, with a thin outline lightning icon on the Fast option and the same icon-only Fast state in the composer summary. Standard is visible only inside the picker. Ultrafast is hidden for now. The panel caps its desktop width at 30rem. Phone layouts keep the viewport-bounded panel and truncate the model summary to available space. The Codex automation editor also uses this combined picker, initialized from saved overrides and probed defaults, and saves the original option IDs and values with the automation.",
+      "description": "Automation and task editors, task settings and delegation defaults reuse the composer model and mode menus while preserving inherited and explicit overrides. Project, model, reasoning and permission menus share soft neutral floating surfaces, trailing checkmarks and consistent label/description hierarchy, retaining keyboard behavior and available viewport bounds. Adapt reference proportions to the workbench: 296px detail menus, 16px outer radius, 6px inset, 8px vertical row padding and 14px/12px text hierarchy. Keep Fast visible outside the options scroller in regular, searchable and compact model menus. Draw the divider between Fast and the model list, below Fast in compact menus and above Fast in wide menus. The Codex chat composer combines model search, current-model reasoning, available speed tiers, and permission in one popover with a per-conversation model, reasoning and speed summary trigger. The summary uses the compact Codex model label without a GPT prefix. The model panel opens permissions in a separate anchored overlay so the panel does not grow; permission rows keep their full height and the overlay scrolls independently when space is limited, showing permission names, existing icons and the selected checkmark without descriptions. The composer summary shows model and reasoning in the previous selector’s medium-weight muted foreground. Picker labels reuse existing Codex option names and recommendations. Searchable model popovers focus the popup on mobile layouts or with a coarse primary pointer, leaving search unfocused until tapped. The model search and reasoning columns share aligned dividers that do not change color on focus. The reasoning column visually shows only the current model in its heading. Model and reasoning rows are borderless, with a fill and checkmark for the selection. The model column includes historical options by default and uses an auto-hiding overlay scrollbar. The picker footer uses compact vertical spacing and borderless speed and permission controls. The speed control uses segmented choices, mapping binary Fast to Standard and Fast, with a thin outline lightning icon on the Fast option and the same icon-only Fast state in the composer summary. Standard is visible only inside the picker. When Codex advertises its separate ultrafast-mode option, show Ultrafast to the right of Fast in the chat picker and use the adapter’s advertised on/off values. The panel caps its desktop width at 30rem. Phone layouts keep the viewport-bounded panel and truncate the model summary to available space. The Codex automation editor also uses this combined picker, initialized from saved overrides and probed defaults, and saves the original option IDs and values with the automation.",
       "paths": [
         "src/components/ui/popover.tsx",
         "src/components/shared/agent-option-picker.tsx",

@@ -79,6 +79,7 @@ import { FileWorkspaceHeader } from "@/components/files/file-workspace-header"
 import { FileWorkspacePanel } from "@/components/files/file-workspace-panel"
 import { ExternalConflictDialog } from "@/components/files/external-conflict-dialog"
 import { AppToaster } from "@/components/ui/app-toaster"
+import { AssistantNotifications } from "@/components/personal-assistants/assistant-notifications"
 import { DeepLinkBootstrap } from "@/components/workspace/deep-link-bootstrap"
 import { WorkspaceOpenFolderListener } from "@/components/workspace/workspace-open-folder-listener"
 import { HeavyPluginsWarmup } from "@/components/ai-elements/heavy-plugins-warmup"
@@ -1297,6 +1298,7 @@ function FolderLayoutShell({ children }: { children: React.ReactNode }) {
       {/* Global shortcuts + the search / remote-directory dialogs (formerly
           owned by the full-width FolderTitleBar). Mounted on both platforms. */}
       <WorkspaceChromeController />
+      <AssistantNotifications />
       <SidebarNavigationProvider>
         {isMobile ? (
           <MobileHeaderProvider>

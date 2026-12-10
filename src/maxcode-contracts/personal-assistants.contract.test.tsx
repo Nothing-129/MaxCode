@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { NextIntlClientProvider } from "next-intl"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { WorkspaceNavigationRail } from "@/components/layout/workspace-navigation-rail"
+import { AssistantEditor } from "@/components/personal-assistants/assistant-editor"
 import {
   WorkbenchRoutePage,
   WorkbenchRouteStrip,
@@ -9,9 +11,14 @@ import {
 import { SidebarNavigationProvider } from "@/contexts/sidebar-navigation-context"
 import { WorkbenchRouteProvider } from "@/contexts/workbench-route-context"
 import en from "@/i18n/messages/en.json"
+import type { PersonalAssistant } from "@/lib/personal-assistants-api"
 import { source } from "./contract-source"
 
-const { close } = vi.hoisted(() => ({ close: vi.fn() }))
+const { close, createAssistant, updateAssistant } = vi.hoisted(() => ({
+  close: vi.fn(),
+  createAssistant: vi.fn(),
+  updateAssistant: vi.fn(),
+}))
 
 vi.mock("@/contexts/sidebar-context", () => ({
   useSidebarContext: () => ({ isOpen: true, toggle: vi.fn(), close }),
@@ -58,6 +65,22 @@ vi.mock("@/components/personal-assistants/personal-assistants-page", () => ({
   PersonalAssistantsPage: () => <div>Assistant workspace</div>,
   PersonalAssistantsPageTitle: () => <h1>Assistants</h1>,
 }))
+vi.mock("@/hooks/use-acp-agents", () => ({
+  useAcpAgents: () => ({
+    agents: [
+      {
+        agent_type: "grok",
+        enabled: true,
+        available: true,
+        installed_version: "1.0.0",
+      },
+    ],
+  }),
+}))
+vi.mock("@/lib/personal-assistants-api", () => ({
+  personalAssistantCreate: createAssistant,
+  personalAssistantUpdate: updateAssistant,
+}))
 
 function openWorkbench(mobile: boolean) {
   return render(
@@ -73,9 +96,91 @@ function openWorkbench(mobile: boolean) {
   )
 }
 
+function openEditor(assistant: PersonalAssistant | null) {
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <AssistantEditor
+        assistant={assistant}
+        onCancel={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  )
+  return within(screen.getByRole("dialog"))
+}
+
 beforeEach(() => {
   localStorage.clear()
   close.mockClear()
+})
+
+describe("personal assistant editor", () => {
+  const labels = en.personalAssistants
+
+  it("creates an assistant using the basic fields and default agents", async () => {
+    const user = userEvent.setup()
+    const editor = openEditor(null)
+    const name = editor.getByLabelText(labels.name)
+    const purpose = editor.getByLabelText(labels.purposeLabel)
+
+    expect(name).toBeVisible()
+    expect(purpose).toBeVisible()
+    expect(purpose).toHaveAccessibleDescription(labels.purposeExample)
+    for (const label of [
+      labels.brain,
+      labels.worker,
+      labels.rules,
+      labels.memory,
+      labels.workInstructions,
+    ]) {
+      const field = editor.queryByLabelText(label)
+      if (field) expect(field).not.toBeVisible()
+    }
+
+    await user.type(name, "Message assistant")
+    await user.type(purpose, "List messages that need a reply.")
+    await user.click(editor.getByRole("button", { name: labels.create }))
+    expect(createAssistant).toHaveBeenCalledWith({
+      name: "Message assistant",
+      brain: "grok",
+      worker: "grok",
+      persona: "List messages that need a reply.",
+      rules: "",
+      memory: "",
+      workInstructions: "",
+    })
+  })
+
+  it("preserves advanced choices while editing the purpose", async () => {
+    const user = userEvent.setup()
+    const draft = {
+      name: "Project assistant",
+      brain: "codex",
+      worker: "grok",
+      persona: "Review projects.",
+      rules: "Keep the original deadlines.",
+      memory: "The team holds its review on Tuesdays.",
+      workInstructions: "Report any missing checks.",
+    } as const
+    const id = "project-assistant"
+    const editor = openEditor({ ...draft, id, conversationId: 42 })
+    const advanced = editor.getByText(labels.advancedSettings)
+    const purpose = editor.getByLabelText(labels.purposeLabel)
+
+    expect(purpose).toHaveValue(draft.persona)
+    await user.click(advanced)
+    expect(editor.getByLabelText(labels.memory)).toBeVisible()
+    expect(editor.getByLabelText(labels.memory)).toHaveValue(draft.memory)
+    await user.click(advanced)
+
+    await user.clear(purpose)
+    await user.type(purpose, "List my next steps for each project.")
+    await user.click(editor.getByRole("button", { name: labels.save }))
+    expect(updateAssistant).toHaveBeenCalledWith(id, {
+      ...draft,
+      persona: "List my next steps for each project.",
+    })
+  })
 })
 
 describe("dedicated personal assistants workbench", () => {

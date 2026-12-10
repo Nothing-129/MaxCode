@@ -134,6 +134,7 @@ import {
   withDesktopNotificationsSuppressed,
 } from "@/lib/desktop-notification"
 import { sessionNotificationPayload } from "@/lib/notification-session"
+import { ASSISTANT_SCHEDULE_MESSAGE_PREFIX } from "@/lib/personal-assistants-api"
 import {
   playEventSound,
   primeNotificationSoundOutput,
@@ -5597,6 +5598,11 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
           break
         }
         case "turn_complete": {
+          const scheduledAssistantTurn = storeRef.current.connections
+            .get(contextKey)
+            ?.pendingUserMessage?.messageId.startsWith(
+              ASSISTANT_SCHEDULE_MESSAGE_PREFIX
+            )
           flushStreamingQueue(contextKey)
           flushPendingToolCallUpdates()
           // AIR retry warnings settle only at a CLEAN turn end, mirroring the
@@ -5656,9 +5662,10 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
           }
           // Send OS notification when the window state allows it
           {
-            const nc = echo
-              ? null
-              : storeRef.current.connections.get(contextKey)
+            const nc =
+              echo || scheduledAssistantTurn
+                ? null
+                : storeRef.current.connections.get(contextKey)
             if (nc) {
               const agentLabel = getAgentLabel(nc.agentType)
               void notifyDesktop(

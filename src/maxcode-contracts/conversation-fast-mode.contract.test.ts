@@ -129,3 +129,17 @@ it("shows the saved Fast state from the conversation rather than the cached cata
     isFastModeEnabled(applySavedConfigPreferences("codex", selectOff)?.[0])
   ).toBe(true)
 })
+
+it("keeps only the latest enabled Codex speed and does not replay it into other conversations", () => {
+  saveConfigPreference("codex", "fast-mode", "true")
+  saveConfigPreference("codex", "ultrafast-mode", "on")
+  expect(getSavedPrefsForConnect("codex").configValues).toEqual({
+    "ultrafast-mode": "on",
+  })
+  expect(getSavedPrefsForConnect("codex", true).configValues).toBeNull()
+
+  saveConfigPreference("codex", "fast-mode", "true")
+  expect(getSavedPrefsForConnect("codex").configValues).toEqual({
+    "fast-mode": "true",
+  })
+})

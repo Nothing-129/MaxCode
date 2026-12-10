@@ -61,6 +61,7 @@ async fn codex_histories_keep_their_own_fast_state_across_a_database_reopen() {
         vec![
             select("model", "model", "gpt-6.1-sol"),
             select("fast-mode", "model_config", "off"),
+            toggle("ultrafast-mode", true),
         ],
     )
     .await;
@@ -71,6 +72,7 @@ async fn codex_histories_keep_their_own_fast_state_across_a_database_reopen() {
         vec![
             select("model", "model", "gpt-6.1-terra"),
             select("fast-mode", "model_config", "on"),
+            toggle("ultrafast-mode", false),
         ],
     )
     .await;
@@ -94,6 +96,7 @@ async fn codex_histories_keep_their_own_fast_state_across_a_database_reopen() {
         let defaults = BTreeMap::from([
             ("model".into(), "other-model".into()),
             ("fast-mode".into(), other.into()),
+            ("ultrafast-mode".into(), (id != old).to_string()),
             ("approval_policy".into(), "never".into()),
         ]);
         let (_, restored) =
@@ -102,6 +105,7 @@ async fn codex_histories_keep_their_own_fast_state_across_a_database_reopen() {
                 .unwrap();
         assert_eq!(restored["model"], model);
         assert_eq!(restored["fast-mode"], expected);
+        assert_eq!(restored["ultrafast-mode"], (id == old).to_string());
         assert!(!restored.contains_key("approval_policy"));
     }
 }

@@ -28,7 +28,12 @@ describe("MaxCode contract: reviewed built-in agent version catalog", () => {
       "0.115.0",
       "@agentclientprotocol/claude-agent-acp@0.115.0",
     ],
-    ["Codex", "Gemini", "2.13.0", "@agentclientprotocol/codex-acp@2.13.0"],
+    [
+      "Codex",
+      "Gemini",
+      "2.13.1-preview.13",
+      "@agentclientprotocol/codex-acp@2.13.1-preview.13",
+    ],
     ["Pi", "Grok", "0.0.34", "pi-acp@0.0.34"],
     ["Gemini", "OpenClaw", "0.59.0", "@google/gemini-cli@0.59.0"],
     ["OpenClaw", "Cline", "2026.9.3", "openclaw@2026.9.3"],

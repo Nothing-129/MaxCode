@@ -34,6 +34,7 @@ mod network;
 pub mod office_watch;
 pub mod parsers;
 pub mod paths;
+pub mod personal_assistant_schedule;
 pub mod pet_state_mapper;
 pub mod pets;
 

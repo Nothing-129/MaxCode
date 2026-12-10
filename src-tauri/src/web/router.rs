@@ -136,6 +136,18 @@ pub fn build_router(
             post(handlers::personal_assistant_tasks::dispatch),
         )
         .route(
+            "/personal_assistant_schedule_list",
+            post(handlers::personal_assistant_schedule::list),
+        )
+        .route(
+            "/personal_assistant_schedule_save",
+            post(handlers::personal_assistant_schedule::save),
+        )
+        .route(
+            "/personal_assistant_schedule_act",
+            post(handlers::personal_assistant_schedule::act),
+        )
+        .route(
             "/get_delegation_settings",
             post(handlers::delegation::get_delegation_settings),
         )

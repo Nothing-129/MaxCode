@@ -25,6 +25,8 @@ import {
 } from "@/lib/permission-config"
 
 const STORAGE_KEY = "codeg:selector-prefs"
+const CODEX_FAST_OPTIONS = ["fast-mode", "fast_mode"]
+const CODEX_ULTRAFAST_OPTION = "ultrafast-mode"
 
 interface SelectorPrefs {
   modeId?: string
@@ -174,8 +176,9 @@ export function getSavedPrefsForConnect(
       "thinking",
     ])
     if (agentType === "codex") {
-      conversationIds.add("fast-mode")
-      conversationIds.add("fast_mode")
+      for (const id of [...CODEX_FAST_OPTIONS, CODEX_ULTRAFAST_OPTION]) {
+        conversationIds.add(id)
+      }
     }
     for (const option of getCachedSelectors(agentType)?.configOptions ?? []) {
       if (
@@ -216,10 +219,17 @@ export function saveConfigPreference(
   configId: string,
   valueId: string
 ) {
-  updatePrefs(agentType, (prefs) => ({
-    ...prefs,
-    configValues: { ...prefs.configValues, [configId]: valueId },
-  }))
+  updatePrefs(agentType, (prefs) => {
+    const configValues = { ...prefs.configValues, [configId]: valueId }
+    if (agentType === "codex" && (valueId === "true" || valueId === "on")) {
+      if (configId === CODEX_ULTRAFAST_OPTION) {
+        for (const id of CODEX_FAST_OPTIONS) delete configValues[id]
+      } else if (CODEX_FAST_OPTIONS.includes(configId)) {
+        delete configValues[CODEX_ULTRAFAST_OPTION]
+      }
+    }
+    return { ...prefs, configValues }
+  })
 }
 
 function selectHasValue(
@@ -262,7 +272,7 @@ export function applySavedConfigPreferences(
     // boolean. Preserve the same choice when the cached option changes shape.
     if (
       agentType === "codex" &&
-      ["fast-mode", "fast_mode"].includes(option.id)
+      [...CODEX_FAST_OPTIONS, CODEX_ULTRAFAST_OPTION].includes(option.id)
     ) {
       if (option.kind.type === "boolean") {
         if (saved === "on") saved = "true"

@@ -2670,3 +2670,53 @@ it("uses the new combined Codex selector at phone widths", () => {
     mobileMedia.mockRestore()
   }
 })
+
+it.each(["boolean", "select"] as const)(
+  "bundles the ACP %s Ultrafast option with the Fast control",
+  (type) => {
+    const onConfigOptionChange = vi.fn()
+    renderInput({
+      agentType: "codex",
+      onConfigOptionChange,
+      configOptions: [
+        MODEL_OPTION,
+        {
+          id: "fast-mode",
+          name: "Fast mode",
+          kind: { type: "boolean", current_value: false },
+        },
+        {
+          id: "ultrafast-mode",
+          name: "Ultrafast mode",
+          kind:
+            type === "boolean"
+              ? { type, current_value: false }
+              : {
+                  type,
+                  current_value: "off",
+                  groups: [],
+                  options: [
+                    { value: "off", name: "Off" },
+                    { value: "on", name: "On" },
+                  ],
+                },
+        },
+      ],
+    })
+    expect(screen.queryByRole("button", { name: /Ultrafast mode/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Default" }))
+    const speeds = within(
+      screen.getByRole("dialog", { name: MSGS.agentSettings })
+    )
+    const ultrafast = speeds.getByRole("button", { name: "Ultrafast" })
+    expect(
+      speeds.getByRole("button", { name: "Fast" }).nextElementSibling
+    ).toBe(ultrafast)
+    fireEvent.click(ultrafast)
+    expect(onConfigOptionChange).toHaveBeenCalledExactlyOnceWith(
+      "ultrafast-mode",
+      type === "boolean" ? "true" : "on"
+    )
+    cleanup()
+  }
+)

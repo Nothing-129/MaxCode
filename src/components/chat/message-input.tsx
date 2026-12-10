@@ -2113,6 +2113,9 @@ export function MessageInput({
     codexModel && settingFor(configFor(isReasoningConfigOption))
   const codexSpeed =
     codexModel && settingFor(configFor(isServiceTierConfigOption) ?? fastOption)
+  const codexUltrafast =
+    codexModel &&
+    settingFor(configFor((option) => option.id === "ultrafast-mode"))
   const codexPermission =
     codexModel &&
     settingFor(
@@ -2124,9 +2127,13 @@ export function MessageInput({
       )
     )
   const bundledKeys = new Set(
-    [codexModel, codexReasoning, codexSpeed, codexPermission].map(
-      (setting) => setting?.key
-    )
+    [
+      codexModel,
+      codexReasoning,
+      codexSpeed,
+      codexUltrafast,
+      codexPermission,
+    ].map((setting) => setting?.key)
   )
   // When a distinct tier selector exists it replaces the legacy Fast toggle.
   if (codexSpeed && fastOption) bundledKeys.add(`config:${fastOption.id}`)
@@ -2505,6 +2512,7 @@ export function MessageInput({
                       model={codexModel}
                       reasoning={codexReasoning}
                       speed={codexSpeed}
+                      ultrafast={codexUltrafast}
                       legacyFast={Boolean(
                         fastOption &&
                         codexSpeed?.key === `config:${fastOption.id}`

@@ -1027,11 +1027,13 @@ chmod +x "$prefix/bin/codex"
     #[test]
     fn updates_only_newer_stable_versions() {
         assert!(newer("1.0.13", "1.0.30"));
+        assert!(newer("2.13.1-preview.13", "2.14.0"));
         for (local, remote) in [
             ("1.0.30", "1.0.13"),
             ("1.0.30", "1.0.30"),
             ("unknown", "1.1.0"),
             ("1.0.0", "1.1.0-beta.1"),
+            ("2.13.1-preview.13", "2.13.0"),
         ] {
             assert!(!newer(local, remote));
         }

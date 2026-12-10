@@ -2152,8 +2152,9 @@ pub fn get_agent_meta(agent_type: AgentType) -> AcpAgentMeta {
                 // cache-write accounting and strict owned catalog validation.
                 // 2.13.0: native MCP names and declined async question outcomes;
                 // provider mismatch preserves history; forks carry MCP servers.
-                version: "2.13.0",
-                package: "@agentclientprotocol/codex-acp@2.13.0",
+                // Preview.13 contains #861, which advertises the Ultrafast toggle.
+                version: "2.13.1-preview.13",
+                package: "@agentclientprotocol/codex-acp@2.13.1-preview.13",
                 cmd: "codex-acp",
                 args: &[],
                 env: &[],
@@ -3125,8 +3126,8 @@ mod tests {
         );
         assert_npx_version(
             AgentType::Codex,
-            "2.13.0",
-            "@agentclientprotocol/codex-acp@2.13.0",
+            "2.13.1-preview.13",
+            "@agentclientprotocol/codex-acp@2.13.1-preview.13",
             Some("20.3.0"),
         );
         assert_npx_version(AgentType::Pi, "0.0.34", "pi-acp@0.0.34", Some("22.0.0"));

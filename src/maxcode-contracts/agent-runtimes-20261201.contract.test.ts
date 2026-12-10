@@ -10,7 +10,7 @@ describe("MaxCode contract: the reviewed December agent runtimes", () => {
       "parse_session_failure_record_files_codex_spend_limits_as_limits"
     )
     expect(source("src-tauri/src/acp/registry.rs")).toContain(
-      "codex-acp@2.13.0"
+      "codex-acp@2.13.1-preview.13"
     )
   })
 

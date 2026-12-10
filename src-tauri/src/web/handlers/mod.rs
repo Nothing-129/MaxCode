@@ -27,6 +27,7 @@ pub mod model_provider;
 pub mod office_tools;
 pub mod office_watch_proxy;
 pub mod personal_assistant;
+pub mod personal_assistant_schedule;
 pub mod personal_assistant_tasks;
 pub mod pet;
 pub mod project_boot;

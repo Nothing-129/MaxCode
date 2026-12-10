@@ -112,8 +112,12 @@ describe("personal assistants", () => {
     )
     const form = within(screen.getByRole("dialog"))
     await user.type(form.getByLabelText("Name"), assistant.name)
+    await user.type(
+      form.getByLabelText("What would you like it to help with?"),
+      assistant.persona
+    )
+    await user.click(form.getByText("Advanced settings"))
     await user.selectOptions(form.getByLabelText("Task agent"), "grok")
-    await user.type(form.getByLabelText("Role and persona"), assistant.persona)
     await user.click(form.getByRole("button", { name: "Create assistant" }))
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -138,7 +142,8 @@ describe("personal assistants", () => {
       },
     ])
     await user.click(screen.getByRole("button", { name: "Edit assistant" }))
-    expect(await screen.findByLabelText("Conversation agent")).toBeDisabled()
+    await user.click(await screen.findByText("Advanced settings"))
+    expect(screen.getByLabelText("Conversation agent")).toBeDisabled()
     expect(screen.getByLabelText("Memory")).toHaveValue(
       "A lesson from the live chat"
     )

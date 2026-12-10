@@ -8110,11 +8110,16 @@ async fn set_session_config_option(
     // drained). Either way the establishment-time value stops being the one to
     // defend, or the user's own pick would be reverted by the next push.
     // Establishment itself goes through `..._inner` and is unaffected.
-    state
-        .write()
-        .await
-        .asserted_config_values
-        .remove(&config_id);
+    {
+        let mut state = state.write().await;
+        state.asserted_config_values.remove(&config_id);
+        if super::conversation_model_config::is_codex_speed_toggle_id(agent_type, &config_id) {
+            // The adapter changes both speed toggles when a user switches tiers.
+            state.asserted_config_values.retain(|id, _| {
+                !super::conversation_model_config::is_codex_speed_toggle_id(agent_type, id)
+            });
+        }
+    }
     // The whole selector transport carries values as opaque strings; only here,
     // at the wire, does the option's advertised kind decide how to encode it.
     let is_boolean = state
@@ -8262,15 +8267,15 @@ fn config_option_rejects_value(option: &SessionConfigOption, value: &str) -> boo
     advertised.binary_search(&value.to_string()).is_err()
 }
 
-/// Codex may represent Fast as an on/off select or a boolean across adapter
-/// versions. Translate only known Fast values to the current option's shape.
+/// Codex speed toggles can be on/off selects or booleans. Translate a saved
+/// toggle value to the current option's shape.
 fn codex_fast_value_for_option<'a>(
     agent_type: AgentType,
     config_id: &str,
     value: &'a str,
     option: Option<&SessionConfigOption>,
 ) -> &'a str {
-    if !super::conversation_model_config::is_codex_fast_config_id(agent_type, config_id) {
+    if !super::conversation_model_config::is_codex_speed_toggle_id(agent_type, config_id) {
         return value;
     }
     let enabled = match value {

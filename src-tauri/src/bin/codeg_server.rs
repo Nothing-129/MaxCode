@@ -704,6 +704,9 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
         None
     };
 
+    let mut assistant_schedules = tokio::spawn(
+        codeg_lib::personal_assistant_schedule::runner::run(state.clone(), shutdown_signal.clone()),
+    );
     let graceful_signal = shutdown_signal.clone();
     let mut server = Box::pin(
         axum::serve(listener, router)
@@ -726,6 +729,12 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     shutdown_requested.abort();
     shutdown_signal.trigger();
     drop(server);
+    if tokio::time::timeout(Duration::from_secs(2), &mut assistant_schedules)
+        .await
+        .is_err()
+    {
+        assistant_schedules.abort();
+    }
     cleanup_children(&state).await;
     if let Err(e) = result {
         tracing::error!("[SERVER] Server error: {}", e);

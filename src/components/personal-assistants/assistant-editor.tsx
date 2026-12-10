@@ -31,12 +31,7 @@ import type { AgentType } from "@/lib/types"
 export const assistantSelectClassName =
   "h-9 w-full rounded-xl border border-input bg-input/30 px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/25 disabled:opacity-50 md:text-sm"
 
-const assistantTextFields = [
-  "persona",
-  "rules",
-  "memory",
-  "workInstructions",
-] as const
+const assistantTextFields = ["rules", "memory", "workInstructions"] as const
 
 export function AssistantEditor({
   assistant,
@@ -119,11 +114,7 @@ export function AssistantEditor({
         if (!open && !savingRef.current) onCancel()
       }}
     >
-      <DialogContent
-        className="sm:max-w-xl"
-        aria-describedby={undefined}
-        showCloseButton={false}
-      >
+      <DialogContent aria-describedby={undefined} showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>
             {t(assistant ? "editAssistant" : "newAssistant")}
@@ -141,54 +132,80 @@ export function AssistantEditor({
               onChange={(event) => update("name", event.target.value)}
             />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {(["brain", "worker"] as const).map((field) => {
-              const currentChoice = draft[field]
-              const choices = agentChoices.includes(currentChoice)
-                ? agentChoices
-                : [currentChoice, ...agentChoices]
-              const locked = field === "brain" && brainLocked
-              return (
-                <div key={field} className="grid content-start gap-2">
-                  <Label htmlFor={`${id}-${field}`}>{t(field)}</Label>
-                  <select
-                    id={`${id}-${field}`}
-                    className={assistantSelectClassName}
-                    value={currentChoice}
-                    disabled={locked || saving}
-                    aria-describedby={locked ? `${id}-brain-hint` : undefined}
-                    onChange={(event) => update(field, event.target.value)}
-                  >
-                    {choices.map((choice) => (
-                      <option key={choice} value={choice}>
-                        {getAgentLabel(choice)}
-                      </option>
-                    ))}
-                  </select>
-                  {locked && (
-                    <p
-                      id={`${id}-brain-hint`}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {t("brainLocked")}
-                    </p>
-                  )}
-                </div>
-              )
-            })}
+          <div className="grid gap-2">
+            <Label htmlFor={`${id}-persona`}>{t("purposeLabel")}</Label>
+            <Textarea
+              id={`${id}-persona`}
+              aria-describedby={`${id}-purpose-example`}
+              className="max-h-48 focus-visible:ring-1 focus-visible:ring-ring"
+              disabled={saving}
+              value={draft.persona}
+              onChange={(event) => update("persona", event.target.value)}
+            />
+            <p
+              id={`${id}-purpose-example`}
+              className="text-sm text-muted-foreground"
+            >
+              {t("purposeExample")}
+            </p>
           </div>
-          {assistantTextFields.map((field) => (
-            <div className="grid gap-2" key={field}>
-              <Label htmlFor={`${id}-${field}`}>{t(field)}</Label>
-              <Textarea
-                id={`${id}-${field}`}
-                className="max-h-48 focus-visible:ring-1 focus-visible:ring-ring"
-                disabled={saving}
-                value={draft[field]}
-                onChange={(event) => update(field, event.target.value)}
-              />
+          <details className="border-t border-border pt-1">
+            <summary className="cursor-pointer rounded-md py-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring">
+              {t("advancedSettings")}
+            </summary>
+            <div className="grid gap-4 pt-2">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {(["brain", "worker"] as const).map((field) => {
+                  const currentChoice = draft[field]
+                  const choices = agentChoices.includes(currentChoice)
+                    ? agentChoices
+                    : [currentChoice, ...agentChoices]
+                  const locked = field === "brain" && brainLocked
+                  return (
+                    <div key={field} className="grid content-start gap-2">
+                      <Label htmlFor={`${id}-${field}`}>{t(field)}</Label>
+                      <select
+                        id={`${id}-${field}`}
+                        className={assistantSelectClassName}
+                        value={currentChoice}
+                        disabled={locked || saving}
+                        aria-describedby={
+                          locked ? `${id}-brain-hint` : undefined
+                        }
+                        onChange={(event) => update(field, event.target.value)}
+                      >
+                        {choices.map((choice) => (
+                          <option key={choice} value={choice}>
+                            {getAgentLabel(choice)}
+                          </option>
+                        ))}
+                      </select>
+                      {locked && (
+                        <p
+                          id={`${id}-brain-hint`}
+                          className="text-xs text-muted-foreground"
+                        >
+                          {t("brainLocked")}
+                        </p>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+              {assistantTextFields.map((field) => (
+                <div className="grid gap-2" key={field}>
+                  <Label htmlFor={`${id}-${field}`}>{t(field)}</Label>
+                  <Textarea
+                    id={`${id}-${field}`}
+                    className="max-h-48 focus-visible:ring-1 focus-visible:ring-ring"
+                    disabled={saving}
+                    value={draft[field]}
+                    onChange={(event) => update(field, event.target.value)}
+                  />
+                </div>
+              ))}
             </div>
-          ))}
+          </details>
           {error && (
             <p className="text-sm text-destructive wrap-anywhere" role="alert">
               {error}

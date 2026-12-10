@@ -52,6 +52,7 @@ interface Props {
   reasoning?: SessionSelectorSetting
   speed?: SessionSelectorSetting
   legacyFast?: boolean
+  ultrafast?: SessionSelectorSetting
   permission?: SessionSelectorSetting
   readOnly?: boolean
 }
@@ -61,6 +62,7 @@ export function CodexComposerSettings({
   reasoning,
   speed,
   legacyFast,
+  ultrafast,
   permission,
   readOnly,
 }: Props) {
@@ -83,6 +85,13 @@ export function CodexComposerSettings({
   const visibleSpeeds = settingOptions(speed).filter(
     (item) => !isUltrafast(item.value) && !isUltrafast(item.name)
   )
+  if (legacyFast) {
+    visibleSpeeds.sort(
+      (left, right) =>
+        Number(speedOptions[0].values.includes(right.value)) -
+        Number(speedOptions[0].values.includes(left.value))
+    )
+  }
   const speedLabelFor = (value: string, label: string) =>
     legacyFast
       ? (speedOptions.find((option) => option.values.includes(value))?.name ??
@@ -94,8 +103,56 @@ export function CodexComposerSettings({
     !isUltrafast(speed.currentLabel)
       ? speedLabelFor(speed.currentValue, speed.currentLabel)
       : undefined
-  const showSpeed = speed && visibleSpeeds.length > 0
-  const showFastIcon = speedLabel?.toLowerCase() === "fast"
+  const ultrafastOptions = settingOptions(ultrafast)
+  const ultrafastOn = ultrafastOptions.find((item) =>
+    speedOptions[1].values.includes(item.value)
+  )
+  const ultrafastOff = ultrafastOptions.find((item) =>
+    speedOptions[0].values.includes(item.value)
+  )
+  const ultrafastEnabled =
+    ultrafastOn != null && ultrafast?.currentValue === ultrafastOn.value
+  const speeds = visibleSpeeds.map((item) => ({
+    value: item.value,
+    name: speedLabelFor(item.value, item.name),
+    description: item.description,
+    selected: !ultrafastEnabled && item.value === speed?.currentValue,
+    onSelect: () => {
+      if (
+        ultrafastEnabled &&
+        ultrafast &&
+        ultrafastOff &&
+        speedOptions[0].values.includes(item.value)
+      ) {
+        ultrafast.onSelect(ultrafastOff.value)
+      } else {
+        speed?.onSelect(item.value)
+      }
+    },
+  }))
+  if (ultrafast && ultrafastOn && ultrafastOff) {
+    if (speeds.length === 0) {
+      speeds.push({
+        value: ultrafastOff.value,
+        name: "Standard",
+        description: ultrafastOff.description,
+        selected: !ultrafastEnabled,
+        onSelect: () => ultrafast.onSelect(ultrafastOff.value),
+      })
+    }
+    speeds.push({
+      value: "ultrafast-mode",
+      name: "Ultrafast",
+      description: ultrafastOn.description,
+      selected: ultrafastEnabled,
+      onSelect: () => ultrafast.onSelect(ultrafastOn.value),
+    })
+  }
+  const activeSpeed = ultrafastEnabled
+    ? "Ultrafast"
+    : speedLabel?.toLowerCase() === "fast"
+      ? speedLabel
+      : undefined
   const summary = [modelShortLabel, reasoning?.currentLabel]
     .filter(Boolean)
     .join(" · ")
@@ -119,11 +176,11 @@ export function CodexComposerSettings({
             "inline-flex h-7 min-w-0 items-center gap-1 rounded-md bg-transparent px-1.5 text-xs hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-ring",
             composerControlTone
           )}
-          title={summary}
-          aria-label={showFastIcon ? `${summary} · ${speedLabel}` : summary}
+          title={activeSpeed ? `${summary} · ${activeSpeed}` : summary}
+          aria-label={activeSpeed ? `${summary} · ${activeSpeed}` : summary}
         >
           <span className="truncate">{summary}</span>
-          {showFastIcon && (
+          {activeSpeed && (
             <Zap aria-hidden strokeWidth={1.5} className="size-3 shrink-0" />
           )}
           <ChevronDown aria-hidden className="size-3 shrink-0" />
@@ -239,33 +296,32 @@ export function CodexComposerSettings({
             </section>
           )}
         </div>
-        {(showSpeed || permission) && (
+        {(speeds.length > 0 || permission) && (
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-            {showSpeed && (
+            {speeds.length > 0 && (
               <div
                 role="group"
-                aria-label={speed.title}
+                aria-label={speed?.title ?? ultrafast?.title}
                 className="flex flex-wrap items-center gap-0.5"
               >
-                {visibleSpeeds.map((item) => (
+                {speeds.map((item) => (
                   <button
                     key={item.value}
                     type="button"
-                    aria-pressed={item.value === speed.currentValue}
+                    aria-pressed={item.selected}
                     disabled={readOnly}
                     title={item.description ?? undefined}
                     className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground disabled:opacity-45 sm:px-3"
-                    onClick={() => speed.onSelect(item.value)}
+                    onClick={item.onSelect}
                   >
-                    {speedLabelFor(item.value, item.name).toLowerCase() ===
-                      "fast" && (
+                    {item.name.toLowerCase() === "fast" && (
                       <Zap
                         aria-hidden
                         strokeWidth={1.5}
                         className="size-3 shrink-0"
                       />
                     )}
-                    {speedLabelFor(item.value, item.name)}
+                    {item.name}
                   </button>
                 ))}
               </div>

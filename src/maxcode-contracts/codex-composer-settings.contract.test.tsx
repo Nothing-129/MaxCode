@@ -265,3 +265,54 @@ it("hides an advertised Ultrafast tier without changing the saved speed", () => 
   fireEvent.click(panel.getByRole("button", { name: "Fast" }))
   expect(onSelect).toHaveBeenCalledWith("priority")
 })
+
+it("places the ACP Ultrafast option to the right of Fast and uses its own values", () => {
+  const onFast = vi.fn()
+  const onUltrafast = vi.fn()
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <CodexComposerSettings
+        model={setting(
+          "Model",
+          [{ value: "sol", name: "Sol" }],
+          "sol",
+          vi.fn()
+        )}
+        speed={setting(
+          "Fast mode",
+          [
+            { value: "false", name: "Off" },
+            { value: "true", name: "On" },
+          ],
+          "false",
+          onFast
+        )}
+        legacyFast
+        ultrafast={setting(
+          "Ultrafast mode",
+          [
+            { value: "off", name: "Off" },
+            { value: "on", name: "On" },
+          ],
+          "on",
+          onUltrafast
+        )}
+      />
+    </NextIntlClientProvider>
+  )
+
+  fireEvent.click(screen.getByRole("button", { name: /Sol.*Ultrafast/ }))
+  const panel = within(screen.getByRole("dialog"))
+  const standard = panel.getByRole("button", { name: "Standard" })
+  const fast = panel.getByRole("button", { name: "Fast" })
+  const ultrafast = panel.getByRole("button", { name: "Ultrafast" })
+  expect(fast.nextElementSibling).toBe(ultrafast)
+  expect(ultrafast).toHaveAttribute("aria-pressed", "true")
+  expect(standard).toHaveAttribute("aria-pressed", "false")
+  fireEvent.click(standard)
+  expect(onUltrafast).toHaveBeenLastCalledWith("off")
+  fireEvent.click(ultrafast)
+  expect(onUltrafast).toHaveBeenLastCalledWith("on")
+  fireEvent.click(fast)
+  expect(onFast).toHaveBeenCalledExactlyOnceWith("true")
+})

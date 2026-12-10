@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import {
   Bot,
   BriefcaseBusiness,
+  CalendarClock,
   Hourglass,
   MessageSquare,
   Plus,
@@ -27,6 +28,7 @@ import {
 import { onTransportReconnect } from "@/lib/platform"
 import type { FolderDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { AssistantActivity } from "./assistant-activity"
 import { AssistantEditor } from "./assistant-editor"
 import { AssistantWork } from "./assistant-work"
 
@@ -297,6 +299,10 @@ function AssistantWorkspace({
             <BriefcaseBusiness aria-hidden="true" />
             {t("tasks")}
           </TabsTrigger>
+          <TabsTrigger value="activity">
+            <CalendarClock aria-hidden="true" />
+            {t("activity.tab")}
+          </TabsTrigger>
         </TabsList>
       </header>
       <TabsContent value="chat" forceMount className="min-h-0 overflow-hidden">
@@ -308,6 +314,9 @@ function AssistantWorkspace({
       </TabsContent>
       <TabsContent value="work" forceMount className="min-h-0 overflow-hidden">
         <AssistantWork assistantId={assistant.id} />
+      </TabsContent>
+      <TabsContent value="activity" className="min-h-0 overflow-hidden">
+        <AssistantActivity assistantId={assistant.id} />
       </TabsContent>
     </Tabs>
   )
