@@ -29,7 +29,7 @@ import {
 import type { AgentType } from "@/lib/types"
 
 export const assistantSelectClassName =
-  "h-9 w-full rounded-xl border border-input bg-input/30 px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25 disabled:opacity-50 md:text-sm"
+  "h-9 w-full rounded-xl border border-input bg-input/30 px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/25 disabled:opacity-50 md:text-sm"
 
 const assistantTextFields = [
   "persona",

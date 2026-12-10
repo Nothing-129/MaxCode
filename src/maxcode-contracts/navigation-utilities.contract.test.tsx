@@ -379,10 +379,10 @@ describe("navigation utilities", () => {
   it("gives Statistics the whole content area without conversation chrome or rewriting sidebar preferences", () => {
     const layout = source("src/app/workspace/layout.tsx")
     expect(layout).toMatch(
-      /routeId === "automations"\s*\|\|\s*\(sidebarOpenRequested && routeId !== "tokenUsage"\)/
+      /routeId === "automations"\s*\|\|\s*\(sidebarOpenRequested\s*&&\s*routeId !== "tokenUsage"(?:\s*&&[^)]*)?\)/
     )
-    expect(source("src/components/layout/left-edge-chrome.tsx")).toContain(
-      'if (routeId === "automations" || routeId === "tokenUsage") return null'
+    expect(source("src/components/layout/left-edge-chrome.tsx")).toMatch(
+      /if\s*\(\s*routeId === "automations"\s*\|\|\s*routeId === "tokenUsage"(?:\s*\|\|[^)]*)?\s*\)\s*return null/
     )
   })
 
