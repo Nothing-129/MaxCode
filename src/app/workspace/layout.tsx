@@ -330,7 +330,9 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
   // tabs never render underneath. The reserve scales with the app zoom so it
   // tracks the rem-sized overlay buttons (which grow with zoom).
   const leftReserve =
-    routeId === "automations" || routeId === "tokenUsage"
+    routeId === "automations" ||
+    routeId === "tokenUsage" ||
+    routeId === "personalAssistants"
       ? isMac && isNativeDesktop()
         ? Math.max(0, MAC_TRAFFIC_LIGHT_INSET - (56 * zoomLevel) / 100)
         : 0
@@ -537,7 +539,8 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
                 </div>
               ) : (
                 ((!sidebarOpen && routeId !== "automations") ||
-                  routeId === "tokenUsage") && (
+                  routeId === "tokenUsage" ||
+                  routeId === "personalAssistants") && (
                   <div
                     data-drag-region
                     className="h-full shrink-0"
@@ -774,7 +777,9 @@ function FolderWorkspaceShell({ children }: { children: React.ReactNode }) {
     useState<HTMLDivElement | null>(null)
   const sidebarOpen =
     routeId === "automations" ||
-    (sidebarOpenRequested && routeId !== "tokenUsage")
+    (sidebarOpenRequested &&
+      routeId !== "tokenUsage" &&
+      routeId !== "personalAssistants")
   const auxOpen = auxOpenRequested && isConversations
   const terminalOpen = terminalOpenRequested && isConversations
 
@@ -1335,15 +1340,26 @@ function FolderLayoutShell({ children }: { children: React.ReactNode }) {
 // search dialog, run history) also call openConversations() directly.
 function WorkbenchRouteConversationSync() {
   const activeTabId = useTabStore((s) => s.activeTabId)
-  const { openConversations, setRoute } = useWorkbenchRoute()
+  const { routeId, openConversations, setRoute } = useWorkbenchRoute()
   const prevRef = useRef(activeTabId)
   useEffect(() => {
     if (prevRef.current === activeTabId) return
     const entering = prevRef.current == null && activeTabId != null
     prevRef.current = activeTabId
-    if (entering && isFreshMobileWorkspaceEntry()) setRoute("conversations")
-    else openConversations()
-  }, [activeTabId, openConversations, setRoute])
+    if (entering && isFreshMobileWorkspaceEntry()) {
+      setRoute("conversations")
+      return
+    }
+    // The initial draft lives under the dedicated assistant area. Opening an
+    // actual conversation still switches to the conversation workspace.
+    if (entering && routeId === "personalAssistants") {
+      const tab = useTabStore
+        .getState()
+        .rawTabs.find((item) => item.id === activeTabId)
+      if (tab?.conversationId === null) return
+    }
+    openConversations()
+  }, [activeTabId, routeId, openConversations, setRoute])
   return null
 }
 

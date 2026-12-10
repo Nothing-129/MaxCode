@@ -3,12 +3,12 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::NotSet, ColumnTrait, DatabaseConnection, EntityTrait,
-    QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
+    ActiveModelTrait, ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DatabaseConnection,
+    EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 
 use crate::db::entities::conversation::ConversationKind;
-use crate::db::entities::{automation_run, conversation, folder};
+use crate::db::entities::{automation_run, conversation, folder, personal_assistant};
 use crate::db::error::DbError;
 use crate::models::{AgentType, DbConversationSummary};
 
@@ -36,7 +36,7 @@ pub async fn create(
 /// section. Callers must pair it with the hidden chat folder created in the
 /// same flow (`create_chat_conversation_core`).
 pub async fn create_chat(
-    conn: &DatabaseConnection,
+    conn: &impl ConnectionTrait,
     folder_id: i32,
     agent_type: AgentType,
     title: Option<String>,
@@ -80,7 +80,7 @@ pub async fn create_with_delegation(
 }
 
 async fn create_inner(
-    conn: &DatabaseConnection,
+    conn: &impl ConnectionTrait,
     folder_id: i32,
     agent_type: AgentType,
     title: Option<String>,
@@ -1360,6 +1360,17 @@ async fn fill_summary_metadata(
             .into_iter()
             .flatten()
             .collect();
+    let folder_ids = summaries.iter().map(|summary| summary.folder_id);
+    let assistant_folders: std::collections::HashSet<i32> = personal_assistant::Entity::find()
+        .filter(personal_assistant::Column::FolderId.is_in(folder_ids))
+        .select_only()
+        .column(personal_assistant::Column::FolderId)
+        .into_tuple::<Option<i32>>()
+        .all(conn)
+        .await?
+        .into_iter()
+        .flatten()
+        .collect();
     let running_ids: Vec<i32> = summaries
         .iter()
         .filter(|summary| summary.status == "in_progress")
@@ -1385,7 +1396,8 @@ async fn fill_summary_metadata(
         );
     }
     for s in summaries.iter_mut() {
-        s.hide_from_conversation_list = hidden_ids.contains(&s.id);
+        s.hide_from_conversation_list =
+            hidden_ids.contains(&s.id) || assistant_folders.contains(&s.folder_id);
         s.child_count = counts.get(&s.id).copied().unwrap_or(0);
         s.automation_started_at = automation_starts.get(&s.id).copied();
     }

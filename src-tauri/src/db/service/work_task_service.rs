@@ -15,11 +15,11 @@
 //!   on the done row.
 
 use chrono::Utc;
-use sea_orm::sea_query::Expr;
+use sea_orm::sea_query::{Alias, Expr, Query, SelectStatement};
 use sea_orm::{
     ActiveModelTrait, ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DatabaseConnection,
-    EntityTrait, IntoActiveModel, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set,
-    TransactionTrait,
+    DbBackend, EntityTrait, IntoActiveModel, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect,
+    Set, Statement, TransactionTrait,
 };
 
 use crate::db::entities::work_task::WorkTaskStatus;
@@ -169,6 +169,28 @@ pub async fn list(
     conn: &DatabaseConnection,
     folder_id: Option<i32>,
 ) -> Result<Vec<WorkTaskInfo>, DbError> {
+    list_inner(conn, folder_id, None).await
+}
+
+pub(crate) async fn list_for_assistant(
+    conn: &DatabaseConnection,
+    assistant_id: &str,
+) -> Result<Vec<WorkTaskInfo>, DbError> {
+    list_inner(conn, None, Some(assistant_id)).await
+}
+
+fn assistant_task_ids() -> SelectStatement {
+    Query::select()
+        .column(Alias::new("task_id"))
+        .from(Alias::new("personal_assistant_task"))
+        .to_owned()
+}
+
+async fn list_inner(
+    conn: &DatabaseConnection,
+    folder_id: Option<i32>,
+    assistant_id: Option<&str>,
+) -> Result<Vec<WorkTaskInfo>, DbError> {
     let mut q = work_task::Entity::find()
         .filter(work_task::Column::DeletedAt.is_null())
         .inner_join(folder::Entity)
@@ -176,11 +198,19 @@ pub async fn list(
     if let Some(fid) = folder_id {
         q = q.filter(work_task::Column::FolderId.eq(fid));
     }
-    let rows = q
-        .order_by_asc(work_task::Column::SortOrder)
-        .order_by_asc(work_task::Column::Id)
-        .all(conn)
-        .await?;
+    if let Some(assistant_id) = assistant_id {
+        let mut ids = assistant_task_ids();
+        ids.and_where(Expr::col(Alias::new("assistant_id")).eq(assistant_id));
+        q = q.filter(work_task::Column::Id.in_subquery(ids));
+    }
+    let q = if assistant_id.is_some() {
+        q.order_by_desc(work_task::Column::UpdatedAt)
+            .order_by_desc(work_task::Column::Id)
+    } else {
+        q.order_by_asc(work_task::Column::SortOrder)
+            .order_by_asc(work_task::Column::Id)
+    };
+    let rows = q.all(conn).await?;
     let mut infos: Vec<WorkTaskInfo> = rows.into_iter().map(to_info).collect();
 
     // Realtime progress line for live cards: the latest `agent_progress`
@@ -297,6 +327,20 @@ pub async fn list_by_status(
         .all(conn)
         .await?;
     Ok(rows)
+}
+
+/// Assistant work always stays in review until you explicitly accept or merge it.
+pub(crate) async fn list_for_auto_merge(
+    conn: &DatabaseConnection,
+    folder_id: i32,
+) -> Result<Vec<work_task::Model>, DbError> {
+    Ok(work_task::Entity::find()
+        .filter(work_task::Column::DeletedAt.is_null())
+        .filter(work_task::Column::FolderId.eq(folder_id))
+        .filter(work_task::Column::Status.eq(WorkTaskStatus::Review))
+        .filter(work_task::Column::Id.not_in_subquery(assistant_task_ids()))
+        .all(conn)
+        .await?)
 }
 
 /// Ids of all todo tasks of a folder, in board order (for "start all").
@@ -432,6 +476,36 @@ pub async fn create(
     conn: &DatabaseConnection,
     draft: WorkTaskDraft,
 ) -> Result<WorkTaskInfo, DbError> {
+    create_inner(conn, draft, None).await
+}
+
+struct AssistantDispatch<'a> {
+    id: &'a str,
+    request_id: Option<&'a str>,
+}
+
+pub(crate) async fn dispatch_for_assistant(
+    conn: &DatabaseConnection,
+    draft: WorkTaskDraft,
+    assistant_id: &str,
+    request_id: Option<&str>,
+) -> Result<WorkTaskInfo, DbError> {
+    create_inner(
+        conn,
+        draft,
+        Some(AssistantDispatch {
+            id: assistant_id,
+            request_id,
+        }),
+    )
+    .await
+}
+
+async fn create_inner(
+    conn: &DatabaseConnection,
+    draft: WorkTaskDraft,
+    assistant: Option<AssistantDispatch<'_>>,
+) -> Result<WorkTaskInfo, DbError> {
     validate_draft(&draft)?;
     // The target folder must exist, be live, and be a project root (a task
     // bound to a worktree folder would nest worktrees at launch).
@@ -457,10 +531,64 @@ pub async fn create(
         .unwrap_or(0);
 
     let txn = conn.begin().await?;
-    let row = insert_todo_row(&txn, &draft, config_str, max_order, now, None).await?;
+    // Begin with a write so concurrent requests serialize in SQLite. The
+    // task, its assistant link and the queued generation become visible together.
+    let queued = assistant.is_some();
+    let row = insert_task_row(&txn, &draft, config_str, max_order, now, None, queued).await?;
+    if let Some(dispatch) = assistant {
+        let inserted = txn
+            .execute(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT INTO personal_assistant_task (assistant_id, task_id, request_id) \
+                 VALUES (?, ?, ?) ON CONFLICT (assistant_id, request_id) DO NOTHING",
+                [
+                    dispatch.id.into(),
+                    row.id.into(),
+                    dispatch.request_id.into(),
+                ],
+            ))
+            .await?;
+        if inserted.rows_affected() == 0 {
+            let request_id = dispatch
+                .request_id
+                .ok_or_else(|| DbError::Conflict("could not link this assistant task".into()))?;
+            let existing = find_assistant_dispatch(&txn, dispatch.id, request_id)
+                .await?
+                .ok_or_else(|| DbError::Conflict("this assistant task was deleted".into()))?;
+            txn.rollback().await?;
+            return Ok(existing);
+        }
+    }
     record_event(&txn, row.id, "created", "user", None).await?;
+    if queued {
+        status_changed_event(
+            &txn,
+            row.id,
+            "user",
+            Some(WorkTaskStatus::Todo),
+            WorkTaskStatus::Queued,
+            None,
+        )
+        .await?;
+    }
     txn.commit().await?;
     Ok(to_info(row))
+}
+
+pub(crate) async fn find_assistant_dispatch(
+    conn: &impl ConnectionTrait,
+    assistant_id: &str,
+    request_id: &str,
+) -> Result<Option<WorkTaskInfo>, DbError> {
+    let mut ids = assistant_task_ids();
+    ids.and_where(Expr::col(Alias::new("assistant_id")).eq(assistant_id))
+        .and_where(Expr::col(Alias::new("request_id")).eq(request_id));
+    Ok(work_task::Entity::find()
+        .filter(work_task::Column::Id.in_subquery(ids))
+        .filter(work_task::Column::DeletedAt.is_null())
+        .one(conn)
+        .await?
+        .map(to_info))
 }
 
 /// Outcome of a forge-triggered create: either the new task, or the ACTIVE
@@ -517,7 +645,16 @@ pub async fn create_from_forge(
 
     let txn = conn.begin().await?;
     // FIRST statement: the write. See the doc comment — this is load-bearing.
-    let row = insert_todo_row(&txn, &draft, config_str, max_order, now, Some(&source)).await?;
+    let row = insert_task_row(
+        &txn,
+        &draft,
+        config_str,
+        max_order,
+        now,
+        Some(&source),
+        false,
+    )
+    .await?;
     if !force {
         if let Some(existing) = other_active_with_same_source(&txn, row.id, &source.key).await? {
             txn.rollback().await?;
@@ -604,13 +741,14 @@ pub async fn lookup_latest_by_source_keys(
         .collect())
 }
 
-async fn insert_todo_row<C: ConnectionTrait>(
+async fn insert_task_row<C: ConnectionTrait>(
     txn: &C,
     draft: &WorkTaskDraft,
     config_str: String,
     max_order: i32,
     now: chrono::DateTime<Utc>,
     source: Option<&crate::models::WorkTaskSource>,
+    queued: bool,
 ) -> Result<work_task::Model, DbError> {
     let source_meta = source
         .map(|s| {
@@ -623,10 +761,14 @@ async fn insert_todo_row<C: ConnectionTrait>(
         folder_id: Set(draft.folder_id),
         title: Set(draft.title.trim().to_string()),
         config: Set(config_str),
-        status: Set(WorkTaskStatus::Todo),
+        status: Set(if queued {
+            WorkTaskStatus::Queued
+        } else {
+            WorkTaskStatus::Todo
+        }),
         failure_reason: Set(None),
         last_error: Set(None),
-        run_seq: Set(0),
+        run_seq: Set(i32::from(queued)),
         sort_order: Set(max_order + 1),
         worktree_folder_id: Set(None),
         conversation_id: Set(None),
@@ -2793,6 +2935,92 @@ mod tests {
         // The created event landed in the same transaction.
         let events = list_events(&db.conn, t.id, 100).await.unwrap();
         assert_eq!(events[0].kind, "created");
+    }
+
+    #[tokio::test]
+    async fn assistant_dispatch_is_linked_queued_and_kept_out_of_automatic_merges() {
+        let db = fresh_in_memory_db().await;
+        let folder_id = seed_folder(&db, "/tmp/wt-assistant-dispatch").await;
+        let data_dir = tempfile::tempdir().unwrap();
+        let assistant = crate::commands::personal_assistant::create(
+            &db.conn,
+            data_dir.path(),
+            crate::commands::personal_assistant::PersonalAssistantDraft {
+                name: "Reviewer".into(),
+                brain: crate::models::AgentType::Codex,
+                worker: crate::models::AgentType::Codex,
+                persona: String::new(),
+                rules: String::new(),
+                memory: String::new(),
+                work_instructions: String::new(),
+            },
+        )
+        .await
+        .unwrap();
+        let request_id = uuid::Uuid::new_v4().to_string();
+        let dispatched = dispatch_for_assistant(
+            &db.conn,
+            draft(folder_id, "Inspect the changes"),
+            &assistant.id,
+            Some(&request_id),
+        )
+        .await
+        .unwrap();
+        assert_eq!(dispatched.status, WorkTaskStatus::Queued);
+        assert_eq!(dispatched.run_seq, 1);
+
+        let repeated = dispatch_for_assistant(
+            &db.conn,
+            draft(folder_id, "Inspect the changes"),
+            &assistant.id,
+            Some(&request_id),
+        )
+        .await
+        .unwrap();
+        assert_eq!(repeated.id, dispatched.id);
+        assert_eq!(list(&db.conn, Some(folder_id)).await.unwrap().len(), 1);
+        assert_eq!(
+            list_events(&db.conn, dispatched.id, 100)
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+
+        let bad_id = uuid::Uuid::new_v4().to_string();
+        assert!(
+            dispatch_for_assistant(&db.conn, draft(folder_id, "Orphan"), &bad_id, None)
+                .await
+                .is_err()
+        );
+        let linked = list_for_assistant(&db.conn, &assistant.id).await.unwrap();
+        assert_eq!(
+            linked.iter().map(|task| task.id).collect::<Vec<_>>(),
+            [dispatched.id]
+        );
+        assert_eq!(list(&db.conn, Some(folder_id)).await.unwrap().len(), 1);
+
+        let ordinary = create(&db.conn, draft(folder_id, "Normal board task"))
+            .await
+            .unwrap();
+        work_task::Entity::update_many()
+            .col_expr(
+                work_task::Column::Status,
+                Expr::value(status_str(WorkTaskStatus::Review)),
+            )
+            .filter(work_task::Column::Id.is_in([dispatched.id, ordinary.id]))
+            .exec(&db.conn)
+            .await
+            .unwrap();
+        assert_eq!(
+            get(&db.conn, dispatched.id).await.unwrap().status,
+            WorkTaskStatus::Review
+        );
+        let automatic = list_for_auto_merge(&db.conn, folder_id).await.unwrap();
+        assert_eq!(
+            automatic.iter().map(|task| task.id).collect::<Vec<_>>(),
+            [ordinary.id]
+        );
     }
 
     #[tokio::test]

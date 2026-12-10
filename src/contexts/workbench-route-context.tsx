@@ -22,6 +22,7 @@ import {
 export type WorkbenchRouteId =
   | "conversations"
   | "automations"
+  | "personalAssistants"
   | "tasks"
   | "taskConversation"
   | "forge"
@@ -31,6 +32,7 @@ export type WorkbenchRouteId =
 const WORKBENCH_ROUTE_IDS: readonly WorkbenchRouteId[] = [
   "conversations",
   "automations",
+  "personalAssistants",
   "tasks",
   "taskConversation",
   "forge",

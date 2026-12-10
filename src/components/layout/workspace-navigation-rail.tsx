@@ -75,10 +75,14 @@ export function WorkspaceNavigationRail({
               aria-label={label}
               aria-current={selected ? "page" : undefined}
               onClick={() => {
-                if (id === "automations" || id === "tasks") {
+                if (
+                  id === "automations" ||
+                  id === "tasks" ||
+                  id === "personalAssistants"
+                ) {
                   if (id === "tasks" && !isOpen) toggle()
                   setRoute(id)
-                  if (mobile && id === "automations") close()
+                  if (mobile && id !== "tasks") close()
                 } else {
                   navigation.setView(id)
                   setRoute("conversations")

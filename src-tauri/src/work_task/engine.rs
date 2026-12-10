@@ -5122,11 +5122,11 @@ impl TaskEngine {
             return;
         }
         let mut candidates: Vec<_> =
-            work_task_service::list_by_status(&self.db.conn, &[WorkTaskStatus::Review])
+            work_task_service::list_for_auto_merge(&self.db.conn, folder_id)
                 .await
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|t| t.folder_id == folder_id && auto_merge_candidate(t, &settings))
+                .filter(|t| auto_merge_candidate(t, &settings))
                 .collect();
         candidates.sort_by_key(|t| (t.settled_at, t.id));
         for task in candidates {

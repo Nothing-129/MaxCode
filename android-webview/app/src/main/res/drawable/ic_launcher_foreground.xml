@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Keep the artwork proportional as launchers resize the adaptive layers. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/maxcode_icon"
-    android:insetLeft="28dp"
-    android:insetTop="28dp"
-    android:insetRight="28dp"
-    android:insetBottom="28dp" />
+    android:insetLeft="24%"
+    android:insetTop="24%"
+    android:insetRight="24%"
+    android:insetBottom="24%" />

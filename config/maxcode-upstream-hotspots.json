@@ -2,6 +2,37 @@
   "version": 2,
   "hotspots": [
     {
+      "id": "workbench.personal-assistants",
+      "category": "product",
+      "origins": ["5acfb353c", "19bf02f39", "worktree-2026-12-10"],
+      "description": "Personal Assistants opens its own workbench area on desktop and mobile. Named profiles persist their conversation agent, task agent, persona, rules, memory and task instructions. Assistant conversations reopen in the same dedicated workspace and stay out of the regular conversation list. Explicit dispatch creates one linked project worktree task with its original request and the assistant's task instructions. Assistant tasks wait for manual review before merging.",
+      "paths": [
+        "src/app/workspace/layout.tsx",
+        "src/contexts/workbench-route-context.tsx",
+        "src/contexts/sidebar-navigation-context.tsx",
+        "src/components/layout/left-edge-chrome.tsx",
+        "src/components/layout/workspace-navigation-rail.tsx",
+        "src/components/layout/sidebar-navigation-icon.tsx",
+        "src/components/layout/quick-actions-dropdown.tsx",
+        "src/components/workbench/workbench-content.tsx",
+        "src/components/personal-assistants/",
+        "src/lib/personal-assistants-api.ts",
+        "src-tauri/src/commands/conversations.rs",
+        "src-tauri/src/commands/personal_assistant.rs",
+        "src-tauri/src/commands/work_task.rs",
+        "src-tauri/src/db/entities/personal_assistant.rs",
+        "src-tauri/src/db/migration/m20261210_000001_personal_assistant.rs",
+        "src-tauri/src/db/service/conversation_service.rs",
+        "src-tauri/src/db/service/work_task_service.rs",
+        "src-tauri/src/acp/manager.rs",
+        "src-tauri/src/web/handlers/personal_assistant.rs",
+        "src-tauri/src/web/handlers/personal_assistant_tasks.rs",
+        "src-tauri/src/web/router.rs",
+        "src-tauri/src/work_task/engine.rs"
+      ],
+      "contracts": ["src/maxcode-contracts/personal-assistants.contract.test.tsx"]
+    },
+    {
       "id": "sidebar.experimental-conversation-inbox",
       "category": "product",
       "origins": [
@@ -4721,6 +4752,23 @@
       ]
     },
     {
+      "id": "android.adaptive-launcher-icon",
+      "category": "platform",
+      "description": "The native Android app uses the MaxCode terminal artwork with proportional foreground insets for both regular and round adaptive launcher icons.",
+      "origins": [
+        "worktree-2026-12-09"
+      ],
+      "paths": [
+        "android-webview/app/src/main/AndroidManifest.xml",
+        "android-webview/app/src/main/res/drawable/ic_launcher_foreground.xml",
+        "android-webview/app/src/main/res/drawable-nodpi/maxcode_icon.png",
+        "android-webview/app/src/main/res/mipmap-anydpi/"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/android-launcher-icon.contract.test.ts"
+      ]
+    },
+    {
       "id": "ios.webview-client",
       "category": "product",
       "description": "Independent iPhone/iPad WKWebView shell with native connection management, atomic device-only Keychain storage, authenticated non-redirecting health checks, origin-scoped token bootstrap, isolated in-memory web sessions, fresh entry URLs, native keyboard/safe-area layout and foreground/network recovery.",
@@ -6956,9 +7004,10 @@
     {
       "id": "chat.desktop-composer-layout",
       "category": "product",
-      "description": "Screenshot-matched Codex desktop chat: 48rem centered transcript/composer column with a 104px minimum docked composer and 20px corners, narrow sidebar, one header row with the actions menu immediately after the conversation title, original inline model/permission controls with a narrow settings menu, folder/branch controls plus runtime metrics in an independent unboxed row below the composer, and the original full agent strip above the welcome composer. The shared composer action row uses equal 8px side and bottom padding, aligning the rightmost send or stop button with both edges.",
+      "description": "Screenshot-matched Codex desktop chat: 48rem centered transcript/composer column with a 104px minimum docked composer and 20px corners, narrow sidebar, one header row with the actions menu immediately after the conversation title, original inline model/permission controls with a narrow settings menu, folder/branch controls plus runtime metrics in an independent unboxed row below the composer, and the original full agent strip above the welcome composer. The shared composer action row uses equal 8px side and bottom padding, aligning the rightmost send or stop button with both edges. The blank area after the conversation menu is a native Electron window drag region.",
       "origins": [
-        "worktree-2026-09-08"
+        "worktree-2026-09-08",
+        "worktree-2026-12-09"
       ],
       "paths": [
         "src/components/chat/agent-selector.tsx",

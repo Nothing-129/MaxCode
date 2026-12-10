@@ -1,4 +1,5 @@
 import {
+  Bot,
   FolderClosed,
   House,
   ListTodo,
@@ -14,6 +15,7 @@ const railOutlineIcons = {
   projects: FolderClosed,
   tasks: ListTodo,
   conversations: MessagesSquare,
+  personalAssistants: Bot,
 }
 
 const railSolidPaths: Partial<Record<NavigationId, string>> = {
@@ -25,6 +27,8 @@ const railSolidPaths: Partial<Record<NavigationId, string>> = {
     "M4 3h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM13 3.75h8a1.25 1.25 0 0 1 0 2.5h-8a1.25 1.25 0 0 1 0-2.5ZM13 10.75h8a1.25 1.25 0 0 1 0 2.5h-8a1.25 1.25 0 0 1 0-2.5ZM13 17.75h8a1.25 1.25 0 0 1 0 2.5h-8a1.25 1.25 0 0 1 0-2.5ZM9.884 14.116a1.25 1.25 0 0 1 0 1.768l-4 4a1.25 1.25 0 0 1-1.768 0l-2-2a1.25 1.25 0 0 1 1.768-1.768L5 17.232l3.116-3.116a1.25 1.25 0 0 1 1.768 0Z",
   automations:
     "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 5.125c-.483 0-.875.392-.875.875v5.638l-2.744 2.743a.875.875 0 0 0 1.238 1.238l3-3A.875.875 0 0 0 12.875 12V6A.875.875 0 0 0 12 5.125Z",
+  personalAssistants:
+    "M12 2a.875.875 0 0 1 .875.875V6h5.25A2.875 2.875 0 0 1 21 8.875v8.25A2.875 2.875 0 0 1 18.125 20H5.875A2.875 2.875 0 0 1 3 17.125v-8.25A2.875 2.875 0 0 1 5.875 6h5.25V3.75H9a.875.875 0 0 1 0-1.75ZM9 11.25a.875.875 0 0 0-.875.875v1.75a.875.875 0 0 0 1.75 0v-1.75A.875.875 0 0 0 9 11.25Zm6 0a.875.875 0 0 0-.875.875v1.75a.875.875 0 0 0 1.75 0v-1.75a.875.875 0 0 0-.875-.875ZM1.75 11a.875.875 0 0 0-1.75 0v4a.875.875 0 0 0 1.75 0ZM24 11a.875.875 0 0 0-1.75 0v4a.875.875 0 0 0 1.75 0Z",
 }
 
 export function SidebarRailIcon({

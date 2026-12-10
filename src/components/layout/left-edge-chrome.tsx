@@ -33,7 +33,12 @@ export function LeftEdgeChrome() {
   const showMacInset = !isOpen && platformIsMac && isNativeDesktop()
   const showTaskBoard = routeId === "taskConversation"
 
-  if (routeId === "automations" || routeId === "tokenUsage") return null
+  if (
+    routeId === "automations" ||
+    routeId === "tokenUsage" ||
+    routeId === "personalAssistants"
+  )
+    return null
   if (isOpen && !showTaskBoard) return null
 
   return (

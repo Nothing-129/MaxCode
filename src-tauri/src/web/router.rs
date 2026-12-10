@@ -112,6 +112,30 @@ pub fn build_router(
             post(handlers::conversations::list_child_conversations),
         )
         .route(
+            "/personal_assistant_list",
+            post(handlers::personal_assistant::list),
+        )
+        .route(
+            "/personal_assistant_create",
+            post(handlers::personal_assistant::create),
+        )
+        .route(
+            "/personal_assistant_update",
+            post(handlers::personal_assistant::update),
+        )
+        .route(
+            "/personal_assistant_open_chat",
+            post(handlers::personal_assistant::open_chat),
+        )
+        .route(
+            "/personal_assistant_tasks",
+            post(handlers::personal_assistant_tasks::list),
+        )
+        .route(
+            "/personal_assistant_dispatch",
+            post(handlers::personal_assistant_tasks::dispatch),
+        )
+        .route(
             "/get_delegation_settings",
             post(handlers::delegation::get_delegation_settings),
         )

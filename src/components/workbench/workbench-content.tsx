@@ -13,6 +13,10 @@ import {
 import { CanvasPage, CanvasPageTitle } from "@/components/canvas/canvas-page"
 import { ForgeChromeActions } from "@/components/forge/forge-chrome-actions"
 import { ForgePage, ForgePageTitle } from "@/components/forge/forge-page"
+import {
+  PersonalAssistantsPage,
+  PersonalAssistantsPageTitle,
+} from "@/components/personal-assistants/personal-assistants-page"
 import { TodosChromeActions } from "@/components/todos/todos-chrome-actions"
 import { TodosPage, TodosPageTitle } from "@/components/todos/todos-page"
 import {
@@ -29,6 +33,7 @@ import {
  */
 const WORKBENCH_ROUTES: Partial<Record<WorkbenchRouteId, ComponentType>> = {
   automations: AutomationsPage,
+  personalAssistants: PersonalAssistantsPage,
   tasks: TodosPage,
   forge: ForgePage,
   tokenUsage: TokenUsagePage,
@@ -40,6 +45,7 @@ const WORKBENCH_ROUTES: Partial<Record<WorkbenchRouteId, ComponentType>> = {
 const WORKBENCH_ROUTE_STRIPS: Partial<Record<WorkbenchRouteId, ComponentType>> =
   {
     automations: AutomationsPageTitle,
+    personalAssistants: PersonalAssistantsPageTitle,
     tasks: TodosPageTitle,
     forge: ForgePageTitle,
     tokenUsage: TokenUsagePageTitle,

@@ -22,6 +22,7 @@ export const NAVIGATION_IDS = [
   "conversations",
   "tasks",
   "automations",
+  "personalAssistants",
 ] as const
 export type NavigationId = (typeof NAVIGATION_IDS)[number]
 const GROUP_MODES = ["recent", "folder"] as const

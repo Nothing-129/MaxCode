@@ -247,6 +247,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 
 | 领域 | 功能 | 来源 | 保护项 |
 | --- | --- | --- | --- |
+| 个人助理 | 工作区导航有独立入口。每个助理保存对话智能体、执行智能体、角色、规则、记忆和执行指令。对话可在助理区续接。用户手动派工后，执行智能体在项目的独立 worktree 中接到原始要求和执行指令，任务关联到助理，由用户审查后决定是否合入。 | Codeg `5acfb353c`、`19bf02f39`，`worktree-2026-12-10` | `workbench.personal-assistants` |
 | 11 月 23 日稳定性与依赖 | Next.js 16.4.6。每个连接同时只发一次定期探活，冷连接只读。关闭终端即清理本地资源，迟到的订阅和进程也会释放。Codex ACP 2.8.0 带 GPT-6.2 模型与 hook 失败原因，提供商不匹配时保留原会话并显示两个提供商。Claude ACP 0.109.0 从历史中恢复已确认的任务计划 | `2b2abab7d`、`1359725db`、`848beb4ef`、`dfd93db02`、`6fb15321b`、`1874fd9e1` | `runtime.selected-upstream-reliability-20261123`、`chat.session-provider-recovery` |
 | 文件夹选择 | 新建会话、实验对话、画布、自动化、任务、待办、技能设置、仓库面板和会话筛选共用圆角下拉菜单。可用的「聊天模式」「聊天」「全部文件夹」或「所有项目」固定在顶部，分隔线下方是无图标的搜索框和可滚动列表。桌面打开时聚焦搜索框。手机或触屏端点搜索框后才弹出键盘。支持按别名、目录名和路径查找，同名项显示路径。当前选择在右侧打勾。实验对话使用灰色文件夹图标，保留 Shift 多选，移除新建会话菜单的快捷键提示和对应操作。 | `worktree-2026-11-24` | `composer.compact-project-picker` |
 | 侧栏文件夹菜单 | 右键和更多按钮共用带左侧操作图标的一级菜单，文字左对齐，保留二级箭头、分隔线和红色移除操作。二级内容溢出时与输入框加号菜单共用主题细滚动条 | `worktree-2026-11-19` | `sidebar.folder-menu-appearance` |
@@ -320,6 +321,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 消息文件链接 | 文件名按容器宽度完整换行，兼容手机；按真实路径、特殊文件名和复合扩展名匹配 VSCode Icons 原生彩色图标，离线资源支持明暗主题，保留紧凑输入框徽标 | `worktree-2026-09-11` | `chat.file-link-presentation` |
 | 消息 | Codex 后续建议标记渲染为按钮，点击追加到当前输入框；只读页面显示标签，代码示例保持原文 | `worktree-2026-09-11` | `chat.codex-followup-controls` |
 | 聊天操作栏 | 左右和底部内边距统一为 8px，右下角的发送和停止按钮到右边、底边的距离相等 | `worktree-2026-12-04` | `chat.desktop-composer-layout` |
+| 会话标题栏 | 桌面会话菜单右侧的空白支持拖动窗口，双击交由系统处理 | `worktree-2026-12-09` | `chat.desktop-composer-layout` |
 | 聊天输入框 | 预测建议用 65% 不透明度的主题灰色在首行显示，长建议用省略号。建议出现或消失时，输入框和工具栏保持原位。实际草稿需要更多行时，输入框随内容增高。桌面和手机统一用随行居中的弯箭头采纳建议。点击灰字聚焦，点采纳按钮将全文填入草稿。 | `worktree-2026-11-20`、`worktree-2026-11-25`、`worktree-2026-11-27`、`worktree-2026-12-08` | `chat.touch-prompt-suggestion`、`chat.composer-suggestion-height`、`chat.composer-typography` |
 | 消息 | 历史回复正文到操作按钮保持连续悬停区域，悬停/键盘聚焦时抬高实际虚拟行层级（悬停优先），按钮不被下一条消息的透明间距遮挡，提示气泡打开时保持操作区可见及层级，保留原消息间距 | `worktree-2026-09-10` | `messages.action-hover-continuity` |
 | 消息 | 消息的新对话操作带入原文草稿并保留项目和智能体，不自动发送；相邻的独立待办操作可另行创建待办 | `worktree-2026-09-10` | `messages.new-chat-from-message` |
@@ -391,6 +393,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 设置 | Pi `max` 思考级别及十种语言标签 | `e1fda1d3` | `settings.pi-maximum-thinking` |
 | 附件 | 单文件上传与拖放上限 100 MiB，HTTP multipart 额外预留开销，图片回填支持一张满额图片 | 当前工作区 | `attachments.hundred-mib-upload` |
 | Android | 多服务器连接、安全令牌存储、健康检查、WebView 引导、OPPO 状态栏安全区和列表细节；本地附件兼容单 URI 与 ClipData 多选返回 | `bddabc51`、当前工作区 | `android.webview-client` |
+| Android 桌面图标 | 普通和圆形自适应图标使用同一份终端图案，四边按比例留白，在不同桌面图标大小下保持可辨认 | `worktree-2026-12-09` | `android.adaptive-launcher-icon` |
 | iOS | 独立 WKWebView 壳：与安卓一致的连接页布局/文案/主题、无原生顶栏工作区、固定竖屏/1倍视口、键盘隐藏后恢复底部安全区、冷启动连接选择、原生多连接、设备专属 Keychain、健康检查、同源 Token 注入、内存会话隔离、键盘安全区和前后台恢复 | `worktree-2026-09-14` | `ios.webview-client` |
 | 品牌 | MaxCode 名称、图标、文档、安装器和个人仓库链接 | `9eaecc27`、`dc86bec0`、`c7a21a24` | `branding.maxcode` |
 | 发布 | 平台白名单、Electron 安装包完整性、服务器签名更新、macOS 签名公证及 MaxCode 产物名 | `dceb62ac` 等发布提交 | `release.signed-multiplatform-artifacts` |

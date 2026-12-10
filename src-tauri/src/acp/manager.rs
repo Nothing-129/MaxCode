@@ -1662,6 +1662,15 @@ impl ConnectionManager {
         // the same status value, so re-writing `InProgress` is a benign no-op
         // on the row (touches `updated_at` only).
         let conversation_id_for_status = state_arc.read().await.conversation_id;
+        let assistant_context = match conversation_id_for_status {
+            Some(cid) => crate::commands::personal_assistant::prompt_context(&db.conn, cid)
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::warn!(conversation_id = cid, %error, "Could not load assistant context");
+                    None
+                }),
+            None => None,
+        };
         if let Some(cid) = conversation_id_for_status {
             conversation_service::update_status(&db.conn, cid, ConversationStatus::InProgress)
                 .await
@@ -1749,6 +1758,11 @@ impl ConnectionManager {
         // for a prompt that never reached the agent, so without this the
         // lifecycle subscriber's PendingReview write also never fires and the
         // row would be stuck until a follow-up `send_prompt_linked` re-flipped it.
+        if let Some(text) = assistant_context {
+            // Attach the working profile to the agent request after building
+            // the user's message echo, title seed, and channel notification.
+            blocks.push(PromptInputBlock::Text { text });
+        }
         match self.send_prompt_inner(conn_id, blocks, user_message).await {
             Ok(()) => {
                 // The prompt reached the agent: surface it to the chat-channel
@@ -5627,6 +5641,64 @@ mod tests {
             [crate::acp::types::UserMessageBlock::Text { text }]
                 if text == "ask [@Antigravity](codeg://agent/antigravity) to review"
         ));
+    }
+
+    #[tokio::test]
+    async fn personal_assistant_context_is_attached_only_to_the_agent_prompt() {
+        use crate::commands::personal_assistant::{create, open_chat, PersonalAssistantDraft};
+        use crate::db::test_helpers;
+
+        let db = test_helpers::fresh_in_memory_db().await;
+        let dir = tempfile::tempdir().unwrap();
+        let profile = create(
+            &db.conn,
+            dir.path(),
+            PersonalAssistantDraft {
+                name: "Triage".into(),
+                brain: AgentType::Codex,
+                worker: AgentType::ClaudeCode,
+                persona: "Explain the reason".into(),
+                rules: "Read the evidence".into(),
+                memory: "Known finding".into(),
+                work_instructions: String::new(),
+            },
+        )
+        .await
+        .unwrap();
+        let profile = open_chat(&db.conn, dir.path(), &profile.id).await.unwrap();
+        let conversation_id = profile.conversation_id.unwrap();
+        let chat = conversation_service::get_by_id(&db.conn, conversation_id)
+            .await
+            .unwrap();
+        let mgr = ConnectionManager::new();
+        let conn_id = "conn-assistant-context";
+        let mut commands = insert_live_connection(&mgr, conn_id, AgentType::Codex, None).await;
+        mgr.send_prompt_linked(
+            &db,
+            conn_id,
+            one_text_block(),
+            Some(chat.folder_id),
+            Some(conversation_id),
+            None,
+        )
+        .await
+        .unwrap();
+
+        let ConnectionCommand::Prompt {
+            blocks,
+            user_message,
+        } = commands.try_recv().unwrap()
+        else {
+            panic!("expected prompt command");
+        };
+        assert!(
+            matches!(blocks.as_slice(), [PromptInputBlock::Text { text: request }, PromptInputBlock::Text { text: profile }]
+            if request == "test prompt" && profile.contains("Known finding") && profile.contains("Read the evidence"))
+        );
+        assert!(
+            matches!(user_message.unwrap().1.as_slice(), [crate::acp::types::UserMessageBlock::Text { text }]
+            if text == "test prompt")
+        );
     }
 
     #[tokio::test]

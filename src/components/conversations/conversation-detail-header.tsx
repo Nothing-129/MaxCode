@@ -311,7 +311,7 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
       <MobileHeaderActionsSlot active={activeTabId === tabId}>
         {conversationMenuItems}
       </MobileHeaderActionsSlot>
-      <div className="absolute inset-x-2 inset-y-0 flex min-w-0 flex-col items-center justify-center md:static md:flex-1 md:flex-row md:justify-start md:gap-1">
+      <div className="absolute inset-x-2 inset-y-0 flex min-w-0 flex-col items-center justify-center md:static md:flex-1 md:flex-row md:justify-start md:gap-1 md:self-stretch">
         {projectName && (
           <>
             <button
@@ -394,6 +394,7 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
             {conversationMenuItems}
           </DropdownMenuContent>
         </DropdownMenu>
+        <div data-drag-region className="hidden flex-1 self-stretch md:block" />
       </div>
 
       <Dialog

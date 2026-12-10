@@ -63,6 +63,16 @@ pub async fn work_task_list_core(
     Ok(infos)
 }
 
+pub(crate) async fn work_task_list_for_assistant_core(
+    db: &AppDatabase,
+    assistant_id: &str,
+) -> Result<Vec<WorkTaskInfo>, DbError> {
+    let mut infos = work_task_service::list_for_assistant(&db.conn, assistant_id).await?;
+    annotate_worktree_missing(db, &mut infos).await?;
+    annotate_agent_type(db, &mut infos).await?;
+    Ok(infos)
+}
+
 pub async fn work_task_get_core(db: &AppDatabase, id: i32) -> Result<WorkTaskInfo, DbError> {
     let mut infos = vec![work_task_service::get(&db.conn, id).await?];
     annotate_worktree_missing(db, &mut infos).await?;
@@ -231,6 +241,34 @@ pub async fn work_task_create_core(
     );
     nudge_pump(info.folder_id);
     Ok(info)
+}
+
+pub(crate) async fn work_task_dispatch_for_assistant_core(
+    emitter: &EventEmitter,
+    db: &AppDatabase,
+    draft: WorkTaskDraft,
+    assistant_id: &str,
+    request_id: Option<&str>,
+) -> Result<WorkTaskInfo, DbError> {
+    let info = work_task_service::dispatch_for_assistant(&db.conn, draft, assistant_id, request_id)
+        .await?;
+    if info.status == WorkTaskStatus::Queued {
+        emit_event(
+            emitter,
+            WORK_TASK_CHANGED_EVENT,
+            WorkTaskChange::Upsert { id: info.id },
+        );
+        nudge_pump(info.folder_id);
+    }
+    Ok(info)
+}
+
+pub(crate) async fn work_task_find_assistant_dispatch_core(
+    db: &AppDatabase,
+    assistant_id: &str,
+    request_id: &str,
+) -> Result<Option<WorkTaskInfo>, DbError> {
+    work_task_service::find_assistant_dispatch(&db.conn, assistant_id, request_id).await
 }
 
 pub async fn work_task_update_core(

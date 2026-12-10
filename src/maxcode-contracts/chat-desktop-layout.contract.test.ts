@@ -74,6 +74,15 @@ describe("MaxCode contract: desktop chat geometry and discoverability", () => {
     )
   })
 
+  it("lets Electron handle window gestures on the blank desktop conversation header", () => {
+    const header = source(
+      "src/components/conversations/conversation-detail-header.tsx"
+    )
+    expect(header).toMatch(
+      /<\/DropdownMenu>\s*<div data-drag-region className="hidden flex-1 self-stretch md:block" \/>/
+    )
+  })
+
   it("keeps navigation visible without requiring hover", () => {
     for (const edge of ["left", "right"]) {
       const chrome = source(`src/components/layout/${edge}-edge-chrome.tsx`)

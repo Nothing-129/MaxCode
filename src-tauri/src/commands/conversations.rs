@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use crate::app_error::AppCommandError;
 use crate::db::entities::conversation;
 use crate::db::entities::folder::FolderKind;
+use crate::db::error::DbError;
 use crate::db::service::{
     agent_setting_service, conversation_service, folder_service, import_service,
 };
@@ -261,9 +262,17 @@ pub(crate) async fn search_conversation_text_core(
             continue;
         };
         // Read the parser directly. Searching must never backfill or rename a session.
-        let Ok(detail) = get_conversation_core(conn, summary.agent_type, external_id).await else {
+        let Ok(mut detail) = get_conversation_core(conn, summary.agent_type, external_id).await
+        else {
             continue;
         };
+        if summary.hide_from_conversation_list
+            && crate::commands::personal_assistant::owns_folder(conn, summary.folder_id)
+                .await
+                .map_err(DbError::from)?
+        {
+            crate::commands::personal_assistant::strip_prompt_context(&mut detail.turns);
+        }
         let snippet = detail
             .turns
             .iter()
@@ -1278,7 +1287,7 @@ pub async fn get_folder_conversation_core(
         mut turns,
         session_stats,
         resolved_ext_id,
-        parsed_title,
+        mut parsed_title,
         parsed_model,
         transcript_watermark,
         source_timestamps,
@@ -1393,6 +1402,16 @@ pub async fn get_folder_conversation_core(
     // SAME conversation; passing the outgoing id as `continues` advances
     // in place instead of splitting a sidebar clone.
     let mut summary = summary;
+    if summary.hide_from_conversation_list
+        && crate::commands::personal_assistant::owns_folder(conn, summary.folder_id)
+            .await
+            .map_err(DbError::from)?
+    {
+        crate::commands::personal_assistant::strip_prompt_context(&mut turns);
+        // Some parsers derive a title before the prompt's profile is removed.
+        // Keep this chat's app-managed assistant title as its display label.
+        parsed_title = None;
+    }
     if let Some(new_ext_id) = resolved_ext_id {
         if matches!(summary.agent_type, AgentType::ClaudeCode) {
             let continues: Vec<String> = summary.external_id.iter().cloned().collect();
@@ -4337,6 +4356,112 @@ mod tests {
             msg.to_lowercase().contains("not found") || msg.to_lowercase().contains("999999"),
             "expected not-found-shaped error, got: {msg}"
         );
+    }
+
+    #[tokio::test]
+    async fn personal_assistant_history_projects_only_the_original_user_input() {
+        use crate::commands::personal_assistant::{
+            create, open_chat, prompt_context, PersonalAssistantDraft,
+        };
+
+        let db = fresh_in_memory_db().await;
+        let data_dir = tempfile::tempdir().unwrap();
+        save_agent_env_json(
+            &db,
+            AgentType::ClaudeCode,
+            &serde_json::json!({ "CLAUDE_CONFIG_DIR": data_dir.path() }).to_string(),
+        )
+        .await;
+        let profile = create(
+            &db.conn,
+            data_dir.path(),
+            PersonalAssistantDraft {
+                name: "Triage".into(),
+                brain: AgentType::ClaudeCode,
+                worker: AgentType::Codex,
+                persona: "Find the cause".into(),
+                rules: "Use verified evidence".into(),
+                memory: "PRIVATE_MEMORY_MARKER".into(),
+                work_instructions: String::new(),
+            },
+        )
+        .await
+        .unwrap();
+        let personal = open_chat(&db.conn, data_dir.path(), &profile.id)
+            .await
+            .unwrap()
+            .conversation_id
+            .unwrap();
+        let context = prompt_context(&db.conn, personal).await.unwrap().unwrap();
+        let ordinary_folder = seed_folder(&db, "/tmp/assistant-history-ordinary").await;
+        let ordinary =
+            create_conversation_core(&db.conn, ordinary_folder, AgentType::ClaudeCode, None)
+                .await
+                .unwrap();
+        let project = data_dir.path().join("projects").join("-assistant-history");
+        std::fs::create_dir_all(&project).unwrap();
+        let merged = format!("First request\n{context}");
+        let user = |id: &str, content: Vec<&str>| {
+            let content: Vec<_> = content
+                .into_iter()
+                .map(|text| serde_json::json!({"type":"text", "text":text}))
+                .collect();
+            serde_json::json!({
+                "type":"user", "timestamp":"2026-12-10T01:00:00.000Z",
+                "uuid":id, "cwd":"/tmp/assistant-history",
+                "message":{"role":"user","content":content},
+            })
+        };
+        let write = |id: &str, lines: &[serde_json::Value]| {
+            let lines: Vec<_> = lines.iter().map(ToString::to_string).collect();
+            std::fs::write(project.join(format!("{id}.jsonl")), lines.join("\n")).unwrap();
+        };
+        let personal_session = "2c29033f-3b2b-4feb-9812-959951c586b3";
+        let ordinary_session = "5ee889aa-2664-4831-b632-758e34b49b6a";
+        write(
+            personal_session,
+            &[
+                user("user-merged", vec![&merged]),
+                user("user-separate", vec!["Second request", &context]),
+            ],
+        );
+        write(ordinary_session, &[user("user-ordinary", vec![&merged])]);
+        conversation_service::bind_external_id(&db.conn, personal, personal_session, &[])
+            .await
+            .unwrap();
+        conversation_service::bind_external_id(&db.conn, ordinary, ordinary_session, &[])
+            .await
+            .unwrap();
+
+        let (detail, title) = get_folder_conversation_core(&db.conn, personal)
+            .await
+            .unwrap();
+        assert!(title.is_none());
+        let texts = |detail: DbConversationDetail| -> Vec<String> {
+            detail
+                .turns
+                .into_iter()
+                .flat_map(|turn| turn.blocks)
+                .filter_map(|block| match block {
+                    ContentBlock::Text { text } => Some(text),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(texts(detail), ["First request", "Second request"]);
+        let (detail, _) = get_folder_conversation_core(&db.conn, ordinary)
+            .await
+            .unwrap();
+        assert_eq!(texts(detail), [merged]);
+        let hits = search_conversation_text_core(
+            &db.conn,
+            vec![personal, ordinary],
+            "PRIVATE_MEMORY_MARKER",
+        )
+        .await
+        .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].0, ordinary);
     }
 
     // ──────────────────────────────────────────────────────────────────────

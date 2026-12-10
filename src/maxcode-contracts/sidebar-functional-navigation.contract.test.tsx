@@ -357,11 +357,11 @@ describe("functional sidebar navigation", () => {
   it("opens the automation list in the sidebar locally and derives task sidebar sections from the active task route", () => {
     const layout = source("src/app/workspace/layout.tsx")
     expect(layout).toMatch(
-      /routeId === "automations"\s*\|\|\s*\(sidebarOpenRequested && routeId !== "tokenUsage"\)/
+      /routeId === "automations"\s*\|\|\s*\(sidebarOpenRequested\s*&&\s*routeId !== "tokenUsage"/
     )
 
-    expect(source("src/components/layout/left-edge-chrome.tsx")).toContain(
-      'if (routeId === "automations" || routeId === "tokenUsage") return null'
+    expect(source("src/components/layout/left-edge-chrome.tsx")).toMatch(
+      /if\s*\(\s*routeId === "automations"\s*\|\|\s*routeId === "tokenUsage"[^)]*\)\s*return null/
     )
     const sidebar = source("src/components/layout/sidebar.tsx")
     expect(sidebar).toContain('routeId === "taskConversation"')

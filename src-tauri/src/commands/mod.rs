@@ -29,6 +29,7 @@ pub mod model_provider;
 
 pub mod office_tools;
 pub mod open_in;
+pub mod personal_assistant;
 pub mod pet;
 pub mod project_boot;
 pub mod question;
