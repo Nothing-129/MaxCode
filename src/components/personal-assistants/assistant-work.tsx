@@ -8,7 +8,7 @@ import {
   useState,
   type FormEvent,
 } from "react"
-import { ArrowUpRight, BriefcaseBusiness, Loader2 } from "lucide-react"
+import { ArrowUpRight, BriefcaseBusiness, Hourglass } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { StatusChip } from "@/components/tasks/task-card"
 import { Button } from "@/components/ui/button"
@@ -186,15 +186,13 @@ export function AssistantWork({ assistantId }: { assistantId: string }) {
           <div className="flex flex-wrap items-center gap-3">
             <Button
               type="submit"
+              aria-busy={submitting}
               disabled={
                 submitting || !project || !title.trim() || !request.trim()
               }
             >
               {submitting && (
-                <Loader2
-                  className="size-4 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
+                <Hourglass className="size-4" aria-hidden="true" />
               )}
               {t("dispatch")}
             </Button>

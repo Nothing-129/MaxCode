@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import {
   Bot,
   BriefcaseBusiness,
-  Loader2,
+  Hourglass,
   MessageSquare,
   Plus,
   Settings2,
@@ -277,14 +277,12 @@ function AssistantWorkspace({
             size="icon-sm"
             onClick={onEdit}
             disabled={editing}
+            aria-busy={editing}
             aria-label={t("editAssistant")}
             title={t("editAssistant")}
           >
             {editing ? (
-              <Loader2
-                className="size-4 animate-spin motion-reduce:animate-none"
-                aria-hidden="true"
-              />
+              <Hourglass className="size-4" aria-hidden="true" />
             ) : (
               <Settings2 className="size-4" aria-hidden="true" />
             )}
@@ -430,13 +428,12 @@ function AssistantChat({
           <p className="text-sm text-muted-foreground">
             {t("chatDescription")}
           </p>
-          <Button disabled={opening} onClick={() => void openConversation()}>
-            {opening && (
-              <Loader2
-                className="size-4 animate-spin motion-reduce:animate-none"
-                aria-hidden="true"
-              />
-            )}
+          <Button
+            disabled={opening}
+            aria-busy={opening}
+            onClick={() => void openConversation()}
+          >
+            {opening && <Hourglass className="size-4" aria-hidden="true" />}
             {t(opening ? "loading" : "openChat")}
           </Button>
           {openError && (
