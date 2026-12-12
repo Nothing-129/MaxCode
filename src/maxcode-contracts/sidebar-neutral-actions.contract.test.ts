@@ -29,8 +29,10 @@ describe("neutral sidebar action backgrounds", () => {
   })
 
   it("uses scoped surfaces with neutral light and dark hover overlays", () => {
-    const code = source("src/components/layout/sidebar.tsx")
-    expect(code).toContain("data-sidebar-actions")
+    const code = source("src/components/layout/sidebar-nav-button.tsx")
+    expect(source("src/components/layout/sidebar.tsx")).toContain(
+      "data-sidebar-actions"
+    )
     expect(code).toContain("bg-sidebar-accent/35")
     expect(code).toContain("hover:bg-black/[0.04] dark:hover:bg-white/[0.06]")
     expect(code).toContain('active && "bg-sidebar-primary/10"')

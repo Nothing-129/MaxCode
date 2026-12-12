@@ -238,8 +238,47 @@ describe("sidebar tools beside search", () => {
       expect(
         screen.getByRole("button", { name: lab.switchToTime })
       ).toBeVisible()
-      expect(screen.getByRole("button", { name: lab.compose })).toBeVisible()
+      expect(
+        screen.getByRole("button", { name: enMessages.Folder.sidebar.newChat })
+      ).toBeVisible()
       expect(header).toContainElement(collapse)
+    }
+  )
+
+  it.each([false, true])(
+    "matches Home's new chat button in Projects and Chats (mobile %s)",
+    (mobile) => {
+      mockState.isMobile = mobile
+      const { newChat, lab } = enMessages.Folder.sidebar
+      let homeStyle: string | undefined
+      for (const view of ["home", "projects", "lab"]) {
+        mockState.sidebarView = view
+        const { unmount } = renderSidebar()
+        const button = screen.getByRole("button", { name: newChat })
+        expect(button).toHaveClass(
+          "h-8",
+          "flex-1",
+          "justify-start",
+          "bg-transparent",
+          "font-semibold",
+          "text-[0.8125rem]"
+        )
+        expect(
+          button.querySelector('[data-sidebar-navigation-icon="compose"]')
+        ).toHaveClass("size-4")
+        if (view === "home") homeStyle = button.className
+        else expect(button.className).toBe(homeStyle)
+        if (view === "lab") {
+          const toggle = screen.getByRole("button", {
+            name: lab.switchToProject,
+          })
+          expect(button.nextElementSibling).toBe(toggle)
+          fireEvent.click(toggle)
+          expect(toggle).toHaveAccessibleName(lab.switchToTime)
+          expect(button).toHaveTextContent(newChat)
+        }
+        unmount()
+      }
     }
   )
 
@@ -255,9 +294,9 @@ describe("sidebar tools beside search", () => {
       expect(container.querySelector("aside input")).toBeNull()
       const search = screen.getByRole("button", { name: "Search" })
       expect(search.closest("[data-sidebar-tools]")).toBeVisible()
-      expect(screen.getByRole("button", { name: l.compose })).toHaveTextContent(
-        l.compose
-      )
+      expect(
+        screen.getByRole("button", { name: enMessages.Folder.sidebar.newChat })
+      ).toHaveTextContent(enMessages.Folder.sidebar.newChat)
       expect(
         screen.getByRole("button", { name: l.switchToProject })
       ).toBeVisible()

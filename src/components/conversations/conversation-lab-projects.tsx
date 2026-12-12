@@ -1,8 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { SquarePen } from "lucide-react"
 import { useTranslations } from "next-intl"
+import { SidebarNavButton } from "@/components/layout/sidebar-nav-button"
 import { FolderMenuContent } from "@/components/shared/folder-select"
 import { Popover, PopoverTrigger } from "@/components/ui/popover"
 import { isImeCompositionKey } from "@/lib/ime-composition"
@@ -17,7 +17,7 @@ export function LabComposeButton({
   composeProjects: FolderDetail[]
   start: (folder?: FolderDetail) => void
 }) {
-  const l = useTranslations("Folder.sidebar.lab")
+  const sidebar = useTranslations("Folder.sidebar")
   const t = useTranslations("Folder.conversationContextBar")
   const [composeOpen, setComposeOpen] = useState(false)
   function compose(f?: FolderDetail) {
@@ -27,15 +27,11 @@ export function LabComposeButton({
   return (
     <Popover open={composeOpen} onOpenChange={setComposeOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="inline-flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground hover:bg-interaction-hover focus-visible:ring-2 focus-visible:ring-ring"
-          title={l("compose")}
-          aria-label={l("compose")}
-        >
-          <SquarePen aria-hidden="true" className="size-4 shrink-0" />
-          <span className="truncate">{l("compose")}</span>
-        </button>
+        <SidebarNavButton
+          icon="compose"
+          variant="ghost"
+          label={sidebar("newChat")}
+        />
       </PopoverTrigger>
       <FolderMenuContent
         folders={composeProjects}

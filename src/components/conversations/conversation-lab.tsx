@@ -74,13 +74,6 @@ function groupByProject(rows: Row[]) {
   return [...projects.values()]
 }
 
-function hasMultipleAgents(...sections: Row[][]) {
-  const first = sections.find((items) => items.length)?.[0].c.agent_type
-  return sections.some((items) =>
-    items.some((row) => row.c.agent_type !== first)
-  )
-}
-
 const shelves = ["running", "snoozed", "finished"] as const
 const shelfAppearance = {
   pinned: {
@@ -129,10 +122,12 @@ function newestFirst(a: Row, b: Row) {
 
 function LabShelf({
   group,
+  mobile = false,
   count,
   onExpandedChange,
   children,
 }: {
+  mobile?: boolean
   group: keyof typeof shelfAppearance
   count: number
   onExpandedChange?: (open: boolean) => void
@@ -165,6 +160,7 @@ function LabShelf({
         <summary
           className={cn(
             "flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current",
+            mobile && group === "pinned" && "min-h-10",
             color
           )}
           onClick={(e) => {
@@ -355,11 +351,6 @@ export function ConversationLab({
       ? finishedCount > 0 || mobile
       : groups[group].length > 0
   )
-  const mixedAgents = hasMultipleAgents(
-    groups.pinned,
-    groups.main,
-    groups.running
-  )
   const [settledLimit, setSettledLimit] = useState(10)
   function afterOpen(opened: unknown) {
     if (!opened) {
@@ -400,7 +391,6 @@ export function ConversationLab({
             projectColor={projectFolder?.color}
             group={group}
             grouped={group === "main" && layout === "project"}
-            mixedAgents={mixedAgents}
             mark={marks.get(labKey(c))}
             now={now}
             selected={selected === c.id}
@@ -469,11 +459,18 @@ export function ConversationLab({
       aria-label={t("navigation.lab")}
       className="flex min-h-0 flex-1 flex-col pb-2"
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 px-2 pb-2">
+      <div
+        data-sidebar-actions
+        className={cn(
+          "flex shrink-0 items-center gap-1.5 ps-1.5 pe-2",
+          mobile ? "pb-2.5" : "pb-2"
+        )}
+      >
         <LabComposeButton composeProjects={composeProjects} start={start} />
+        {/* Center the 40px touch target without stretching the 32px action row. */}
         <button
           type="button"
-          className={labTool}
+          className={cn(labTool, mobile && "-my-1 h-10 w-7.5")}
           aria-label={switchLabel}
           title={switchLabel}
           onClick={() => setLayout(layout === "time" ? "project" : "time")}
@@ -501,7 +498,11 @@ export function ConversationLab({
         <LabScrollArea className="h-full">
           {groups.pinned.length > 0 && (
             <>
-              <LabShelf group="pinned" count={groups.pinned.length}>
+              <LabShelf
+                mobile={mobile}
+                group="pinned"
+                count={groups.pinned.length}
+              >
                 {() => renderRows("pinned")}
               </LabShelf>
               <hr

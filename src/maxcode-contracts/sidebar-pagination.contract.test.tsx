@@ -254,6 +254,32 @@ describe("MaxCode contract: project folder history", () => {
     }
   )
 
+  it("matches the mobile Todo inset and preserves the session marker gutter", () => {
+    const matchMedia = window.matchMedia.bind(window)
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+      Object.assign(matchMedia(query), {
+        matches: query === "(max-width: 767px)",
+      })
+    )
+    try {
+      const { container } = mount("projects")
+      const header = container.querySelector<HTMLElement>(
+        "button[data-folder-id]"
+      )
+      const session = screen
+        .getByText(sessionTitle(3))
+        .closest<HTMLElement>("[data-conv-key]")
+      expect(header?.style.getPropertyValue("--conv-rail-axis")).toBe(
+        "calc(0.875rem + 0 * 1.25rem)"
+      )
+      expect(session?.style.getPropertyValue("--conv-rail-axis")).toBe(
+        "calc(0.375rem + 1 * 1.25rem)"
+      )
+    } finally {
+      media.mockRestore()
+    }
+  })
+
   it("removes project agent icons even on hover and leaves space for pin and disclosure", async () => {
     mount("projects")
     const user = userEvent.setup()

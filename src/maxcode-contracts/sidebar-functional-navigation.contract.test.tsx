@@ -391,18 +391,18 @@ describe("functional sidebar navigation", () => {
     expect(action).not.toContain("routeId")
   })
 
-  it("uses the same responsive new-chat action for conversations and projects", () => {
-    const sidebar = source("src/components/layout/sidebar.tsx")
-    const button = sidebar.slice(
-      sidebar.indexOf("function SidebarNavButton("),
-      sidebar.indexOf("export function Sidebar(")
-    )
-    expect(button).toContain("items-center justify-center gap-1.5")
-    expect(button).toContain("rounded-lg bg-sidebar-accent/35")
-    expect(button).toContain(
+  it("uses the same left-aligned new-chat action in Home, Chats and Projects", () => {
+    for (const path of [
+      "src/components/layout/sidebar.tsx",
+      "src/components/conversations/conversation-lab-projects.tsx",
+    ]) {
+      expect(source(path)).toMatch(
+        /<SidebarNavButton\s+icon="compose"\s+variant="ghost"/
+      )
+    }
+    expect(source("src/components/layout/sidebar-nav-button.tsx")).toContain(
       'variant === "ghost" && "justify-start gap-2.5 bg-transparent px-2.5"'
     )
-    expect(sidebar).not.toContain("subtle={")
   })
 
   it("pages the conversation view in batches of 50 and resets to its own page size", () => {

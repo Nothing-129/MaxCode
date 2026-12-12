@@ -30,7 +30,7 @@ describe("folder group indentation", () => {
       "src/components/conversations/sidebar-conversation-list.tsx"
     )
     expect(list).toMatch(
-      /variant !== "repo" \? \(\s*<SubsessionAncestorRails\s+depth=\{depth\}\s+from=\{depth - 1\}\s+projectRow=\{projectView\}/
+      /variant !== "repo" \? \(\s*<SubsessionAncestorRails\s+depth=\{depth\}\s+from=\{depth - 1\}\s+projectRow=\{alignWithSessions\}/
     )
     expect(list).toContain(
       "(isRootGroup || isWorktree ? 1 : 0) + groupDepth(folderId)"

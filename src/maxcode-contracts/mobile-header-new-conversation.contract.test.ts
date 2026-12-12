@@ -10,7 +10,7 @@ describe("MaxCode contract: mobile header conversation tools", () => {
     expect(bar).not.toMatch(/<header[^>]*\bpx-/)
     expect(bar).toContain("onClick={toggle}")
     expect(bar).toContain(
-      '<DesktopChromeIcon name="sidebar" className="size-6" />'
+      '<DesktopChromeIcon name="sidebar" className="size-5.5" />'
     )
   })
 
@@ -27,7 +27,7 @@ describe("MaxCode contract: mobile header conversation tools", () => {
     expect(titleBar).toContain(
       "{!(isConversations && conversationActions) && ("
     )
-    expect(titleBar).toContain('<Ellipsis className="size-5.5" />')
+    expect(titleBar).toContain('<Ellipsis className="size-5" />')
     expect(titleBar).not.toContain("<Menu ")
     expect(titleBar).toContain("[&_[role=menuitem]]:min-h-11")
   })

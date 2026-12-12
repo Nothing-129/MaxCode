@@ -357,6 +357,7 @@ const FolderHeader = memo(function FolderHeader({
   suppressed = false,
   depth = 0,
   projectView = false,
+  alignWithSessions = false,
   variant = "repo",
   worktreeBranch = null,
   rootBranch = null,
@@ -436,6 +437,7 @@ const FolderHeader = memo(function FolderHeader({
    */
   depth?: number
   projectView?: boolean
+  alignWithSessions?: boolean
   /**
    * Which glyph + label this header renders:
    * - `repo` (default): a top-level repo / plain folder / repo container — the
@@ -535,7 +537,7 @@ const FolderHeader = memo(function FolderHeader({
   }
 
   const titleTint = folderTitleTintVars(themeColor)
-  const axis = conversationRailAxis(depth, projectView)
+  const axis = conversationRailAxis(depth, alignWithSessions)
 
   return (
     <>
@@ -583,7 +585,7 @@ const FolderHeader = memo(function FolderHeader({
                   <SubsessionAncestorRails
                     depth={depth}
                     from={depth - 1}
-                    projectRow={projectView}
+                    projectRow={alignWithSessions}
                   />
                 ) : null}
                 <span
@@ -1733,6 +1735,8 @@ export function SidebarConversationList({
   // Projects has no separate Pinned or Settled section. Home still separates
   // pins and honors its own "Show settled conversations" preference.
   const projectView = view === "projects"
+  // Mobile uses the same 8px inset under the section label as Todos.
+  const alignWithSessions = projectView && !isMobile
   const folderSessions = useMemo(
     () =>
       conversations.filter(
@@ -3520,8 +3524,8 @@ export function SidebarConversationList({
             : undefined
         }
         suppressed={opts.suppressed ?? false}
-        // In Projects each header shares its icon and text columns with its rows.
-        depth={projectView ? depth + 1 : depth}
+        depth={alignWithSessions ? depth + 1 : depth}
+        alignWithSessions={alignWithSessions}
         projectView={projectView}
         variant={variant}
         worktreeBranch={folderEntry?.gitBranch ?? null}

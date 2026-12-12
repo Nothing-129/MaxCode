@@ -17,11 +17,7 @@ describe("sidebar navigation scope", () => {
   })
 
   it("uses 14px labels at default zoom for navigation actions", () => {
-    const sidebar = source("src/components/layout/sidebar.tsx")
-    const navButton = sidebar.slice(
-      sidebar.indexOf("function SidebarNavButton("),
-      sidebar.indexOf("export function Sidebar()")
-    )
+    const navButton = source("src/components/layout/sidebar-nav-button.tsx")
     expect(navButton).toContain(
       "text-[0.875rem] leading-5 text-sidebar-foreground"
     )
@@ -32,8 +28,9 @@ describe("sidebar navigation scope", () => {
     expect(sidebar).toContain(
       'data-sidebar-actions className="flex items-center gap-1"'
     )
-    expect(sidebar).toContain("h-8 min-w-0 flex-1")
-    expect(sidebar).toContain(
+    const button = source("src/components/layout/sidebar-nav-button.tsx")
+    expect(button).toContain("h-8 min-w-0 flex-1")
+    expect(button).toContain(
       "justify-center gap-1.5 rounded-lg bg-sidebar-accent/35"
     )
     expect(sidebar).not.toContain("attentionCount")

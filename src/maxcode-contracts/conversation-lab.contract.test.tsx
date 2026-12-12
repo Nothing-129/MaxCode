@@ -730,7 +730,7 @@ it("offers the compose picker without an add-project toolbar button", async () =
     </NextIntlClientProvider>
   )
   fireEvent.click(
-    screen.getByRole("button", { name: en.Folder.sidebar.lab.compose })
+    screen.getByRole("button", { name: en.Folder.sidebar.newChat })
   )
   const chat = await screen.findByRole("button", { name: /^Chat mode/ })
   const search = screen.getByRole("combobox")
@@ -786,7 +786,7 @@ it("offers open root projects without shortcut hints or shortcut creation", asyn
       </NextIntlClientProvider>
     )
     fireEvent.click(
-      screen.getByRole("button", { name: en.Folder.sidebar.lab.compose })
+      screen.getByRole("button", { name: en.Folder.sidebar.newChat })
     )
     const input = await screen.findByRole("combobox")
     expect(screen.getAllByRole("option")).toEqual([
@@ -1125,7 +1125,32 @@ it("remembers a collapsed pinned section across layouts and remounts", () => {
   const header = () =>
     screen.getByText(en.Folder.sidebar.sectionPinned, { selector: "summary" })
   try {
-    const { unmount } = render(view)
+    const { unmount, rerender } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ConversationLab mobile />
+      </NextIntlClientProvider>
+    )
+    const compose = screen.getByRole("button", {
+      name: en.Folder.sidebar.newChat,
+    })
+    expect(compose).toHaveClass(
+      "h-8",
+      "px-2.5",
+      "gap-2.5",
+      "text-[0.8125rem]",
+      "text-[#404040]"
+    )
+    expect(compose.closest("[data-sidebar-actions]")).toHaveClass("ps-1.5")
+    expect(compose.nextElementSibling).toHaveClass("h-10", "-my-1")
+    expect(header()).toHaveClass(
+      "min-h-10",
+      "px-2",
+      "gap-2",
+      "text-xs",
+      "text-muted-foreground"
+    )
+    rerender(view)
+    expect(header()).not.toHaveClass("min-h-10")
     expect(header()).toHaveTextContent("Pinned2")
     expect(header().closest("details")).toHaveAttribute("open")
     expect(screen.getAllByText(/ pin$/).map((el) => el.textContent)).toEqual([
@@ -1673,7 +1698,7 @@ it("switches only recent rows between title-first time order and collapsible roo
   }
 })
 
-it("reveals a single agent on selection, hover or focus, and shows mixed agents across active sections", () => {
+it("hides agents on mobile and only reveals them on desktop hover or keyboard focus", () => {
   const workspace = useAppWorkspaceStore.getState()
   const row = {
     id: 91,
@@ -1702,16 +1727,24 @@ it("reveals a single agent on selection, hover or focus, and shows mixed agents 
         <ConversationLab />
       </NextIntlClientProvider>
     )
-    const agent = (title: string) =>
-      screen.getByText(title).closest("button")!.querySelector("time")!
-        .nextElementSibling
-    expect(agent("Selected")).toHaveClass("opacity-70")
-    expect(agent("Selected")).not.toHaveClass("invisible")
-    expect(agent("Idle")).toHaveClass(
-      "invisible",
-      "group-hover/row:visible",
-      "group-focus-within/row:visible"
+    const expectHiddenAgent = (title: string) => {
+      const row = screen.getByText(title).closest("button")!
+      const icon = row.querySelector(".opacity-70")
+      expect(icon).toHaveClass(
+        "invisible",
+        "max-md:hidden",
+        "[@media(hover:none)]:hidden",
+        "group-hover/row:visible",
+        "group-has-[:focus-visible]/row:visible"
+      )
+      expect(icon).not.toHaveClass("group-focus-within/row:visible")
+    }
+    expect(screen.getByText("Selected").closest("button")).toHaveAttribute(
+      "aria-current",
+      "page"
     )
+    expectHiddenAgent("Selected")
+    expectHiddenAgent("Idle")
     act(() =>
       workspace.applyConversationUpsert({
         ...other,
@@ -1719,13 +1752,9 @@ it("reveals a single agent on selection, hover or focus, and shows mixed agents 
         lab_settled_at: 0,
       })
     )
-    expect(agent("Idle")).not.toHaveClass("invisible")
-    expect(
-      screen
-        .getByText("Different agent")
-        .closest("button")!
-        .querySelector(".opacity-70")
-    ).not.toHaveClass("invisible")
+    expectHiddenAgent("Selected")
+    expectHiddenAgent("Idle")
+    expectHiddenAgent("Different agent")
   } finally {
     live.selected = null
     act(() => useAppWorkspaceStore.setState(workspace))

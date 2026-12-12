@@ -14,6 +14,7 @@ describe("sidebar header", () => {
     )
     expect(sidebar).toContain("{!compactHeader && (\n          // Leave native")
     expect(sidebar).toContain("{compactHeader ? (")
+    expect(sidebar).not.toContain('isMobile && view === "lab" && "pt-0"')
   })
 
   it("centers the macOS wordmark on the first rail icon in both sidebars", () => {
@@ -32,7 +33,7 @@ describe("sidebar header", () => {
         .split("pt-1.5")
         .pop()
       expect(sidebar).toContain("px-1.5 pt-1.5")
-      expect(brandRow).toContain('className="flex h-11 items-center')
+      expect(brandRow).toMatch(/className="[^"]*flex h-11 items-center/)
       expect(brandRow).toContain(
         '<span className="flex min-w-0 overflow-hidden">'
       )

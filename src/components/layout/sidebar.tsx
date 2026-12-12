@@ -10,11 +10,11 @@ import {
 } from "./desktop-chrome-icon"
 import { ConversationLab } from "@/components/conversations/conversation-lab"
 import { SidebarNavigationOrderControl } from "./sidebar-navigation-order-control"
-import { SidebarNavigationIcon } from "./sidebar-navigation-icon"
+import { SidebarNavButton } from "./sidebar-nav-button"
 import { SidebarFooter } from "./sidebar-footer"
 import { SidebarWordmark } from "./sidebar-wordmark"
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   CheckCheck,
   MessagesSquare,
@@ -88,56 +88,6 @@ import { cn } from "@/lib/utils"
 import { useSidebarNavigation } from "@/contexts/sidebar-navigation-context"
 import { RecentDateFilter } from "./recent-date-filter"
 import { useSearchDialog } from "@/contexts/search-dialog-context"
-
-/** Compact action button shared by the fixed sidebar navigation. */
-function SidebarNavButton({
-  icon,
-  label,
-  onClick,
-  active,
-  trailing,
-  variant = "filled",
-}: {
-  icon: "compose" | "clock" | "tasks"
-  label: string
-  onClick: () => void
-  active?: boolean
-  trailing?: ReactNode
-  variant?: "filled" | "ghost"
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      type="button"
-      onClick={onClick}
-      title={label}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        // Equal-width buttons keep the three actions on a single compact row.
-        "group relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-sidebar-accent/35 px-0.5",
-        "text-[0.875rem] leading-5 text-sidebar-foreground outline-none",
-        "transition-colors duration-150 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]",
-        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-        variant === "ghost" && "justify-start gap-2.5 bg-transparent px-2.5",
-        active && "bg-sidebar-primary/10",
-        icon !== "clock" &&
-          "text-[0.8125rem] font-medium leading-5 tracking-normal text-[#404040] dark:text-sidebar-foreground",
-        icon !== "clock" && "font-semibold"
-      )}
-    >
-      <SidebarNavigationIcon
-        name={icon}
-        className={cn(
-          "size-3.5 shrink-0 text-sidebar-foreground/75",
-          icon !== "clock" && "size-4 text-current [stroke-width:1.75]"
-        )}
-      />
-      <span className="truncate">{label}</span>
-      {trailing}
-    </Button>
-  )
-}
 
 export function Sidebar({
   keepVisible = false,
@@ -548,9 +498,9 @@ export function Sidebar({
       </div>
 
       {/* Fixed action buttons stay above the scrollable conversation list. */}
-      <div className="flex shrink-0 flex-col gap-0.5 px-1.5 pt-1.5">
+      <div className="flex shrink-0 flex-col px-1.5 pt-1.5">
         {!compactHeader && (
-          <div className="flex h-11 items-center justify-between gap-2 px-2 text-base font-semibold text-sidebar-foreground">
+          <div className="mb-0.5 flex h-11 items-center justify-between gap-2 px-2 text-base font-semibold text-sidebar-foreground">
             <span className="flex min-w-0 overflow-hidden">
               <SidebarWordmark />
             </span>
@@ -563,7 +513,7 @@ export function Sidebar({
               <>
                 <SidebarNavButton
                   icon="compose"
-                  variant={isMobile ? "filled" : "ghost"}
+                  variant="ghost"
                   label={t("newChat")}
                   onClick={handleNewConversation}
                 />

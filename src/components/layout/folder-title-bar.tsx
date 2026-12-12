@@ -82,7 +82,7 @@ export function FolderTitleBar() {
         onClick={toggle}
         aria-label={tTitleBar(sidebarOpen ? "hideSidebar" : "showSidebar")}
       >
-        <DesktopChromeIcon name="sidebar" className="size-6" />
+        <DesktopChromeIcon name="sidebar" className="size-5.5" />
       </Button>
       <MobileHeaderTarget hidden={!isConversations} />
       {!isConversations && <div className="min-w-0 flex-1" />}
@@ -99,7 +99,7 @@ export function FolderTitleBar() {
             className="size-12 shrink-0 rounded-full active:bg-foreground/5"
             aria-label={tTitleBar("workspaceTools")}
           >
-            <Ellipsis className="size-5.5" />
+            <Ellipsis className="size-5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent

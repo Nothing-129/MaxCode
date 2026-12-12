@@ -87,21 +87,11 @@ function LabActivityIcon({ className }: { className?: string }) {
   )
 }
 
-function LabAgent({
-  agent,
-  visible,
-}: {
-  agent: DbConversationSummary["agent_type"]
-  visible: boolean
-}) {
+function LabAgent({ agent }: { agent: DbConversationSummary["agent_type"] }) {
   return (
     <AgentIcon
       agentType={agent}
-      className={cn(
-        "size-3.5 opacity-70",
-        !visible &&
-          "invisible group-hover/row:visible group-focus-within/row:visible"
-      )}
+      className="invisible size-3.5 opacity-70 group-hover/row:visible group-has-[:focus-visible]/row:visible max-md:hidden [@media(hover:none)]:hidden"
     />
   )
 }
@@ -111,13 +101,11 @@ export function LabRowMetadata({
   project,
   hasProject,
   now,
-  showAgent,
 }: {
   c: DbConversationSummary
   project: string
   hasProject: boolean
   now?: number
-  showAgent: boolean
 }) {
   const format = useFormatter()
   const updated = Date.parse(c.updated_at)
@@ -138,7 +126,7 @@ export function LabRowMetadata({
           {time}
         </time>
       )}
-      <LabAgent agent={c.agent_type} visible={showAgent} />
+      <LabAgent agent={c.agent_type} />
     </span>
   )
 }
@@ -159,7 +147,6 @@ export function LabRow({
   projectColor,
   group,
   grouped = false,
-  mixedAgents = false,
   mark,
   now,
   selected,
@@ -177,7 +164,6 @@ export function LabRow({
   projectColor?: string
   group: LabGroup
   grouped?: boolean
-  mixedAgents?: boolean
   mark?: LabMark
   now: number
   selected: boolean
@@ -241,7 +227,6 @@ export function LabRow({
     : (signal?.startedAt ?? started)
   const hasTimer = isWorking && start != null && Number.isFinite(start)
   const shelfNamesStatus = group === "running" && status === "working"
-  const showAgent = mixedAgents || selected
   async function rename() {
     if (!name.trim() || saving) return
     setSaving(true)
@@ -330,9 +315,7 @@ export function LabRow({
                       >
                         {title}
                       </span>
-                      {grouped && (
-                        <LabAgent agent={c.agent_type} visible={showAgent} />
-                      )}
+                      {grouped && <LabAgent agent={c.agent_type} />}
                     </span>
                     {hasDraft && (
                       <SquarePen
@@ -392,7 +375,6 @@ export function LabRow({
                           ? undefined
                           : now
                       }
-                      showAgent={showAgent}
                     />
                   )}
                 </>

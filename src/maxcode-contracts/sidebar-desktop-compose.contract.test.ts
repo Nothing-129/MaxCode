@@ -3,7 +3,7 @@ import { source } from "./contract-source"
 
 describe("desktop sidebar compose action", () => {
   it("keeps the shared 13px typography with a slightly stronger compose action", () => {
-    expect(source("src/components/layout/sidebar.tsx")).toContain(
+    expect(source("src/components/layout/sidebar-nav-button.tsx")).toContain(
       "text-[0.8125rem] font-medium leading-5 tracking-normal text-[#404040] dark:text-sidebar-foreground"
     )
   })
@@ -16,7 +16,7 @@ describe("desktop sidebar compose action", () => {
     expect(row).toContain('label={t("navigation.todoBoard")}')
   })
   it("gives compose and todo board equally stronger text and original icons", () => {
-    const sidebar = source("src/components/layout/sidebar.tsx")
+    const sidebar = source("src/components/layout/sidebar-nav-button.tsx")
     expect(sidebar).toContain('icon !== "clock" && "font-semibold"')
     expect(sidebar).toContain(
       'icon !== "clock" && "size-4 text-current [stroke-width:1.75]"'
@@ -24,11 +24,10 @@ describe("desktop sidebar compose action", () => {
     expect(sidebar).toContain("<SidebarNavigationIcon")
   })
   it("renders compose and task board as left-aligned text actions on desktop", () => {
-    const sidebar = source("src/components/layout/sidebar.tsx")
-    expect(sidebar).toMatch(
-      /icon="compose"\s+variant=\{isMobile \? "filled" : "ghost"\}/
-    )
-    expect(sidebar).toMatch(
+    const sidebar = source("src/components/layout/sidebar-nav-button.tsx")
+    const actions = source("src/components/layout/sidebar.tsx")
+    expect(actions).toMatch(/icon="compose"\s+variant="ghost"/)
+    expect(actions).toMatch(
       /icon="tasks"\s+variant=\{isMobile \? "filled" : "ghost"\}/
     )
     expect(sidebar.replace(/\s+/g, " ")).toContain(
@@ -37,7 +36,7 @@ describe("desktop sidebar compose action", () => {
     expect(sidebar).not.toContain("conversationSurface")
   })
   it("retains hover feedback and keyboard focus without a persistent gray fill", () => {
-    const sidebar = source("src/components/layout/sidebar.tsx")
+    const sidebar = source("src/components/layout/sidebar-nav-button.tsx")
     expect(sidebar).toContain(
       "hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
     )
