@@ -1,7 +1,7 @@
 /// <reference lib="es2022.intl" />
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
 
@@ -9,67 +9,63 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
 export function useAdaptiveStreamingText(text: string, enabled: boolean) {
   const [displayed, setDisplayed] = useState(text)
   const visible = useRef(text)
+  const frame = useRef<number | null>(null)
   const timing = useRef({ previous: 0, credit: 0, sincePaint: 0 })
 
-  useEffect(() => {
-    let frame = 0
+  const flush = useEffectEvent(() => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current)
+    frame.current = null
+    visible.current = text
+    setDisplayed(text)
+  })
+
+  // Read the latest target on each frame. A newer delta must not cancel or
+  // postpone the frame already scheduled for the previous one.
+  const tick = useEffectEvent((now: number) => {
     const clock = timing.current
-    if (!clock.previous) clock.previous = performance.now()
-
-    const flush = () => {
-      visible.current = text
-      clock.previous = 0
-      clock.credit = 0
+    const delta = Math.max(0, Math.min(64, now - clock.previous))
+    clock.previous = now
+    clock.sincePaint += delta
+    const offset = visible.current.length
+    const pending = text.length - offset
+    // A small delta reads like typing; a burst catches up in roughly a second.
+    clock.credit += (delta / 1000) * Math.max(36, pending / 0.18)
+    if (clock.sincePaint >= 32 && clock.credit >= 1) {
+      let end = offset
+      for (const { index, segment } of graphemes.segment(text.slice(offset))) {
+        end = offset + index + segment.length
+        clock.credit -= 1
+        if (clock.credit < 1) break
+      }
+      visible.current = text.slice(0, end)
       clock.sincePaint = 0
-      setDisplayed(text)
+      setDisplayed(visible.current)
     }
-    if (!enabled || !text.startsWith(visible.current) || document.hidden) {
-      flush()
-      return
-    }
+    return visible.current.length < text.length
+  })
 
-    const tick = (now: number) => {
-      const delta = Math.min(64, now - clock.previous)
-      clock.previous = now
-      clock.sincePaint += delta
-      const pending = text.length - visible.current.length
-      // A small delta reads like typing; a burst catches up in roughly a second,
-      // rather than growing an unbounded fixed-speed queue. Paint at most 30fps.
-      clock.credit += (delta / 1000) * Math.max(36, pending / 0.18)
-      if (clock.sincePaint >= 32 && clock.credit >= 1) {
-        let added = ""
-        let count = 0
-        for (const { segment } of graphemes.segment(
-          text.slice(visible.current.length)
-        )) {
-          if (count >= Math.floor(clock.credit)) break
-          added += segment
-          count += 1
-        }
-        visible.current += added
-        clock.credit -= count
-        clock.sincePaint = 0
-        setDisplayed(visible.current)
-      }
-      if (visible.current.length < text.length) {
-        frame = requestAnimationFrame(tick)
-      } else {
-        clock.previous = 0
-        clock.credit = 0
-        clock.sincePaint = 0
-      }
-    }
-
-    const onVisibility = () => {
-      // RAF pauses in background tabs: do not replay a stale queue on return.
-      cancelAnimationFrame(frame)
-      flush()
-    }
+  useEffect(() => {
+    if (!enabled) return
+    // RAF pauses in background tabs: do not replay a stale queue on return.
+    const onVisibility = () => flush()
     document.addEventListener("visibilitychange", onVisibility)
-    if (visible.current !== text) frame = requestAnimationFrame(tick)
     return () => {
-      cancelAnimationFrame(frame)
       document.removeEventListener("visibilitychange", onVisibility)
+      if (frame.current !== null) cancelAnimationFrame(frame.current)
+      frame.current = null
+    }
+  }, [enabled])
+
+  useEffect(() => {
+    if (!enabled || document.hidden || !text.startsWith(visible.current)) {
+      flush()
+    } else if (visible.current === text) {
+      if (frame.current !== null) flush()
+    } else if (frame.current === null) {
+      timing.current = { previous: performance.now(), credit: 0, sincePaint: 0 }
+      frame.current = requestAnimationFrame(function nextFrame(now) {
+        frame.current = tick(now) ? requestAnimationFrame(nextFrame) : null
+      })
     }
   }, [text, enabled])
 

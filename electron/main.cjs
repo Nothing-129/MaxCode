@@ -273,6 +273,19 @@ function installBridge() {
 }
 
 function installSessionSecurity() {
+  // These immutable chunks are served over our private loopback connection.
+  // Avoid compressing and immediately decompressing the workspace bundle.
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ["http://127.0.0.1/_next/static/*"] },
+    (details, callback) => {
+      if (!details.url.startsWith(backend.backendUrl + "/_next/static/")) {
+        callback({})
+        return
+      }
+      details.requestHeaders["Accept-Encoding"] = "identity"
+      callback({ requestHeaders: details.requestHeaders })
+    }
+  )
   const trustedContents = (contents) =>
     Boolean(contents && windows.has(BrowserWindow.fromWebContents(contents)))
   const permissions = new Set([
@@ -401,15 +414,20 @@ function configureWindow(window) {
   })
 }
 
-async function createWindow() {
-  const window = new BrowserWindow({
+function prepareWindow() {
+  return new BrowserWindow({
     ...windowOptions(true),
     ...windowState.options(),
   })
+}
+
+async function createWindow(window = prepareWindow()) {
   mainWindow = window
   windowState.track(window)
   configureWindow(window)
-  await window.loadURL(backend.backendUrl)
+  // The desktop session is authenticated by the native bridge. Avoid booting
+  // the web login page and mounting the application a second time.
+  await window.loadURL(backend.backendUrl + "/workspace")
   return window
 }
 
@@ -464,6 +482,115 @@ function fatalError(error) {
     dialog.showErrorBox("MaxCode could not continue", message)
     app.quit()
   }
+}
+
+function installUpdater() {
+  const { autoUpdater } = require("electron-updater")
+  const { createDesktopUpdater } = require("./updater.cjs")
+  let recoveringUpdate = false
+  desktopUpdater = createDesktopUpdater({
+    updater: autoUpdater,
+    version: app.getVersion(),
+    enabled:
+      app.isPackaged &&
+      !smokeTest &&
+      (process.platform === "darwin"
+        ? require("./package.json").desktopUpdates === true &&
+          require("./update-signature.cjs").supportsMacUpdates(
+            path.resolve(process.execPath, "../../..")
+          )
+        : process.platform === "win32" || Boolean(process.env.APPIMAGE)),
+    emit: (state) => {
+      for (const window of windows) {
+        if (
+          !window.isDestroyed() &&
+          isTrustedAppUrl(window.webContents.getURL(), backend.backendUrl)
+        ) {
+          window.webContents.send("maxcode:update-state", state)
+        }
+      }
+    },
+    beforeInstall: shutdown,
+    log: desktopLog,
+    onInstallError: (error) => {
+      if (!quitting || recoveringUpdate) return
+      recoveringUpdate = true
+      dialog.showErrorBox(
+        "MaxCode update failed",
+        String(error.message || error)
+      )
+      app.relaunch()
+      app.exit(1)
+    },
+  })
+}
+
+async function startDesktop() {
+  const root = path.resolve(__dirname, "..")
+  const executable =
+    (!app.isPackaged && process.env.CODEG_ELECTRON_BACKEND_PATH) ||
+    path.join(
+      app.isPackaged
+        ? path.join(process.resourcesPath, "backend")
+        : path.join(root, "src-tauri", "target", "debug"),
+      process.platform === "win32" ? "codeg-server.exe" : "codeg-server"
+    )
+  const staticDir = app.isPackaged
+    ? path.join(process.resourcesPath, "web")
+    : process.env.CODEG_ELECTRON_STATIC_DIR || path.join(root, "out")
+  const dataDir = smokeDir ? path.join(smokeDir, "data") : legacyDataDir(app)
+  try {
+    preferences = sanitizeStorage(
+      JSON.parse(fs.readFileSync(preferencesFile, "utf8"))
+    )
+  } catch {
+    preferences = {}
+  }
+  const launched = Promise.withResolvers()
+  backendStartup = startBackend({
+    onSpawn: launched.resolve,
+    executable: path.resolve(executable),
+    staticDir: path.resolve(staticDir),
+    dataDir,
+    codegHome: smokeDir ? dataDir : undefined,
+    signal: startupAbort.signal,
+    onExit: (error) => {
+      desktopLog("backend-unexpected-exit", { message: error.message })
+      if (!starting && !quitting) fatalError(error)
+    },
+  })
+  // Let the server initialize while Electron builds the hidden native
+  // window. Navigation still requires the healthy backend and all guards.
+  const [prepared, runningBackend] = await Promise.all([
+    Promise.all([app.whenReady(), launched.promise]).then(() =>
+      quitting ? null : prepareWindow()
+    ),
+    backendStartup,
+  ])
+  backend = runningBackend
+  starting = false
+  if (quitting) {
+    await backend.stop()
+    return
+  }
+  installBridge()
+  installSessionSecurity()
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === "darwin" ? [{ role: "appMenu" }] : []),
+      { role: "fileMenu" },
+      { role: "editMenu" },
+      { role: "viewMenu" },
+      { role: "windowMenu" },
+    ])
+  )
+  // Start navigation before loading the updater. Both are ready before
+  // the first renderer can make an IPC request.
+  const [window] = await Promise.all([
+    createWindow(prepared),
+    Promise.resolve().then(installUpdater),
+  ])
+  if (smokeTest) await runSmoke(window)
 }
 
 async function runSmoke(window) {
@@ -616,99 +743,7 @@ if (!app.requestSingleInstanceLock()) {
       app.quit()
     })
   }
-  app
-    .whenReady()
-    .then(async () => {
-      const root = path.resolve(__dirname, "..")
-      const executable =
-        (!app.isPackaged && process.env.CODEG_ELECTRON_BACKEND_PATH) ||
-        path.join(
-          app.isPackaged
-            ? path.join(process.resourcesPath, "backend")
-            : path.join(root, "src-tauri", "target", "debug"),
-          process.platform === "win32" ? "codeg-server.exe" : "codeg-server"
-        )
-      const staticDir = app.isPackaged
-        ? path.join(process.resourcesPath, "web")
-        : process.env.CODEG_ELECTRON_STATIC_DIR || path.join(root, "out")
-      const dataDir = smokeDir
-        ? path.join(smokeDir, "data")
-        : legacyDataDir(app)
-      try {
-        preferences = sanitizeStorage(
-          JSON.parse(fs.readFileSync(preferencesFile, "utf8"))
-        )
-      } catch {
-        preferences = {}
-      }
-      backendStartup = startBackend({
-        executable: path.resolve(executable),
-        staticDir: path.resolve(staticDir),
-        dataDir,
-        codegHome: smokeDir ? dataDir : undefined,
-        signal: startupAbort.signal,
-        onExit: (error) => {
-          desktopLog("backend-unexpected-exit", { message: error.message })
-          if (!starting && !quitting) fatalError(error)
-        },
-      })
-      backend = await backendStartup
-      starting = false
-      if (quitting) {
-        await backend.stop()
-        return
-      }
-      const { autoUpdater } = require("electron-updater")
-      const { createDesktopUpdater } = require("./updater.cjs")
-      let recoveringUpdate = false
-      desktopUpdater = createDesktopUpdater({
-        updater: autoUpdater,
-        version: app.getVersion(),
-        enabled:
-          app.isPackaged &&
-          !smokeTest &&
-          (process.platform === "darwin"
-            ? require("./package.json").desktopUpdates === true &&
-              require("./update-signature.cjs").supportsMacUpdates(
-                path.resolve(process.execPath, "../../..")
-              )
-            : process.platform === "win32" || Boolean(process.env.APPIMAGE)),
-        emit: (state) => {
-          for (const window of windows) {
-            if (
-              !window.isDestroyed() &&
-              isTrustedAppUrl(window.webContents.getURL(), backend.backendUrl)
-            ) {
-              window.webContents.send("maxcode:update-state", state)
-            }
-          }
-        },
-        beforeInstall: shutdown,
-        log: desktopLog,
-        onInstallError: (error) => {
-          if (!quitting || recoveringUpdate) return
-          recoveringUpdate = true
-          dialog.showErrorBox(
-            "MaxCode update failed",
-            String(error.message || error)
-          )
-          app.relaunch()
-          app.exit(1)
-        },
-      })
-      installBridge()
-      installSessionSecurity()
-      Menu.setApplicationMenu(
-        Menu.buildFromTemplate([
-          ...(process.platform === "darwin" ? [{ role: "appMenu" }] : []),
-          { role: "fileMenu" },
-          { role: "editMenu" },
-          { role: "viewMenu" },
-          { role: "windowMenu" },
-        ])
-      )
-      const window = await createWindow()
-      if (smokeTest) await runSmoke(window)
-    })
-    .catch(fatalError)
+  // No windows or session APIs before Electron is ready. The local server
+  // and login-shell PATH probe can start as soon as we own the instance lock.
+  startDesktop().catch(fatalError)
 }

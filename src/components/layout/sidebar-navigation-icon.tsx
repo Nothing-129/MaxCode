@@ -1,11 +1,4 @@
-import {
-  Bot,
-  FolderClosed,
-  House,
-  ListTodo,
-  MessageSquareText,
-  MessagesSquare,
-} from "lucide-react"
+import { FolderClosed, House, ListTodo, MessageSquareText } from "lucide-react"
 import type { SVGProps } from "react"
 import type { NavigationId } from "@/contexts/sidebar-navigation-context"
 
@@ -14,8 +7,6 @@ const railOutlineIcons = {
   home: House,
   projects: FolderClosed,
   tasks: ListTodo,
-  conversations: MessagesSquare,
-  personalAssistants: Bot,
 }
 
 const railSolidPaths: Partial<Record<NavigationId, string>> = {
@@ -27,9 +18,13 @@ const railSolidPaths: Partial<Record<NavigationId, string>> = {
     "M4 3h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM13 3.75h8a1.25 1.25 0 0 1 0 2.5h-8a1.25 1.25 0 0 1 0-2.5ZM13 10.75h8a1.25 1.25 0 0 1 0 2.5h-8a1.25 1.25 0 0 1 0-2.5ZM13 17.75h8a1.25 1.25 0 0 1 0 2.5h-8a1.25 1.25 0 0 1 0-2.5ZM9.884 14.116a1.25 1.25 0 0 1 0 1.768l-4 4a1.25 1.25 0 0 1-1.768 0l-2-2a1.25 1.25 0 0 1 1.768-1.768L5 17.232l3.116-3.116a1.25 1.25 0 0 1 1.768 0Z",
   automations:
     "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 5.125c-.483 0-.875.392-.875.875v5.638l-2.744 2.743a.875.875 0 0 0 1.238 1.238l3-3A.875.875 0 0 0 12.875 12V6A.875.875 0 0 0 12 5.125Z",
-  personalAssistants:
-    "M12 2a.875.875 0 0 1 .875.875V6h5.25A2.875 2.875 0 0 1 21 8.875v8.25A2.875 2.875 0 0 1 18.125 20H5.875A2.875 2.875 0 0 1 3 17.125v-8.25A2.875 2.875 0 0 1 5.875 6h5.25V3.75H9a.875.875 0 0 1 0-1.75ZM9 11.25a.875.875 0 0 0-.875.875v1.75a.875.875 0 0 0 1.75 0v-1.75A.875.875 0 0 0 9 11.25Zm6 0a.875.875 0 0 0-.875.875v1.75a.875.875 0 0 0 1.75 0v-1.75a.875.875 0 0 0-.875-.875ZM1.75 11a.875.875 0 0 0-1.75 0v4a.875.875 0 0 0 1.75 0ZM24 11a.875.875 0 0 0-1.75 0v4a.875.875 0 0 0 1.75 0Z",
 }
+
+// Keep the antenna, face and eyes aligned when the robot fills in.
+const robotFace =
+  "M6 6h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Z"
+const robotEyeCutouts =
+  "M8 12a1 1 0 0 1 2 0v3a1 1 0 0 1-2 0ZM14 12a1 1 0 0 1 2 0v3a1 1 0 0 1-2 0Z"
 
 export function SidebarRailIcon({
   name,
@@ -38,7 +33,7 @@ export function SidebarRailIcon({
   name: NavigationId
   selected: boolean
 }) {
-  if (!selected && name !== "automations") {
+  if (!selected && name !== "automations" && name !== "personalAssistants") {
     const Icon = railOutlineIcons[name]
     return <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
   }
@@ -55,13 +50,21 @@ export function SidebarRailIcon({
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {selected && railSolidPaths[name] ? (
-        <path fillRule="evenodd" d={railSolidPaths[name]} />
-      ) : name === "conversations" ? (
+      {name === "personalAssistants" ? (
         <>
-          <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-          <path d="M17.75 9H20a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-3.25h6A3.75 3.75 0 0 0 17.75 10V9Z" />
+          <path
+            stroke="currentColor"
+            fill="none"
+            d="M8 2h4v4 M1 13.5h2 M21 13.5h2"
+          />
+          <path
+            fillRule="evenodd"
+            d={selected ? robotFace + robotEyeCutouts : robotFace}
+          />
+          {!selected && <path d="M9 12v3 M15 12v3" />}
         </>
+      ) : selected && railSolidPaths[name] ? (
+        <path fillRule="evenodd" d={railSolidPaths[name]} />
       ) : (
         <>
           <circle cx="12" cy="12" r="10" />

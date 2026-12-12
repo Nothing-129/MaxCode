@@ -92,12 +92,15 @@ const StickThroughViewportResize = ({
       if (!entry) return
       if (frame !== undefined) cancelAnimationFrame(frame)
       const { height } = entry.contentRect
-      const target = state.calculatedTargetScrollTop
-      const previousTarget =
-        previousHeight === undefined
-          ? initialTarget
-          : target - (height - previousHeight)
+      const change =
+        previousHeight === undefined ? null : height - previousHeight
       previousHeight = height
+      // The library already starts (and retargets) the live spring on
+      // growth. Starting a second spring here during its handoff creates
+      // competing frame loops. Only a shrinking virtual row needs a rescue.
+      if ((sending || streaming) && (change == null || change >= 0)) return
+      const target = state.calculatedTargetScrollTop
+      const previousTarget = change == null ? initialTarget : target - change
       if (!state.isAtBottom) return
       if (!sending && !streaming) {
         // The library follows within a near-bottom threshold. Idle row
@@ -111,10 +114,16 @@ const StickThroughViewportResize = ({
         frame = undefined
         if (!state.isAtBottom) return
         if (sending || streaming) {
+          if (
+            state.animation ||
+            state.scrollTop >= state.calculatedTargetScrollTop
+          )
+            return
           void scrollToBottom({
             animation: sending
               ? SEND_SCROLL_ANIMATION
               : STREAM_SCROLL_ANIMATION,
+            wait: true,
             preserveScrollPosition: true,
           })
         } else {
@@ -169,7 +178,11 @@ const StickThroughViewportResize = ({
         return
       }
 
-      void scrollToBottom({ animation, preserveScrollPosition: true })
+      void scrollToBottom({
+        animation,
+        wait: true,
+        preserveScrollPosition: true,
+      })
     })
 
     observer.observe(viewport)
@@ -271,6 +284,7 @@ export const MessageThread = ({
   return (
     <StickToBottom
       className={cn("relative flex-1 overflow-y-hidden", className)}
+      data-message-thread=""
       initial="instant"
       resize={
         sending

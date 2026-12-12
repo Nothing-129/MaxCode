@@ -19,7 +19,13 @@ vi.mock("@/lib/api", async (original) => ({
 
 // JSDOM does not measure a viewport for the virtualizer.
 vi.mock("virtua", () => ({
-  Virtualizer: ({ children }: { children: ReactNode }) => children,
+  Virtualizer: ({
+    children,
+    data,
+  }: {
+    children: (item: unknown, index: number) => ReactNode
+    data: unknown[]
+  }) => data.map(children),
 }))
 
 vi.mock("@/hooks/use-open-file-target", () => ({

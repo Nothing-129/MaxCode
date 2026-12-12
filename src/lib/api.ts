@@ -2046,6 +2046,26 @@ export async function listAllConversations(params?: {
   })
 }
 
+export interface SettledPage {
+  total: number
+  items: DbConversationSummary[]
+}
+
+export function listSettledPage(params: {
+  offset: number
+  limit: number
+  start: number | null
+  end: number | null
+}): Promise<SettledPage> {
+  return getTransport().call("list_settled_page", params)
+}
+
+export function listConversationAgents(
+  folderId: number | null
+): Promise<AgentType[]> {
+  return getTransport().call("list_conversation_agents", { folderId })
+}
+
 export async function listChildConversations(
   parentConversationId: number
 ): Promise<DbConversationSummary[]> {

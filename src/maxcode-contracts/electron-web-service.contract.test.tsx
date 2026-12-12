@@ -16,6 +16,10 @@ vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }))
 vi.mock("@/components/layout/app-title-bar", () => ({
   AppTitleBar: () => null,
 }))
+// The navigation shell also renders About, which starts the desktop updater.
+vi.mock("@/components/settings/settings-about", () => ({
+  SettingsAbout: () => null,
+}))
 vi.mock("@/components/ui/app-toaster", () => ({ AppToaster: () => null }))
 afterEach(cleanup)
 

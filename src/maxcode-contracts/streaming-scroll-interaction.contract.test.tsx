@@ -83,6 +83,39 @@ afterEach(() => {
 })
 
 describe("VirtualizedMessageThread while it scrolls", () => {
+  it("renders only visible history and reuses unchanged rows on a live update", async () => {
+    const rows = Array.from({ length: 10000 }, (_, i) => `m${i}`)
+    const renderItem = vi.fn((item: string) => <p>{item}</p>)
+    const thread = (items: string[]) => (
+      <VirtualizedMessageThread
+        items={items}
+        getItemKey={(item) => item}
+        renderItem={renderItem}
+        itemSize={100}
+        bufferSize={200}
+      />
+    )
+    const { rerender } = render(thread(rows))
+    await act(async () => {})
+    act(() => lay(500, 100))
+    expect(screen.getByText("m0")).toBeVisible()
+    expect(renderItem.mock.calls.length).toBeLessThan(30)
+    renderItem.mockClear()
+    rerender(thread([...rows.slice(0, -1), "new text"]))
+    expect(renderItem).not.toHaveBeenCalled()
+    rerender(thread(["edited", ...rows.slice(1)]))
+    expect(screen.getByText("edited")).toBeVisible()
+    expect(renderItem).toHaveBeenCalledTimes(1)
+    rerender(thread(["edited", "reply"]))
+    expect(
+      screen.getByText("reply").closest("[data-thread-tail]")
+    ).toHaveAttribute("data-thread-tail", "true")
+    rerender(thread(["edited", "reply", "next"]))
+    expect(
+      screen.getByText("reply").closest("[data-thread-tail]")
+    ).toHaveAttribute("data-thread-tail", "false")
+  })
+
   it("leaves pointer events alone on everything it has drawn", async () => {
     render(
       <VirtualizedMessageThread

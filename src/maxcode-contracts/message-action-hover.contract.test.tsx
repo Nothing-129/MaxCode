@@ -11,18 +11,19 @@ vi.mock("use-stick-to-bottom", () => ({
 vi.mock("@/components/ai-elements/message-thread", () => ({
   MessageThreadContent: ({ children }: { children: ReactNode }) => children,
 }))
-vi.mock("virtua", async () => {
-  const { Children } = await import("react")
+vi.mock("virtua", () => {
   return {
     Virtualizer: ({
       children,
+      data,
       item: Item = "div",
     }: {
-      children: ReactNode
+      children: (item: unknown, index: number) => ReactNode
+      data: unknown[]
       item?: ElementType
     }) => (
       <div data-testid="virtualizer">
-        {Children.toArray(children).map((child, index) => (
+        {data.map((row, index) => (
           // Model the extra wrapper Virtua owns, including its stacking context
           // and measurement ref. Raising a descendant does NOT raise this box.
           <Item
@@ -35,7 +36,7 @@ vi.mock("virtua", async () => {
               width: "100%",
             }}
           >
-            {child}
+            {children(row, index)}
           </Item>
         ))}
       </div>

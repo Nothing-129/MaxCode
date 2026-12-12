@@ -135,6 +135,36 @@ function ThreadContainer({
   )
 }
 
+// Virtua requests visible rows again as the viewport moves. Reuse their
+// contents while the projected item, its position and the renderer are stable.
+function ThreadRowImpl<T>({
+  item,
+  index,
+  tail,
+  style,
+  className,
+  renderItem,
+}: Pick<VirtualizedMessageThreadProps<T>, "renderItem" | "className"> & {
+  item: T
+  index: number
+  tail: boolean
+  style: CSSProperties
+}) {
+  return (
+    <div style={style}>
+      <div
+        data-thread-tail={tail}
+        data-thread-index={index}
+        className={cn("mx-auto maxcode-chat-column px-4 group/turn", className)}
+      >
+        {renderItem(item, index)}
+      </div>
+    </div>
+  )
+}
+
+const ThreadRow = memo(ThreadRowImpl) as typeof ThreadRowImpl
+
 function VirtualizedMessageThreadImpl<T>({
   items,
   onVisibleIndexChange,
@@ -222,33 +252,25 @@ function VirtualizedMessageThreadImpl<T>({
   // jumping. The stored flag persists only across renders with an identical
   // signal (subsequent renders reuse the same children or replace them via a
   // signal-less update, where shift must read false again once items move).
+  // Only a real prepend needs an identity check. Remembering every array
+  // would force a second render for each streaming delta.
   const [prependMark, setPrependMark] = useState<{
     scope: string | number | undefined
     epoch: number
-    items: T[]
-    shift: boolean
-  }>({ scope: prependScopeKey, epoch: prependEpoch, items, shift: false })
+    shiftedItems: T[] | null
+  }>({ scope: prependScopeKey, epoch: prependEpoch, shiftedItems: null })
   if (
-    prependMark.items !== items ||
+    (prependMark.shiftedItems !== null && prependMark.shiftedItems !== items) ||
     prependMark.epoch !== prependEpoch ||
     prependMark.scope !== prependScopeKey
   ) {
+    const next = { scope: prependScopeKey, epoch: prependEpoch }
     setPrependMark({
-      scope: prependScopeKey,
-      epoch: prependEpoch,
-      items,
-      shift: shouldShiftForPrepend(
-        { scope: prependMark.scope, epoch: prependMark.epoch },
-        { scope: prependScopeKey, epoch: prependEpoch }
-      ),
+      ...next,
+      shiftedItems: shouldShiftForPrepend(prependMark, next) ? items : null,
     })
   }
-  const shift =
-    prependMark.items === items &&
-    prependMark.epoch === prependEpoch &&
-    prependMark.scope === prependScopeKey
-      ? prependMark.shift
-      : false
+  const shift = prependMark.shiftedItems === items
 
   // Near-top trigger, armed only on the downward CROSSING of the threshold —
   // see LOAD_OLDER_THRESHOLD_PX. Prop values are mirrored into a ref
@@ -335,6 +357,13 @@ function VirtualizedMessageThreadImpl<T>({
     return styles.middle
   }
 
+  // Let virtua request only visible rows and overscan. In particular, avoid
+  // creating thousands of React elements for each update to the last reply.
+  const rows = useMemo(
+    () => (hasOlder ? [null, ...items] : items),
+    [hasOlder, items]
+  )
+
   return (
     <MessageScrollProvider value={scrollContextValue}>
       <MessageThreadContent
@@ -347,6 +376,7 @@ function VirtualizedMessageThreadImpl<T>({
         ) : (
           <Virtualizer
             ref={virtualizerHandleRef}
+            data={rows}
             as={ThreadContainer}
             item={MessageThreadItem}
             scrollRef={scrollRef as unknown as RefObject<HTMLElement | null>}
@@ -355,54 +385,58 @@ function VirtualizedMessageThreadImpl<T>({
             shift={shift}
             onScroll={handleScroll}
           >
-            {hasOlder ? (
-              <div key="load-older-row" style={styles.first}>
-                <div
-                  className={cn("mx-auto maxcode-chat-column px-4", className)}
-                >
-                  <button
-                    type="button"
-                    onClick={isLoadingOlder ? undefined : onLoadOlder}
-                    disabled={isLoadingOlder}
-                    aria-busy={isLoadingOlder}
-                    className="mx-auto flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-interaction-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60"
-                  >
-                    {isLoadingOlder ? (
-                      <>
-                        <Loader2
-                          aria-hidden="true"
-                          className="h-3 w-3 animate-spin"
-                        />
-                        {loadingOlderLabel}
-                      </>
-                    ) : (
-                      <>
-                        <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
-                        {loadOlderLabel}
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-            {items.map((item, index) => (
-              <div
-                key={getItemKey(item, index)}
-                style={itemStyle(index, items.length)}
-              >
-                {/* group/turn：TurnStats 的悬停显隐作用域（ChatGPT 式操作行）。 */}
-                <div
-                  data-thread-tail={index === items.length - 1}
-                  data-thread-index={index}
-                  className={cn(
-                    "mx-auto maxcode-chat-column px-4 group/turn",
-                    className
-                  )}
-                >
-                  {renderItem(item, index)}
-                </div>
-              </div>
-            ))}
+            {(_, rowIndex) => {
+              const index = rowIndex - rowOffset
+              if (index < 0)
+                return (
+                  <div key="load-older-row" style={styles.first}>
+                    <div
+                      className={cn(
+                        "mx-auto maxcode-chat-column px-4",
+                        className
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={isLoadingOlder ? undefined : onLoadOlder}
+                        disabled={isLoadingOlder}
+                        aria-busy={isLoadingOlder}
+                        className="mx-auto flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-interaction-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60"
+                      >
+                        {isLoadingOlder ? (
+                          <>
+                            <Loader2
+                              aria-hidden="true"
+                              className="h-3 w-3 animate-spin"
+                            />
+                            {loadingOlderLabel}
+                          </>
+                        ) : (
+                          <>
+                            <ChevronUp
+                              aria-hidden="true"
+                              className="h-3.5 w-3.5"
+                            />
+                            {loadOlderLabel}
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )
+              const item = items[index]
+              return (
+                <ThreadRow
+                  key={getItemKey(item, index)}
+                  item={item}
+                  index={index}
+                  tail={index === items.length - 1}
+                  style={itemStyle(index, items.length)}
+                  className={className}
+                  renderItem={renderItem}
+                />
+              )
+            }}
           </Virtualizer>
         )}
         {children && (

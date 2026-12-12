@@ -65,7 +65,9 @@ describe("MaxCode: mobile conversation layout", () => {
     const stats = source("src/components/chat/composer-generation-stats.tsx")
     expect(stats).not.toContain("if (!fullLabel) return null")
     expect(stats).toContain("new ResizeObserver(measure)")
-    expect(stats).toContain("new MutationObserver(measure)")
+    expect(stats).toContain("new MutationObserver(")
+    expect(stats).toContain("mutations.observe(row,")
+    expect(stats).toContain("observer.observe(throughputMeasure)")
     const usage = source("src/components/chat/composer-context-usage.tsx")
     const group = usage.slice(
       usage.indexOf('data-composer-cost-group=""'),

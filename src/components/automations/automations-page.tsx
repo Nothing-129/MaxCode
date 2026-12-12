@@ -483,8 +483,8 @@ export function AutomationsPage() {
       </div>
       {!compactHeader && (
         <div className="px-1.5 pt-1.5">
-          <div className="mb-3 flex h-8 items-center px-2 text-base font-semibold text-sidebar-foreground">
-            <span className="min-w-0 truncate">
+          <div className="flex h-11 items-center px-2 text-base font-semibold text-sidebar-foreground">
+            <span className="flex min-w-0 overflow-hidden">
               <SidebarWordmark />
             </span>
           </div>

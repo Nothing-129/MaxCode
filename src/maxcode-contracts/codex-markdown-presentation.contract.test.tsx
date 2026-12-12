@@ -3,6 +3,7 @@ import { cleanup, render } from "@testing-library/react"
 import { NextIntlClientProvider } from "next-intl"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ReferenceBadge } from "@/components/chat/composer/badges/reference-badge"
+import zh from "@/i18n/messages/zh-CN.json"
 import { source } from "./contract-source"
 
 vi.mock("@/components/ai-elements/link-safety", async (original) => ({
@@ -31,11 +32,11 @@ function declarations(selector: string) {
 }
 
 describe("Codex reference Markdown presentation", () => {
-  it("renders an unframed table with all existing controls and a scroll viewport", () => {
+  it("renders an unframed table with three independent inline controls and a scroll viewport", () => {
     const { container, getByRole } = render(
       <NextIntlClientProvider
         locale="zh-CN"
-        messages={{ MarkdownTable: { plainText: "纯文本" } }}
+        messages={{ MarkdownTable: zh.MarkdownTable }}
       >
         <div className="chat-message-text">
           <MessageResponse>
@@ -54,18 +55,30 @@ describe("Codex reference Markdown presentation", () => {
     expect(table.parentElement).toHaveClass("overflow-auto")
     expect(table.parentElement).not.toHaveClass("border", "bg-background")
     expect(table).not.toHaveClass("divide-y")
-    expect(getByRole("button", { name: "Copy table" })).toBeInTheDocument()
-    expect(getByRole("button", { name: "Download table" })).toBeInTheDocument()
-    expect(getByRole("button", { name: "View fullscreen" })).toBeInTheDocument()
+    expect([
+      ...wrapper.querySelectorAll("[data-table-actions] button"),
+    ]).toEqual([
+      getByRole("button", { name: "Copy table" }),
+      getByRole("button", { name: "Download table" }),
+      getByRole("button", { name: "View fullscreen" }),
+    ])
     expect(declarations('[data-streamdown="table-wrapper"]')).toMatchObject({
       border: "0",
       "background-color": "transparent",
       "margin-block": "1em",
     })
+    expect(table.querySelector("thead")).toHaveAttribute(
+      "data-streamdown",
+      "table-header"
+    )
+    expect(declarations('[data-streamdown="table-header"]')).toMatchObject({
+      position: "sticky",
+      top: "0",
+      "z-index": "10",
+      "background-color": "var(--background)",
+    })
     expect(
-      declarations(
-        '[data-streamdown="table-header"], [data-streamdown="table-body"]'
-      )["background-color"]
+      declarations('[data-streamdown="table-body"]')["background-color"]
     ).toBe("transparent")
     expect(
       declarations('[data-streamdown="table-body"] > tr:not(:last-child)')[
@@ -161,6 +174,9 @@ describe("Codex reference Markdown presentation", () => {
         "margin-bottom"
       ]
     ).toBe("0")
+  })
+
+  it("aligns the first column and keeps the last clear of overlay scrollbars", () => {
     expect(
       declarations('[data-streamdown="table-row"] > :first-child')[
         "padding-inline-start"
@@ -170,14 +186,14 @@ describe("Codex reference Markdown presentation", () => {
       declarations('[data-streamdown="table-row"] > :last-child')[
         "padding-inline-end"
       ]
-    ).toBe("0")
+    ).toBe("16px")
   })
 
-  it("reserves a toolbar row above the scroll viewport at every screen width", () => {
+  it("floats above the table after prose, retaining keyboard, menu and touch access", () => {
     const { container, getByRole } = render(
       <NextIntlClientProvider
         locale="zh-CN"
-        messages={{ MarkdownTable: { plainText: "纯文本" } }}
+        messages={{ MarkdownTable: zh.MarkdownTable }}
       >
         <MessageResponse>
           {
@@ -195,18 +211,43 @@ describe("Codex reference Markdown presentation", () => {
     expect(toolbar.parentElement).toBe(wrapper)
     expect(toolbar.nextElementSibling).toBe(viewport)
     expect(viewport).toHaveClass("overflow-auto")
-    const selector =
-      '[data-streamdown="table-wrapper"]:not([data-streamdown="table-fullscreen"] > *) > div:first-child:has(button)'
-    const rules: postcss.Rule[] = []
-    css.walkRules((rule) => {
-      if (rule.selector.replace(/\s+/g, " ") === selector) rules.push(rule)
-    })
-    expect(rules).toHaveLength(1)
-    expect(rules[0].parent?.type).toBe("root")
-    expect(declarations(selector)).toMatchObject({
-      position: "static",
+    expect(toolbar).toHaveAttribute("data-table-actions")
+    expect(declarations("[data-table-actions]")).toMatchObject({
+      "border-radius": "999px",
       "align-self": "flex-end",
-      "margin-bottom": "0.5em",
+    })
+    const floating =
+      '.chat-markdown > p + [data-streamdown="table-wrapper"] > [data-table-actions]'
+    expect(toolbar.matches(floating)).toBe(true)
+    expect(declarations(floating)).toMatchObject({
+      position: "absolute",
+      "inset-block-end": "100%",
+      "inset-inline-end": "0",
+    })
+    expect(
+      declarations(
+        '.chat-markdown > p:has(+ [data-streamdown="table-wrapper"] > [data-table-actions])::after'
+      )["inline-size"]
+    ).toBe("6.75rem")
+    const media: string[] = []
+    css.walkAtRules("media", (rule) => {
+      rule.walkRules("[data-table-actions]", () => {
+        media.push(rule.params)
+      })
+    })
+    expect(media).toEqual(["(hover: hover) and (pointer: fine)"])
+    expect(declarations("[data-table-actions]")).toMatchObject({
+      opacity: "0",
+      "pointer-events": "none",
+    })
+    const reveal = [
+      '[data-streamdown="table-wrapper"]:hover > [data-table-actions]',
+      '[data-table-actions]:has([aria-expanded="true"], .table-download-trigger + div)',
+      'html:not([data-input-modality="pointer"]) [data-table-actions]:focus-within',
+    ].join(", ")
+    expect(declarations(reveal)).toMatchObject({
+      opacity: "1",
+      "pointer-events": "auto",
     })
   })
 })

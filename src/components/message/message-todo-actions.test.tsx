@@ -11,6 +11,10 @@ import {
   type ResolvedMessageGroup,
 } from "./message-list-view"
 
+// Exercise the handoff with the optional action enabled on both surfaces.
+vi.mock("./message-action-visibility", () => ({
+  SHOW_OPTIONAL_MESSAGE_ACTIONS: true,
+}))
 vi.mock("./use-new-chat-from-message", () => ({
   useNewChatFromMessage: () => () => {},
 }))

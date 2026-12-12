@@ -511,7 +511,7 @@ export function QuickActions({ onSelect, agentType }: QuickActionsProps) {
           tailwind-merge drops the list's default `bg-muted`; with a workspace
           background image the bar reveals it at 50%, off (no image) it's a muted
           surface over the page. */}
-      <TabsList className="mx-auto border bg-muted/50">
+      <TabsList className="mx-auto border [--frame-border:1px] bg-muted/50">
         <TabsTrigger
           value="coding"
           // Selected pill mirrors the AgentSelector droplet: bg + shadow + a

@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait, ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DatabaseConnection,
-    EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
+    EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 
 use crate::db::entities::conversation::ConversationKind;
@@ -149,34 +149,53 @@ async fn write_status(
     status: conversation::ConversationStatus,
     manual: bool,
 ) -> Result<(), DbError> {
-    let tx = conn.begin().await?;
-    let conv = conversation::Entity::find_by_id(conversation_id)
-        .one(&tx)
-        .await?
-        .ok_or_else(|| DbError::Migration(format!("Conversation not found: {conversation_id}")))?;
-    let completed_turn = !manual
-        && conv.status != status
-        && status == conversation::ConversationStatus::PendingReview
-        && conv.parent_id.is_none()
-        && conv.deleted_at.is_none();
+    use conversation::{Column, ConversationStatus};
+
     let now = Utc::now();
-    let legacy_completion = manual
-        && status == conversation::ConversationStatus::Completed
-        && conv.lab_settled_at.unwrap_or(0) == 0
-        && conv.parent_id.is_none()
-        && conv.deleted_at.is_none()
-        && matches!(
-            conv.kind,
-            ConversationKind::Regular | ConversationKind::Chat
-        );
-    let mut active: conversation::ActiveModel = conv.into();
-    active.status = Set(status);
-    active.updated_at = Set(now);
-    if legacy_completion {
-        active.lab_settled_at = Set(Some(now.timestamp_millis()));
+    let update = || {
+        conversation::Entity::update_many()
+            .col_expr(Column::Status, Expr::value(status.clone()))
+            .col_expr(Column::UpdatedAt, Expr::value(now))
+            .filter(Column::Id.eq(conversation_id))
+    };
+    let ensure_found = |count: u64| {
+        if count == 0 {
+            return Err(DbError::Migration(format!(
+                "Conversation not found: {conversation_id}"
+            )));
+        }
+        Ok(())
+    };
+    let completed_turn = !manual && status == ConversationStatus::PendingReview;
+    let manual_finish = manual && status == ConversationStatus::Completed;
+    if !completed_turn && !manual_finish {
+        // Starting a prompt only needs one atomic write, even for a resumed row.
+        return ensure_found(update().exec(conn).await?.rows_affected);
     }
-    active.update(&tx).await?;
-    if completed_turn {
+
+    // Test the previous state in the first UPDATE. A SELECT first would
+    // take a deferred SQLite snapshot that another tab could invalidate
+    // before the write. Only the winner creates a new unread receipt.
+    let tx = conn.begin().await?;
+    let root = update()
+        .filter(Column::ParentId.is_null())
+        .filter(Column::DeletedAt.is_null());
+    let transition = if completed_turn {
+        root.filter(Column::Status.ne(ConversationStatus::PendingReview))
+    } else {
+        root.filter(Column::Kind.is_in([ConversationKind::Regular, ConversationKind::Chat]))
+            .filter(
+                sea_orm::Condition::any()
+                    .add(Column::LabSettledAt.is_null())
+                    .add(Column::LabSettledAt.eq(0_i64)),
+            )
+            .col_expr(Column::LabSettledAt, Expr::value(now.timestamp_millis()))
+    };
+    if transition.exec(&tx).await?.rows_affected == 0 {
+        // Children, deleted rows, and repeated updates still get their
+        // status and timestamp, without changing settlement or read state.
+        ensure_found(update().exec(&tx).await?.rows_affected)?;
+    } else if completed_turn {
         crate::commands::conversation_read::record_completion(&tx, conversation_id).await?;
     }
     tx.commit().await?;
@@ -557,6 +576,7 @@ async fn refresh_codex_auto_title_candidate(
 pub(crate) async fn refresh_codex_auto_titles(
     conn: &DatabaseConnection,
     titles: &HashMap<String, String>,
+    exclude_settled: bool,
 ) -> Vec<i32> {
     if titles.is_empty() {
         return Vec::new();
@@ -571,7 +591,7 @@ pub(crate) async fn refresh_codex_auto_titles(
     let mut refreshed = Vec::new();
 
     for external_id_chunk in external_ids.chunks(SQLITE_TITLE_QUERY_CHUNK_SIZE) {
-        let candidates = match conversation::Entity::find()
+        let mut candidates = conversation::Entity::find()
             .filter(conversation::Column::AgentType.eq(AgentType::Codex.as_wire().into_owned()))
             .filter(conversation::Column::ExternalId.is_in(external_id_chunk.iter().cloned()))
             .filter(conversation::Column::DeletedAt.is_null())
@@ -586,10 +606,11 @@ pub(crate) async fn refresh_codex_auto_titles(
                         .to_owned(),
                 ),
             )
-            .order_by_asc(conversation::Column::Id)
-            .all(conn)
-            .await
-        {
+            .order_by_asc(conversation::Column::Id);
+        if exclude_settled {
+            candidates = candidates.filter(unsettled_condition());
+        }
+        let candidates = match candidates.all(conn).await {
             Ok(candidates) => candidates,
             Err(error) => {
                 tracing::warn!(
@@ -1553,7 +1574,9 @@ pub async fn list_all(
     }
 
     if let Some(st) = status {
-        if st == "settled" {
+        if st == "unsettled" {
+            query = query.filter(unsettled_condition());
+        } else if st == "settled" {
             query = query.filter(conversation::Column::LabSettledAt.gt(0));
         } else if let Ok(status_enum) = serde_json::from_value::<conversation::ConversationStatus>(
             serde_json::Value::String(st),
@@ -1571,6 +1594,92 @@ pub async fn list_all(
     let mut summaries: Vec<DbConversationSummary> = rows.into_iter().map(conv_to_summary).collect();
     fill_summary_metadata(conn, &mut summaries).await?;
     Ok(summaries)
+}
+
+fn unsettled_condition() -> sea_orm::Condition {
+    sea_orm::Condition::any()
+        .add(conversation::Column::LabSettledAt.is_null())
+        .add(conversation::Column::LabSettledAt.lte(0))
+}
+
+#[derive(serde::Serialize)]
+pub struct SettledPage {
+    pub total: u64,
+    pub items: Vec<DbConversationSummary>,
+}
+
+/// Apply the same exclusions as the inbox before counting or slicing. Hidden
+/// runs and assistant folders must not consume a slot on a visible page.
+fn settled_query(start: Option<i64>, end: Option<i64>) -> sea_orm::Select<conversation::Entity> {
+    use conversation::Column as C;
+    let mut query = conversation::Entity::find()
+        .filter(C::LabSettledAt.gt(0))
+        .filter(C::DeletedAt.is_null())
+        .filter(C::ParentId.is_null())
+        .filter(C::Kind.is_in([ConversationKind::Regular, ConversationKind::Chat]))
+        .filter(Expr::cust("conversation.folder_id IN (SELECT id FROM folder WHERE deleted_at IS NULL)"))
+        .filter(Expr::cust("conversation.folder_id NOT IN (SELECT folder_id FROM personal_assistant WHERE folder_id IS NOT NULL)"))
+        .filter(Expr::cust("conversation.id NOT IN (SELECT r.conversation_id FROM automation_run r JOIN automation a ON a.id = r.automation_id WHERE r.conversation_id IS NOT NULL AND json_extract(a.config, '$.hide_from_conversation_list') = 1)"));
+    if let (Some(start), Some(end)) = (start, end) {
+        query = query.filter(Expr::cust_with_values(
+            "(conversation.pinned_at IS NOT NULL OR unixepoch(conversation.updated_at) BETWEEN ? AND ?)",
+            [start, end],
+        ));
+    }
+    query
+}
+
+pub async fn settled_page(
+    conn: &DatabaseConnection,
+    offset: u64,
+    limit: u64,
+    start: Option<i64>,
+    end: Option<i64>,
+) -> Result<SettledPage, DbError> {
+    use conversation::Column as C;
+    let query = settled_query(start, end);
+    let total = query.clone().count(conn).await?;
+    if limit == 0 || offset >= total {
+        return Ok(SettledPage {
+            total,
+            items: vec![],
+        });
+    }
+    let rows = query
+        .order_by_desc(C::LabSettledAt)
+        .order_by_desc(C::UpdatedAt)
+        .order_by_desc(C::Id)
+        .offset(offset)
+        .limit(limit.min(25))
+        .all(conn)
+        .await?;
+    let mut items: Vec<_> = rows.into_iter().map(conv_to_summary).collect();
+    fill_summary_metadata(conn, &mut items).await?;
+    Ok(SettledPage { total, items })
+}
+
+/// Search facets are independent of which inbox pages the client has opened.
+pub async fn conversation_agents(
+    conn: &DatabaseConnection,
+    folder_id: Option<i32>,
+) -> Result<Vec<AgentType>, DbError> {
+    use conversation::Column as C;
+    let mut query = conversation::Entity::find()
+        .select_only()
+        .column(C::AgentType)
+        .distinct()
+        .filter(C::DeletedAt.is_null())
+        .filter(C::ParentId.is_null())
+        .filter(C::Kind.ne(ConversationKind::Loop));
+    if let Some(id) = folder_id {
+        query = query.filter(C::FolderId.eq(id));
+    } else {
+        query = query.filter(Expr::cust(
+            "conversation.folder_id IN (SELECT id FROM folder WHERE deleted_at IS NULL)",
+        ));
+    }
+    let agents = query.into_tuple::<String>().all(conn).await?;
+    Ok(agents.iter().map(|agent| parse_agent_type(agent)).collect())
 }
 
 /// List delegation children of a single parent conversation, newest first
@@ -1600,10 +1709,97 @@ pub async fn list_children(
 }
 
 #[cfg(test)]
+#[path = "../../../../src/maxcode-contracts/conversation-status-concurrency.contract.rs"]
+mod status_concurrency;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::acp::delegation::spawner::DelegationLink;
     use crate::db::test_helpers::{fresh_in_memory_db, seed_folder};
+
+    #[tokio::test]
+    async fn settled_page_counts_then_pages_without_narrowing_search() {
+        let db = fresh_in_memory_db().await;
+        let conn = &db.conn;
+        let folder = seed_folder(&db, "/tmp/settled-page").await;
+        let mut ids = vec![];
+        for n in 0..37 {
+            let c = create(
+                conn,
+                folder,
+                AgentType::Codex,
+                Some(format!("Archive {n}")),
+                None,
+            )
+            .await
+            .unwrap();
+            update_lab_settlement(conn, c.id, 100 + n, false)
+                .await
+                .unwrap();
+            ids.push(c.id);
+        }
+        let (active, child) = seed_parent_with_child(conn, folder).await;
+        update_lab_settlement(conn, child, 500, false)
+            .await
+            .unwrap();
+        update_lab_settlement(conn, ids[0], 0, false).await.unwrap();
+        soft_delete(conn, ids[1]).await.unwrap();
+        let initial = list_all(
+            conn,
+            None,
+            None,
+            None,
+            None,
+            Some("unsettled".into()),
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(initial.len(), 2);
+        assert!(initial.iter().any(|c| c.id == active));
+        let count = settled_page(conn, 0, 0, None, None).await.unwrap();
+        assert_eq!(count.total, 35);
+        assert!(count.items.is_empty());
+        let first = settled_page(conn, 0, 10, None, None).await.unwrap();
+        let next = settled_page(conn, 10, 25, None, None).await.unwrap();
+        assert_eq!((first.items.len(), next.items.len()), (10, 25));
+        let actual: Vec<_> = first
+            .items
+            .iter()
+            .chain(&next.items)
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(actual, ids[2..].iter().copied().rev().collect::<Vec<_>>());
+        let instant = first.items[0].updated_at.timestamp();
+        assert!(
+            settled_page(conn, 0, 10, Some(instant), Some(instant))
+                .await
+                .unwrap()
+                .total
+                > 0
+        );
+        update_pin(conn, ids[2], true).await.unwrap();
+        let old = settled_page(conn, 0, 10, Some(0), Some(1)).await.unwrap();
+        assert_eq!(old.total, 1);
+        assert_eq!(old.items[0].id, ids[2]);
+        let search = list_all(
+            conn,
+            None,
+            Some(AgentType::Codex),
+            Some("Archive 36".into()),
+            None,
+            None,
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(search[0].id, ids[36]);
+        assert!(conversation_agents(conn, Some(folder))
+            .await
+            .unwrap()
+            .contains(&AgentType::Codex));
+    }
 
     #[tokio::test]
     async fn runtime_completion_persists_pending_review_without_any_client() {
@@ -3070,7 +3266,7 @@ mod tests {
             "structured-session".to_string(),
             "Original prompt".to_string(),
         )]);
-        assert!(refresh_codex_auto_titles(&db.conn, &titles)
+        assert!(refresh_codex_auto_titles(&db.conn, &titles, false)
             .await
             .is_empty());
         let saved = get_by_id(&db.conn, row.id).await.unwrap();
@@ -3101,7 +3297,7 @@ mod tests {
         )]);
 
         assert_eq!(
-            refresh_codex_auto_titles(&db.conn, &titles).await,
+            refresh_codex_auto_titles(&db.conn, &titles, false).await,
             vec![row.id]
         );
         let refreshed = get_by_id(&db.conn, row.id).await.expect("get refreshed");
@@ -3112,7 +3308,7 @@ mod tests {
         );
 
         assert_eq!(
-            refresh_codex_auto_titles(&db.conn, &titles).await,
+            refresh_codex_auto_titles(&db.conn, &titles, false).await,
             Vec::<i32>::new(),
             "a converged title map must issue no UPDATE"
         );
@@ -3168,7 +3364,7 @@ mod tests {
             ("session-failure".to_string(), "new failure".to_string()),
         ]);
 
-        let refreshed = refresh_codex_auto_titles(&db.conn, &titles).await;
+        let refreshed = refresh_codex_auto_titles(&db.conn, &titles, false).await;
 
         assert_eq!(refreshed, vec![successful.id]);
         assert_eq!(
@@ -3502,7 +3698,7 @@ mod tests {
             ("session-loop".to_string(), "new loop".to_string()),
         ]);
 
-        let refreshed = refresh_codex_auto_titles(&db.conn, &titles).await;
+        let refreshed = refresh_codex_auto_titles(&db.conn, &titles, false).await;
 
         assert_eq!(
             refreshed,

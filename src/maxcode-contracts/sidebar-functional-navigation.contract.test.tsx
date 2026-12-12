@@ -168,7 +168,7 @@ describe("functional sidebar navigation", () => {
   )
 
   it.each([false, true])(
-    "labels new chats and places it second by default (mobile: %s)",
+    "shows only one Chats button in second place by default (mobile: %s)",
     (mobile) => {
       render(
         <NextIntlClientProvider locale="zh-CN" messages={zhCN}>
@@ -184,20 +184,24 @@ describe("functional sidebar navigation", () => {
         Array.from(buttons)
           .slice(0, 4)
           .map((button) => button.title)
-      ).toEqual(["主页", "新会话", "项目", "会话"])
-      expect(buttons[1]).toHaveAccessibleName("新会话")
+      ).toEqual(["主页", "会话", "项目", "待办"])
+      expect(screen.getByRole("button", { name: "会话" })).toBe(buttons[1])
+      expect(
+        buttons[1].querySelector(".lucide-message-square-text")
+      ).toBeVisible()
+      expect(screen.queryByRole("button", { name: "新会话" })).toBeNull()
     }
   )
 
-  it("renders rail buttons in the saved navigation order", () => {
+  it("keeps the old Chats position when the saved order predates lab", () => {
     localStorage.setItem(
       "workspace:navigation-order",
       JSON.stringify([
         "automations",
         "projects",
+        "conversations",
         "home",
         "tasks",
-        "conversations",
       ])
     )
     render(
@@ -217,9 +221,9 @@ describe("functional sidebar navigation", () => {
     ).toEqual([
       en.Folder.sidebar.navigation.automations,
       en.Folder.sidebar.navigation.projects,
+      en.Folder.sidebar.navigation.lab,
       en.Folder.sidebar.navigation.home,
       en.Folder.sidebar.navigation.tasks,
-      en.Folder.sidebar.navigation.conversations,
     ])
   })
 
@@ -649,7 +653,7 @@ describe("functional sidebar navigation", () => {
     expect(home).toHaveAttribute("title", "Home")
     expect(home.querySelector("[data-navigation-active]")).toBeNull()
     for (const [name, view] of [
-      ["Chats", "conversations"],
+      ["Chats", "lab"],
       ["Projects", "projects"],
     ]) {
       fireEvent.click(screen.getByRole("button", { name }))
@@ -705,22 +709,14 @@ describe("functional sidebar navigation", () => {
       </NextIntlClientProvider>
     )
     fireEvent.click(screen.getByRole("button", { name: "Chats" }))
-    expect(screen.getByTestId("current")).toHaveTextContent(
-      "conversations:2026-11-09"
-    )
+    expect(screen.getByTestId("current")).toHaveTextContent("lab:2026-11-09")
     act(() => vi.advanceTimersByTime(30_000))
-    expect(screen.getByTestId("current")).toHaveTextContent(
-      "conversations:2026-11-10"
-    )
+    expect(screen.getByTestId("current")).toHaveTextContent("lab:2026-11-10")
     fireEvent.click(screen.getByRole("button", { name: "Pick date" }))
     act(() => vi.advanceTimersByTime(86_400_000))
-    expect(screen.getByTestId("current")).toHaveTextContent(
-      "conversations:2026-10-15"
-    )
+    expect(screen.getByTestId("current")).toHaveTextContent("lab:2026-10-15")
     fireEvent.click(screen.getByRole("button", { name: "Chats" }))
-    expect(screen.getByTestId("current")).toHaveTextContent(
-      "conversations:2026-10-15"
-    )
+    expect(screen.getByTestId("current")).toHaveTextContent("lab:2026-10-15")
   })
 
   it("uses last update and local day boundaries, including old, completed and folderless history while separating pinned conversations", () => {

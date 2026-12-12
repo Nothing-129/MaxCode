@@ -94,12 +94,14 @@ export function RecentDateFilter() {
   const locale = useLocale()
   const id = useId()
   if (!navigation) return null
+  const { preset } = navigation
+  const unlimited = preset === "all"
   const rollingDays =
-    navigation.preset === "custom"
+    preset === "custom" || unlimited
       ? undefined
-      : ROLLING_DATE_PRESET_DAYS[navigation.preset]
+      : ROLLING_DATE_PRESET_DAYS[preset]
   const label =
-    navigation.preset === "custom"
+    preset === "custom"
       ? formatCustomRange(
           navigation.date,
           navigation.endDate,
@@ -108,7 +110,7 @@ export function RecentDateFilter() {
         )
       : rollingDays !== undefined
         ? t("navigation.rollingDaysCompact", { days: rollingDays })
-        : t(`navigation.presets.${navigation.preset}`)
+        : t(`navigation.presets.${preset}`)
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -116,23 +118,30 @@ export function RecentDateFilter() {
           variant="ghost"
           size="sm"
           type="button"
-          aria-describedby={`${id}-label`}
+          aria-describedby={unlimited ? undefined : `${id}-label`}
+          aria-description={unlimited ? label : undefined}
           className="inline-flex h-7 shrink max-w-40 min-w-0 items-center gap-1 rounded-md bg-transparent px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-foreground/[0.08] hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:bg-sidebar-foreground/[0.08] data-[state=open]:text-sidebar-foreground"
           aria-label={t("navigation.filterDate")}
           title={
-            navigation.preset === "custom"
-              ? `${navigation.date} ${navigation.startTime.slice(0, 5)} — ${navigation.endDate} ${navigation.endTime.slice(0, 5)}`
-              : `${navigation.date} — ${navigation.endDate}`
+            unlimited
+              ? label
+              : preset === "custom"
+                ? `${navigation.date} ${navigation.startTime.slice(0, 5)} — ${navigation.endDate} ${navigation.endTime.slice(0, 5)}`
+                : `${navigation.date} — ${navigation.endDate}`
           }
         >
           <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" />
-          <span id={`${id}-label`} className="truncate">
-            {label}
-          </span>
-          <ChevronDown
-            aria-hidden="true"
-            className="size-2.5 shrink-0 opacity-50"
-          />
+          {!unlimited && (
+            <>
+              <span id={`${id}-label`} className="truncate">
+                {label}
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className="size-2.5 shrink-0 opacity-50"
+              />
+            </>
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -142,12 +151,25 @@ export function RecentDateFilter() {
         aria-label={t("navigation.filterDate")}
       >
         <div className="@container">
-          {DATE_PRESETS.map((preset) => (
+          {navigation.view === "lab" && (
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              className={dateOptionClassName}
+              aria-pressed={unlimited}
+              onClick={() => navigation.setDate(null)}
+            >
+              <span className="col-span-2">{t("navigation.presets.all")}</span>
+              {unlimited && <Check aria-hidden="true" className="size-3.5" />}
+            </Button>
+          )}
+          {DATE_PRESETS.map((option) => (
             <DatePresetRow
-              key={preset}
-              preset={preset}
+              key={option}
+              preset={option}
               today={navigation.today}
-              selected={navigation.preset === preset}
+              selected={preset === option}
               onSelect={navigation.setPreset}
             />
           ))}
@@ -156,8 +178,8 @@ export function RecentDateFilter() {
             variant="ghost"
             size="sm"
             type="button"
-            aria-pressed={navigation.preset === "custom"}
-            aria-expanded={navigation.preset === "custom"}
+            aria-pressed={preset === "custom"}
+            aria-expanded={preset === "custom"}
             className={cn(
               dateOptionClassName,
               "aria-expanded:bg-foreground/[0.045] dark:aria-expanded:bg-foreground/[0.07]"
@@ -165,7 +187,7 @@ export function RecentDateFilter() {
             onClick={() => navigation.setPreset("custom")}
           >
             <span className="col-span-2">{t("navigation.presets.custom")}</span>
-            {navigation.preset === "custom" ? (
+            {preset === "custom" ? (
               <Check aria-hidden="true" className="size-3.5" />
             ) : (
               <ChevronRight
@@ -174,7 +196,7 @@ export function RecentDateFilter() {
               />
             )}
           </Button>
-          {navigation.preset === "custom" && (
+          {preset === "custom" && (
             <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1 px-2.5 py-1 @min-[12rem]:grid-cols-[minmax(0,1fr)_auto_auto]">
               {(["start", "end"] as const).map((side) => {
                 const start = side === "start"
@@ -231,6 +253,7 @@ export function RecentDateFilterSummary() {
   const navigation = useSidebarNavigation()
   if (
     !navigation ||
+    navigation.preset === "all" ||
     (navigation.date === navigation.today &&
       navigation.endDate === navigation.today &&
       navigation.startTime === START_OF_DAY &&

@@ -223,15 +223,15 @@ describe("MaxCode: provisional conversation titles", () => {
     const label = view.container.querySelector("[data-conversation-title]")
     expect(label).toHaveTextContent(title.replace(/^1119｜/, ""))
     expect(label).toHaveClass("max-w-full", "truncate")
-    expect(label?.parentElement).toHaveClass(
-      "inset-x-2",
+    expect(label?.parentElement?.parentElement).toHaveClass(
+      "inset-x-0",
       "min-w-0",
       "md:static",
       "md:flex-1",
       "md:flex-row",
       "md:justify-start"
     )
-    const menu = label?.nextElementSibling
+    const menu = label?.parentElement?.nextElementSibling
     expect(menu).toHaveAttribute("aria-haspopup", "menu")
     expect(menu).not.toHaveClass("absolute")
   })
@@ -269,13 +269,21 @@ describe("MaxCode: title completion is the only status action", () => {
       withIntl(<ConversationDetailHeader {...A} />)
     )
     const trigger = getByRole("button", { name: "More actions" })
-    expect(getByText(A.title).closest("[title]")?.nextElementSibling).toBe(
-      trigger
+    expect(
+      getByText(A.title).closest("[title]")?.parentElement?.nextElementSibling
+    ).toBe(trigger)
+    expect(trigger.closest(".group\\/conversation-header")).not.toBeNull()
+    expect(trigger).toHaveClass(
+      "[@media(hover:hover)]:opacity-0",
+      "group-hover/conversation-header:opacity-100",
+      "focus-visible:opacity-100",
+      "aria-expanded:opacity-100"
     )
     expect(trigger.querySelector("svg")).not.toBeNull()
     expect(queryByRole("button", { name: "Rename" })).toBeNull()
 
     await user.click(trigger)
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
     for (const name of ["Rename", "Pin", "Delete"]) {
       expect(getByRole("menuitem", { name })).toBeVisible()
     }

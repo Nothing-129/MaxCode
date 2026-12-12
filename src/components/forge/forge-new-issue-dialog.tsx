@@ -167,7 +167,7 @@ export function ForgeNewIssueDialog({
               }}
               placeholder={t("newIssueTitlePlaceholder")}
               aria-invalid={tooLong || undefined}
-              className="h-9 text-sm"
+              className="text-sm"
             />
             {trimmedTitle.length >= COUNTER_THRESHOLD ? (
               <span

@@ -209,3 +209,26 @@ it("ignores an out-of-order read from an earlier execution", async () => {
   expect(useConversationUnreadStore.getState().unreadIds.has(7)).toBe(true)
   stop()
 })
+
+it("keeps simultaneous completions independent when one tab is read", async () => {
+  const stop = startConversationReadSync()
+  await settle()
+  for (const id of [7, 8, 9, 7]) {
+    wire.event?.({
+      conversation_id: id,
+      receipt: `turn-${id}`,
+      unread: true,
+      revision: 1,
+    })
+  }
+  wire.event?.({
+    conversation_id: 8,
+    receipt: "turn-8",
+    unread: false,
+    revision: 2,
+  })
+  expect(useConversationUnreadStore.getState().unreadIds).toEqual(
+    new Set([7, 9])
+  )
+  stop()
+})

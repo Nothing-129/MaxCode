@@ -272,7 +272,7 @@ export function ModelOptionList({
               role="listbox"
               id={listId}
               aria-label={listAriaLabel}
-              className="p-1"
+              className="p-1 in-[.ui-selector-frame]:p-0"
             >
               {viewportEl ? (
                 <Virtualizer
@@ -308,7 +308,7 @@ export function ModelOptionList({
                         onMouseMove={() => setActiveIndex(optionIndex)}
                         onClick={() => onSelect(row.option.value)}
                         className={cn(
-                          "flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-start text-sm transition-colors",
+                          "flex w-full items-start gap-2 rounded-lg in-[.ui-selector-frame]:rounded-(--frame-inner) px-2.5 py-2 text-start text-sm transition-colors",
                           active && "bg-muted/80 text-foreground",
                           selected && !active && "bg-muted/50"
                         )}

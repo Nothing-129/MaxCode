@@ -27,6 +27,34 @@ function row(
 }
 const reply = (text: string) => row("live", text, "assistant", true)
 
+it("keeps a previous merged row intact when a later turn changes its position", () => {
+  const project = createThreadProjector()
+  const history = [
+    row("q1", "first"),
+    row("a1", "one", "assistant"),
+    row("a2", "two", "assistant"),
+  ]
+  const before = project(history, labels, "pending", false).threadItems[1]
+  expect(before).toMatchObject({
+    isLastAssistantRun: true,
+    previousUserIndex: 0,
+  })
+  const later = project(
+    [row("earlier", "earlier"), ...history, row("q2", "next"), reply("latest")],
+    labels,
+    "pending",
+    false
+  ).threadItems[2]
+  expect(later).toMatchObject({
+    isLastAssistantRun: false,
+    previousUserIndex: 1,
+  })
+  expect(before).toMatchObject({
+    isLastAssistantRun: true,
+    previousUserIndex: 0,
+  })
+})
+
 it("reuses the plan input and navigation prefix but renders a fresh assistant for each batch", () => {
   const project = createThreadProjector()
   const history = [

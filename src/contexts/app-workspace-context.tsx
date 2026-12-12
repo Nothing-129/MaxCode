@@ -2,6 +2,10 @@
 
 import { useEffect, type ReactNode } from "react"
 import { getGitHead } from "@/lib/api"
+import {
+  migrateSidebarView,
+  SIDEBAR_VIEW_STORAGE_KEY,
+} from "@/lib/sidebar-navigation"
 import { onTransportReconnect, subscribe } from "@/lib/platform"
 import { useAcpEvent } from "@/contexts/acp-connections-context"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
@@ -48,7 +52,16 @@ export function AppWorkspaceProvider({ children }: AppWorkspaceProviderProps) {
     const { fetchFolders, refreshConversations } =
       useAppWorkspaceStore.getState()
     void fetchFolders()
-    void refreshConversations()
+    // The navigation provider restores its view after hydration. Scope the
+    // very first request too, including users returning from the retired view.
+    let deferSettled = false
+    try {
+      const saved = localStorage.getItem(SIDEBAR_VIEW_STORAGE_KEY)
+      deferSettled = saved !== null && migrateSidebarView(saved) === "lab"
+    } catch {
+      // With storage disabled navigation starts on Home.
+    }
+    void refreshConversations(deferSettled)
   }, [])
 
   // Subscribe to the global `conversation://changed` side-channel so any

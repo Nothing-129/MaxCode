@@ -64,7 +64,13 @@ import {
 import { source } from "./contract-source"
 
 vi.mock("virtua", () => ({
-  Virtualizer: ({ children }: { children: ReactNode }) => children,
+  Virtualizer: ({
+    children,
+    data,
+  }: {
+    children: (item: unknown, index: number) => ReactNode
+    data: unknown[]
+  }) => data.map(children),
 }))
 vi.mock("@/hooks/use-open-file-target", () => ({
   useOpenFileTarget: () => async () => {},

@@ -1,6 +1,7 @@
 "use client"
 
-import { useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
+import type { TokenCountAccumulator } from "@/lib/token-speed"
 import { useTranslations } from "next-intl"
 import type { LiveMessage } from "@/contexts/acp-connections-context"
 import { useTabStore } from "@/contexts/tab-context"
@@ -13,7 +14,12 @@ import {
   selectTimelineTurns,
   useConversationRuntimeStore,
   type ConversationTimelineTurn,
+  type ConversationRuntimeSession,
 } from "@/stores/conversation-runtime-store"
+
+// The timeline itself is keyed by the immutable session object. Other tabs
+// can emit many updates without changing this session or its prompt count.
+const countsBySession = new WeakMap<ConversationRuntimeSession, number | null>()
 
 /** Count user prompts, including deduplicated local sends and unloaded history. */
 export function getConversationRoundCount(
@@ -76,7 +82,8 @@ export function getGenerationFigures(stats: GenerationStats): {
 export function getDisplayedGenerationStats(
   completed: GenerationStats | null,
   liveMessage: LiveMessage | null,
-  providerOutputTokens?: number | null
+  providerOutputTokens?: number | null,
+  counters?: TokenCountAccumulator[]
 ): GenerationStats | null {
   const exactCompleted = capEstimatedTokensToProviderTotal(
     completed,
@@ -95,7 +102,8 @@ export function getDisplayedGenerationStats(
     exactCompleted,
     generationStatsFromLiveMessage(
       liveMessage,
-      latestObservedAt ?? liveMessage.startedAt
+      latestObservedAt ?? liveMessage.startedAt,
+      counters
     )
   )
 }
@@ -203,10 +211,15 @@ export function ComposerGenerationStats({ tabId }: { tabId: string | null }) {
   const roundCount = useConversationRuntimeStore((state) => {
     if (runtimeConversationId == null) return 0
     const session = state.byConversationId.get(runtimeConversationId)
-    return getConversationRoundCount(
-      session?.detail ?? null,
+    if (!session) return 0
+    const cached = countsBySession.get(session)
+    if (cached !== undefined) return cached
+    const count = getConversationRoundCount(
+      session.detail ?? null,
       selectTimelineTurns(state, runtimeConversationId)
     )
+    countsBySession.set(session, count)
+    return count
   })
   const completedStats = useConversationRuntimeStore((state) =>
     runtimeConversationId != null
@@ -225,10 +238,17 @@ export function ComposerGenerationStats({ tabId }: { tabId: string | null }) {
       ? (state.byConversationId.get(runtimeConversationId)?.liveMessage ?? null)
       : null
   )
+  // Drop all retained prefixes when a reply finishes or is replaced.
+  const replyId = liveMessage?.id
+  const counters = useMemo<TokenCountAccumulator[] | undefined>(
+    () => (replyId == null ? undefined : []),
+    [replyId]
+  )
   const stats = getDisplayedGenerationStats(
     completedStats,
     liveMessage,
-    providerOutputTokens
+    providerOutputTokens,
+    counters
   )
 
   const figures = stats
@@ -249,6 +269,8 @@ export function ComposerGenerationStats({ tabId }: { tabId: string | null }) {
   const throughputLabel = figures.throughput
     ? t("tokensPerSecond", { throughput: figures.throughput })
     : ""
+  const hasThroughput = throughputLabel.length > 0
+  const fallbackLabel = typeof ResizeObserver === "undefined" ? fullLabel : ""
 
   useLayoutEffect(() => {
     const labelElement = labelRef.current
@@ -356,8 +378,7 @@ export function ComposerGenerationStats({ tabId }: { tabId: string | null }) {
       setDisplayMode(
         chooseGenerationStatsDisplayMode(
           fit(fullMeasure.getBoundingClientRect().width),
-          throughputLabel.length > 0 &&
-            fit(throughputMeasure.getBoundingClientRect().width)
+          hasThroughput && fit(throughputMeasure.getBoundingClientRect().width)
         )
       )
     }
@@ -367,6 +388,10 @@ export function ComposerGenerationStats({ tabId }: { tabId: string | null }) {
     const observer = new ResizeObserver(measure)
     observer.observe(row)
     observer.observe(left)
+    // Throughput can change on every delta. Measure the row only when the
+    // rendered width changes, keeping the observers mounted across updates.
+    observer.observe(fullMeasure)
+    observer.observe(throughputMeasure)
     for (const control of Array.from(right.children)) {
       if (
         control instanceof HTMLElement &&
@@ -375,7 +400,19 @@ export function ComposerGenerationStats({ tabId }: { tabId: string | null }) {
         observer.observe(control)
       }
     }
-    const mutations = new MutationObserver(measure)
+    const mutations = new MutationObserver((records) => {
+      // Other controls may change while hidden and report no resize.
+      if (
+        records.some(
+          ({ target }) =>
+            !labelElement.contains(target) &&
+            !fullMeasure.contains(target) &&
+            !throughputMeasure.contains(target)
+        )
+      ) {
+        measure()
+      }
+    })
     mutations.observe(row, {
       childList: true,
       subtree: true,
@@ -385,7 +422,7 @@ export function ComposerGenerationStats({ tabId }: { tabId: string | null }) {
       observer.disconnect()
       mutations.disconnect()
     }
-  }, [fullLabel, throughputLabel])
+  }, [hasThroughput, fallbackLabel])
 
   const displayedParts =
     displayMode === "throughput" ? [throughputLabel] : parts
@@ -409,7 +446,7 @@ export function ComposerGenerationStats({ tabId }: { tabId: string | null }) {
       <span
         ref={fullMeasureRef}
         data-generation-stats="measure-full"
-        className="pointer-events-none fixed start-[-9999px] top-0 invisible whitespace-nowrap"
+        className="pointer-events-none fixed start-[-9999px] top-0 invisible whitespace-nowrap tabular-nums"
         aria-hidden="true"
       >
         <GenerationMetricItems parts={parts} />
@@ -417,7 +454,7 @@ export function ComposerGenerationStats({ tabId }: { tabId: string | null }) {
       <span
         ref={throughputMeasureRef}
         data-generation-stats="measure-throughput"
-        className="pointer-events-none fixed start-[-9999px] top-0 invisible whitespace-nowrap"
+        className="pointer-events-none fixed start-[-9999px] top-0 invisible whitespace-nowrap tabular-nums"
         aria-hidden="true"
       >
         <GenerationMetricItems parts={[throughputLabel]} />

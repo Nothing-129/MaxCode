@@ -80,7 +80,7 @@ function readSavedDisplayHost(): string | null {
 }
 
 const ADDRESS_ICON_BUTTON_CLASS =
-  "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-input text-muted-foreground transition-colors hover:bg-interaction-hover hover:text-foreground"
+  "inline-flex size-(--control-md) shrink-0 items-center justify-center rounded-full border border-input text-muted-foreground transition-colors hover:bg-interaction-hover hover:text-foreground"
 
 // The running address row: a selector (or read-only field when there is only
 // one reachable address) followed by circular copy / QR / open actions.
@@ -124,7 +124,7 @@ function AddressBar({
         ) : (
           <div
             data-settings-input-group=""
-            className="flex h-9 min-w-0 flex-1 items-center rounded-4xl border border-input bg-input/30 px-3 text-sm"
+            className="flex h-(--control-md) min-w-0 flex-1 items-center rounded-4xl border border-input bg-input/30 px-3 text-sm"
           >
             <code className="truncate text-[length:inherit] select-all">
               {address}
@@ -251,7 +251,7 @@ function TokenEditor({
       </div>
       <InputGroup
         data-settings-input-group
-        className="relative flex h-9 items-center rounded-4xl border border-input bg-input/30 px-3 text-base transition-colors focus-within:ring-0 md:text-sm"
+        className="relative flex items-center rounded-4xl border border-input bg-input/30 px-3 text-base transition-colors focus-within:ring-0 md:text-sm"
       >
         <InputGroupInput
           id={inputId}
@@ -729,7 +729,7 @@ export function WebServiceSettings() {
               type="button"
               onClick={handleSavePublicShareUrl}
               disabled={!configLoaded || publicShareSaving}
-              className="inline-flex h-9 shrink-0 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+              className="inline-flex h-(--control-md) shrink-0 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
             >
               {t(publicShareSaving ? "publicShareSaving" : "publicShareSave")}
             </button>

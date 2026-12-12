@@ -7,6 +7,8 @@ const testState = vi.hoisted(() => ({
   scrollRef: { current: null as HTMLDivElement | null },
   stopScroll: vi.fn(),
   virtuaScrollToIndex: vi.fn(),
+  requestedRows: null as number[] | null,
+  shift: false,
   // The virtua handle's geometry: where the view is, where each row starts.
   scrollOffset: 0,
   itemOffset: (index: number) => index * 100,
@@ -25,9 +27,13 @@ vi.mock("virtua", async () => {
   return {
     Virtualizer: ({
       children,
+      data,
+      shift,
       ref,
     }: {
-      children: ReactNode
+      children: (item: unknown, index: number) => ReactNode
+      data: unknown[]
+      shift: boolean
       ref?: Ref<unknown>
     }) => {
       useImperativeHandle(ref, () => ({
@@ -37,7 +43,14 @@ vi.mock("virtua", async () => {
           return testState.scrollOffset
         },
       }))
-      return <>{children}</>
+      testState.shift = shift
+      return (
+        <>
+          {testState.requestedRows
+            ? testState.requestedRows.map((i) => children(data[i], i))
+            : data.map(children)}
+        </>
+      )
     },
   }
 })
@@ -84,8 +97,62 @@ beforeEach(() => {
   testState.scrollRef.current = null
   testState.stopScroll.mockReset()
   testState.virtuaScrollToIndex.mockReset()
+  testState.requestedRows = null
+  testState.shift = false
   testState.scrollOffset = 0
   testState.itemOffset = (index: number) => index * 100
+})
+
+describe("VirtualizedMessageThread live updates", () => {
+  it("only renders requested rows and accounts for the older history button", () => {
+    const items = Array.from({ length: 10000 }, (_, i) => String(i))
+    const renderItem = vi.fn(
+      (text: string, index: number) => `${index}-${text}`
+    )
+    testState.requestedRows = [0, 9999, 10000]
+    const thread = (rows: string[]) => (
+      <VirtualizedMessageThread
+        items={rows}
+        getItemKey={(item) => item}
+        renderItem={renderItem}
+        hasOlder
+        loadOlderLabel="Load older"
+      />
+    )
+    const { rerender } = render(thread(items))
+    expect(screen.getByRole("button", { name: "Load older" })).toBeVisible()
+    expect(renderItem.mock.calls).toEqual([
+      ["9998", 9998],
+      ["9999", 9999],
+    ])
+    renderItem.mockClear()
+    rerender(thread([...items.slice(0, -1), "updated"]))
+    expect(renderItem.mock.calls).toEqual([["updated", 9999]])
+    expect(screen.getByText("9999-updated")).toBeVisible()
+  })
+
+  it("holds the viewport only for prepends within the same conversation", () => {
+    const thread = (items: string[], epoch: number, scope = "one") => (
+      <VirtualizedMessageThread
+        items={items}
+        getItemKey={(item) => item}
+        renderItem={(item) => item}
+        prependScopeKey={scope}
+        prependEpoch={epoch}
+      />
+    )
+    const { rerender } = render(thread(["live"], 1))
+    expect(testState.shift).toBe(false)
+    const prepended = ["earlier", "live"]
+    rerender(thread(prepended, 2))
+    expect(testState.shift).toBe(true)
+    rerender(thread(prepended, 2))
+    expect(testState.shift).toBe(true)
+    rerender(thread(["earlier", "continued"], 2))
+    expect(testState.shift).toBe(false)
+    rerender(thread(["another"], 3, "two"))
+    expect(testState.shift).toBe(false)
+  })
 })
 
 describe("VirtualizedMessageThread scroll API", () => {

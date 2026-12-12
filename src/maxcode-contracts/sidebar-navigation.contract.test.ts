@@ -62,7 +62,7 @@ describe("sidebar navigation scope", () => {
       expect(body).toContain("openConversations()")
     }
     expect(list).toMatch(
-      /row.section === "chats" \|\| row.section === "recent"\s*\? handleNewChat/
+      /onNewChat=\{\s*row\.section === "chats"\s*\? handleNewChat\s*: undefined\s*\}/
     )
   })
 

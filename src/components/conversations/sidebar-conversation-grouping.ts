@@ -1272,9 +1272,9 @@ function pushConversationRow(
  *   contributes header + its (already sorted) bucket, paged when
  *   `folderPageSize` is set: only the first N conversations land and a
  *   `folder-more` row offers the rest (per-folder override via
- *   `folderLimitById`). `byFolder` / `folderTotalCounts` exclude pinned
- *   conversations (they live in the Pinned section), so a folder whose only
- *   conversations are pinned reads as empty. The fully-empty initial workspace
+ *   `folderLimitById`). Home excludes pins from folder buckets and counts
+ *   because it has a Pinned section. Projects includes them in their folders.
+ *   The fully-empty initial workspace
  *   (no folders AND no conversations) never reaches buildRows — the list
  *   renders its dedicated open-folder call-to-action there.
  * - The "Chat" section header ALWAYS appears (even with zero chat
@@ -1334,6 +1334,8 @@ export function buildRows(args: {
   /** Per-folder override of {@link folderPageSize} after the user clicked
    *  "show more" on that folder. Absent key = use `folderPageSize`. */
   folderLimitById?: Readonly<Record<number, number>>
+  /** Projects aligns session titles with the indented root/worktree header. */
+  indentWorktreeSessions?: boolean
   /** Vertical order of the Folders / Chat / Recent sections. The Pinned section
    *  (when present) always stays on top regardless. Normalized defensively, so
    *  a partial or repeated list still renders each section exactly once.
@@ -1401,6 +1403,7 @@ export function buildRows(args: {
     recentPageSize = RECENT_PAGE_SIZE,
     folderPageSize,
     folderLimitById,
+    indentWorktreeSessions = false,
     sectionOrder = DEFAULT_SECTION_ORDER,
     conversationExpanded = EMPTY_EXPANDED,
     childrenByParent = EMPTY_CHILDREN,
@@ -1446,10 +1449,9 @@ export function buildRows(args: {
   // bottom — the row logic inside each (headers always present, each with its
   // own empty hint) stays intact regardless of position.
   // Emit one folder's body (its conversation rows, or a single empty hint) at
-  // `baseDepth` — 1 for a plain top-level folder (sessions hang under the
-  // header) and for a container's root / worktree sub-group (those headers
-  // already sit at 1). The empty hint carries no depth; the renderer derives
-  // its indent from the folder id (plain and worktree/container → 1).
+  // `baseDepth`. Projects adds a level for a container's root / worktree
+  // sessions so they align with their own header. Empty hints get their
+  // indentation from the folder id in the renderer.
   const pushFolderBody = (folderId: number, baseDepth: number) => {
     const convs = byFolder.get(folderId)
     if (!convs || convs.length === 0) {
@@ -1508,13 +1510,14 @@ export function buildRows(args: {
     if (!(folderExpanded[folderId] ?? true)) return
     // The repo's OWN sessions move into an indented "root" sub-group, first.
     rows.push({ kind: "root-group", folderId })
+    const sessionDepth = baseDepth + (indentWorktreeSessions ? 2 : 1)
     if (!rootGroupCollapsed.has(folderId))
-      pushFolderBody(folderId, baseDepth + 1)
+      pushFolderBody(folderId, sessionDepth)
     // Then each worktree as its own indented sub-group.
     for (const worktreeId of worktrees) {
       rows.push({ kind: "folder", folderId: worktreeId })
       if (folderExpanded[worktreeId] ?? true) {
-        pushFolderBody(worktreeId, baseDepth + 1)
+        pushFolderBody(worktreeId, sessionDepth)
       }
     }
   }

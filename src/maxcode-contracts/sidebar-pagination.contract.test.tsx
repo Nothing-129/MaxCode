@@ -67,6 +67,9 @@ vi.mock("@/hooks/use-sorted-available-agents", () => ({
 vi.mock("@/hooks/use-subsession-sync", () => ({
   useSubsessionSync: () => {},
 }))
+vi.mock("@/components/agent-icon", () => ({
+  AgentIcon: () => <svg data-testid="agent-icon" />,
+}))
 // This closed dialog requires a Git credential host even before it is opened.
 vi.mock("@/components/layout/clone-dialog", () => ({ CloneDialog: () => null }))
 
@@ -169,6 +172,194 @@ afterEach(() => {
   resetAppWorkspaceStore()
   resetConversationUnreadStore()
   localStorage.clear()
+})
+
+describe("MaxCode contract: project folder history", () => {
+  const pin = "2026-09-03T00:00:00Z"
+  const settled = Date.parse(pin)
+  function mount(view: "projects" | "home", showCompleted = false) {
+    const repo = folder(1)
+    useAppWorkspaceStore.setState({
+      folders: [repo],
+      allFolders: [repo],
+      conversations: [
+        conversation(0, { lab_settled_at: null }),
+        conversation(1, {
+          pinned_at: pin,
+          lab_settled_at: null,
+          child_count: 1,
+        }),
+        conversation(2, { lab_settled_at: settled }),
+        conversation(3, {
+          pinned_at: pin,
+          lab_settled_at: settled,
+          agent_type: "claude_code",
+          child_count: 1,
+        }),
+        conversation(4, { kind: "chat", lab_settled_at: settled }),
+        conversation(5, { hide_from_conversation_list: true }),
+      ],
+    })
+    return render(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <WorkbenchRouteProvider>
+          <SidebarConversationList
+            view={view}
+            showRecent={false}
+            showCompleted={showCompleted}
+          />
+        </WorkbenchRouteProvider>
+      </NextIntlClientProvider>
+    )
+  }
+
+  it.each([false, true])(
+    "keeps pins and settled sessions in project order with Home's filter set to %s",
+    (showCompleted) => {
+      mount("projects", showCompleted)
+      expectSessions(4)
+      const row = (index: number) =>
+        within(
+          screen
+            .getByText(sessionTitle(index))
+            .closest<HTMLElement>("[data-conv-key]")!
+        )
+      expect(row(0).queryByText(messages.lab.finished)).toBeNull()
+      expect(row(1).getByTitle(messages.sectionPinned)).toBeVisible()
+      expect(row(1).queryByText(messages.lab.finished)).toBeNull()
+      for (const index of [2, 3]) {
+        const marker = row(index).getByText(messages.lab.finished)
+        expect(marker).toHaveClass("sr-only")
+        expect(
+          marker.parentElement?.querySelector("[data-project-marker=settled]")
+        ).toBeVisible()
+        const title = screen.getByText(sessionTitle(index))
+        expect(marker.closest("button")).toBe(title.closest("button"))
+        expect(
+          marker.compareDocumentPosition(title) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy()
+        expect(marker.parentElement?.title).toBe(messages.lab.finished)
+        const status = title
+          .closest("[data-conv-key]")!
+          .querySelector("[data-conversation-status]")!
+        expect(status.querySelector("[data-project-marker=settled]")).toBeNull()
+        expect(status).toHaveTextContent(/\d/)
+      }
+      expect(row(3).getByTitle(messages.sectionPinned)).toBeVisible()
+      toggleSection("Repo 1")
+      expectSessions(0)
+      toggleSection("Repo 1")
+      expectSessions(4)
+    }
+  )
+
+  it("removes project agent icons even on hover and leaves space for pin and disclosure", async () => {
+    mount("projects")
+    const user = userEvent.setup()
+    const title = screen.getByText(sessionTitle(1))
+    const row = title.closest<HTMLElement>("[data-conv-key]")!
+    expect(row.style.getPropertyValue("--conv-rail-axis")).toBe(
+      "calc(0.375rem + 1 * 1.25rem)"
+    )
+    expect(title).toHaveClass("font-normal")
+    expect(screen.queryByTestId("agent-icon")).toBeNull()
+    await user.hover(title)
+    expect(screen.queryByTestId("agent-icon")).toBeNull()
+    const pin = within(row).getByTitle(messages.sectionPinned)
+    const chevron = within(row).getByRole("button", {
+      name: enMessages.Folder.conversationCard.expandSubsessions,
+    })
+    expect(pin.style.left).not.toEqual(chevron.style.left)
+    expect(chevron).toHaveClass("opacity-100")
+    const both = within(
+      screen.getByText(sessionTitle(3)).closest<HTMLElement>("[data-conv-key]")!
+    )
+    const leftPositions = [
+      both.getByRole("button", {
+        name: enMessages.Folder.conversationCard.expandSubsessions,
+      }),
+      both.getByTitle(messages.sectionPinned),
+      both.getByTitle(messages.lab.finished),
+    ].map((el) => el.style.left)
+    expect(new Set(leftPositions).size).toBe(3)
+  })
+
+  it.each([false, true])(
+    "aligns folder labels and session titles with worktrees shown: %s",
+    (showWorktrees) => {
+      const folders = [folder(1), { ...folder(2), parent_id: 1 }]
+      useAppWorkspaceStore.setState({
+        folders,
+        allFolders: folders,
+        conversations: [
+          conversation(0, { lab_settled_at: null }),
+          conversation(1, {
+            folder_id: 2,
+            pinned_at: pin,
+            lab_settled_at: settled,
+          }),
+        ],
+      })
+      const { container } = render(
+        <NextIntlClientProvider locale="en" messages={enMessages}>
+          <WorkbenchRouteProvider>
+            <SidebarConversationList
+              view="projects"
+              showWorktrees={showWorktrees}
+            />
+          </WorkbenchRouteProvider>
+        </NextIntlClientProvider>
+      )
+      const headers = container.querySelectorAll<HTMLElement>(
+        "button[data-folder-id]"
+      )
+      expect(headers).toHaveLength(showWorktrees ? 3 : 1)
+      for (const index of [0, 1]) {
+        const folderButton = headers[showWorktrees ? index + 1 : 0]
+        const sessionButton = screen
+          .getByText(sessionTitle(index))
+          .closest("button")!
+        const card = sessionButton.closest<HTMLElement>("[data-conv-key]")!
+        const axis = card.style.getPropertyValue("--conv-rail-axis")
+        expect(axis).not.toBe("")
+        expect(folderButton.style.getPropertyValue("--conv-rail-axis")).toBe(
+          axis
+        )
+        expect(folderButton.style.paddingLeft).toBe(
+          sessionButton.style.paddingLeft
+        )
+      }
+    }
+  )
+
+  it("matches the project pin and settled icon sizes and stroke weights", () => {
+    mount("projects")
+    const row = screen.getByText(sessionTitle(3)).closest("button")!
+    for (const kind of ["pin", "settled"]) {
+      const icon = row.querySelector(`[data-project-marker="${kind}"]`)
+      expect(icon).toHaveAttribute("viewBox", "0 0 24 24")
+      expect(icon).toHaveAttribute("stroke-linejoin", "round")
+      expect(icon).toHaveAttribute("stroke-linecap", "round")
+      expect(icon).not.toHaveAttribute("transform")
+      expect(icon).toHaveAttribute("width", "0.75rem")
+      expect(icon).toHaveAttribute("height", "0.75rem")
+      expect(icon).toHaveAttribute("stroke-width", "1.75")
+    }
+  })
+
+  it("keeps Home pins separate and its settled filter intact", () => {
+    const home = mount("home")
+    expect(screen.getAllByTestId("agent-icon").length).toBeGreaterThan(0)
+    expect(screen.getByText(sessionTitle(1))).toBeVisible()
+    expect(screen.queryByText(sessionTitle(2))).toBeNull()
+    expect(screen.queryByText(messages.lab.finished)).toBeNull()
+    home.unmount()
+    mount("home", true)
+    expect(screen.getByText(sessionTitle(1))).toBeVisible()
+    expect(screen.getByText(sessionTitle(2))).toBeVisible()
+    expect(screen.queryByText(messages.lab.finished)).toBeNull()
+  })
 })
 
 describe("MaxCode contract: folder menu appearance", () => {

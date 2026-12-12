@@ -8,7 +8,10 @@ import {
 import { NextIntlClientProvider } from "next-intl"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { RecentDateFilter } from "@/components/layout/recent-date-filter"
-import { SidebarNavigationProvider } from "@/contexts/sidebar-navigation-context"
+import {
+  SidebarNavigationProvider,
+  useSidebarNavigation,
+} from "@/contexts/sidebar-navigation-context"
 import {
   DATE_FILTER_STORAGE_KEY,
   DATE_PRESETS,
@@ -25,6 +28,69 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+})
+
+it("clears the lab date limit, remembers it and leaves the ordinary conversation filter alone", () => {
+  localStorage.setItem("workspace:sidebar-view", "lab")
+  localStorage.setItem(
+    DATE_FILTER_STORAGE_KEY,
+    JSON.stringify({ preset: "last7" })
+  )
+  function SwitchView() {
+    const navigation = useSidebarNavigation()!
+    return (
+      <button
+        onClick={() =>
+          navigation.setView(navigation.view === "lab" ? "home" : "lab")
+        }
+      >
+        Switch
+      </button>
+    )
+  }
+  const view = (
+    <NextIntlClientProvider locale="zh-CN" messages={zh}>
+      <SidebarNavigationProvider>
+        <SwitchView />
+        <RecentDateFilter />
+      </SidebarNavigationProvider>
+    </NextIntlClientProvider>
+  )
+  const button = (name: string) => screen.getByRole("button", { name })
+  const { unmount } = render(view)
+  const trigger = button("按日期筛选")
+  expect(trigger).toHaveTextContent("7天")
+  fireEvent.click(trigger)
+  fireEvent.click(button("不限时间"))
+  expect(button("不限时间")).toHaveAttribute("aria-pressed", "true")
+  expect(button("最近7天")).toHaveAttribute("aria-pressed", "false")
+  fireEvent.click(trigger)
+  expect(trigger.textContent).toBe("")
+  expect(trigger.querySelector(".lucide-calendar-days")).toBeVisible()
+  expect(trigger).toHaveAttribute("title", "不限时间")
+  expect(loadDateFilter()).toEqual({ preset: "last7" })
+  unmount()
+  render(view)
+  const restored = button("按日期筛选")
+  expect(restored).toHaveAttribute("title", "不限时间")
+  fireEvent.click(restored)
+  fireEvent.click(button("自定义"))
+  expect(screen.getByLabelText("开始日期")).toBeVisible()
+  fireEvent.click(button("清除日期筛选"))
+  expect(button("不限时间")).toHaveAttribute("aria-pressed", "true")
+  expect(screen.queryByLabelText("开始日期")).toBeNull()
+  fireEvent.click(button("最近3天"))
+  fireEvent.click(restored)
+  expect(restored).toHaveTextContent("3天")
+  fireEvent.click(button("Switch"))
+  expect(restored).toHaveTextContent("7天")
+  fireEvent.click(restored)
+  expect(screen.queryByRole("button", { name: "不限时间" })).toBeNull()
+  fireEvent.click(button("清除日期筛选"))
+  fireEvent.click(restored)
+  expect(restored).toHaveTextContent("今日")
+  fireEvent.click(button("Switch"))
+  expect(restored).toHaveTextContent("3天")
 })
 
 it.each([...DATE_PRESETS, "custom"] as const)(

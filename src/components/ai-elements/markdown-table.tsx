@@ -11,6 +11,7 @@ import {
 import { CheckIcon, CopyIcon, Maximize2Icon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { toast } from "sonner"
+import { useExtraTableRows } from "./streaming-table"
 import {
   StreamdownContext,
   defaultComponents,
@@ -234,6 +235,7 @@ const MarkdownTable: Components["table"] = ({
   // Preserve Streamdown's bounded streaming table behavior: follow new rows
   // until the reader scrolls up, then leave their position alone.
   const viewport = useRef<HTMLDivElement>(null)
+  const extraRows = useExtraTableRows()
   const following = useRef(true)
   const maxHeight =
     tableMaxHeight === 0 ||
@@ -249,7 +251,7 @@ const MarkdownTable: Components["table"] = ({
       if (following.current) element.scrollTop = element.scrollHeight
     })
     return () => cancelAnimationFrame(frame)
-  }, [children, isAnimating, maxHeight])
+  }, [children, extraRows, isAnimating, maxHeight])
   const translations = defaultTranslations
   const config = typeof controls === "object" ? controls.table : controls
   const enabled = config !== false
@@ -261,7 +263,7 @@ const MarkdownTable: Components["table"] = ({
   const toolbar = (
     <>
       {copy && <TableCopyMenu />}
-      {download && <TableDownloadDropdown />}
+      {download && <TableDownloadDropdown className="table-download-trigger" />}
     </>
   )
   const table = (
@@ -276,8 +278,8 @@ const MarkdownTable: Components["table"] = ({
 
   return (
     <div data-streamdown="table-wrapper" className="my-4 flex flex-col">
-      {enabled && (
-        <div className="flex items-center justify-end gap-1">
+      {(copy || download || fullscreen) && (
+        <div data-table-actions="">
           {toolbar}
           {fullscreen && (
             <Dialog>
@@ -304,9 +306,7 @@ const MarkdownTable: Components["table"] = ({
                   className="flex min-h-0 flex-col gap-2"
                 >
                   <div className="flex justify-end gap-1 pr-10">{toolbar}</div>
-                  <div className="min-h-0 overflow-auto [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
-                    {table}
-                  </div>
+                  <div className="min-h-0 overflow-auto">{table}</div>
                 </div>
               </DialogContent>
             </Dialog>

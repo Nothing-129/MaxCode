@@ -2165,8 +2165,9 @@
       "lab": {
         "back": "رجوع",
         "forward": "تقدم",
-        "filter": "تصفية حسب المشروع",
-        "all": "كل المشاريع",
+        "switchToTime": "مجمّعة حسب المشروع. ترتيب حسب الوقت",
+        "switchToProject": "مرتّبة حسب الوقت. تجميع حسب المشروع",
+        "globalSearch": "بحث شامل",
         "running": "قيد التشغيل",
         "snoozed": "مؤجلة",
         "finished": "منتهية",
@@ -2189,7 +2190,6 @@
         "search": "بحث",
         "clear": "مسح البحث",
         "projects": "المشاريع",
-        "searchProjects": "البحث في المشاريع…",
         "addProject": "إضافة مشروع",
         "source": "المصدر",
         "newProject": "مشروع جديد",
@@ -2211,12 +2211,13 @@
         "days": "أيام",
         "done": "مكتمل",
         "working": "قيد العمل",
+        "composeInProject": "محادثة جديدة في «{project}»",
         "compose": "محادثة جديدة",
         "settleShort": "إنهاء"
       },
       "navigation": {
         "personalAssistants": "المساعدون",
-        "lab": "المحادثات الجديدة",
+        "lab": "محادثات",
         "label": "التنقل",
         "home": "الرئيسية",
         "today": "اليوم",
@@ -2241,6 +2242,7 @@
         "clear": "مسح",
         "clearDate": "مسح مرشح التاريخ",
         "presets": {
+          "all": "كل الأوقات",
           "today": "اليوم",
           "yesterday": "أمس",
           "last3": "آخر 3 أيام",

@@ -6,22 +6,26 @@ import { useCallback, useEffect, useState, type SetStateAction } from "react"
 export function usePersistedNavigation<T extends string>(
   key: string,
   fallback: T,
-  allowed: readonly T[]
+  allowed: readonly T[],
+  migrate?: (saved: string) => string
 ) {
   const [value, setValue] = useState<T>(fallback)
   useEffect(() => {
     try {
       const saved = localStorage.getItem(key)
-      if (saved && allowed.includes(saved as T)) {
+      if (!saved) return
+      const restored = migrate ? migrate(saved) : saved
+      if (allowed.includes(restored as T)) {
         // Browser storage is unavailable during static export. This one-time
         // hydration keeps the server and first client render identical.
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setValue(saved as T)
+        setValue(restored as T)
+        if (restored !== saved) localStorage.setItem(key, restored)
       }
     } catch {
       /* Storage is optional. */
     }
-  }, [key, allowed])
+  }, [key, allowed, migrate])
   const select = useCallback(
     (next: SetStateAction<T>) => {
       setValue((previous) => {

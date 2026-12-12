@@ -95,6 +95,24 @@ describe("adaptive assistant streaming", () => {
     expect(hook.result.current).toBe("文".repeat(60))
   })
 
+  it("shares the pending frame across bursts and discards cancelled text", () => {
+    const hook = renderHook(
+      ({ text }) => useAdaptiveStreamingText(text, true),
+      { initialProps: { text: "开头" } }
+    )
+    hook.rerender({ text: "开头一" })
+    const [first] = frames.keys()
+    expect(first).toBeDefined()
+    for (let i = 2; i < 50; i++) {
+      hook.rerender({ text: "开头" + "一".repeat(i) })
+      expect([...frames.keys()]).toEqual([first])
+    }
+    hook.rerender({ text: "开头" })
+    expect(frames.size).toBe(0)
+    advance(64)
+    expect(hook.result.current).toBe("开头")
+  })
+
   it("never reveals half an emoji or combining grapheme", () => {
     const units = ["👨‍👩‍👧‍👦", "é", "🇨🇳", "你好"]
     const text = units.join("")
@@ -148,12 +166,14 @@ describe("adaptive assistant streaming", () => {
     expect(frames.size).toBe(0)
   })
 
-  it("keeps the desktop Markdown character fade and leaves existing text settled", () => {
+  it("fades characters revealed together without restarting existing fades", () => {
     const { container, rerender } = render(
       <MessageResponse mode="streaming" parseIncompleteMarkdown>
         {"已有文字"}
       </MessageResponse>
     )
+    const first = container.querySelector("[data-sd-animate]")
+    expect(first).toHaveTextContent("已有文字")
     rerender(
       <MessageResponse mode="streaming" parseIncompleteMarkdown>
         {"已有文字新增文字"}
@@ -163,12 +183,9 @@ describe("adaptive assistant streaming", () => {
     const spans = [
       ...container.querySelectorAll<HTMLElement>("[data-sd-animate]"),
     ]
-    expect(
-      spans.some((s) => s.style.getPropertyValue("--sd-duration") === "350ms")
-    ).toBe(true)
-    expect(
-      spans.some((s) => s.style.getPropertyValue("--sd-duration") === "0ms")
-    ).toBe(true)
+    expect(spans[0]).toBe(first)
+    expect(first).toHaveTextContent("已有文字")
+    expect(spans[1]).toHaveTextContent("新")
     rerender(<MessageResponse>{"已有文字新增文字"}</MessageResponse>)
     expect(container.textContent).toBe("已有文字新增文字")
     expect(container.querySelector("[data-sd-animate]")).toBeNull()
@@ -178,10 +195,69 @@ describe("adaptive assistant streaming", () => {
     expect(source("src/app/globals.css")).toContain(
       '@import "./streaming-text.css"'
     )
-    // A new delta must not shorten an older character's in-progress fade.
-    expect(source("src/app/streaming-text.css")).toContain(
-      "animation-duration: 350ms"
+    const css = source("src/app/streaming-text.css")
+    expect(css).toContain("animation-duration: 350ms")
+    expect(css).toContain("animation-timing-function: ease-out")
+    expect(css).toContain("animation-fill-mode: none")
+  })
+
+  it("bounds the number of fading runs in a growing paragraph and preserves graphemes", () => {
+    const unit = "中文👨‍👩‍👧‍👦é🇨🇳"
+    const text = unit.repeat(500)
+    const { container, rerender } = render(
+      <MessageResponse mode="streaming">{""}</MessageResponse>
     )
+    rerender(<MessageResponse mode="streaming">{text}</MessageResponse>)
+    const boundaries = new Set(
+      [
+        ...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
+          text
+        ),
+      ].map(({ index }) => index)
+    )
+    for (let i = 0; i < 60; i++) {
+      advance(32)
+      const runs = container.querySelectorAll("[data-sd-animate]")
+      expect(runs.length).toBeGreaterThan(0)
+      expect(runs.length).toBeLessThanOrEqual(12)
+      let end = container.textContent!.length
+      expect(container.textContent).toBe(text.slice(0, end))
+      for (const run of [...runs].reverse()) {
+        end -= run.textContent!.length
+        expect(boundaries.has(end)).toBe(true)
+      }
+    }
+    expect(container.textContent).toBe(text)
+  })
+
+  it("keeps an extended grapheme in its original run across network chunks", () => {
+    const { container, rerender } = render(
+      <MessageResponse mode="streaming">{"文e"}</MessageResponse>
+    )
+    rerender(<MessageResponse mode="streaming">{"文é完成"}</MessageResponse>)
+    advance(200)
+    expect(container.querySelector("[data-sd-animate]")?.textContent).toBe(
+      "文é"
+    )
+    expect(container.textContent).toBe("文é完成")
+  })
+
+  it("does not replay a long settled prefix when the end is corrected", () => {
+    const prefix = "保留原来的正文".repeat(100)
+    const live = (text: string) => (
+      <MessageResponse mode="streaming">{text}</MessageResponse>
+    )
+    const { container, rerender } = render(live(""))
+    rerender(live(prefix + "初稿"))
+    advance(1800)
+    expect(container.textContent).toBe(prefix + "初稿")
+    rerender(live(prefix + "修正后"))
+    expect(container.textContent).toBe(prefix + "修正后")
+    expect(container.querySelector("[data-sd-animate]")).toBeNull()
+    rerender(live(prefix + "修正后继续"))
+    advance(200)
+    expect(container.textContent).toBe(prefix + "修正后继续")
+    expect(container.querySelector("[data-sd-animate]")).toHaveTextContent("继")
   })
 
   it.each([
@@ -209,6 +285,26 @@ describe("adaptive assistant streaming", () => {
     advance(2000)
     expect(container.textContent).toBe("开头" + added)
     expect(container.querySelector("[data-sd-animate]")).toBeNull()
+  })
+
+  it("preserves inline formatting, checkboxes and list marker fades", () => {
+    const { container } = render(
+      <MessageResponse mode="streaming">
+        {"- [x] 已完成 **检查**\n- 下一项\n\n---\n\n正文"}
+      </MessageResponse>
+    )
+    expect(
+      container.querySelectorAll("li[data-sd-animate-marker]")
+    ).toHaveLength(2)
+    expect(container.querySelector("li input[data-sd-animate]")).toBeChecked()
+    expect(
+      container.querySelector('[data-streamdown="strong"] [data-sd-animate]')
+    ).toHaveTextContent("检查")
+    expect(
+      container.querySelector(
+        '[data-streamdown="horizontal-rule"][data-sd-animate]'
+      )
+    ).toBeInTheDocument()
   })
 
   it("continues typing when reduced motion is requested", () => {

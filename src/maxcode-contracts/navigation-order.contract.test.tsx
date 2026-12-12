@@ -44,13 +44,13 @@ it("moves navigation entries without closing the menu and restores the saved ord
   expect(screen.getByRole("button", { name: "Home — Move up" })).toBeDisabled()
   fireEvent.click(screen.getByRole("button", { name: "Home — Move down" }))
   expect(screen.getByTestId("order")).toHaveTextContent(
-    "lab,home,projects,conversations,tasks,automations"
+    "lab,home,projects,tasks,automations"
   )
   expect(screen.getByRole("menu")).toBeVisible()
   first.unmount()
   mount()
   expect(screen.getByTestId("order")).toHaveTextContent(
-    "lab,home,projects,conversations,tasks,automations"
+    "lab,home,projects,tasks,automations"
   )
 })
 
@@ -61,8 +61,20 @@ it("normalizes stale saved entries without losing or duplicating navigation", ()
   )
   mount()
   expect(screen.getByTestId("order")).toHaveTextContent(
-    "tasks,home,lab,projects,conversations,automations"
+    "tasks,home,lab,projects,automations"
   )
+})
+
+it("drops the retired Chats entry without moving an existing lab entry", () => {
+  localStorage.setItem(
+    "workspace:navigation-order",
+    JSON.stringify(["conversations", "projects", "lab", "home"])
+  )
+  mount()
+  expect(screen.getByTestId("order").textContent).toBe(
+    "projects,lab,home,tasks,automations,personalAssistants"
+  )
+  expect(screen.getByRole("button", { name: "Chats — Move up" })).toBeEnabled()
 })
 
 it("uses arrow buttons without offering Alt shortcuts", () => {
@@ -70,7 +82,7 @@ it("uses arrow buttons without offering Alt shortcuts", () => {
   const row = screen.getAllByRole("menuitem")[0]
   fireEvent.keyDown(row, { key: "ArrowDown", altKey: true })
   expect(screen.getByTestId("order")).toHaveTextContent(
-    "home,lab,projects,conversations,tasks,automations"
+    "home,lab,projects,tasks,automations"
   )
   expect(row).not.toHaveAttribute("aria-keyshortcuts")
   expect(screen.queryByText(/Alt\+↑|⌥↑/)).not.toBeInTheDocument()

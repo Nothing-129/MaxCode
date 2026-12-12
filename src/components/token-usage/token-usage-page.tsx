@@ -911,11 +911,10 @@ export function TokenUsagePage() {
                     )}
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-72 rounded-xl">
+                <DropdownMenuContent align="end" className="w-72">
                   <DropdownMenuItem
                     disabled={syncing}
                     onSelect={() => void runSync("incremental")}
-                    className="gap-2.5 rounded-lg"
                   >
                     {/* Two-line items pin the icon to the title line
                         (self-start + half-step nudge to its optical centre) —
@@ -945,7 +944,6 @@ export function TokenUsagePage() {
                   <DropdownMenuItem
                     disabled={syncing}
                     onSelect={() => void runSync("full")}
-                    className="gap-2.5 rounded-lg"
                   >
                     <DatabaseBackup className="mt-0.5 size-4 shrink-0 self-start text-muted-foreground" />
                     <span className="flex min-w-0 flex-col gap-0.5">
@@ -966,7 +964,6 @@ export function TokenUsagePage() {
                       }
                       setShareOpen(true)
                     }}
-                    className="gap-2.5 rounded-lg"
                   >
                     <Share2 className="size-4 shrink-0 text-muted-foreground" />
                     <span className="text-[0.8125rem] font-medium">

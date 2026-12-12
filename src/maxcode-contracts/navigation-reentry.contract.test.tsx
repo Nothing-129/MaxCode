@@ -17,9 +17,7 @@ function Probe() {
       <output data-testid="location">
         {navigation.view}:{route.routeId}
       </output>
-      <button onClick={() => navigation.setView("conversations")}>
-        Conversations
-      </button>
+      <button onClick={() => navigation.setView("lab")}>Conversations</button>
       <button onClick={() => route.setRoute("automations")}>Automations</button>
     </>
   )
@@ -39,14 +37,20 @@ it("restores the selected function after leaving and reentering", () => {
   fireEvent.click(screen.getByText("Conversations"))
   first.unmount()
   const second = render(<App />)
-  expect(screen.getByTestId("location")).toHaveTextContent(
-    "conversations:conversations"
-  )
+  expect(screen.getByTestId("location")).toHaveTextContent("lab:conversations")
   fireEvent.click(screen.getByText("Automations"))
   second.unmount()
   render(<App />)
-  expect(screen.getByTestId("location")).toHaveTextContent(
-    "conversations:automations"
+  expect(screen.getByTestId("location")).toHaveTextContent("lab:automations")
+})
+it("migrates the retired sidebar selection without replacing the workbench route", () => {
+  localStorage.setItem("workspace:sidebar-view", "conversations")
+  localStorage.setItem("workspace:workbench-route", "conversations")
+  render(<App />)
+  expect(screen.getByTestId("location")).toHaveTextContent("lab:conversations")
+  expect(localStorage.getItem("workspace:sidebar-view")).toBe("lab")
+  expect(localStorage.getItem("workspace:workbench-route")).toBe(
+    "conversations"
   )
 })
 it("falls back safely when saved navigation is invalid", () => {

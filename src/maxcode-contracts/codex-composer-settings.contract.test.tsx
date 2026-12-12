@@ -109,7 +109,7 @@ it("shows searchable models and keeps the composer summary in sync while keeping
   expect(speedControl).not.toHaveClass("border")
   const speedFooter = speedControl.parentElement
   expect(speedFooter).toHaveClass("mt-1.5", "pt-2")
-  expect(panel).toHaveClass("pb-2", "w-[min(30rem,calc(100vw-1rem))]")
+  expect(panel).toHaveClass("p-3", "sm:p-4", "w-[min(30rem,calc(100vw-1rem))]")
   fireEvent.click(within(panel).getByRole("button", { name: "Older model 5" }))
   expect(trigger).toHaveTextContent("Older model 5")
   expect(
@@ -168,12 +168,20 @@ it("shows searchable models and keeps the composer summary in sync while keeping
   fireEvent.click(permissionControl)
   const permissionMenu = screen.getByRole("dialog", { name: "Permissions" })
   expect(panel).not.toContainElement(permissionMenu)
-  expect(permissionMenu).toHaveClass("overflow-y-auto")
+  expect(permissionMenu).toHaveClass(
+    "overflow-y-auto",
+    "ui-selector-frame",
+    "p-(--frame-inset)"
+  )
   const fullAccess = within(permissionMenu).getByRole("button", {
     name: "Full access",
     pressed: false,
   })
-  expect(fullAccess).toHaveClass("shrink-0", "min-h-12")
+  expect(fullAccess).toHaveClass(
+    "shrink-0",
+    "min-h-12",
+    "rounded-(--frame-inner)"
+  )
   expect(fullAccess.querySelector(".lucide-shield-alert")).toBeInTheDocument()
   fireEvent.click(fullAccess)
   expect(screen.queryByRole("dialog", { name: "Permissions" })).toBeNull()

@@ -1,11 +1,13 @@
 import { observeThreadOverflow } from "@/components/message/observe-thread-overflow"
 import { source } from "./contract-source"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
+import { createStore } from "zustand"
 import type { RefObject } from "react"
 import {
   buildMessageRailEntries,
   ConversationMessageRail,
+  TrackingConversationMessageRail,
 } from "@/components/message/conversation-message-rail"
 import type { ThreadRenderItem } from "@/components/message/message-list-view"
 import type { MessageScrollContextValue } from "@/components/message/message-scroll-context"
@@ -67,6 +69,37 @@ describe("MaxCode contract: message tick rail", () => {
       align: "start",
       smooth: true,
     })
+  })
+
+  it("follows the current row without remounting a focused preview", async () => {
+    const index = createStore<number>(() => 0)
+    const onSelect = vi.fn()
+    const entries = [
+      { id: "a", threadIndex: 0, question: "First", answer: "Preview one" },
+      { id: "b", threadIndex: 4, question: "Next", answer: "Preview two" },
+    ]
+    const rail = (revealingTurnId?: string) => (
+      <TrackingConversationMessageRail
+        entries={entries}
+        visibleIndex={index}
+        scrollApiRef={{ current: null }}
+        onSelect={onSelect}
+        revealingTurnId={revealingTurnId}
+      />
+    )
+    const view = render(rail())
+    const first = screen.getByRole("button", { name: "1. First" })
+    const next = screen.getByRole("button", { name: "2. Next" })
+    fireEvent.focus(first)
+    const preview = await screen.findByRole("tooltip")
+    act(() => index.setState(5))
+    expect(first).not.toHaveAttribute("aria-current")
+    expect(next).toHaveAttribute("aria-current", "location")
+    expect(screen.getByRole("tooltip")).toBe(preview)
+    view.rerender(rail("b"))
+    expect(next).toHaveAttribute("aria-busy", "true")
+    fireEvent.click(first)
+    expect(onSelect).toHaveBeenCalledWith(entries[0])
   })
 
   it("hides the rail below the 768px desktop breakpoint", () => {

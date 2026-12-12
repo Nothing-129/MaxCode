@@ -36,12 +36,11 @@ describe("MaxCode contract: Codex-matched workspace surfaces", () => {
       expect(new Set(declarations["--background"])).toEqual(
         new Set(["#ffffff"])
       )
-      expect(new Set(declarations["--sidebar"])).toEqual(new Set(["#fcfcfc"]))
+      expect(new Set(declarations["--sidebar"])).toEqual(new Set(["#f5f5f5"]))
     }
   )
 
-  // 2026-09-09 用户指定侧栏背景色：
-  // 主画布 #ffffff、侧栏 #fcfcfc；预设与无主题兜底必须一致。
+  // 与 sidebar.reference-gray-selection 的浅色预设和无主题兜底保持一致。
   it("matches the desktop reference's white canvas and gray sidebar", () => {
     const globals = source("src/app/globals.css")
 
@@ -53,9 +52,9 @@ describe("MaxCode contract: Codex-matched workspace surfaces", () => {
     )?.groups?.tokens
 
     expect(neutral).toContain("--background: #ffffff;")
-    expect(neutral).toContain("--sidebar: #fcfcfc;")
+    expect(neutral).toContain("--sidebar: #f5f5f5;")
     expect(fallback).toContain("--background: #ffffff;")
-    expect(fallback).toContain("--sidebar: #fcfcfc;")
+    expect(fallback).toContain("--sidebar: #f5f5f5;")
   })
   it("keeps the current light composer outline and elevation without changing layout", () => {
     const rules: Record<string, Record<string, string>> = {}

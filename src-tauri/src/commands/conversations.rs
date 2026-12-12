@@ -4,6 +4,7 @@ use crate::app_error::AppCommandError;
 use crate::db::entities::conversation;
 use crate::db::entities::folder::FolderKind;
 use crate::db::error::DbError;
+pub(crate) use crate::db::service::conversation_service::SettledPage;
 use crate::db::service::{
     agent_setting_service, conversation_service, folder_service, import_service,
 };
@@ -72,7 +73,12 @@ async fn list_all_conversations_core_with_codex_titles(
 ) -> Result<Vec<DbConversationSummary>, AppCommandError> {
     // Synchronize before `list_all` builds any folder/agent/search/status
     // filters so a freshly generated Codex title is visible on this same call.
-    let refreshed_ids = conversation_service::refresh_codex_auto_titles(conn, codex_titles).await;
+    let refreshed_ids = conversation_service::refresh_codex_auto_titles(
+        conn,
+        codex_titles,
+        options.status.as_deref() == Some("unsettled"),
+    )
+    .await;
     // Detached on purpose — see `notify_conversation_title_updates`. The list
     // must not wait on Telegram.
     drop(
@@ -97,6 +103,27 @@ async fn list_all_conversations_core_with_codex_titles(
     )
     .await
     .map_err(AppCommandError::from)
+}
+
+pub(crate) async fn list_settled_page_core(
+    conn: &sea_orm::DatabaseConnection,
+    offset: u64,
+    limit: u64,
+    start: Option<i64>,
+    end: Option<i64>,
+) -> Result<SettledPage, AppCommandError> {
+    conversation_service::settled_page(conn, offset, limit, start, end)
+        .await
+        .map_err(AppCommandError::from)
+}
+
+pub(crate) async fn list_conversation_agents_core(
+    conn: &sea_orm::DatabaseConnection,
+    folder_id: Option<i32>,
+) -> Result<Vec<AgentType>, AppCommandError> {
+    conversation_service::conversation_agents(conn, folder_id)
+        .await
+        .map_err(AppCommandError::from)
 }
 
 pub async fn list_child_conversations_core(

@@ -7,13 +7,18 @@ import { source } from "./contract-source"
 afterEach(cleanup)
 
 it("keeps composer config controls free of hover hints", () => {
+  // The automation editor opts in to hints on these shared selectors.
+  expect(source("src/components/chat/message-input.tsx")).not.toContain(
+    "showHint"
+  )
   for (const name of [
     "session-config-selector",
     "mode-selector",
     "model-option-picker",
   ]) {
     const code = source(`src/components/chat/${name}.tsx`)
-    expect(code).not.toContain("SelectorTooltip")
+    expect(code).toMatch(/\{showHint \? \(\s*<SelectorTooltip/)
+    expect(code).not.toMatch(/showHint\s*=\s*true/)
     expect(code).toContain('data-selector-control=""')
     expect(code).toContain("aria-label=")
   }

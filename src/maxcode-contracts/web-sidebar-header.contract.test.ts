@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { source } from "./contract-source"
 
-describe("web sidebar header", () => {
+describe("sidebar header", () => {
   it("sizes the mobile sidebar to 90 percent of the viewport capped at 416px", () => {
     const layout = source("src/app/workspace/layout.tsx")
     expect(layout).toContain("mobile-sidebar-drawer w-[90vw] max-w-[26rem] p-0")
@@ -14,9 +14,29 @@ describe("web sidebar header", () => {
     )
     expect(sidebar).toContain("{!compactHeader && (\n          // Leave native")
     expect(sidebar).toContain("{compactHeader ? (")
-    expect(sidebar).toContain(
-      '{!compactHeader && (\n          <div className="mb-3'
-    )
+  })
+
+  it("centers the macOS wordmark on the first rail icon in both sidebars", () => {
+    const rail = source("src/components/layout/workspace-navigation-rail.tsx")
+    // Rail center: 56 + 40 / 2. Wordmark center: 48 + 6 + 44 / 2.
+    expect(rail).toContain('data-drag-region className="h-14 w-full shrink-0"')
+    expect(rail).toContain("relative flex size-10 shrink-0 items-center")
+    for (const path of [
+      "src/components/layout/sidebar.tsx",
+      "src/components/automations/automations-page.tsx",
+    ]) {
+      const sidebar = source(path)
+      expect(sidebar).toContain('compactHeader ? "h-14 pl-4" : "h-12')
+      const brandRow = sidebar
+        .split("<SidebarWordmark />")[0]
+        .split("pt-1.5")
+        .pop()
+      expect(sidebar).toContain("px-1.5 pt-1.5")
+      expect(brandRow).toContain('className="flex h-11 items-center')
+      expect(brandRow).toContain(
+        '<span className="flex min-w-0 overflow-hidden">'
+      )
+    }
   })
 
   it("aligns the conversation filter at the tools end of the compact header", () => {

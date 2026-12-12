@@ -129,6 +129,7 @@ import {
   SidebarConversationCard,
   SubsessionAncestorRails,
   CONV_RAIL_DEPTH_STEP,
+  conversationRailAxis,
 } from "./sidebar-conversation-card"
 import {
   applyLayoutMove,
@@ -355,6 +356,7 @@ const FolderHeader = memo(function FolderHeader({
   onGripPointerDown,
   suppressed = false,
   depth = 0,
+  projectView = false,
   variant = "repo",
   worktreeBranch = null,
   rootBranch = null,
@@ -433,6 +435,7 @@ const FolderHeader = memo(function FolderHeader({
    * card's per-level rail step.
    */
   depth?: number
+  projectView?: boolean
   /**
    * Which glyph + label this header renders:
    * - `repo` (default): a top-level repo / plain folder / repo container — the
@@ -532,6 +535,7 @@ const FolderHeader = memo(function FolderHeader({
   }
 
   const titleTint = folderTitleTintVars(themeColor)
+  const axis = conversationRailAxis(depth, projectView)
 
   return (
     <>
@@ -565,14 +569,22 @@ const FolderHeader = memo(function FolderHeader({
                   "rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   "text-sidebar-foreground cursor-pointer"
                 )}
-                style={{
-                  paddingLeft: `calc(var(--conv-rail-axis) + 0.875rem + ${depth} * ${CONV_RAIL_DEPTH_STEP})`,
-                }}
+                style={
+                  {
+                    "--conv-rail-axis": axis,
+                    paddingLeft:
+                      "calc(var(--conv-rail-axis, 0.875rem) + 0.875rem)",
+                  } as React.CSSProperties
+                }
               >
                 {/* Folder groups use indentation alone. Only actual worktree
                     and root sub-groups draw their immediate repo connector. */}
                 {variant !== "repo" ? (
-                  <SubsessionAncestorRails depth={depth} from={depth - 1} />
+                  <SubsessionAncestorRails
+                    depth={depth}
+                    from={depth - 1}
+                    projectRow={projectView}
+                  />
                 ) : null}
                 <span
                   aria-hidden
@@ -581,7 +593,7 @@ const FolderHeader = memo(function FolderHeader({
                   )}
                   style={{
                     top: "50%",
-                    left: `calc(var(--conv-rail-axis) + ${depth} * ${CONV_RAIL_DEPTH_STEP})`,
+                    left: "var(--conv-rail-axis)",
                     width: "0.875rem",
                     height: "0.875rem",
                     transform: "translate(-50%, -50%)",
@@ -611,6 +623,7 @@ const FolderHeader = memo(function FolderHeader({
                     style={titleTint}
                     className={cn(
                       "min-w-0 flex-shrink truncate text-left text-[0.875rem] leading-[1.375rem] font-[430]",
+                      projectView && "font-semibold",
                       titleTint ? "folder-title-tint" : "maxcode-sidebar-label"
                     )}
                   >
@@ -863,7 +876,10 @@ const FolderHeader = memo(function FolderHeader({
               {t("folderHeaderMenu.changeColor")}
             </ContextMenuSubTrigger>
             <ContextMenuSubContent
-              className={cn("min-w-48 p-2", folderSubmenuScroll)}
+              className={cn(
+                "min-w-48 [--frame-inset:--spacing(2)]",
+                folderSubmenuScroll
+              )}
             >
               <ContextMenuItem
                 onSelect={() =>
@@ -1714,16 +1730,23 @@ export function SidebarConversationList({
     return () => clearInterval(interval)
   }, [])
 
-  // Folder grouping source: pinned conversations are surfaced in the dedicated
-  // Pinned section, and folderless chat conversations in the dedicated Chat
-  // section, so exclude both here; then apply the completed filter as before.
-  const folderConversations = useMemo(() => {
-    const base = conversations.filter(
-      (c) => c.pinned_at == null && c.kind !== "chat"
-    )
-    if (showCompleted) return base
-    return base.filter((c) => !isConversationSettled(c))
-  }, [conversations, showCompleted])
+  // Projects has no separate Pinned or Settled section. Home still separates
+  // pins and honors its own "Show settled conversations" preference.
+  const projectView = view === "projects"
+  const folderSessions = useMemo(
+    () =>
+      conversations.filter(
+        (c) => c.kind !== "chat" && (projectView || c.pinned_at == null)
+      ),
+    [conversations, projectView]
+  )
+  const folderConversations = useMemo(
+    () =>
+      projectView || showCompleted
+        ? folderSessions
+        : folderSessions.filter((c) => !isConversationSettled(c)),
+    [folderSessions, projectView, showCompleted]
+  )
 
   const [todoFolderDraft, setTodoFolderDraft] = useState<
     Parameters<typeof openTodoConversationDraft>[0] | null
@@ -1942,19 +1965,16 @@ export function SidebarConversationList({
     return grouped
   }, [folderConversations, sortMode, displayChildToParent])
 
-  // Counts the unfiltered-but-non-pinned conversations per display group, so the
-  // empty-hint renderer distinguishes a truly empty folder from one whose rows
-  // are merely hidden by the completed filter. Pinned conversations are excluded
-  // (they're not in this folder's bucket), matching `byFolder`.
+  // Count before filtering settled rows so Home can distinguish empty folders
+  // from ones with only hidden sessions.
   const folderTotalCounts = useMemo(() => {
     const map = new Map<number, number>()
-    for (const conv of conversations) {
-      if (conv.pinned_at != null) continue
+    for (const conv of folderSessions) {
       const groupId = displayChildToParent.get(conv.folder_id) ?? conv.folder_id
       map.set(groupId, (map.get(groupId) ?? 0) + 1)
     }
     return map
-  }, [conversations, displayChildToParent])
+  }, [folderSessions, displayChildToParent])
 
   // Running (`in_progress`) sessions per display group — what the folder header
   // badge shows. Counted off the FULL conversation list rather than `byFolder`
@@ -2085,6 +2105,7 @@ export function SidebarConversationList({
         childrenByParent,
         childrenLoading,
         containerChildren,
+        indentWorktreeSessions: projectView,
         rootGroupCollapsed,
         layout,
         groupExpanded: folderGroupExpanded,
@@ -2118,6 +2139,7 @@ export function SidebarConversationList({
       childrenByParent,
       childrenLoading,
       containerChildren,
+      projectView,
       rootGroupCollapsed,
       layout,
       folderGroupExpanded,
@@ -3498,7 +3520,9 @@ export function SidebarConversationList({
             : undefined
         }
         suppressed={opts.suppressed ?? false}
-        depth={depth}
+        // In Projects each header shares its icon and text columns with its rows.
+        depth={projectView ? depth + 1 : depth}
+        projectView={projectView}
         variant={variant}
         worktreeBranch={folderEntry?.gitBranch ?? null}
         // The container's live HEAD (the root sub-group shares its repo's id).
@@ -3686,7 +3710,7 @@ export function SidebarConversationList({
         <div
           className="flex h-[2rem] items-center text-[0.75rem] text-muted-foreground/70"
           style={{
-            paddingLeft: `calc(var(--conv-rail-axis) + 0.875rem + ${CONV_RAIL_DEPTH_STEP})`,
+            paddingLeft: `calc(${conversationRailAxis(projectView ? 2 : 1, projectView)} + 0.875rem)`,
           }}
         >
           <span className="truncate">{t("folderGroup.empty")}</span>
@@ -3730,7 +3754,8 @@ export function SidebarConversationList({
       const nested =
         showWorktrees &&
         (childToParent.has(row.folderId) || containerRepoIds.has(row.folderId))
-      const depth = (nested ? 1 : 0) + groupDepth(row.folderId)
+      const depth =
+        (nested ? 1 : 0) + groupDepth(row.folderId) + Number(projectView)
       return themeWrap(
         row.folderId,
         // Full row height (h-[2rem], the fixed virtua item size) so the container
@@ -3741,10 +3766,16 @@ export function SidebarConversationList({
         <div
           className="relative flex h-[2rem] items-center text-[0.75rem] text-muted-foreground/70"
           style={{
-            paddingLeft: `calc(var(--conv-rail-axis) + 0.875rem + ${depth} * ${CONV_RAIL_DEPTH_STEP})`,
+            paddingLeft: `calc(${conversationRailAxis(depth, projectView)} + 0.875rem)`,
           }}
         >
-          <SubsessionAncestorRails depth={nested ? depth : 0} />
+          {nested && (
+            <SubsessionAncestorRails
+              depth={depth}
+              from={projectView ? depth - 1 : 0}
+              projectRow={projectView}
+            />
+          )}
           <span className="relative truncate">
             {row.totalConversationCount === 0
               ? t("emptyFolderHint")
@@ -3904,6 +3935,7 @@ export function SidebarConversationList({
       )
     }
     if (row.kind === "folder-more") {
+      const axis = conversationRailAxis(row.depth, projectView)
       // Same row as Recent's "show more", but indented with the folder's
       // conversation cards and themed as that folder. Nested worktree /
       // root-group bodies keep the container spine through this footer.
@@ -3913,20 +3945,26 @@ export function SidebarConversationList({
       return themeWrap(
         row.folderId,
         <div className="relative h-[2rem]">
-          {nested ? <SubsessionAncestorRails depth={row.depth} /> : null}
+          {nested && (
+            <SubsessionAncestorRails
+              depth={row.depth}
+              from={projectView ? row.depth - 1 : 0}
+              projectRow={projectView}
+            />
+          )}
           <button
             type="button"
             onClick={() => revealMoreFolder(row.folderId)}
             className="relative flex h-[1.9375rem] w-full items-center rounded-full pr-[0.25rem] text-left text-[0.75rem] text-muted-foreground/80 outline-none transition-colors duration-[120ms] hover:bg-interaction-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             style={{
-              paddingLeft: `calc(var(--conv-rail-axis, 0.875rem) + 0.875rem + ${row.depth} * ${CONV_RAIL_DEPTH_STEP})`,
+              paddingLeft: `calc(${axis} + 0.875rem)`,
             }}
           >
             <span
               aria-hidden
               className="pointer-events-none absolute top-1/2 flex items-center justify-center"
               style={{
-                left: `calc(var(--conv-rail-axis, 0.875rem) + ${row.depth} * ${CONV_RAIL_DEPTH_STEP})`,
+                left: axis,
                 width: "0.875rem",
                 height: "0.875rem",
                 transform: "translate(-50%, -50%)",
@@ -3943,20 +3981,20 @@ export function SidebarConversationList({
     }
     if (row.kind === "subsession-loading") {
       // Transient spinner at the child indent while children are fetched. The
-      // left inset matches a depth-`row.depth` card's text start: rail axis
-      // (0.875rem + depth·CONV_RAIL_DEPTH_STEP) plus the button's extra 0.875rem.
+      // left inset matches the child card's text start.
       // Ancestor guide rails keep each parent's vertical line continuous through
       // this placeholder; the content is lifted (relative) above the z-0 rails.
       return (
         <div
           className="relative py-[0.375rem] text-[0.75rem] text-muted-foreground/70"
           style={{
-            paddingLeft: `calc(0.875rem + ${row.depth} * ${CONV_RAIL_DEPTH_STEP} + 0.875rem)`,
+            paddingLeft: `calc(${conversationRailAxis(row.depth, projectView)} + 0.875rem)`,
           }}
         >
           <SubsessionAncestorRails
             depth={row.depth}
             from={row.depth - row.subsessionDepth}
+            projectRow={projectView}
           />
           <span className="relative flex items-center gap-1.5">
             <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden />
@@ -3982,6 +4020,7 @@ export function SidebarConversationList({
     return (
       <SidebarConversationCard
         conversation={conv}
+        projectRow={projectView && inFolderSection}
         isMobile={isMobile}
         compactMobile={Boolean(row.todoId) || inFolderSection || groupedRecent}
         stackMetadata={stackMetadata}

@@ -1,10 +1,19 @@
 import { LabRow } from "@/components/conversations/conversation-lab-row"
+import { useSettledHistory } from "@/components/conversations/use-settled-history"
 import { LabProjectBadge } from "@/components/conversations/lab-project-badge"
 import type { ConnectionState } from "@/contexts/acp-connections-context"
 import { useTabStore as tabStore } from "@/stores/tab-store"
 import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
 import * as api from "@/lib/api"
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { NextIntlClientProvider } from "next-intl"
 import { ConversationLabProvider } from "@/components/conversations/conversation-lab-state"
 import { ConversationLab as LabView } from "@/components/conversations/conversation-lab"
@@ -22,10 +31,15 @@ import {
 } from "@/lib/conversation-lab-status"
 import type { DbConversationSummary, FolderDetail } from "@/lib/types"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { DATE_FILTER_STORAGE_KEY } from "@/lib/sidebar-navigation"
+import {
+  DATE_FILTER_STORAGE_KEY,
+  LAB_DATE_FILTER_STORAGE_KEY,
+} from "@/lib/sidebar-navigation"
+import { RecentDateFilter } from "@/components/layout/recent-date-filter"
 import {
   NAVIGATION_IDS,
   SidebarNavigationProvider,
+  useSidebarNavigation,
 } from "@/contexts/sidebar-navigation-context"
 import { source } from "./contract-source"
 import {
@@ -91,7 +105,7 @@ function ConversationLab({ mobile = false }: { mobile?: boolean }) {
 }
 
 describe("experimental conversation inbox", () => {
-  it("defaults the independent new chats destination to second place", () => {
+  it("places the only chats destination second by default", () => {
     expect(
       source("src/components/conversations/conversation-lab.tsx")
     ).not.toContain("PanelLeftClose")
@@ -99,7 +113,6 @@ describe("experimental conversation inbox", () => {
       "home",
       "lab",
       "projects",
-      "conversations",
       "tasks",
       "automations",
       "personalAssistants",
@@ -237,45 +250,51 @@ vi.mock("@/contexts/workbench-route-context", () => ({
 
 it.each([
   ["2026-11-24T10:01:30Z", "now"],
-  ["2026-11-24T10:00:00Z", "2m"],
-  ["2026-10-24T10:02:00Z", "1mo"],
-])("uses standard sidebar time for %s while connecting", (updatedAt, label) => {
-  const row = {
-    c: {
-      id: 9001,
-      title: "Existing conversation",
-      agent_type: "codex",
-      status: "pending_review",
-      updated_at: updatedAt,
-    } as DbConversationSummary,
-    project: "Chat",
-    hasProject: false,
-    group: "main" as const,
-    now: Date.parse("2026-11-24T10:02:00Z"),
-    selected: false,
-    open: vi.fn(),
-    change: vi.fn(),
-    failureSeen: false,
-    details: vi.fn(),
-    remove: vi.fn(),
+  ["2026-11-24T10:00:00Z", "2 minutes ago"],
+  ["2026-10-24T10:02:00Z", "1 month ago"],
+])(
+  "shows localized update time for %s while connecting",
+  (updatedAt, label) => {
+    const row = {
+      c: {
+        id: 9001,
+        title: "Existing conversation",
+        agent_type: "codex",
+        status: "pending_review",
+        updated_at: updatedAt,
+      } as DbConversationSummary,
+      project: "Chat",
+      hasProject: false,
+      group: "main" as const,
+      now: Date.parse("2026-11-24T10:02:00Z"),
+      selected: false,
+      open: vi.fn(),
+      change: vi.fn(),
+      failureSeen: false,
+      details: vi.fn(),
+      remove: vi.fn(),
+    }
+    const { rerender } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <LabRow {...row} signal={{ kind: "preparing" }} />
+      </NextIntlClientProvider>
+    )
+    expect(screen.queryByText(en.Folder.sidebar.lab.preparing)).toBeNull()
+    expect(screen.getByText(label)).toHaveAttribute("datetime", updatedAt)
+    expect(screen.queryByText("Chat")).toBeNull()
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <LabRow {...row} signal={{ kind: "working" }} />
+      </NextIntlClientProvider>
+    )
+    expect(screen.getByText(en.Folder.sidebar.lab.working)).not.toHaveClass(
+      "sr-only"
+    )
   }
-  const { rerender } = render(
-    <NextIntlClientProvider locale="en" messages={en}>
-      <LabRow {...row} signal={{ kind: "preparing" }} />
-    </NextIntlClientProvider>
-  )
-  expect(screen.queryByText(en.Folder.sidebar.lab.preparing)).toBeNull()
-  expect(screen.getByText(label)).toBeVisible()
+)
 
-  rerender(
-    <NextIntlClientProvider locale="en" messages={en}>
-      <LabRow {...row} signal={{ kind: "working" }} />
-    </NextIntlClientProvider>
-  )
-  expect(screen.getByText(en.Folder.sidebar.lab.working)).toBeVisible()
-})
-
-it("uses the completion badge instead of a blue dot outside the completed shelf", () => {
+it("replaces the time with a green dot only for unread results, including pins", () => {
   const previous = useConversationUnreadStore.getState()
   const now = Date.parse("2026-11-24T10:02:00Z")
   const row = {
@@ -315,27 +334,27 @@ it("uses the completion badge instead of a blue dot outside the completed shelf"
         />
       </NextIntlClientProvider>
     )
-    expect(container.querySelector("[data-unread-dot]")).toBeNull()
-    for (const title of screen.getAllByText(conversation.title!)) {
-      const icon = title.nextElementSibling
-      expect(icon).toHaveClass("size-3.5", "opacity-70")
+    const dots = container.querySelectorAll("[data-unread-dot]")
+    expect(dots).toHaveLength(2)
+    for (const dot of dots) {
+      expect(dot).toHaveClass("bg-[#52C41A]")
+      expect(dot).not.toHaveClass("bg-[#3b82f6]")
+      expect(dot).toHaveAttribute(
+        "aria-label",
+        en.Folder.sidebar.lab.done + " · " + en.Folder.sidebar.unreadBadge
+      )
+      expect(dot.closest("button")!.querySelector("time")).toBeNull()
     }
-    const doneLabels = screen.getAllByText(en.Folder.sidebar.lab.done)
-    expect(doneLabels).toHaveLength(2)
-    for (const label of doneLabels) {
-      expect(label.parentElement).toHaveClass("text-[#52C41A]", "font-medium")
-      expect(label.previousElementSibling).toHaveClass("lucide-circle-check")
-    }
-    expect(screen.getByText("2m")).toBeVisible()
+    expect(screen.getAllByText("2 minutes ago")).toHaveLength(1)
     act(() => useConversationUnreadStore.getState().setViewed([9003, 9004]))
-    expect(screen.queryByText(en.Folder.sidebar.lab.done)).toBeNull()
-    expect(screen.getAllByText("2m")).toHaveLength(3)
+    expect(container.querySelector("[data-unread-dot]")).toBeNull()
+    expect(screen.getAllByText("2 minutes ago")).toHaveLength(3)
   } finally {
     act(() => useConversationUnreadStore.setState(previous))
   }
 })
 
-it("shows the running label between the animated indicator and the fixed-width timer", () => {
+it("keeps the running shelf label accessible beside the arc and timer without repeating it visually", () => {
   vi.useFakeTimers()
   const now = Date.parse("2026-11-24T10:02:00Z")
   vi.setSystemTime(now)
@@ -381,8 +400,8 @@ it("shows the running label between the animated indicator and the fixed-width t
       screen.queryByRole("button", { name: en.Folder.sidebar.lab.finish })
     ).toBeNull()
     const label = screen.getByText(en.Folder.sidebar.lab.working)
-    expect(label).toBeVisible()
-    expect(label).not.toHaveClass("sr-only")
+    expect(label).toHaveClass("sr-only")
+    expect(timer.closest("button")?.querySelector("time")).toBeNull()
     expect(label.previousElementSibling).toHaveAttribute("aria-hidden", "true")
     expect(label.previousElementSibling).toHaveClass(
       "animate-spin",
@@ -456,7 +475,7 @@ it("times an unopened automation conversation and clears its clock at completion
   }
 })
 
-it("hides the draft badge when hover or an open snooze menu shows row actions", () => {
+it("keeps the draft with the title above the row actions", () => {
   const conversation = {
     id: 9002,
     title: "Conversation with a draft",
@@ -492,16 +511,20 @@ it("hides the draft badge when hover or an open snooze menu shows row actions", 
     )
     const icon = screen.getByRole("img", { name: en.Folder.sidebar.lab.draft })
     expect(icon).toBeVisible()
-    expect(icon).toHaveClass(
-      "group-hover/row:invisible",
-      "group-has-[[aria-haspopup=menu][data-state=open]]/row:invisible"
+    expect(icon.parentElement).toContainElement(
+      screen.getByText(conversation.title!)
     )
+    expect(icon.parentElement).not.toContainElement(screen.getByText("Project"))
+    expect(
+      screen.getByRole("button", { name: en.Folder.sidebar.lab.finish })
+        .parentElement
+    ).toHaveClass("self-end")
   } finally {
     clearMessageInputDraftV2(draftKey)
   }
 })
 
-it("keeps finished unread chats in their own completed shelf until viewed", () => {
+it("keeps unread results in time order without a completed shelf", () => {
   const previous = useAppWorkspaceStore.getState()
   const conversations = [
     "pending_review",
@@ -537,6 +560,9 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
       "dark:bg-white/[0.12]"
     )
     expect(current?.parentElement).not.toHaveClass("hover:bg-interaction-hover")
+    expect(
+      screen.getByText("Thread 3").closest("button")?.parentElement
+    ).toHaveClass("dark:hover:bg-interaction-hover/50")
     expect(screen.getByText("Thread 1").closest("details")).toBeNull()
     const unread = useConversationUnreadStore.getState()
     try {
@@ -546,53 +572,29 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
       const running = screen.getByText(en.Folder.sidebar.lab.running, {
         selector: "summary",
       })
-      const completed = screen.getByText(en.Folder.statusLabels.completed, {
-        selector: "summary",
-      })
       expect(Array.from(container.querySelectorAll("summary"))).toEqual([
         running,
-        completed,
       ])
-      expect(completed).toHaveClass("font-semibold")
-      expect(completed.parentElement).toHaveAttribute("open")
-      expect(running).toHaveClass("text-[#1677FF]")
-      for (const header of [running, completed]) {
-        expect(header.className).not.toMatch(/(?:^|[\s:])bg-/)
-        expect(header).not.toHaveClass("[&>svg]:text-muted-foreground")
-        for (const icon of header.querySelectorAll("svg")) {
-          expect(icon).toHaveAttribute("stroke", "currentColor")
-        }
+      expect(running).toHaveClass("font-semibold", "text-[#1677FF]")
+      expect(running.className).not.toMatch(/(?:^|[\s:])bg-/)
+      expect(running).not.toHaveClass("[&>svg]:text-muted-foreground", "mb-1")
+      for (const icon of running.querySelectorAll("svg")) {
+        expect(icon).toHaveAttribute("stroke", "currentColor")
       }
-      expect(running).not.toHaveClass("mb-1")
-      expect(completed).not.toHaveClass("mb-1")
       expect(running.querySelector(".lucide-activity")).toHaveAttribute(
         "aria-hidden",
         "true"
       )
-      expect(completed).toHaveClass("text-[#52C41A]")
-      expect(completed.querySelector(".lucide-circle-check")).toHaveAttribute(
-        "aria-hidden",
-        "true"
-      )
-      fireEvent.click(completed)
-      expect(completed.parentElement).not.toHaveAttribute("open")
-      expect(completed).not.toHaveClass("mb-1")
-      expect(completed.querySelector(".lucide-circle-check")).toBeVisible()
-      fireEvent.click(completed)
       expect(running.parentElement).toHaveClass("mb-2")
-      expect(screen.getByText("Thread 1").closest("details")).toBe(
-        completed.parentElement
-      )
+      const done = screen.getByText("Thread 1").closest("button")!
+      expect(done.closest("details")).toBeNull()
       expect(screen.getByText("Thread 1")).toHaveClass("font-normal")
       expect(
-        screen
-          .getByText("Thread 1")
-          .closest("button")
-          ?.querySelector("[data-unread-dot]")
-      ).toBeNull()
-      expect(screen.getByText("Thread 1").closest("button")).toHaveTextContent(
-        en.Folder.sidebar.lab.done
-      )
+        screen.getAllByText(/^Thread /).map((el) => el.textContent)
+      ).toEqual(["Thread 1", "Thread 0", "Thread 3", "Thread 2"])
+      expect(container.querySelectorAll("[data-unread-dot]")).toHaveLength(2)
+      expect(done.querySelector("[data-unread-dot]")).toBeVisible()
+      expect(done.querySelector("time")).toBeNull()
       expect(screen.getByText("Thread 2")).not.toHaveClass("font-semibold")
       act(() => useConversationUnreadStore.getState().setViewed([4, 1]))
       expect(
@@ -600,7 +602,8 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
           selector: "summary",
         })
       ).toBeNull()
-      expect(screen.getByText("Thread 1").closest("details")).toBeNull()
+      expect(screen.getByText("Thread 1").closest("button")).toBe(done)
+      expect(done.querySelector("time")).toBeVisible()
       expect(container.querySelector("[data-unread-dot]")).toBeNull()
       expect(
         screen.getByText("Thread 1").classList.contains("font-semibold")
@@ -635,10 +638,7 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
       .getByText("Thread 0")
       .closest("button")
       ?.querySelector(".lucide-pin")
-    expect(pin?.parentElement).toHaveClass(
-      "group-hover/row:invisible",
-      "group-has-[[aria-haspopup=menu][data-state=open]]/row:invisible"
-    )
+    expect(pin?.parentElement).toContainElement(screen.getByText("Thread 0"))
     const divider = container.querySelector("[data-lab-pinned-divider]")
     expect(divider?.previousElementSibling).toHaveTextContent("Thread 0")
     expect(divider?.nextElementSibling).toHaveTextContent("Thread 1")
@@ -648,18 +648,8 @@ it("keeps finished unread chats in their own completed shelf until viewed", () =
       })
     )
     expect(container.querySelector("[data-lab-pinned-divider]")).toBeNull()
-    const searchField = screen.getByRole("searchbox").closest("label")
-    expect(searchField).toHaveClass(
-      "bg-transparent",
-      "hover:bg-interaction-hover"
-    )
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "Thread" },
-    })
-    expect(screen.getAllByRole("option")).toHaveLength(4)
+    expect(screen.queryByRole("searchbox")).toBeNull()
     expect(container).not.toHaveTextContent(/1124｜|自动｜/)
-    expect(container.querySelector("summary")).toBeNull()
-    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" })
     expect(container.querySelector("summary")).not.toBeNull()
   } finally {
     live.selected = null
@@ -971,13 +961,10 @@ it("shows a wake badge when the snooze timer expires and after reopening the lab
     const dismiss = screen.getByRole("button", {
       name: "Dismiss wake notification",
     })
-    expect(dismiss).toHaveClass(
-      "group-hover/row:invisible",
-      "group-has-[[aria-haspopup=menu][data-state=open]]/row:invisible"
-    )
+    expect(dismiss).toBeVisible()
     const settle = screen.getByRole("button", { name: "Settle thread" })
-    expect(settle.parentElement?.parentElement).toHaveClass("absolute", "end-1")
-    expect(dismiss.parentElement).not.toBe(settle.parentElement?.parentElement)
+    expect(settle.parentElement).toHaveClass("self-end")
+    expect(dismiss.parentElement).not.toBe(settle.parentElement)
     fireEvent.click(dismiss)
     await flushSnooze()
     expect(localStorage.getItem(labKey(c))).toBeNull()
@@ -991,7 +978,7 @@ it("shows a wake badge when the snooze timer expires and after reopening the lab
   }
 })
 
-it("filters projects by name and keeps Shift selections in the open picker", async () => {
+it("keeps all projects in the list without a project filter", () => {
   const previous = useAppWorkspaceStore.getState()
   const allFolders = [
     { id: 91, name: "Alpha", path: "/alpha" },
@@ -1014,41 +1001,17 @@ it("filters projects by name and keeps Shift selections in the open picker", asy
         <ConversationLab />
       </NextIntlClientProvider>
     )
-    fireEvent.click(screen.getByRole("button", { name: "Filter by project" }))
-    const input = await screen.findByRole("combobox")
-    const all = screen.getByRole("button", { name: "All projects" })
     expect(
-      all.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
-    expect(input.parentElement?.querySelector("svg")).toBeNull()
-    fireEvent.change(input, { target: { value: "Alp" } })
-    expect(screen.queryByRole("option", { name: "Bravo" })).toBeNull()
-    const option = screen.getByRole("option", { name: "Alpha" })
-    fireEvent.pointerDown(option, { shiftKey: true })
-    fireEvent.click(option, { shiftKey: true })
-    expect(
-      screen
-        .getByRole("button", { name: "Filter by project · Alpha" })
-        .querySelector("svg.lucide-folder")
-    ).toBeTruthy()
-    expect(screen.queryByText("Bravo chat")).toBeNull()
-    expect(screen.getByRole("combobox")).toBe(input)
-    fireEvent.change(input, { target: { value: "Bra" } })
-    fireEvent.keyDown(input, { key: "Enter", shiftKey: true })
-    expect(
-      screen
-        .getByRole("button", { name: "Filter by project · Alpha · Bravo" })
-        .querySelectorAll("svg.lucide-folder")
-    ).toHaveLength(2)
-    expect(screen.getByText("Bravo chat")).toBeTruthy()
-    expect(screen.getByText("Alpha chat")).toBeTruthy()
-    expect(screen.getByRole("combobox")).toBeTruthy()
+      screen.queryByRole("button", { name: "Filter by project" })
+    ).toBeNull()
+    expect(screen.getByText("Alpha chat")).toBeVisible()
+    expect(screen.getByText("Bravo chat")).toBeVisible()
   } finally {
     useAppWorkspaceStore.setState(previous)
   }
 })
 
-it("keeps neutral folder icons in the list, filter, and search after folder color changes", async () => {
+it("uses plain project text in time view regardless of folder color", async () => {
   const previous = useAppWorkspaceStore.getState()
   const folder = {
     id: 93,
@@ -1087,39 +1050,25 @@ it("keeps neutral folder icons in the list, filter, and search after folder colo
       </NextIntlClientProvider>
     )
     const row = screen.getByRole("button", { name: /Project session/ })
-    const autoColor = row.querySelector("svg")?.getAttribute("class")
-    fireEvent.click(screen.getByRole("button", { name: "Filter by project" }))
-    fireEvent.click(await screen.findByRole("option", { name: "Project" }))
-    const filter = screen.getByRole("button", {
-      name: "Filter by project · Project",
-    })
-
+    const expectProjectText = (entry: HTMLElement) => {
+      expect(entry.querySelector(".lucide-folder")).toBeNull()
+      const title = within(entry).getByText("Project session")
+      const project = within(entry).getByText("Project")
+      expect(title.compareDocumentPosition(project)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      )
+      expect(entry.querySelector("time")).toHaveAttribute(
+        "datetime",
+        conversation.updated_at
+      )
+    }
+    expectProjectText(row)
     getFolder.mockResolvedValue({ ...folder, color: "blue" })
     await act(() => useAppWorkspaceStore.getState().refreshFolder(folder.id))
-    const expectNeutralBadge = (element: HTMLElement) => {
-      const badge = element.querySelector("svg")
-      expect(badge).toHaveClass("lucide-folder", "text-muted-foreground")
-      expect(badge).not.toHaveAttribute("style")
-      expect(badge?.querySelector("text")).toBeNull()
-    }
-    expectNeutralBadge(row)
-    expectNeutralBadge(filter)
-
-    fireEvent.click(filter)
-    expectNeutralBadge(await screen.findByRole("option", { name: /Project/ }))
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" })
-    const search = screen.getByRole("searchbox")
-    fireEvent.change(search, { target: { value: "Project session" } })
-    expectNeutralBadge(screen.getByRole("option", { name: /Project session/ }))
-
+    expectProjectText(row)
     getFolder.mockResolvedValue(folder)
     await act(() => useAppWorkspaceStore.getState().refreshFolder(folder.id))
-    fireEvent.change(search, { target: { value: "" } })
-    expect(
-      screen
-        .getByRole("button", { name: /Project session/ })
-        .querySelector("svg")
-    ).toHaveAttribute("class", autoColor)
+    expectProjectText(screen.getByRole("button", { name: /Project session/ }))
   } finally {
     getFolder.mockRestore()
     useAppWorkspaceStore.setState(previous)
@@ -1146,9 +1095,91 @@ it.each(["律总管", "AI外呼", "MaxCode", "A", "GKD-青桔定制"])(
   }
 )
 
-it("keeps pinned lab conversations outside the time range in the list and search", () => {
+it("remembers a collapsed pinned section across layouts and remounts", () => {
+  const previous = useAppWorkspaceStore.getState()
+  const key = "maxcode:lab-shelf:pinned"
+  const layoutKey = "maxcode:lab-layout"
+  const saved = localStorage.getItem(key)
+  const layout = localStorage.getItem(layoutKey)
+  localStorage.removeItem(key)
+  localStorage.setItem(layoutKey, "time")
+  const conversations = ["First pin", "Second pin", "Ordinary"].map(
+    (title, index) => ({
+      id: 400 + index,
+      title,
+      kind: "chat",
+      agent_type: "codex",
+      status: "pending_review",
+      created_at: "2026-11-01",
+      updated_at: "2026-11-02",
+      pinned_at: index < 2 ? "2026-11-0" + (index + 1) : null,
+    })
+  ) as DbConversationSummary[]
+  live.selected = conversations[0].id
+  useAppWorkspaceStore.setState({ conversations, conversationsLoading: false })
+  const view = (
+    <NextIntlClientProvider locale="en" messages={en}>
+      <ConversationLab />
+    </NextIntlClientProvider>
+  )
+  const header = () =>
+    screen.getByText(en.Folder.sidebar.sectionPinned, { selector: "summary" })
+  try {
+    const { unmount } = render(view)
+    expect(header()).toHaveTextContent("Pinned2")
+    expect(header().closest("details")).toHaveAttribute("open")
+    expect(screen.getAllByText(/ pin$/).map((el) => el.textContent)).toEqual([
+      "Second pin",
+      "First pin",
+    ])
+    fireEvent.click(header())
+    expect(screen.queryByText(/ pin$/)).toBeNull()
+    expect(screen.getByText("Ordinary")).toBeVisible()
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: en.Folder.sidebar.lab.switchToProject,
+      })
+    )
+    expect(header().closest("details")).not.toHaveAttribute("open")
+    expect(screen.queryByText(/ pin$/)).toBeNull()
+    unmount()
+    render(view)
+    expect(header().closest("details")).not.toHaveAttribute("open")
+    const unpin = (id: number) =>
+      act(() => {
+        useAppWorkspaceStore
+          .getState()
+          .updateConversationLocal(id, { pinned_at: null })
+      })
+    unpin(401)
+    expect(header()).toHaveTextContent("Pinned1")
+    expect(screen.getByText("Second pin")).toBeVisible()
+    fireEvent.click(header())
+    expect(screen.getByText("First pin")).toBeVisible()
+    expect(localStorage.getItem(key)).toBe("1")
+    unpin(400)
+    expect(
+      screen.queryByText(en.Folder.sidebar.sectionPinned, {
+        selector: "summary",
+      })
+    ).toBeNull()
+  } finally {
+    live.selected = null
+    act(() => useAppWorkspaceStore.setState(previous))
+    if (saved === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, saved)
+    if (layout === null) localStorage.removeItem(layoutKey)
+    else localStorage.setItem(layoutKey, layout)
+  }
+})
+
+it("keeps pinned lab conversations outside the time range in the list", () => {
   const previous = useAppWorkspaceStore.getState()
   const saved = localStorage.getItem(DATE_FILTER_STORAGE_KEY)
+  const previousView = localStorage.getItem("workspace:sidebar-view")
+  const previousLabFilter = localStorage.getItem(LAB_DATE_FILTER_STORAGE_KEY)
+  localStorage.setItem("workspace:sidebar-view", "lab")
+  localStorage.removeItem(LAB_DATE_FILTER_STORAGE_KEY)
   localStorage.setItem(
     DATE_FILTER_STORAGE_KEY,
     JSON.stringify({
@@ -1177,6 +1208,7 @@ it("keeps pinned lab conversations outside the time range in the list and search
     render(
       <NextIntlClientProvider locale="en" messages={en}>
         <SidebarNavigationProvider>
+          <RecentDateFilter />
           <ConversationLab />
         </SidebarNavigationProvider>
       </NextIntlClientProvider>
@@ -1186,10 +1218,6 @@ it("keeps pinned lab conversations outside the time range in the list and search
       "Thread 10:00:59",
       "Thread 09:00:00",
     ])
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "Thread" },
-    })
-    expect(screen.getAllByRole("option")).toHaveLength(3)
     expect(screen.getByText("Thread 08:59:59")).toBeVisible()
     expect(screen.queryByText("Thread 10:01:00")).toBeNull()
 
@@ -1199,9 +1227,20 @@ it("keeps pinned lab conversations outside the time range in the list and search
       })
     })
     expect(screen.queryByText("Thread 08:59:59")).toBeNull()
-    expect(screen.getAllByRole("option")).toHaveLength(2)
+    expect(screen.getAllByText(/^Thread /)).toHaveLength(2)
+    const date = screen.getByRole("button", { name: "Filter by date" })
+    fireEvent.click(date)
+    fireEvent.click(screen.getByRole("button", { name: "All time" }))
+    fireEvent.click(date)
+    expect(screen.getAllByText(/^Thread /)).toHaveLength(4)
+    expect(screen.getByText("Thread 10:01:00")).toBeVisible()
   } finally {
     useAppWorkspaceStore.setState(previous)
+    if (previousView === null) localStorage.removeItem("workspace:sidebar-view")
+    else localStorage.setItem("workspace:sidebar-view", previousView)
+    if (previousLabFilter === null)
+      localStorage.removeItem(LAB_DATE_FILTER_STORAGE_KEY)
+    else localStorage.setItem(LAB_DATE_FILTER_STORAGE_KEY, previousLabFilter)
     if (saved === null) localStorage.removeItem(DATE_FILTER_STORAGE_KEY)
     else localStorage.setItem(DATE_FILTER_STORAGE_KEY, saved)
   }
@@ -1239,9 +1278,7 @@ it("offers standard conversation actions and confirms deletion on the selected r
       screen.queryByRole("menuitem", { name: "Mark as completed" })
     ).toBeNull()
     expect(
-      items.some((item) =>
-        item.textContent?.includes(en.Folder.sidebar.lab.filter)
-      )
+      items.some((item) => item.textContent?.includes("Filter by project"))
     ).toBe(false)
     for (const item of items)
       expect(item.firstElementChild?.tagName).toBe("svg")
@@ -1364,10 +1401,10 @@ it("returns a snoozed parent for a child approval and dismisses the wake without
   }
 })
 
-it("uses the shared sidebar scrollbar for the list, search and shelves", () => {
+it("uses the shared sidebar scrollbar for the list and shelves", () => {
   const lab = source("src/components/conversations/conversation-lab.tsx")
   expect(lab).toContain("<ScrollArea")
-  expect(lab.match(/<LabScrollArea\b/g)).toHaveLength(3)
+  expect(lab.match(/<LabScrollArea\b/g)).toHaveLength(2)
   expect(lab).not.toMatch(/overflow-(?:y-)?auto/)
 })
 
@@ -1403,6 +1440,295 @@ it("shows recent sessions in update order without draggable rows", () => {
     if (previousOrder === null) localStorage.removeItem(orderKey)
     else localStorage.setItem(orderKey, previousOrder)
     act(() => useAppWorkspaceStore.setState(previous))
+  }
+})
+
+it("creates a draft in the hovered root without opening the picker or expanding the group", () => {
+  const workspace = useAppWorkspaceStore.getState()
+  const tabs = tabStore.getState()
+  const key = "maxcode:lab-layout"
+  const saved = localStorage.getItem(key)
+  localStorage.setItem(key, "time")
+  const root = { id: 91, name: "Repo", alias: "MaxCode", path: "/repo" }
+  const allFolders = [
+    root,
+    { id: 92, name: "Worktree", parent_id: root.id, path: "/work" },
+    { id: 93, name: "Other", path: "/other" },
+  ] as FolderDetail[]
+  const conversations = [92, 93, 0].map((id) => ({
+    id: id + 100,
+    folder_id: id,
+    kind: id ? "regular" : "chat",
+    title: "Session " + id,
+    agent_type: "codex",
+    status: "pending_review",
+    created_at: "2026-11-01",
+    updated_at: "2026-11-01",
+  })) as DbConversationSummary[]
+  useAppWorkspaceStore.setState({
+    allFolders,
+    conversations,
+    conversationsLoading: false,
+  })
+  try {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ConversationLab />
+      </NextIntlClientProvider>
+    )
+    const button = (name: string) => screen.getByRole("button", { name })
+    expect(screen.queryByRole("button", { name: /New thread in/ })).toBeNull()
+    fireEvent.click(button(en.Folder.sidebar.lab.switchToProject))
+    expect(
+      screen.getAllByRole("button", { name: /New thread in/ })
+    ).toHaveLength(2)
+    const header = button("MaxCode")
+    fireEvent.click(header)
+    expect(header).toHaveAttribute("aria-expanded", "false")
+    const add = button("New thread in MaxCode")
+    expect(add.parentElement).toBe(header.parentElement)
+    expect(add.querySelector(".lucide-plus")).not.toBeNull()
+    expect(add).toHaveClass(
+      "opacity-0",
+      "group-hover/project:opacity-100",
+      "group-focus-within/project:opacity-100",
+      "[@media(hover:none)]:opacity-100"
+    )
+    fireEvent.click(add)
+    expect(header).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByRole("combobox")).toBeNull()
+    const { activeTabId, rawTabs } = tabStore.getState()
+    expect(rawTabs.find((tab) => tab.id === activeTabId)).toMatchObject({
+      folderId: root.id,
+      workingDir: root.path,
+      conversationId: null,
+    })
+    expect(button("Other")).toHaveAttribute("aria-expanded", "true")
+    expect(
+      screen.queryByRole("button", { name: "New thread in Chat" })
+    ).toBeNull()
+  } finally {
+    act(() => {
+      useAppWorkspaceStore.setState(workspace)
+      tabStore.setState(tabs)
+    })
+    if (saved === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, saved)
+  }
+})
+
+it("switches only recent rows between title-first time order and collapsible root projects, and remembers the layout", () => {
+  const workspace = useAppWorkspaceStore.getState()
+  const unread = useConversationUnreadStore.getState()
+  const layoutKey = "maxcode:lab-layout"
+  const saved = localStorage.getItem(layoutKey)
+  localStorage.setItem(layoutKey, "unknown-layout")
+  const folder = { id: 91, name: "Repo", alias: "MaxCode", path: "/repo" }
+  const allFolders = [
+    folder,
+    { id: 92, name: "Worktree", parent_id: folder.id, path: "/work" },
+    { id: 93, name: "Other", path: "/other" },
+  ] as FolderDetail[]
+  const row = (id: number, title: string, folderId = 91) =>
+    ({
+      id,
+      title,
+      folder_id: folderId,
+      kind: folderId ? "regular" : "chat",
+      agent_type: "codex",
+      status: "pending_review",
+      created_at: "2026-11-01",
+      updated_at: "2026-11-0" + id,
+    }) as DbConversationSummary
+  const conversations = [
+    { ...row(1, "Pinned session"), pinned_at: "2026-11-02" },
+    row(2, "Thread root"),
+    row(3, "Thread chat", 0),
+    row(4, "Thread worktree", 92),
+    { ...row(5, "Running item"), status: "in_progress" as const },
+    row(6, "Unread item", 92),
+    { ...row(7, "Settled item"), lab_settled_at: 1234 },
+    row(8, "Other result", 93),
+  ]
+  const view = (
+    <NextIntlClientProvider locale="en" messages={en}>
+      <ConversationLab />
+    </NextIntlClientProvider>
+  )
+  const { switchToTime, switchToProject } = en.Folder.sidebar.lab
+  const button = (name: string) => screen.getByRole("button", { name })
+  const titles = () =>
+    screen.getAllByText(/^Thread /).map((el) => el.textContent)
+  const timeOrder = ["Thread worktree", "Thread chat", "Thread root"]
+  const projectOrder = ["Thread worktree", "Thread root", "Thread chat"]
+  useAppWorkspaceStore.setState({
+    allFolders,
+    conversations,
+    conversationsLoading: false,
+  })
+  useConversationUnreadStore.setState({ unreadIds: new Set([6, 8]) })
+  try {
+    const { container, unmount } = render(view)
+    const toggle = button(switchToProject)
+    expect(toggle).toHaveAttribute("title", switchToProject)
+    expect(toggle.textContent).toBe("")
+    expect(toggle.querySelector(".lucide-clock")).toBeVisible()
+    expect(screen.queryByRole("button", { name: switchToTime })).toBeNull()
+    expect(titles()).toEqual(timeOrder)
+    const main = screen.getByText("Thread worktree").closest("button")!
+    // 20px title + 2px gap + 16px metadata + 5px on each side = 48px.
+    expect(main).toHaveClass("py-(--lab-row-inset)", "gap-y-0.5")
+    expect(main.parentElement).toHaveClass("[--lab-row-inset:0.3125rem]")
+    const unreadRow = screen.getByText("Unread item").closest("button")!
+    expect(unreadRow.parentElement).toHaveClass("[--lab-row-inset:0.3125rem]")
+    expect(unreadRow.querySelector("[data-unread-dot]")).toBeVisible()
+    for (const title of ["Pinned session", "Running item"]) {
+      expect(
+        screen.getByText(title).closest("button")!.parentElement
+      ).toHaveClass("[--lab-row-inset:0.4375rem]")
+    }
+    const meta = main.querySelector("time")!.parentElement!
+    expect(main.firstElementChild).toHaveTextContent("Thread worktree")
+    expect(meta).toHaveTextContent("MaxCode")
+    expect(
+      screen.getByText("Thread chat").closest("button")
+    ).not.toHaveTextContent("Chat")
+    const pinned = screen.getByText("Pinned session").closest("button")
+    const shelves = Array.from(container.querySelectorAll("summary"))
+    expect(shelves.map((el) => el.textContent)).toEqual([
+      en.Folder.sidebar.sectionPinned + "1",
+      en.Folder.sidebar.lab.running + "1",
+      en.Folder.sidebar.lab.finished + "1",
+    ])
+    const [, runningHeader] = shelves
+    fireEvent.click(runningHeader)
+    fireEvent.click(toggle)
+    expect(button(switchToTime)).toBe(toggle)
+    expect(toggle).toHaveAttribute("title", switchToTime)
+    expect(toggle.textContent).toBe("")
+    expect(toggle.querySelector(".lucide-folders")).toBeVisible()
+    expect(screen.queryByRole("button", { name: switchToProject })).toBeNull()
+    expect(titles()).toEqual(projectOrder)
+    expect(Array.from(container.querySelectorAll("summary"))).toEqual(shelves)
+    expect(runningHeader.closest("details")).not.toHaveAttribute("open")
+    expect(screen.getByText("Pinned session").closest("button")).toBe(pinned)
+    expect(pinned).toHaveTextContent("MaxCode")
+    expect(button("Other")).toHaveAttribute("aria-expanded", "true")
+    for (const title of ["Unread item", "Other result"]) {
+      const row = screen.getByText(title).closest("button")!
+      expect(row.closest("details")).toBeNull()
+      expect(row.querySelector("[data-unread-dot]")).toBeVisible()
+      expect(row.querySelector("time")).toBeNull()
+    }
+    expect(button("MaxCode").querySelector(".lucide-folder")).toBeVisible()
+    expect(button("Chat").querySelector(".lucide-message-square")).toBeVisible()
+    const grouped = screen.getByText("Thread root").closest("button")!
+    expect(grouped.parentElement).toHaveClass("[--lab-row-inset:0.4375rem]")
+    expect(grouped).not.toHaveTextContent("MaxCode")
+    expect(grouped.querySelector("time")).toHaveAttribute(
+      "datetime",
+      "2026-11-02"
+    )
+    expect(
+      within(grouped.parentElement!).getByRole("button", {
+        name: en.Folder.sidebar.lab.finish,
+      })
+    ).toHaveAttribute("tabindex", "-1")
+    fireEvent.click(button("MaxCode"))
+    expect(button("MaxCode")).toHaveAttribute("aria-expanded", "false")
+    expect(titles()).toEqual(["Thread chat"])
+    expect(screen.queryByText("Unread item")).toBeNull()
+    fireEvent.click(screen.getByText("Other result"))
+    act(() => useConversationUnreadStore.getState().setViewed([6, 8]))
+    expect(button("MaxCode")).toHaveAttribute("aria-expanded", "false")
+    expect(
+      screen.getByText("Other result").closest("button")!.querySelector("time")
+    ).toBeVisible()
+    fireEvent.click(button("MaxCode"))
+    expect(container.querySelector("[data-unread-dot]")).toBeNull()
+    expect(
+      screen.queryByText(en.Folder.statusLabels.completed, {
+        selector: "summary",
+      })
+    ).toBeNull()
+    expect(button("Other")).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText("Unread item").closest("details")).toBeNull()
+    expect(
+      screen.getByText(en.Folder.sidebar.lab.finished, { selector: "summary" })
+    ).toHaveTextContent(en.Folder.sidebar.lab.finished + "1")
+    unmount()
+    render(view)
+    expect(button(switchToTime).querySelector(".lucide-folders")).toBeVisible()
+    expect(titles()).toEqual(projectOrder)
+    fireEvent.click(button(switchToTime))
+    expect(titles()).toEqual(timeOrder)
+    expect(localStorage.getItem(layoutKey)).toBe("time")
+  } finally {
+    act(() => {
+      useAppWorkspaceStore.setState(workspace)
+      useConversationUnreadStore.setState(unread)
+    })
+    if (saved === null) localStorage.removeItem(layoutKey)
+    else localStorage.setItem(layoutKey, saved)
+  }
+})
+
+it("reveals a single agent on selection, hover or focus, and shows mixed agents across active sections", () => {
+  const workspace = useAppWorkspaceStore.getState()
+  const row = {
+    id: 91,
+    title: "Selected",
+    kind: "chat",
+    agent_type: "codex",
+    status: "pending_review",
+    created_at: "2026-11-01",
+    updated_at: "2026-11-01",
+  } as DbConversationSummary
+  const other = {
+    ...row,
+    id: 93,
+    title: "Different agent",
+    agent_type: "claude_code" as const,
+    lab_settled_at: 1000,
+  }
+  live.selected = row.id
+  useAppWorkspaceStore.setState({
+    conversations: [row, { ...row, id: 92, title: "Idle" }, other],
+    conversationsLoading: false,
+  })
+  try {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ConversationLab />
+      </NextIntlClientProvider>
+    )
+    const agent = (title: string) =>
+      screen.getByText(title).closest("button")!.querySelector("time")!
+        .nextElementSibling
+    expect(agent("Selected")).toHaveClass("opacity-70")
+    expect(agent("Selected")).not.toHaveClass("invisible")
+    expect(agent("Idle")).toHaveClass(
+      "invisible",
+      "group-hover/row:visible",
+      "group-focus-within/row:visible"
+    )
+    act(() =>
+      workspace.applyConversationUpsert({
+        ...other,
+        status: "in_progress",
+        lab_settled_at: 0,
+      })
+    )
+    expect(agent("Idle")).not.toHaveClass("invisible")
+    expect(
+      screen
+        .getByText("Different agent")
+        .closest("button")!
+        .querySelector(".opacity-70")
+    ).not.toHaveClass("invisible")
+  } finally {
+    live.selected = null
+    act(() => useAppWorkspaceStore.setState(workspace))
   }
 })
 
@@ -1442,10 +1768,6 @@ it("eases wheel input in every experimental scroll area", async () => {
   }
 
   await checkWheel(2)
-  fireEvent.change(screen.getByRole("searchbox"), {
-    target: { value: "a conversation" },
-  })
-  await checkWheel(1)
 })
 
 it("keeps displaying seconds after the run reaches a minute or an hour", async () => {
@@ -1461,5 +1783,171 @@ it("keeps displaying seconds after the run reaches a minute or an hour", async (
     [7505, "2:05:05"],
   ] as const) {
     expect(formatLabWorkingDuration(seconds * 1000)).toBe(expected)
+  }
+})
+
+it("loads only the settled count until expanded, then 10 and 25 without loading the full history", async () => {
+  const workspace = useAppWorkspaceStore.getState()
+  const key = "maxcode:lab-shelf:finished"
+  localStorage.removeItem(key)
+  const archive = Array.from(
+    { length: 48 },
+    (_, i) =>
+      ({
+        id: 8100 + i,
+        title: "Archive " + i,
+        kind: "chat",
+        agent_type: "codex",
+        status: "pending_review",
+        lab_settled_at: 90000 - i,
+        created_at: "2026-10-10",
+        updated_at: "2026-11-01",
+      }) as DbConversationSummary
+  )
+  const list = vi.spyOn(api, "listAllConversations").mockResolvedValue([])
+  const pages = vi
+    .spyOn(api, "listSettledPage")
+    .mockImplementation(async ({ offset, limit }) => ({
+      items: archive.slice(offset, offset + limit),
+      total: archive.length,
+    }))
+  useAppWorkspaceStore.setState({
+    conversations: [],
+    conversationsLoading: false,
+    deferSettled: true,
+  })
+  try {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ConversationLab />
+      </NextIntlClientProvider>
+    )
+    const header = await screen.findByText("Settled", { selector: "summary" })
+    expect(header).toHaveTextContent("Settled48")
+    expect(pages).toHaveBeenCalledTimes(1)
+    expect(pages).toHaveBeenCalledWith({
+      start: null,
+      end: null,
+      offset: 0,
+      limit: 0,
+    })
+    expect(screen.queryByText("Archive 0")).toBeNull()
+    fireEvent.click(header)
+    expect(await screen.findAllByText(/^Archive /)).toHaveLength(10)
+    expect(pages).toHaveBeenLastCalledWith({
+      start: null,
+      end: null,
+      offset: 0,
+      limit: 10,
+    })
+    fireEvent.click(screen.getByText("Show more (38)"))
+    await screen.findByText("Archive 34")
+    expect(screen.getAllByText(/^Archive /)).toHaveLength(35)
+    expect(pages).toHaveBeenLastCalledWith({
+      start: null,
+      end: null,
+      offset: 10,
+      limit: 25,
+    })
+    let finishPage!: (page: api.SettledPage) => void
+    pages.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishPage = resolve
+        })
+    )
+    fireEvent.click(screen.getByText("Show more (13)"))
+    expect(pages).toHaveBeenLastCalledWith(
+      expect.objectContaining({ offset: 35 })
+    )
+    fireEvent.click(header)
+    expect(screen.queryByText(/^Archive /)).toBeNull()
+    expect(list).not.toHaveBeenCalled()
+    archive.pop()
+    act(() => useAppWorkspaceStore.getState().applyConversationRemove(8147))
+    await waitFor(() => expect(header).toHaveTextContent("Settled47"))
+    expect(pages).toHaveBeenLastCalledWith({
+      start: null,
+      end: null,
+      offset: 0,
+      limit: 0,
+    })
+    await act(async () => finishPage({ total: 48, items: archive.slice(35) }))
+    expect(header).toHaveTextContent("Settled47")
+    expect(screen.queryByText(/^Archive /)).toBeNull()
+    expect(list).not.toHaveBeenCalled()
+  } finally {
+    pages.mockRestore()
+    list.mockRestore()
+    localStorage.removeItem(key)
+    act(() => useAppWorkspaceStore.setState(workspace))
+  }
+})
+
+it("ignores an old settled count after clearing the date range", async () => {
+  const workspace = useAppWorkspaceStore.getState()
+  const saved = [
+    "workspace:sidebar-view",
+    DATE_FILTER_STORAGE_KEY,
+    LAB_DATE_FILTER_STORAGE_KEY,
+  ].map((k) => [k, localStorage.getItem(k)] as const)
+  localStorage.setItem("workspace:sidebar-view", "lab")
+  localStorage.setItem(
+    LAB_DATE_FILTER_STORAGE_KEY,
+    JSON.stringify({
+      preset: "custom",
+      start: "2026-11-10",
+      end: "2026-11-12",
+      startTime: "09:00:00",
+      endTime: "10:00:59",
+      range: true,
+    })
+  )
+  useAppWorkspaceStore.setState({ deferSettled: true })
+  let resolveOld!: (page: api.SettledPage) => void
+  const pages = vi
+    .spyOn(api, "listSettledPage")
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveOld = resolve
+        })
+    )
+    .mockResolvedValue({ items: [], total: 75 })
+  const { result, unmount } = renderHook(
+    () => ({
+      history: useSettledHistory(),
+      navigation: useSidebarNavigation(),
+    }),
+    { wrapper: SidebarNavigationProvider }
+  )
+  try {
+    await waitFor(() =>
+      expect(pages).toHaveBeenCalledWith({
+        start: Date.parse("2026-11-10T09:00:00") / 1000,
+        end: Date.parse("2026-11-12T10:00:59") / 1000,
+        offset: 0,
+        limit: 0,
+      })
+    )
+    act(() => result.current.navigation!.setDate(null))
+    await waitFor(() => expect(result.current.history.total).toBe(75))
+    expect(pages).toHaveBeenLastCalledWith({
+      start: null,
+      end: null,
+      offset: 0,
+      limit: 0,
+    })
+    await act(async () => resolveOld({ items: [], total: 1 }))
+    expect(result.current.history.total).toBe(75)
+    expect(pages).toHaveBeenCalledTimes(2)
+  } finally {
+    unmount()
+    pages.mockRestore()
+    for (const [key, value] of saved) {
+      if (value === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, value)
+    }
+    useAppWorkspaceStore.setState(workspace)
   }
 })

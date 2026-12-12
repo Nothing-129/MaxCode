@@ -13,7 +13,7 @@ import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { useTabActions } from "@/contexts/tab-context"
 import { useWorkbenchRoute } from "@/contexts/workbench-route-context"
 import { useWorkspaceActions } from "@/contexts/workspace-context"
-import { listAllConversations } from "@/lib/api"
+import { listAllConversations, listConversationAgents } from "@/lib/api"
 import type {
   AgentType,
   ConversationStatus,
@@ -97,9 +97,27 @@ export function SearchCommandDialog({
     enabled: activeTab === "files",
   })
 
-  // Compute which agent types exist in current folder
+  // A collapsed archive may contain the only sessions for an agent. Fetch
+  // distinct types, not the archive, and keep the normal search unrestricted.
+  const deferred = useAppWorkspaceStore((s) => s.deferSettled)
+  const [agents, setAgents] = useState<AgentType[] | null>(null)
+  useEffect(() => {
+    let current = true
+    setAgents(null)
+    if (open && deferred) {
+      void listConversationAgents(selectedFolderId).then(
+        (types) => {
+          if (current) setAgents(types)
+        },
+        () => {} // Fall back to known agents if the query is unavailable.
+      )
+    }
+    return () => {
+      current = false
+    }
+  }, [open, deferred, selectedFolderId])
   const availableAgents = Array.from(
-    new Set(conversations.map((c) => c.agent_type))
+    new Set(agents ?? conversations.map((c) => c.agent_type))
   ).sort(compareAgentType)
 
   // Rank files by relevance (name/path tiers + fuzzy subsequence), scanning the
@@ -154,7 +172,12 @@ export function SearchCommandDialog({
       // isn't stranded behind the route overlay — covers re-selecting the
       // already-active tab, which doesn't change activeTabId.
       openConversations()
-      const opened = openTab(conv.folder_id, conv.id, conv.agent_type)
+      const opened = openTab(
+        conv.folder_id,
+        conv.id,
+        conv.agent_type,
+        conv.title ?? undefined
+      )
       if (!opened) {
         toast.info(t("folderZoneOccupied"))
         return

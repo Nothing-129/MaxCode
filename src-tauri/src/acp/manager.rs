@@ -935,6 +935,7 @@ impl ConnectionManager {
             Ok(d) => d,
             Err(_) => return 0,
         };
+        self.codex_standby.sweep_idle(idle_timeout).await;
         let to_disconnect: Vec<_> = {
             let connections = self.connections.lock().await;
             let mut victims = Vec::new();

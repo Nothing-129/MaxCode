@@ -54,4 +54,19 @@ describe("MessageResponse math that loads after the first render", () => {
       }
     })
   })
+
+  it("fades live prose without inserting runs in the math renderer", async () => {
+    const { container } = render(
+      <MessageResponse mode="streaming">{REPLY}</MessageResponse>
+    )
+    await waitFor(
+      () => {
+        expect(container.querySelectorAll(".katex")).toHaveLength(4)
+      },
+      { timeout: 10_000 }
+    )
+    expect(container.querySelector("p [data-sd-animate]")).toBeInTheDocument()
+    expect(container.querySelector(".katex [data-sd-animate]")).toBeNull()
+    expect(container.querySelector(".katex-error")).toBeNull()
+  })
 })

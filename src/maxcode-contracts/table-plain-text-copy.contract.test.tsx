@@ -106,6 +106,25 @@ describe("table plain text copy contract", () => {
     ).toEqual(["纯文本", "Markdown", "CSV", "TSV"])
   })
 
+  it("opens CSV and Markdown from a separate download button", () => {
+    renderTable()
+    fireEvent.click(screen.getByRole("button", { name: "Download table" }))
+    expect(screen.getByRole("button", { name: "CSV" })).toBeVisible()
+    expect(screen.getByRole("button", { name: "Markdown" })).toBeVisible()
+    expect(screen.queryByText("纯文本")).toBeNull()
+  })
+
+  it("honors independent controls and hides an empty toolbar", () => {
+    const view = renderTable({ controls: { table: { download: false } } })
+    expect(screen.queryByRole("button", { name: "Download table" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Copy table" })).toBeVisible()
+    view.unmount()
+    const empty = renderTable({
+      controls: { table: { copy: false, download: false, fullscreen: false } },
+    })
+    expect(empty.container.querySelector("[data-table-actions]")).toBeNull()
+  })
+
   it("keeps the heading controls out of the rich whole-table clipboard payload", async () => {
     vi.stubGlobal(
       "ClipboardItem",

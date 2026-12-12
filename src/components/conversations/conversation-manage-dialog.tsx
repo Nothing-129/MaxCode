@@ -145,7 +145,7 @@ const ALL_BRANCHES: BranchFilter = { kind: "all" }
  * columns — and, before the search box moved to its own line, the search box
  * itself — resize every time the picked folder's name changed length.
  */
-const FACET_TRIGGER_CLASS = "h-9 w-full min-w-0 max-w-none text-sm"
+const FACET_TRIGGER_CLASS = "h-(--control-md) w-full min-w-0 max-w-none text-sm"
 
 /**
  * Same, for the two native `Select` triggers: they ship a 16px chevron at full
@@ -868,7 +868,7 @@ export function ConversationManageDialog({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t("searchPlaceholder")}
-                className="h-9 ps-9"
+                className="ps-9"
               />
             </div>
             {/* Four across once the dialog is at its `max-w-3xl` width, 2x2

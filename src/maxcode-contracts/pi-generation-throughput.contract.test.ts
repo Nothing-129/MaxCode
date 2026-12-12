@@ -8,7 +8,7 @@ import {
   markLiveGenerationOutput,
 } from "@/lib/live-generation-stats"
 import { loadGenerationStats } from "@/lib/generation-stats-storage"
-import { estimateTokens } from "@/lib/token-speed"
+import { estimateTokens, type TokenCountAccumulator } from "@/lib/token-speed"
 import { source } from "./contract-source"
 
 function streamedMessage(
@@ -36,6 +36,47 @@ function streamedMessage(
 }
 
 describe("MaxCode contract: Pi generation throughput", () => {
+  it("keeps incremental estimates identical across corrections, split characters and tool boundaries", () => {
+    const counters: TokenCountAccumulator[] = []
+    for (const tail of [
+      "hello",
+      "hello\uD840",
+      "hello𠀀",
+      "hello𠀀 world",
+      "changed text",
+      "changed",
+      "一二三四",
+    ]) {
+      const message = streamedMessage("first", tail, 1000)
+      const full = generationStatsFromLiveMessage(message, 4_000)
+      expect(generationStatsFromLiveMessage(message, 4_000, counters)).toEqual(
+        full
+      )
+      message.content.push({ type: "thinking", text: "second step" })
+      message.generationTiming = markLiveGenerationOutput(
+        message.generationTiming,
+        1000,
+        1,
+        true,
+        4000
+      )
+      message.generationTiming = markLiveGenerationOutput(
+        message.generationTiming,
+        1000,
+        1,
+        false,
+        5000
+      )
+      expect(generationStatsFromLiveMessage(message, 5_000, counters)).toEqual(
+        generationStatsFromLiveMessage(message, 5_000)
+      )
+      expect(counters).toHaveLength(2)
+    }
+    const shorter = streamedMessage("first", "only", 1000)
+    generationStatsFromLiveMessage(shorter, 4000, counters)
+    expect(counters).toHaveLength(1)
+  })
+
   it("does not divide a buffered response by a few milliseconds", () => {
     const stats = generationStatsFromLiveMessage(
       streamedMessage("x".repeat(60_000), "done", 1),

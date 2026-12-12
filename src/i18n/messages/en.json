@@ -2165,8 +2165,9 @@
       "lab": {
         "back": "Back",
         "forward": "Forward",
-        "filter": "Filter by project",
-        "all": "All projects",
+        "switchToTime": "Grouped by project. Switch to time order",
+        "switchToProject": "Ordered by time. Group by project",
+        "globalSearch": "Global search",
         "running": "Working",
         "snoozed": "Snoozed",
         "finished": "Settled",
@@ -2189,7 +2190,6 @@
         "search": "Search",
         "clear": "Clear search",
         "projects": "Projects",
-        "searchProjects": "Search projects…",
         "addProject": "Add project",
         "source": "Source",
         "newProject": "New project",
@@ -2211,12 +2211,13 @@
         "days": "Days",
         "done": "Completed",
         "working": "Working",
+        "composeInProject": "New thread in {project}",
         "compose": "New thread",
         "settleShort": "Settle"
       },
       "navigation": {
         "personalAssistants": "Assistants",
-        "lab": "New chats",
+        "lab": "Chats",
         "label": "Workspace navigation",
         "home": "Home",
         "today": "Today",
@@ -2241,6 +2242,7 @@
         "clear": "Clear",
         "clearDate": "Clear date filter",
         "presets": {
+          "all": "All time",
           "today": "Today",
           "yesterday": "Yesterday",
           "last3": "Last 3 days",

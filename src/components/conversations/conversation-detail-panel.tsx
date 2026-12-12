@@ -2911,10 +2911,16 @@ export function ConversationDetailPanel() {
     activeConversationTab?.runtimeConversationId ??
     activeConversationTab?.conversationId ??
     null
-  const activeRuntimeSession = useConversationRuntimeStore((s) =>
-    activeRuntimeId != null
-      ? (s.byConversationId.get(activeRuntimeId) ?? null)
-      : null
+  // The transcript handles live deltas. Only changes to the inputs of
+  // resolveActiveSessionDetails need to refresh the surrounding panel.
+  const activeRuntimeSession = useConversationRuntimeStore(
+    useShallow((s) => {
+      if (activeRuntimeId == null) return null
+      const session = s.byConversationId.get(activeRuntimeId)
+      if (!session) return null
+      const { detail, sessionStats, localTurns } = session
+      return { detail, sessionStats, localTurns }
+    })
   )
   const {
     summary: activeSessionSummary,
@@ -3178,6 +3184,7 @@ export function ConversationDetailPanel() {
           >
             <ConversationDetailHeader
               tabId={selTab.id}
+              agentType={selTab.agentType}
               selectionActive={selTab.id === activeTabId}
               conversationId={selTab.conversationId}
               runtimeConversationId={selTab.runtimeConversationId ?? null}
@@ -3225,6 +3232,7 @@ export function ConversationDetailPanel() {
         {!showSplitLayout && activeTab && (
           <ConversationDetailHeader
             tabId={activeTab.id}
+            agentType={activeTab.agentType}
             conversationId={activeTab.conversationId}
             runtimeConversationId={activeTab.runtimeConversationId ?? null}
             folderId={activeTab.folderId}

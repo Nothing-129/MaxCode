@@ -73,16 +73,16 @@ export function FolderTitleBar() {
   return (
     <header
       data-mobile-workspace-header=""
-      className="flex h-14 shrink-0 items-center gap-0.5 bg-background px-2 text-foreground select-none"
+      className="flex h-14 shrink-0 items-center gap-0.5 bg-background text-foreground select-none"
     >
       <Button
         variant="ghost"
         size="icon"
-        className="h-11 w-8 shrink-0 rounded-xl"
+        className="size-12 shrink-0 rounded-full active:bg-foreground/5"
         onClick={toggle}
         aria-label={tTitleBar(sidebarOpen ? "hideSidebar" : "showSidebar")}
       >
-        <DesktopChromeIcon name="sidebar" />
+        <DesktopChromeIcon name="sidebar" className="size-6" />
       </Button>
       <MobileHeaderTarget hidden={!isConversations} />
       {!isConversations && <div className="min-w-0 flex-1" />}
@@ -96,10 +96,10 @@ export function FolderTitleBar() {
           <Button
             variant="ghost"
             size="icon"
-            className="h-11 w-8 shrink-0 rounded-xl"
+            className="size-12 shrink-0 rounded-full active:bg-foreground/5"
             aria-label={tTitleBar("workspaceTools")}
           >
-            <Ellipsis className="size-[18px]" />
+            <Ellipsis className="size-5.5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent

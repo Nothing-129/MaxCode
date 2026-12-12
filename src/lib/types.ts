@@ -526,10 +526,9 @@ export interface DbConversationSummary {
   child_count: number
   created_at: string
   updated_at: string
-  /** When the user pinned this conversation (ISO string), or null if not pinned.
-   *  Drives the sidebar's "Pinned" section (sorted by this descending); a pinned
-   *  conversation is shown there instead of in its folder group. */
+  /** Manual settlement time in milliseconds. Older summaries may omit it. */
   lab_settled_at?: number | null
+  /** Pin time (ISO string). Home separates pins, Projects keeps them in their folder. */
   pinned_at: string | null
   parent_id?: number | null
   parent_tool_use_id?: string | null

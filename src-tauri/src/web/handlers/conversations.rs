@@ -42,6 +42,39 @@ pub async fn list_all_conversations(
 }
 
 #[derive(Deserialize)]
+pub struct SettledPageParams {
+    offset: u64,
+    limit: u64,
+    start: Option<i64>,
+    end: Option<i64>,
+}
+
+pub async fn list_settled_page(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(p): Json<SettledPageParams>,
+) -> Result<Json<conv_commands::SettledPage>, AppCommandError> {
+    Ok(Json(
+        conv_commands::list_settled_page_core(&state.db.conn, p.offset, p.limit, p.start, p.end)
+            .await?,
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationAgentsParams {
+    folder_id: Option<i32>,
+}
+
+pub async fn list_conversation_agents(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(p): Json<ConversationAgentsParams>,
+) -> Result<Json<Vec<AgentType>>, AppCommandError> {
+    Ok(Json(
+        conv_commands::list_conversation_agents_core(&state.db.conn, p.folder_id).await?,
+    ))
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListChildConversationsParams {
     pub parent_conversation_id: i32,

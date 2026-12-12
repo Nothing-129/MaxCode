@@ -6,7 +6,6 @@ export const labGroups = [
   "pinned",
   "main",
   "running",
-  "completed",
   "snoozed",
   "finished",
 ] as const
@@ -64,8 +63,7 @@ export function labGroup(
   c: DbConversationSummary,
   mark: LabMark | undefined,
   now: number,
-  signal?: LabSignal,
-  unread = false
+  signal?: LabSignal
 ): LabGroup {
   if (
     isConversationSettled(c) ||
@@ -83,8 +81,6 @@ export function labGroup(
       : "main"
   }
   if (isRunningConversationStatus(c.status)) return "running"
-  if (unread && !labHasWoken(mark, now) && isLabCompletionStatus(c.status))
-    return "completed"
   return "main"
 }
 

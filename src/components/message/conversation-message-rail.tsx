@@ -2,6 +2,7 @@
 
 import { memo, type RefObject } from "react"
 import { Tooltip } from "radix-ui"
+import { useStore, type StoreApi } from "zustand"
 import { useTranslations } from "next-intl"
 import { Loader2, RotateCw } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -150,6 +151,25 @@ export function buildHistoryMessageRailEntries(
   return entries
 }
 
+type RailProps = {
+  entries: MessageRailEntry[]
+  visibleIndex: number
+  scrollApiRef: RefObject<MessageScrollContextValue | null>
+  onSelect?: (entry: MessageRailEntry) => void
+  revealingTurnId?: string | null
+  earlier?: "loading" | "error" | null
+  onRetryEarlier?: () => void
+}
+
+export const TrackingConversationMessageRail = memo(
+  function TrackingConversationMessageRail(
+    props: Omit<RailProps, "visibleIndex"> & { visibleIndex: StoreApi<number> }
+  ) {
+    const index = useStore(props.visibleIndex)
+    return <ConversationMessageRail {...props} visibleIndex={index} />
+  }
+)
+
 export const ConversationMessageRail = memo(function ConversationMessageRail({
   entries,
   visibleIndex,
@@ -158,15 +178,7 @@ export const ConversationMessageRail = memo(function ConversationMessageRail({
   revealingTurnId = null,
   earlier = null,
   onRetryEarlier,
-}: {
-  entries: MessageRailEntry[]
-  visibleIndex: number
-  scrollApiRef: RefObject<MessageScrollContextValue | null>
-  onSelect?: (entry: MessageRailEntry) => void
-  revealingTurnId?: string | null
-  earlier?: "loading" | "error" | null
-  onRetryEarlier?: () => void
-}) {
+}: RailProps) {
   const t = useTranslations("Folder.chat.messageNav")
   if (!entries.length && earlier == null) return null
   let active = entries[0]?.id
@@ -210,59 +222,89 @@ export const ConversationMessageRail = memo(function ConversationMessageRail({
           </button>
         )}
         {entries.map((entry, index) => (
-          <Tooltip.Root key={entry.id}>
-            <Tooltip.Trigger asChild>
-              <button
-                type="button"
-                aria-label={`${entry.ordinal ?? index + 1}. ${entry.question || t("collapsedSummary", { count: entry.ordinal ?? index + 1 })}`}
-                aria-current={entry.id === active ? "location" : undefined}
-                aria-busy={entry.id === revealingTurnId || undefined}
-                onClick={() => {
-                  if (onSelect) return onSelect(entry)
-                  if (entry.threadIndex == null) return
-                  scrollApiRef.current?.scrollToIndex(entry.threadIndex, {
-                    align: "start",
-                    smooth: true,
-                  })
-                }}
-                className="group/tick flex h-2.5 min-h-2.5 w-8 shrink-0 items-center px-2 outline-none focus-visible:bg-interaction-hover"
-              >
-                {entry.id === revealingTurnId ? (
-                  <Loader2 className="size-2.5 animate-spin" />
-                ) : (
-                  <span
-                    className={cn(
-                      "h-px w-1.5 rounded-full bg-foreground/25 transition-[width,background-color] duration-150 group-hover/rail:w-3 group-hover/tick:!w-6 group-hover/tick:bg-foreground/85 group-focus-visible/tick:!w-6 group-focus-visible/tick:bg-foreground/85",
-                      entry.id === active &&
-                        "bg-foreground/60 group-hover/rail:w-4"
-                    )}
-                  />
-                )}
-              </button>
-            </Tooltip.Trigger>
-            <Tooltip.Portal>
-              <Tooltip.Content
-                side="right"
-                sideOffset={10}
-                collisionPadding={16}
-                className="pointer-events-none z-50 w-80 max-w-[calc(100vw-4rem)] rounded-2xl border border-black/10 bg-popover px-3 py-2 text-sm leading-[1.6] text-popover-foreground shadow-[0_4px_16px_rgba(0,0,0,0.08)] dark:border-white/10"
-              >
-                <p className="line-clamp-2 font-medium">
-                  {entry.question ||
-                    t("collapsedSummary", {
-                      count: entry.ordinal ?? index + 1,
-                    })}
-                </p>
-                {entry.answer && (
-                  <p className="mt-0.5 line-clamp-4 whitespace-pre-line text-muted-foreground">
-                    {entry.answer}
-                  </p>
-                )}
-              </Tooltip.Content>
-            </Tooltip.Portal>
-          </Tooltip.Root>
+          <RailTick
+            key={entry.id}
+            entry={entry}
+            index={index}
+            active={entry.id === active}
+            revealing={entry.id === revealingTurnId}
+            onSelect={onSelect}
+            scrollApiRef={scrollApiRef}
+          />
         ))}
       </nav>
     </Tooltip.Provider>
+  )
+})
+
+// Moving through history only changes the old and new active ticks.
+// Keep every other tooltip and trigger out of those scroll updates.
+const RailTick = memo(function RailTick({
+  entry,
+  index,
+  active,
+  revealing,
+  onSelect,
+  scrollApiRef,
+}: {
+  entry: MessageRailEntry
+  index: number
+  active: boolean
+  revealing: boolean
+  onSelect?: (entry: MessageRailEntry) => void
+  scrollApiRef: RefObject<MessageScrollContextValue | null>
+}) {
+  const t = useTranslations("Folder.chat.messageNav")
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>
+        <button
+          type="button"
+          aria-label={`${entry.ordinal ?? index + 1}. ${entry.question || t("collapsedSummary", { count: entry.ordinal ?? index + 1 })}`}
+          aria-current={active ? "location" : undefined}
+          aria-busy={revealing || undefined}
+          onClick={() => {
+            if (onSelect) return onSelect(entry)
+            if (entry.threadIndex == null) return
+            scrollApiRef.current?.scrollToIndex(entry.threadIndex, {
+              align: "start",
+              smooth: true,
+            })
+          }}
+          className="group/tick flex h-2.5 min-h-2.5 w-8 shrink-0 items-center px-2 outline-none focus-visible:bg-interaction-hover"
+        >
+          {revealing ? (
+            <Loader2 className="size-2.5 animate-spin" />
+          ) : (
+            <span
+              className={cn(
+                "h-px w-1.5 rounded-full bg-foreground/25 transition-[width,background-color] duration-150 group-hover/rail:w-3 group-hover/tick:!w-6 group-hover/tick:bg-foreground/85 group-focus-visible/tick:!w-6 group-focus-visible/tick:bg-foreground/85",
+                active && "bg-foreground/60 group-hover/rail:w-4"
+              )}
+            />
+          )}
+        </button>
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content
+          side="right"
+          sideOffset={10}
+          collisionPadding={16}
+          className="pointer-events-none z-50 w-80 max-w-[calc(100vw-4rem)] rounded-2xl border border-black/10 bg-popover px-3 py-2 text-sm leading-[1.6] text-popover-foreground shadow-[0_4px_16px_rgba(0,0,0,0.08)] dark:border-white/10"
+        >
+          <p className="line-clamp-2 font-medium">
+            {entry.question ||
+              t("collapsedSummary", {
+                count: entry.ordinal ?? index + 1,
+              })}
+          </p>
+          {entry.answer && (
+            <p className="mt-0.5 line-clamp-4 whitespace-pre-line text-muted-foreground">
+              {entry.answer}
+            </p>
+          )}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   )
 })

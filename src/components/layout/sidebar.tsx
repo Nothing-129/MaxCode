@@ -550,8 +550,8 @@ export function Sidebar({
       {/* Fixed action buttons stay above the scrollable conversation list. */}
       <div className="flex shrink-0 flex-col gap-0.5 px-1.5 pt-1.5">
         {!compactHeader && (
-          <div className="mb-3 flex h-8 items-center justify-between gap-2 px-2 text-base font-semibold text-sidebar-foreground">
-            <span className="min-w-0 truncate">
+          <div className="flex h-11 items-center justify-between gap-2 px-2 text-base font-semibold text-sidebar-foreground">
+            <span className="flex min-w-0 overflow-hidden">
               <SidebarWordmark />
             </span>
             {headerDateFilter}

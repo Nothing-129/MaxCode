@@ -2685,10 +2685,6 @@ export function ForgeIssueDetailSheet({
                 switch issues and changes — one switcher shape for the whole
                 surface, rather than a second idiom four inches away. */}
             <div className="shrink-0 border-b border-border px-5 py-2">
-              {/* Height left alone deliberately. `TabsList` sets its own
-                  through `group-data-horizontal/tabs:h-9`, and a variant-gated
-                  rule outranks a bare `h-8` however late it is passed — the
-                  override would read as applied and render as ignored. */}
               <TabsList aria-label={t("detailTabs")} className="w-full">
                 <TabsTrigger value="conversation" className="text-[0.8125rem]">
                   {t("tabConversation")}

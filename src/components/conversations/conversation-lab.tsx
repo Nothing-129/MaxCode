@@ -1,23 +1,22 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useNow, useTranslations } from "next-intl"
 import {
   Activity,
   Archive,
   ChevronDown,
-  CircleCheck,
   Clock,
-  Search,
-  X,
+  Folders,
+  Pin,
+  Plus,
 } from "lucide-react"
 import { toast } from "sonner"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { usePersistedNavigation } from "@/hooks/use-persisted-navigation"
 import { useSidebarScrollMotion } from "@/hooks/use-sidebar-scroll-motion"
-import { AgentIcon } from "@/components/agent-icon"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
 import { useWorkbenchRoute } from "@/contexts/workbench-route-context"
-import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import {
   excludeChatFolders,
@@ -45,14 +44,13 @@ import { formatConversationTitle } from "@/lib/conversation-title"
 import { deleteConversation } from "@/lib/api"
 import { useSidebarNavigation } from "@/contexts/sidebar-navigation-context"
 import { updatedWithinDateRange } from "@/lib/sidebar-navigation"
-import { getTransport } from "@/lib/transport"
-import { isImeCompositionKey } from "@/lib/ime-composition"
 import { toErrorMessage } from "@/lib/app-error"
 import type { DbConversationSummary, FolderDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { LabProjectTools } from "./conversation-lab-projects"
+import { LabComposeButton, labTool } from "./conversation-lab-projects"
 import { LabProjectBadge } from "./lab-project-badge"
 import { useLabState } from "./conversation-lab-state"
+import { useSettledHistory } from "./use-settled-history"
 
 import { LabRow } from "./conversation-lab-row"
 
@@ -60,25 +58,46 @@ interface Row {
   c: DbConversationSummary
   project: string
   projectId: string
-  projectColor?: string
+  projectFolder: FolderDetail | null
 }
-const shelves = ["running", "completed", "snoozed", "finished"] as const
+const layouts = ["time", "project"] as const
+
+// Rows already arrive newest first. Map insertion order also puts the most
+// recently updated project first, without merging projects with the same alias.
+function groupByProject(rows: Row[]) {
+  const projects = new Map<string, Row[]>()
+  for (const row of rows) {
+    const items = projects.get(row.projectId)
+    if (items) items.push(row)
+    else projects.set(row.projectId, [row])
+  }
+  return [...projects.values()]
+}
+
+function hasMultipleAgents(...sections: Row[][]) {
+  const first = sections.find((items) => items.length)?.[0].c.agent_type
+  return sections.some((items) =>
+    items.some((row) => row.c.agent_type !== first)
+  )
+}
+
+const shelves = ["running", "snoozed", "finished"] as const
 const shelfAppearance = {
+  pinned: {
+    icon: Pin,
+    color: "text-muted-foreground hover:bg-interaction-hover",
+  },
   running: {
     icon: Activity,
     color: "text-[#1677FF]",
   },
-  completed: {
-    icon: CircleCheck,
-    color: "text-[#52C41A]",
-  },
   snoozed: {
     icon: Clock,
-    color: "text-muted-foreground hover:bg-sidebar-accent",
+    color: "text-muted-foreground hover:bg-interaction-hover",
   },
   finished: {
     icon: Archive,
-    color: "text-muted-foreground hover:bg-sidebar-accent",
+    color: "text-muted-foreground hover:bg-interaction-hover",
   },
 } as const
 
@@ -102,70 +121,41 @@ function LabScrollArea({
   )
 }
 
-function useContentMatches(query: string, candidates: Row[]) {
-  const [result, setResult] = useState<{
-    query: string
-    matches: Map<number, string>
-    busy: boolean
-    error?: string
-  }>()
-  useEffect(() => {
-    if (!query || !candidates.length) return
-    let active = true
-    const timer = setTimeout(async () => {
-      const matches = new Map<number, string>()
-      try {
-        for (let i = 0; active && i < candidates.length; i += 8) {
-          const conversationIds = candidates.slice(i, i + 8).map((r) => r.c.id)
-          const response = await getTransport().call<[number, string][]>(
-            "search_conversation_text",
-            { conversationIds, query }
-          )
-          if (!active) return
-          for (const [id, text] of response) matches.set(id, text)
-          setResult({
-            query,
-            matches: new Map(matches),
-            busy: i + 8 < candidates.length,
-          })
-        }
-      } catch (e) {
-        if (active)
-          setResult({ query, matches, busy: false, error: toErrorMessage(e) })
-      }
-    }, 250)
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [query, candidates])
-  return query && candidates.length && result?.query === query
-    ? result
-    : undefined
+function newestFirst(a: Row, b: Row) {
+  return (
+    Date.parse(b.c.updated_at) - Date.parse(a.c.updated_at) || b.c.id - a.c.id
+  )
 }
 
 function LabShelf({
   group,
   count,
+  onExpandedChange,
   children,
 }: {
-  group: (typeof shelves)[number]
+  group: keyof typeof shelfAppearance
   count: number
+  onExpandedChange?: (open: boolean) => void
   children: (expanded: boolean) => React.ReactNode
 }) {
-  const l = useTranslations("Folder.sidebar.lab")
+  const t = useTranslations("Folder")
   const key = "maxcode:lab-shelf:" + group
-  const completedLabel = useTranslations("Folder.statusLabels")("completed")
-  const isActivityShelf = group === "running" || group === "completed"
+  const label =
+    group === "pinned" ? t("sidebar.sectionPinned") : t(`sidebar.lab.${group}`)
+  const isActivityShelf = group === "running"
   const { icon: Icon, color } = shelfAppearance[group]
   const [open, setOpen] = useState(() => {
     if (isActivityShelf) return true
     try {
-      return localStorage.getItem(key) === "1"
+      const saved = localStorage.getItem(key)
+      return group === "pinned" ? saved !== "0" : saved === "1"
     } catch {
-      return false
+      return group === "pinned"
     }
   })
+  useEffect(() => {
+    onExpandedChange?.(open)
+  }, [open, onExpandedChange])
   return (
     <>
       <details
@@ -187,7 +177,7 @@ function LabShelf({
           }}
         >
           <Icon aria-hidden="true" className="size-4 shrink-0" />
-          {group === "completed" ? completedLabel : l(group)}
+          {label}
           <span className="font-normal tabular-nums">{count}</span>
           <ChevronDown
             aria-hidden="true"
@@ -196,7 +186,9 @@ function LabShelf({
         </summary>
         {open && children(true)}
       </details>
-      {!open && !isActivityShelf && children(false)}
+      {!open &&
+        (group === "snoozed" || group === "finished") &&
+        children(false)}
     </>
   )
 }
@@ -215,8 +207,7 @@ export function ConversationLab({
   )
   const folders = useAppWorkspaceStore((s) => s.allFolders)
   const openFolders = useAppWorkspaceStore((s) => s.folders)
-  const conversations = useAppWorkspaceStore((s) => s.conversations)
-  const unreadIds = useConversationUnreadStore((s) => s.unreadIds)
+  const workspaceRows = useAppWorkspaceStore((s) => s.conversations)
   const loading = useAppWorkspaceStore((s) => s.conversationsLoading)
   const error = useAppWorkspaceStore((s) => s.conversationsError)
   const refresh = useAppWorkspaceStore((s) => s.refreshConversations)
@@ -229,6 +220,9 @@ export function ConversationLab({
   const { openConversations } = useWorkbenchRoute()
   const selected = useTabStore(
     (s) => s.tabs.find((tab) => tab.id === s.activeTabId)?.conversationId
+  )
+  const selectedSummary = useTabStore((s) =>
+    selected == null ? undefined : s.childSummaries?.get(selected)
   )
   const todoState = useOptionalTodosView()?.state
   const tTodos = useTranslations("Todos")
@@ -247,16 +241,41 @@ export function ConversationLab({
       toast.error(toErrorMessage(e))
     }
   }
-  const [projects, setProjects] = useState<string[]>([])
-  const [query, setQuery] = useState("")
-  const [cursor, setCursor] = useState(0)
-  const input = useRef<HTMLInputElement>(null)
+  const [layout, setLayout] = usePersistedNavigation(
+    "maxcode:lab-layout",
+    "time",
+    layouts
+  )
+  const LayoutIcon = layout === "time" ? Clock : Folders
+  const switchLabel =
+    layout === "time" ? l("switchToProject") : l("switchToTime")
+  const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(
+    () => new Set()
+  )
+  function toggleProject(id: string) {
+    setCollapsedProjects((previous) => {
+      const next = new Set(previous)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  const history = useSettledHistory()
+  const conversations = useMemo(() => {
+    if (!history.enabled) return workspaceRows
+    // Live events can include settled rows. Keep the current tab visible
+    // while collapsed, without duplicating it when its page arrives.
+    const all = new Map(history.items.map((c) => [c.id, c]))
+    if (selectedSummary?.lab_settled_at && !all.has(selectedSummary.id))
+      all.set(selectedSummary.id, selectedSummary)
+    for (const row of workspaceRows) {
+      if (!isConversationSettled(row) || row.id === selected || all.has(row.id))
+        all.set(row.id, row)
+    }
+    return Array.from(all.values())
+  }, [history.enabled, history.items, workspaceRows, selected, selectedSummary])
   const now = useNow({ updateInterval: 5000 }).getTime()
   const { marks, signals, seenFailures, change } = useLabState()
-  const available = useMemo(
-    () => folders.filter((f) => f.kind !== "chat" && f.parent_id == null),
-    [folders]
-  )
   const composeProjects = useMemo(
     () => excludeChatFolders(filterTopLevelFolders(openFolders)),
     [openFolders]
@@ -289,53 +308,28 @@ export function ConversationLab({
         const root = byId.get(folder?.parent_id ?? c.folder_id) ?? folder
         const project =
           root && root.kind !== "chat" && c.kind !== "chat" ? root : null
-        const projectId = project ? String(project.id) : "none"
-        return projects.length && !projects.includes(projectId)
-          ? []
-          : [
-              {
-                c,
-                project: project
-                  ? formatFolderLabelWithAlias(project)
-                  : chatLabel,
-                projectId,
-                projectColor: project?.color,
-              },
-            ]
+        return [
+          {
+            c,
+            project: project ? formatFolderLabelWithAlias(project) : chatLabel,
+            projectId: project ? String(project.id) : "none",
+            projectFolder: project,
+          },
+        ]
       })
-      .sort(
-        (a, b) =>
-          Date.parse(b.c.updated_at) - Date.parse(a.c.updated_at) ||
-          b.c.id - a.c.id
-      )
-  }, [
-    conversations,
-    folders,
-    projects,
-    chatLabel,
-    date,
-    endDate,
-    startTime,
-    endTime,
-  ])
+      .sort(newestFirst)
+  }, [conversations, folders, chatLabel, date, endDate, startTime, endTime])
   const groups = useMemo(() => {
     const g: Record<LabGroup, Row[]> = {
       pinned: [],
       main: [],
       running: [],
-      completed: [],
       snoozed: [],
       finished: [],
     }
     for (const row of rows)
       g[
-        labGroup(
-          row.c,
-          marks.get(labKey(row.c)),
-          now,
-          signals.get(row.c.id),
-          unreadIds.has(row.c.id)
-        )
+        labGroup(row.c, marks.get(labKey(row.c)), now, signals.get(row.c.id))
       ].push(row)
     const markedAt = (r: Row) => {
       const mark = marks.get(labKey(r.c))
@@ -351,33 +345,21 @@ export function ConversationLab({
     g.finished.sort((a, b) => markedAt(b) - markedAt(a))
     g.snoozed.sort((a, b) => markedAt(a) - markedAt(b))
     return g
-  }, [rows, marks, now, signals, unreadIds])
-  const visibleShelves = shelves.filter(
-    (group) => groups[group].length > 0 || (group === "finished" && mobile)
+  }, [rows, marks, now, signals])
+  const finishedCount = history.enabled
+    ? history.total +
+      groups.finished.filter(({ c }) => !isConversationSettled(c)).length
+    : groups.finished.length
+  const visibleShelves = shelves.filter((group) =>
+    group === "finished"
+      ? finishedCount > 0 || mobile
+      : groups[group].length > 0
   )
-  const term = query.trim().toLocaleLowerCase()
-  const titles = useMemo(
-    () =>
-      term
-        ? rows.filter((r) =>
-            (formatConversationTitle(r.c.title) || untitled)
-              .toLocaleLowerCase()
-              .includes(term)
-          )
-        : [],
-    [rows, term, untitled]
+  const mixedAgents = hasMultipleAgents(
+    groups.pinned,
+    groups.main,
+    groups.running
   )
-  const candidates = useMemo(() => {
-    if (!term) return []
-    const ids = new Set(titles.map((r) => r.c.id))
-    return rows.filter((r) => r.c.external_id && !ids.has(r.c.id))
-  }, [rows, titles, term])
-  const content = useContentMatches(term, candidates)
-  const results = [
-    ...titles,
-    ...candidates.filter((r) => content?.matches.has(r.c.id)),
-  ]
-  const activeIndex = Math.min(cursor, results.length - 1)
   const [settledLimit, setSettledLimit] = useState(10)
   function afterOpen(opened: unknown) {
     if (!opened) {
@@ -392,38 +374,33 @@ export function ConversationLab({
     afterOpen(f ? openNewConversationTab(f.id, f.path) : openChatModeTab())
   }
   function open(c: DbConversationSummary) {
-    const opened = afterOpen(openTab(c.folder_id, c.id, c.agent_type))
-    if (
-      opened &&
-      !isConversationSettled(c) &&
-      labHasWoken(marks.get(labKey(c)), now)
+    const opened = afterOpen(
+      openTab(c.folder_id, c.id, c.agent_type, c.title ?? undefined)
     )
+    if (!opened) return false
+    if (!isConversationSettled(c) && labHasWoken(marks.get(labKey(c)), now))
       change(c)
-    return opened
+    return true
   }
-  function search(value: string) {
-    setQuery(value)
-    setCursor(0)
-  }
-  function choose(r: Row) {
-    if (open(r.c)) search("")
-  }
-  function renderRows(group: LabGroup, expanded = true) {
-    const items = groups[group]
-    const limit = group === "finished" ? settledLimit : items.length
+  function renderRows(group: LabGroup, expanded = true, items = groups[group]) {
+    const paged = group === "finished" && history.enabled
+    const limit = group === "finished" && !paged ? settledLimit : items.length
     const visible = items.filter(
       (r, i) => (expanded && i < limit) || r.c.id === selected
     )
+    const remaining = paged ? history.remaining : items.length - visible.length
     return (
       <>
-        {visible.map(({ c, project, projectId, projectColor }) => (
+        {visible.map(({ c, project, projectId, projectFolder }) => (
           <LabRow
             key={labKey(c)}
             c={c}
             project={project}
             hasProject={projectId !== "none"}
-            projectColor={projectColor}
+            projectColor={projectFolder?.color}
             group={group}
+            grouped={group === "main" && layout === "project"}
+            mixedAgents={mixedAgents}
             mark={marks.get(labKey(c))}
             now={now}
             selected={selected === c.id}
@@ -465,91 +442,53 @@ export function ConversationLab({
             }
           />
         ))}
-        {expanded && items.length > visible.length && (
-          <button
-            className="px-3 py-1 text-xs text-muted-foreground"
-            onClick={() => setSettledLimit(limit + 25)}
-          >
-            {t("showMoreConversations", {
-              count: items.length - visible.length,
-            })}
-          </button>
+        {expanded && paged && history.pending && (
+          <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
+            {l("loading")}
+          </p>
         )}
+        {expanded &&
+          remaining > 0 &&
+          !(paged && (history.pending || history.error)) && (
+            <button
+              className="px-3 py-1 text-xs text-muted-foreground"
+              onClick={
+                paged ? history.loadMore : () => setSettledLimit(limit + 25)
+              }
+            >
+              {t("showMoreConversations", {
+                count: remaining,
+              })}
+            </button>
+          )}
       </>
     )
   }
-  const activeRowId = results[activeIndex]
-    ? "lab-result-" + results[activeIndex].c.id
-    : undefined
-  useEffect(() => {
-    if (activeRowId)
-      document
-        .getElementById(activeRowId)
-        ?.scrollIntoView?.({ block: "nearest" })
-  }, [activeRowId])
   return (
     <section
       aria-label={t("navigation.lab")}
       className="flex min-h-0 flex-1 flex-col pb-2"
     >
-      <div className="flex items-center gap-1 px-2 pb-2">
-        <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md bg-transparent px-2 hover:bg-interaction-hover focus-within:ring-1 focus-within:ring-ring">
-          <Search className="size-3.5 shrink-0 text-muted-foreground" />
-          <input
-            ref={input}
-            type="search"
-            value={query}
-            aria-label={t("searchPlaceholder")}
-            placeholder={l("search")}
-            aria-controls={term ? "lab-search-list" : undefined}
-            aria-activedescendant={term ? activeRowId : undefined}
-            onChange={(e) => search(e.target.value)}
-            onKeyDown={(e) => {
-              if (isImeCompositionKey(e)) return
-              if (e.key === "Escape") {
-                e.preventDefault()
-                search("")
-                return
-              }
-              if (!term || activeIndex < 0) return
-              if (e.key === "Enter") {
-                e.preventDefault()
-                choose(results[activeIndex])
-              }
-              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                e.preventDefault()
-                setCursor(
-                  (activeIndex +
-                    (e.key === "ArrowDown" ? 1 : -1) +
-                    results.length) %
-                    results.length
-                )
-              }
-            }}
-            className="h-7 w-full min-w-0 bg-transparent text-xs outline-none [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <button
-              type="button"
-              className="shrink-0"
-              aria-label={l("clear")}
-              onClick={() => {
-                search("")
-                input.current?.focus()
-              }}
-            >
-              <X className="size-3" />
-            </button>
-          )}
-        </label>
-        <LabProjectTools
-          projects={available}
-          composeProjects={composeProjects}
-          selected={projects}
-          setSelected={setProjects}
-          start={start}
-        />
+      <div className="flex shrink-0 items-center justify-between gap-2 px-2 pb-2">
+        <LabComposeButton composeProjects={composeProjects} start={start} />
+        <button
+          type="button"
+          className={labTool}
+          aria-label={switchLabel}
+          title={switchLabel}
+          onClick={() => setLayout(layout === "time" ? "project" : "time")}
+        >
+          <LayoutIcon aria-hidden="true" className="size-4" />
+        </button>
       </div>
+      {history.error && (
+        <button
+          className="mx-2 p-2 text-start text-xs text-destructive"
+          onClick={history.retry}
+        >
+          {history.error} · {l("retry")}
+        </button>
+      )}
       {error && (
         <button
           onClick={() => void refresh()}
@@ -558,90 +497,94 @@ export function ConversationLab({
           {error} · {l("retry")}
         </button>
       )}
-      {term ? (
-        <LabScrollArea className="min-h-0 flex-1">
-          <div role="listbox" id="lab-search-list" aria-label={l("search")}>
-            {results.map((r, i) => (
-              <button
-                id={"lab-result-" + r.c.id}
-                key={r.c.id}
-                role="option"
-                aria-selected={i === activeIndex}
-                onMouseMove={() => setCursor(i)}
-                onClick={() => choose(r)}
-                className={cn(
-                  "block w-full rounded-lg p-2 text-start",
-                  i === activeIndex && "bg-sidebar-accent"
-                )}
-              >
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <LabProjectBadge
-                    name={r.projectId === "none" ? null : r.project}
-                    folderColor={r.projectColor}
-                  />
-                  <span className="truncate">{r.project}</span>
-                </span>
-                <span className="flex items-center gap-2">
-                  <span className="flex-1 truncate text-sm">
-                    {formatConversationTitle(r.c.title) || untitled}
-                  </span>
-                  <AgentIcon agentType={r.c.agent_type} className="size-3.5" />
-                </span>
-                {content?.matches.get(r.c.id) && (
-                  <small className="line-clamp-2 text-muted-foreground">
-                    {content.matches.get(r.c.id)}
-                  </small>
-                )}
-              </button>
-            ))}
-          </div>
-          {content?.error && (
-            <p role="alert" className="p-2 text-xs text-destructive">
-              {content.error}
-            </p>
+      <div className="min-h-0 flex-1">
+        <LabScrollArea className="h-full">
+          {groups.pinned.length > 0 && (
+            <>
+              <LabShelf group="pinned" count={groups.pinned.length}>
+                {() => renderRows("pinned")}
+              </LabShelf>
+              <hr
+                aria-hidden="true"
+                data-lab-pinned-divider=""
+                className="mx-2 my-1.5 border-sidebar-border/60"
+              />
+            </>
           )}
-          {!results.length && !content?.error && (
-            <p role="status" className="p-2 text-xs text-muted-foreground">
-              {candidates.length && (!content || content.busy)
-                ? l("loading")
-                : t("noMatchingConversations")}
-            </p>
-          )}
+          {layout === "time"
+            ? renderRows("main")
+            : groupByProject(groups.main).map((items) => {
+                const { projectId, project, projectFolder } = items[0]
+                const expanded = !collapsedProjects.has(projectId)
+                const composeLabel = l("composeInProject", { project })
+                return (
+                  <div key={projectId} className="mb-3 last:mb-0">
+                    <div className="group/project flex items-center rounded-md pe-0.5 hover:bg-interaction-hover">
+                      <button
+                        type="button"
+                        className="flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2"
+                        aria-expanded={expanded}
+                        onClick={() => toggleProject(projectId)}
+                      >
+                        <LabProjectBadge
+                          name={projectId === "none" ? null : project}
+                        />
+                        <span className="truncate">{project}</span>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={cn(
+                            "size-3.5 shrink-0",
+                            !expanded && "-rotate-90 rtl:rotate-90"
+                          )}
+                        />
+                      </button>
+                      {projectFolder && (
+                        <button
+                          type="button"
+                          aria-label={composeLabel}
+                          title={composeLabel}
+                          className={cn(
+                            labTool,
+                            "opacity-0 group-hover/project:opacity-100 group-focus-within/project:opacity-100 [@media(hover:none)]:opacity-100"
+                          )}
+                          onClick={() => start(projectFolder)}
+                        >
+                          <Plus aria-hidden="true" className="size-4" />
+                        </button>
+                      )}
+                    </div>
+                    {expanded && renderRows("main", true, items)}
+                  </div>
+                )
+              })}
+          {!error &&
+            !finishedCount &&
+            !labGroups.some((g) => groups[g].length) && (
+              <p role="status" className="p-2 text-xs text-muted-foreground">
+                {loading || history.pending
+                  ? l("loading")
+                  : t("noMatchingConversations")}
+              </p>
+            )}
         </LabScrollArea>
-      ) : (
-        <>
-          <div className="min-h-0 flex-1">
-            <LabScrollArea className="h-full">
-              {renderRows("pinned")}
-              {groups.pinned.length > 0 && (
-                <hr
-                  aria-hidden="true"
-                  data-lab-pinned-divider=""
-                  className="mx-2 my-1.5 border-sidebar-border/60"
-                />
-              )}
-              {renderRows("main")}
-              {!error && !labGroups.some((g) => groups[g].length) && (
-                <p role="status" className="p-2 text-xs text-muted-foreground">
-                  {loading ? l("loading") : t("noMatchingConversations")}
-                </p>
-              )}
-            </LabScrollArea>
-          </div>
-          {visibleShelves.length > 0 && (
-            <LabScrollArea className="min-h-0 max-h-[55%] shrink-0 border-t border-sidebar-border/60">
-              {visibleShelves.map((group) => (
-                <LabShelf
-                  key={group}
-                  group={group}
-                  count={groups[group].length}
-                >
-                  {(expanded) => renderRows(group, expanded)}
-                </LabShelf>
-              ))}
-            </LabScrollArea>
-          )}
-        </>
+      </div>
+      {visibleShelves.length > 0 && (
+        <LabScrollArea className="min-h-0 max-h-[55%] shrink-0 border-t border-sidebar-border/60">
+          {visibleShelves.map((group) => (
+            <LabShelf
+              key={group}
+              group={group}
+              count={
+                group === "finished" ? finishedCount : groups[group].length
+              }
+              onExpandedChange={
+                group === "finished" ? history.setExpanded : undefined
+              }
+            >
+              {(expanded) => renderRows(group, expanded)}
+            </LabShelf>
+          ))}
+        </LabScrollArea>
       )}
       {linkTarget && (
         <TodoConversationLinkDialog

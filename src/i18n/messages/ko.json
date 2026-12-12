@@ -2165,8 +2165,9 @@
       "lab": {
         "back": "뒤로",
         "forward": "앞으로",
-        "filter": "프로젝트별 필터",
-        "all": "모든 프로젝트",
+        "switchToTime": "프로젝트별로 표시 중. 시간순으로 전환",
+        "switchToProject": "시간순으로 표시 중. 프로젝트별로 전환",
+        "globalSearch": "전체 검색",
         "running": "작업 중",
         "snoozed": "미뤄짐",
         "finished": "정리됨",
@@ -2189,7 +2190,6 @@
         "search": "검색",
         "clear": "검색 지우기",
         "projects": "프로젝트",
-        "searchProjects": "프로젝트 검색…",
         "addProject": "프로젝트 추가",
         "source": "소스",
         "newProject": "새 프로젝트",
@@ -2211,12 +2211,13 @@
         "days": "일",
         "done": "완료",
         "working": "작업 중",
+        "composeInProject": "{project}에서 새 대화 시작",
         "compose": "새 스레드",
         "settleShort": "정리"
       },
       "navigation": {
         "personalAssistants": "개인 비서",
-        "lab": "새 채팅",
+        "lab": "대화",
         "label": "작업 공간 탐색",
         "home": "홈",
         "today": "오늘",
@@ -2241,6 +2242,7 @@
         "clear": "지우기",
         "clearDate": "날짜 필터 지우기",
         "presets": {
+          "all": "전체 기간",
           "today": "오늘",
           "yesterday": "어제",
           "last3": "최근 3일",

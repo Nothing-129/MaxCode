@@ -16,11 +16,6 @@ describe("conversation header layout", () => {
       "openSettingsWindow"
     )
   })
-  it("sizes the desktop project icon to 16px", () => {
-    expect(source("conversations/conversation-detail-header")).toContain(
-      "md:inline-flex [&>svg]:size-4"
-    )
-  })
   it("keeps compact titles without a todo subtitle", () => {
     expect(source("conversations/conversation-detail-header")).toContain(
       "flex-col items-center justify-center"

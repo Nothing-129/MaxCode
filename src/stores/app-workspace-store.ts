@@ -63,6 +63,9 @@ export interface AppWorkspaceStoreState {
   conversations: DbConversationSummary[]
   conversationsLoading: boolean
   conversationsError: string | null
+  /** Null until the workspace provider has initialized its sidebar scope. */
+  deferSettled: boolean | null
+  settledRevision: number
 
   /**
    * Display branch name per folder (null when detached or non-repo).
@@ -90,7 +93,7 @@ export interface AppWorkspaceStoreState {
   activeFolderId: number | null
 
   fetchFolders: () => Promise<void>
-  refreshConversations: () => Promise<void>
+  refreshConversations: (deferSettled?: boolean) => Promise<void>
   /**
    * Non-reactive by-id lookup for callbacks/effects. Render-time reads must
    * use a selector (`useAppWorkspaceStore((s) => s.allFolders.find(...))`)
@@ -202,6 +205,7 @@ const DELETED_TOMBSTONE_CAP = 512
 // client) must not resurrect the row. Ids are DB autoincrement and never
 // reused, so the tombstone is permanent; the set is FIFO-bounded.
 const deletedIds = new Set<number>()
+let conversationFetchSeq = 0
 
 /**
  * Has this client seen `id` deleted? `reopen_last_closed_tab` asks before it
@@ -338,6 +342,8 @@ export const useAppWorkspaceStore = create<AppWorkspaceStoreState>()(
     conversations: [],
     conversationsLoading: true,
     conversationsError: null,
+    deferSettled: null,
+    settledRevision: 0,
 
     branches: new Map(),
     gitHeads: new Map(),
@@ -401,15 +407,31 @@ export const useAppWorkspaceStore = create<AppWorkspaceStoreState>()(
       }
     },
 
-    refreshConversations: async () => {
-      set({ conversationsLoading: true })
+    refreshConversations: async (
+      deferSettled = get().deferSettled ?? false
+    ) => {
+      const seq = ++conversationFetchSeq
+      // Invalidate the archive together with the main list, so entering New
+      // chats starts one count request, not another once the list arrives.
+      set({
+        conversationsLoading: true,
+        deferSettled,
+        settledRevision: get().settledRevision + 1,
+      })
       try {
-        const list = await listAllConversations()
-        set({ ...withConversations(list), conversationsError: null })
+        const list = deferSettled
+          ? await listAllConversations({ status: "unsettled" })
+          : await listAllConversations()
+        if (seq !== conversationFetchSeq) return
+        set({
+          ...withConversations(list),
+          conversationsError: null,
+        })
       } catch (err) {
-        set({ conversationsError: toErrorMessage(err) })
+        if (seq === conversationFetchSeq)
+          set({ conversationsError: toErrorMessage(err) })
       } finally {
-        set({ conversationsLoading: false })
+        if (seq === conversationFetchSeq) set({ conversationsLoading: false })
       }
     },
 
@@ -471,6 +493,12 @@ export const useAppWorkspaceStore = create<AppWorkspaceStoreState>()(
       if (deletedIds.has(summary.id)) return
       const prev = get().conversations
       const idx = prev.findIndex((c) => c.id === summary.id)
+      if (
+        get().deferSettled &&
+        (idx < 0 || summary.lab_settled_at || prev[idx].lab_settled_at)
+      ) {
+        set({ settledRevision: get().settledRevision + 1 })
+      }
       if (idx < 0) {
         set(withConversations([summary, ...prev]))
         return
@@ -496,6 +524,8 @@ export const useAppWorkspaceStore = create<AppWorkspaceStoreState>()(
       // close-time opt-out only sees tabs that are still open.
       forgetClosedConversation(id)
       deletedIds.add(id)
+      if (get().deferSettled)
+        set({ settledRevision: get().settledRevision + 1 })
       if (deletedIds.size > DELETED_TOMBSTONE_CAP) {
         // FIFO eviction — Set preserves insertion order.
         const oldest = deletedIds.values().next().value
@@ -932,10 +962,7 @@ export const useAppWorkspaceStore = create<AppWorkspaceStoreState>()(
  * lifetime and is never reset.
  */
 export function resetAppWorkspaceStore() {
-  // NOTE: this clears state only; `fetchFolders` / `refreshConversations` have no
-  // backend epoch, so a pre-reset in-flight fetch could re-commit stale data. Moot
-  // today (the backend-identity guard never fires); a real in-place backend switch
-  // would need per-store fetch epochs. See `RemoteConnectionGate`.
+  conversationFetchSeq++
   deletedIds.clear()
   removedFolderSeq.clear()
   deletedGroupSeq.clear()

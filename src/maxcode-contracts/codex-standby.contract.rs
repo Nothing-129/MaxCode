@@ -7,15 +7,89 @@ use crate::web::event_bridge::{EventEmitter, WebEventBroadcaster};
 async fn an_unused_process_can_only_be_claimed_once_and_only_by_its_launch_key() {
     let plan = AcpAgent::from_args(["/bin/cat"]).unwrap();
     let mut slot = Slot {
-        idle: Some(([1; 32], plan.prestart(None).unwrap())),
+        idle: Some(Idle::new([1; 32], plan.prestart(None).unwrap())),
         ..Default::default()
     };
     assert!(slot.claim([2; 32]).is_none());
     assert!(slot.claim([1; 32]).is_none());
-    slot.idle = Some(([1; 32], plan.prestart(None).unwrap()));
+    slot.idle = Some(Idle::new([1; 32], plan.prestart(None).unwrap()));
     let first = slot.claim([1; 32]).unwrap();
     assert!(slot.claim([1; 32]).is_none());
     drop(first);
+}
+
+#[test]
+fn only_drafts_under_the_configured_chat_root_skip_preheating() {
+    let data = tempfile::tempdir().unwrap();
+    let draft = crate::commands::conversations::create_chat_dir_core(data.path()).unwrap();
+    let path = Path::new(&draft);
+    assert!(is_chat_draft(path, data.path()));
+    assert!(!is_chat_draft(path, &data.path().join("other")));
+    assert!(!is_chat_draft(&path.join("subfolder"), data.path()));
+    assert!(!is_chat_draft(&path.with_file_name("project"), data.path()));
+    assert!(!is_chat_draft(data.path(), data.path()));
+}
+
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn sweep_only_disposes_an_expired_unclaimed_spare() {
+    use tokio::time::{advance, Duration};
+    let plan = AcpAgent::from_args(["/bin/cat"]).unwrap();
+    let pool = CodexStandby::default();
+    let timeout = Duration::from_secs(super::super::idle_sweep::DEFAULT_IDLE_TIMEOUT_SECS);
+    pool.0.lock().unwrap().idle = Some(Idle::new([1; 32], plan.prestart(None).unwrap()));
+    advance(timeout - Duration::from_secs(1)).await;
+    pool.sweep_idle(timeout).await;
+    let claimed = pool.0.lock().unwrap().claim([1; 32]).unwrap();
+    assert!(claimed.pid().is_some());
+    pool.0.lock().unwrap().idle = Some(Idle::new([2; 32], plan.prestart(None).unwrap()));
+    advance(Duration::from_secs(1)).await;
+    pool.sweep_idle(timeout).await;
+    assert!(pool.0.lock().unwrap().idle.is_some());
+    advance(timeout).await;
+    pool.sweep_idle(timeout).await;
+    assert!(pool.0.lock().unwrap().idle.is_none());
+    assert!(claimed.pid().is_some());
+    claimed.stop().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn fast_handshakes_and_failures_do_not_wait_for_the_head_start() {
+    let start = tokio::time::Instant::now();
+    let (ready, handshake) = oneshot::channel();
+    ready.send(()).unwrap();
+    assert!(pending_handshake_after_head_start(handshake)
+        .await
+        .unwrap()
+        .is_none());
+
+    let (failed, handshake) = oneshot::channel();
+    drop(failed);
+    assert!(pending_handshake_after_head_start(handshake).await.is_err());
+    assert!(start.elapsed().is_zero());
+}
+
+#[tokio::test(start_paused = true)]
+async fn slow_start_only_permits_loading_until_the_foreground_confirms() {
+    for success in [true, false] {
+        let (foreground, handshake) = oneshot::channel();
+        let start = tokio::time::Instant::now();
+        let mut gate = pending_handshake_after_head_start(handshake)
+            .await
+            .unwrap()
+            .expect("loading early must keep the protocol gate");
+        assert_eq!(start.elapsed(), FOREGROUND_HEAD_START);
+        assert!(matches!(
+            gate.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        ));
+        if success {
+            foreground.send(()).unwrap();
+        } else {
+            drop(foreground);
+        }
+        assert_eq!(gate.await.is_ok(), success);
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -113,7 +187,7 @@ async fn measure_cold_warm_and_concurrent_codex_drafts() {
                 .unwrap()
                 .idle
                 .as_ref()
-                .and_then(|(_, child)| child.pid());
+                .and_then(|idle| idle.process.pid());
             let run = open(&manager, &emitter, cwd).await;
             eprintln!(
                 "gap_ms={gap} standby_before={before:?} actual_pid={} ready_ms={}",
@@ -146,7 +220,7 @@ async fn measure_cold_warm_and_concurrent_codex_drafts() {
             .idle
             .as_ref()
             .unwrap()
-            .1
+            .process
             .pid()
             .unwrap();
         let warm = open(&manager, &emitter, cwd).await;

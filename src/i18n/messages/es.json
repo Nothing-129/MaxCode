@@ -2165,8 +2165,9 @@
       "lab": {
         "back": "Atrás",
         "forward": "Adelante",
-        "filter": "Filtrar por proyecto",
-        "all": "Todos los proyectos",
+        "switchToTime": "Agrupado por proyecto. Ordenar por fecha",
+        "switchToProject": "Ordenado por fecha. Agrupar por proyecto",
+        "globalSearch": "Búsqueda global",
         "running": "Trabajando",
         "snoozed": "Pospuestos",
         "finished": "Resueltos",
@@ -2189,7 +2190,6 @@
         "search": "Buscar",
         "clear": "Borrar búsqueda",
         "projects": "Proyectos",
-        "searchProjects": "Buscar proyectos…",
         "addProject": "Añadir proyecto",
         "source": "Origen",
         "newProject": "Nuevo proyecto",
@@ -2211,12 +2211,13 @@
         "days": "Días",
         "done": "Completada",
         "working": "Trabajando",
+        "composeInProject": "Nueva conversación en «{project}»",
         "compose": "Nuevo hilo",
         "settleShort": "Resolver"
       },
       "navigation": {
         "personalAssistants": "Asistentes",
-        "lab": "Chats nuevos",
+        "lab": "Chats",
         "label": "Navegación",
         "home": "Inicio",
         "today": "Hoy",
@@ -2241,6 +2242,7 @@
         "clear": "Borrar",
         "clearDate": "Borrar filtro de fecha",
         "presets": {
+          "all": "Todo el periodo",
           "today": "Hoy",
           "yesterday": "Ayer",
           "last3": "Últimos 3 días",

@@ -208,9 +208,7 @@ export function AuxPanel({
   // `compact` overrides the base full-height, equal-flex trigger into a short,
   // content-width pill for the segmented look; mobile keeps the base styling.
   const renderTabTriggers = (compact: boolean) => {
-    const triggerClassName = compact
-      ? "h-6 flex-none rounded-md px-2"
-      : undefined
+    const triggerClassName = compact ? "h-6 flex-none px-2" : undefined
     return TAB_ORDER.filter(
       (tab) => tab === "session_details" || showFolderTabs
     ).map((tab) => {
@@ -344,7 +342,7 @@ export function AuxPanel({
             <TabsList
               variant="default"
               className={cn(
-                "h-7 gap-0.5 rounded-lg bg-foreground/[0.06] p-0.5 group-data-horizontal/tabs:h-7",
+                "h-7 gap-0.5 [--frame-radius:var(--radius)] bg-foreground/[0.06] [--frame-inset:--spacing(0.5)] group-data-horizontal/tabs:h-7",
                 (!showFolderTabs || collapsed) && "hidden"
               )}
             >

@@ -9,6 +9,7 @@ vi.mock("@/components/ai-elements/link-safety", () => ({
   useStreamdownLinkSafety: () => ({ enabled: false }),
 }))
 
+import en from "@/i18n/messages/en.json"
 import { MessageResponse } from "./message"
 
 // Streamdown's own utility classes live in node_modules, which our Tailwind
@@ -47,8 +48,7 @@ const CODE_ROOT = '[data-streamdown="code-block"]'
 const CODE_ACTIONS_POSITIONER =
   '[data-streamdown="code-block"] > div:has(> [data-streamdown="code-block-actions"])'
 const CODE_TOKEN = '[data-streamdown="code-block-body"] code > span > span'
-const TABLE_TOOLBAR =
-  '[data-streamdown="table-wrapper"]:not([data-streamdown="table-fullscreen"] > *) > div:first-child:has(button)'
+const TABLE_TOOLBAR = "[data-table-actions]"
 const TABLE_CARD =
   '[data-streamdown="table-wrapper"] > div:has(> [data-streamdown="table"])'
 const FULLSCREEN_TABLE_CARD =
@@ -68,7 +68,7 @@ function renderReply() {
   return render(
     <NextIntlClientProvider
       locale="en"
-      messages={{ MarkdownTable: { plainText: "Plain text" } }}
+      messages={{ MarkdownTable: en.MarkdownTable }}
     >
       <MessageResponse>{REPLY}</MessageResponse>
     </NextIntlClientProvider>
@@ -179,7 +179,7 @@ describe("MessageResponse table chrome", () => {
     })
   })
 
-  it("keeps inline actions in their own row and fullscreen actions on screen", () => {
+  it("keeps the floating actions out of the fullscreen dialog", () => {
     const { container } = renderReply()
     const wrapper = container.querySelector(
       '[data-streamdown="table-wrapper"]'
@@ -190,9 +190,8 @@ describe("MessageResponse table chrome", () => {
       inlineToolbar,
     ])
     expect(declarations(TABLE_TOOLBAR)).toMatchObject({
-      position: "static",
       "align-self": "flex-end",
-      "margin-bottom": "0.5em",
+      "border-radius": "999px",
     })
 
     fireEvent.click(screen.getByTitle("View fullscreen"))
@@ -204,6 +203,10 @@ describe("MessageResponse table chrome", () => {
       '[data-streamdown="table-fullscreen"]'
     )
     expect(fullscreen).toBeInstanceOf(HTMLElement)
+    expect(fullscreen!.querySelector(TABLE_TOOLBAR)).toBeNull()
+    expect(
+      fullscreen!.querySelector('[title="Download table"]')
+    ).toBeInTheDocument()
     const exit = screen.getByRole("button", { name: "Close" })
     expect(fullscreen!.contains(exit)).toBe(true)
     expect(inlineToolbar!.contains(exit)).toBe(false)

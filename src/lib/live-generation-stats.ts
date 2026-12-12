@@ -3,7 +3,7 @@ import type {
   LiveMessage,
 } from "@/contexts/acp-connections-context"
 import type { GenerationStats } from "@/lib/types"
-import { estimateTokens } from "@/lib/token-speed"
+import { TokenCountAccumulator } from "@/lib/token-speed"
 
 export interface LiveGenerationStep {
   /** Prompt/tool-result boundary. Null when a reconnect missed that boundary. */
@@ -121,10 +121,13 @@ function rootGeneratedText(block: LiveContentBlock): string | null {
  */
 export function generationStatsFromLiveMessage(
   message: LiveMessage,
-  completedAt: number
+  completedAt: number,
+  counters?: TokenCountAccumulator[]
 ): GenerationStats | null {
   const timing = message.generationTiming
   if (!timing || timing.steps.length === 0) return null
+  if (counters && counters.length > timing.steps.length)
+    counters.length = timing.steps.length
 
   const stats: GenerationStats = {
     ttft_ms: 0,
@@ -151,12 +154,20 @@ export function generationStatsFromLiveMessage(
 
     const end =
       timing.steps[index + 1]?.startContentIndex ?? message.content.length
-    let estimatedTokens = 0
-    for (const block of message.content.slice(step.startContentIndex, end)) {
-      const text = rootGeneratedText(block)
-      if (text) estimatedTokens += estimateTokens(text)
+    // Keep a separate cursor for each tool boundary. Replaying or editing
+    // a step replaces its own estimate, even for a same-length correction.
+    const count = counters?.[index] ?? new TokenCountAccumulator()
+    if (counters) counters[index] = count
+    count.beginPass()
+    for (
+      let i = step.startContentIndex;
+      i < end && i < message.content.length;
+      i++
+    ) {
+      const text = rootGeneratedText(message.content[i])
+      if (text) count.push(text)
     }
-    estimatedTokens -= step.firstChunkTokens ?? 0
+    const estimatedTokens = count.endPass() - (step.firstChunkTokens ?? 0)
     if (estimatedTokens <= 0) continue
 
     stats.decode_ms += decodeMs

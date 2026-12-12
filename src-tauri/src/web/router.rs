@@ -108,6 +108,14 @@ pub fn build_router(
             post(handlers::conversations::list_all_conversations),
         )
         .route(
+            "/list_settled_page",
+            post(handlers::conversations::list_settled_page),
+        )
+        .route(
+            "/list_conversation_agents",
+            post(handlers::conversations::list_conversation_agents),
+        )
+        .route(
             "/list_child_conversations",
             post(handlers::conversations::list_child_conversations),
         )

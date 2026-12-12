@@ -21,7 +21,8 @@ describe("reference chat presentation", () => {
     const thread = source(
       "src/components/message/virtualized-message-thread.tsx"
     )
-    expect(thread).toContain("data-thread-tail={index === items.length - 1}")
+    expect(thread).toContain("tail={index === items.length - 1}")
+    expect(thread).toContain("data-thread-tail={tail}")
     const css = source("src/app/globals.css")
     const historicalActions = css.match(
       /\.maxcode-chat-column\[data-thread-tail="false"\] \.maxcode-turn-actions\s*\{([^}]+)\}/

@@ -14,6 +14,21 @@ use super::{
 use crate::models::AgentType;
 use agent_client_protocol::schema::v1::McpServer;
 use sha2::{Digest, Sha256};
+use tokio::sync::oneshot;
+
+// Give a cold foreground process the CPU first. A fast (or reused) handshake
+// immediately releases the refill. A slower one can overlap just the adapter
+// load, with the receiver retained as a gate on the first protocol request.
+const FOREGROUND_HEAD_START: std::time::Duration = std::time::Duration::from_millis(10);
+
+async fn pending_handshake_after_head_start(
+    mut handshake: oneshot::Receiver<()>,
+) -> Result<Option<oneshot::Receiver<()>>, oneshot::error::RecvError> {
+    match tokio::time::timeout(FOREGROUND_HEAD_START, &mut handshake).await {
+        Ok(result) => result.map(|()| None),
+        Err(_) => Ok(Some(handshake)),
+    }
+}
 
 // A local handshake usually takes a few hundred milliseconds. Never wait for
 // a prior session to open, or inherit the speculative 60s initialize timeout.
@@ -23,10 +38,26 @@ struct Starting {
     finished: tokio::sync::watch::Receiver<()>,
 }
 
+struct Idle {
+    key: [u8; 32],
+    process: StandbyProcess,
+    since: tokio::time::Instant,
+}
+
+impl Idle {
+    fn new(key: [u8; 32], process: StandbyProcess) -> Self {
+        Self {
+            key,
+            process,
+            since: tokio::time::Instant::now(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Slot {
     generation: u64,
-    idle: Option<([u8; 32], StandbyProcess)>,
+    idle: Option<Idle>,
     starting: Option<Starting>,
     refill: Option<tokio::task::JoinHandle<()>>,
 }
@@ -37,8 +68,8 @@ pub(crate) struct CodexStandby(Mutex<Slot>);
 impl Slot {
     fn claim(&mut self, key: [u8; 32]) -> Option<StandbyProcess> {
         self.invalidate();
-        let (stored, process) = self.idle.take()?;
-        (stored == key).then_some(process)
+        let idle = self.idle.take()?;
+        (idle.key == key).then_some(idle.process)
     }
     fn invalidate(&mut self) {
         self.starting = None;
@@ -56,8 +87,28 @@ impl CodexStandby {
             slot.invalidate();
             slot.idle.take()
         };
-        if let Some((_, process)) = idle {
-            process.stop().await;
+        if let Some(idle) = idle {
+            idle.process.stop().await;
+        }
+    }
+
+    /// Only a published, unclaimed spare can expire. Claim and removal
+    /// share the lock, and process shutdown runs after releasing the lock.
+    pub(super) async fn sweep_idle(&self, timeout: std::time::Duration) {
+        let expired = {
+            let mut slot = self.0.lock().unwrap();
+            if !slot
+                .idle
+                .as_ref()
+                .is_some_and(|idle| idle.since.elapsed() >= timeout)
+            {
+                return;
+            }
+            slot.invalidate();
+            slot.idle.take()
+        };
+        if let Some(idle) = expired {
+            idle.process.stop().await;
         }
     }
 
@@ -83,8 +134,16 @@ impl CodexStandby {
         cwd: &Path,
         env: &BTreeMap<String, String>,
         suggestions: bool,
-        ready: tokio::sync::oneshot::Receiver<()>,
-    ) -> Option<tokio::sync::oneshot::Sender<()>> {
+        ready: oneshot::Receiver<()>,
+    ) -> Option<oneshot::Sender<()>> {
+        // A no-folder draft gets a unique cwd. A later draft cannot use a
+        // spare bound to it. Leave an existing project spare alone as well.
+        if std::env::var_os("CODEG_DATA_DIR")
+            .filter(|base| !base.is_empty())
+            .is_some_and(|base| is_chat_draft(cwd, Path::new(&base)))
+        {
+            return None;
+        }
         let key = identity(agent, cwd, scratch, env)?;
         let waited = self.wait_for_matching_start(key).await;
         if waited.is_some() && identity(agent, cwd, scratch, env) != Some(key) {
@@ -101,14 +160,11 @@ impl CodexStandby {
         let owner = Arc::downgrade(self);
         let env = env.clone();
         let cwd = cwd.to_owned();
-        let (kickoff, handshake) = tokio::sync::oneshot::channel();
+        let (kickoff, handshake) = oneshot::channel();
         slot.refill = Some(tokio::spawn(async move {
-            // Overlap adapter startup with the foreground session request.
-            // A failed foreground session drops the speculative child, even
-            // if it already completed its handshake. No session is pre-opened.
-            if handshake.await.is_err() {
+            let Ok(pending) = pending_handshake_after_head_start(handshake).await else {
                 return;
-            }
+            };
             let (_finished, finished) = tokio::sync::watch::channel(());
             let admitted = async {
                 ready.await.map_err(|_| ())?;
@@ -141,7 +197,12 @@ impl CodexStandby {
                     }
                     return Err(());
                 };
+                // The managed adapter owns no session. If the foreground fails,
+                // dropping the unused process reaps it and its scratch directory.
                 let mut child = plan.prestart(scratch).ok_or(())?;
+                if let Some(handshake) = pending {
+                    handshake.await.map_err(|_| ())?;
+                }
                 let request = super::connection::initialize_request(
                     AgentType::Codex,
                     super::host_tools_policy::HostToolsPolicy::from_env(&env),
@@ -163,11 +224,32 @@ impl CodexStandby {
             };
             let mut slot = owner.0.lock().unwrap();
             if slot.generation == generation {
-                slot.idle = Some((key, child));
+                slot.starting = None;
+                slot.idle = Some(Idle::new(key, child));
             }
         }));
         Some(kickoff)
     }
+}
+
+// See create_chat_dir_core. Limit this optimization to the server's pinned
+// data root, so a project with a similar directory name is still eligible.
+fn is_chat_draft(cwd: &Path, data: &Path) -> bool {
+    let Some(date) = cwd.parent() else {
+        return false;
+    };
+    date.parent() == Some(data.join("chat-sessions").as_path())
+        && date
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| chrono::NaiveDate::parse_from_str(name, "%Y-%m-%d").is_ok())
+        && cwd
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| {
+                name.len() == 32
+                    && uuid::Uuid::parse_str(name).is_ok_and(|id| id.get_version_num() == 4)
+            })
 }
 
 fn stamp(hash: &mut Sha256, path: &Path) {

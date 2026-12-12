@@ -367,8 +367,86 @@ describe("MaxCode contract: Electron owns the local desktop", () => {
     expect(keyring).not.toContain('feature = "tauri-runtime"')
   })
 
+  it("guards the first navigation and opens the desktop workspace directly", () => {
+    const main = readFileSync(resolve("electron/main.cjs"), "utf8")
+    const startup = main.slice(
+      main.indexOf("async function startDesktop()"),
+      main.indexOf("async function runSmoke(")
+    )
+    expect(startup).toMatch(
+      /startBackend\([\s\S]+?app\.whenReady\(\), launched\.promise[\s\S]*?prepareWindow\(\)/
+    )
+    expect(startup).toMatch(
+      /backend = runningBackend[\s\S]*?installBridge\(\)[\s\S]*?installSessionSecurity\(\)[\s\S]*?createWindow\(prepared\)/
+    )
+    expect(main).toContain(
+      'await window.loadURL(backend.backendUrl + "/workspace")'
+    )
+  })
+
+  it("skips compression only for this backend's static desktop bundle", () => {
+    const main = readFileSync(resolve("electron/main.cjs"), "utf8")
+    const backendUrl = "http://127.0.0.1:33337"
+    const onBeforeSendHeaders = vi.fn()
+    runInNewContext(
+      main.slice(
+        main.indexOf("function installSessionSecurity()"),
+        main.indexOf("function openAllowedExternal(")
+      ) + "\ninstallSessionSecurity()",
+      {
+        backend: { backendUrl },
+        session: {
+          defaultSession: {
+            setPermissionRequestHandler: vi.fn(),
+            setPermissionCheckHandler: vi.fn(),
+            webRequest: { onBeforeSendHeaders, onHeadersReceived: vi.fn() },
+          },
+        },
+      }
+    )
+    const [filter, intercept] = onBeforeSendHeaders.mock.calls[0]
+    expect(filter.urls).toEqual(["http://127.0.0.1/_next/static/*"])
+    for (const url of [
+      backendUrl + "/_next/static/app.js",
+      backendUrl + "/api/health",
+      "http://127.0.0.1:11110/_next/static/app.js",
+    ]) {
+      const callback = vi.fn()
+      const headers = { "Accept-Encoding": "gzip", Accept: "*/*" }
+      intercept({ url, requestHeaders: headers }, callback)
+      const localAsset = url === backendUrl + "/_next/static/app.js"
+      expect(callback).toHaveBeenCalledWith(
+        localAsset
+          ? { requestHeaders: { ...headers, "Accept-Encoding": "identity" } }
+          : {}
+      )
+      expect(headers["Accept-Encoding"]).toBe(localAsset ? "identity" : "gzip")
+      expect(headers.Accept).toBe("*/*")
+    }
+  })
+
   it.skipIf(process.platform === "win32")(
-    "starts an authenticated private backend and removes it on stop",
+    "does not launch the server if startup has already been cancelled",
+    async () => {
+      const directory = mkdtempSync(join(tmpdir(), "maxcode-abort-"))
+      directories.push(directory)
+      writeFileSync(join(directory, "index.html"), "")
+      const onSpawn = vi.fn()
+      await expect(
+        runtime.startBackend({
+          executable: process.execPath,
+          staticDir: directory,
+          dataDir: directory,
+          signal: AbortSignal.abort(),
+          onSpawn,
+        })
+      ).rejects.toThrow("Backend startup canceled")
+      expect(onSpawn).not.toHaveBeenCalled()
+    }
+  )
+
+  it.skipIf(process.platform === "win32")(
+    "rejects an invalid port even when the ready file arrives immediately",
     async () => {
       const directory = mkdtempSync(
         join(tmpdir(), "maxcode-electron-contract-")
@@ -380,9 +458,46 @@ describe("MaxCode contract: Electron owns the local desktop", () => {
         executable,
         `#!${process.execPath}
 const fs = require('node:fs')
+const ready = process.env.CODEG_ELECTRON_READY_FILE
+fs.writeFileSync(ready + '.tmp', JSON.stringify({port: 65536}))
+fs.renameSync(ready + '.tmp', ready)
+process.stdin.resume()
+`
+      )
+      chmodSync(executable, 0o755)
+      await expect(
+        runtime.startBackend({
+          executable,
+          staticDir: directory,
+          dataDir: directory,
+        })
+      ).rejects.toThrow("Backend published an invalid port")
+    }
+  )
+
+  it.skipIf(process.platform === "win32").each([true, false])(
+    "starts and stops an authenticated private server with file notifications available=%s",
+    async (canWatch) => {
+      const directory = mkdtempSync(
+        join(tmpdir(), "maxcode-electron-contract-")
+      )
+      directories.push(directory)
+      const executable = join(directory, "backend")
+      writeFileSync(join(directory, "index.html"), "<html></html>")
+      writeFileSync(
+        executable,
+        `#!${process.execPath}
+const fs = require('node:fs')
 const http = require('node:http')
+let checking = true
 const server = http.createServer((request, response) => {
-  response.writeHead(request.headers.authorization === 'Bearer ' + process.env.CODEG_TOKEN ? 200 : 401)
+  const authorized = request.headers.authorization === 'Bearer ' + process.env.CODEG_TOKEN
+  if (checking && authorized && request.method === 'POST' && request.url === '/api/health') {
+    checking = false
+    response.writeHead(503)
+  } else {
+    response.writeHead(!authorized ? 401 : checking ? 503 : 200)
+  }
   response.end('{}')
 })
 server.listen(0, process.env.CODEG_HOST, () => {
@@ -394,11 +509,22 @@ process.stdin.on('end', () => server.close(() => process.exit(0)))
 `
       )
       chmodSync(executable, 0o755)
-      const backend = await runtime.startBackend({
-        executable,
-        staticDir: directory,
-        dataDir: directory,
-      })
+      const fs = require("node:fs") as typeof import("node:fs")
+      const watcher = vi.spyOn(fs, "watch")
+      if (!canWatch)
+        watcher.mockImplementation(() => {
+          throw new Error("watch unavailable")
+        })
+      const onSpawn = vi.fn()
+      const backend = await runtime
+        .startBackend({
+          executable,
+          staticDir: directory,
+          dataDir: directory,
+          onSpawn,
+        })
+        .finally(() => watcher.mockRestore())
+      expect(onSpawn).toHaveBeenCalledTimes(1)
       try {
         expect(backend.backendUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
         expect((await fetch(`${backend.backendUrl}/api/health`)).status).toBe(

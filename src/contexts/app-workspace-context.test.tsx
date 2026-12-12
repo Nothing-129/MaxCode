@@ -236,6 +236,30 @@ beforeEach(() => {
 })
 
 describe("AppWorkspaceProvider conversation://changed sync", () => {
+  it.each(["lab", "conversations"])(
+    "skips settled history on startup and reconnect for saved sidebar %s",
+    async (view) => {
+      localStorage.setItem("workspace:sidebar-view", view)
+      try {
+        await mountProvider()
+        expect(h.listAll.mock.calls).toEqual([[{ status: "unsettled" }]])
+        await act(async () => {
+          h.reconnect?.()
+        })
+        expect(h.listAll.mock.calls).toEqual([
+          [{ status: "unsettled" }],
+          [{ status: "unsettled" }],
+        ])
+        await act(async () =>
+          useAppWorkspaceStore.getState().refreshConversations(false)
+        )
+        expect(h.listAll).toHaveBeenLastCalledWith()
+      } finally {
+        localStorage.removeItem("workspace:sidebar-view")
+      }
+    }
+  )
+
   it("registers a subscription and reconnect backstop on mount", async () => {
     await mountProvider()
     expect(h.handler).toBeTypeOf("function")

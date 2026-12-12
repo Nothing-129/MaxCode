@@ -269,7 +269,7 @@ export const SidebarFolderGroupHeader = memo(function SidebarFolderGroupHeader({
               <Palette className="h-4 w-4" />
               {t("folderHeaderMenu.changeColor")}
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="min-w-[12rem] p-2">
+            <ContextMenuSubContent className="min-w-[12rem] [--frame-inset:--spacing(2)]">
               <ContextMenuItem
                 onSelect={() =>
                   onChangeColor?.(groupId, FOLDER_THEME_COLOR_INHERIT)

@@ -137,6 +137,7 @@ describe("MessageThread viewport resize", () => {
     resizeTo(368)
     expect(testState.scrollToBottom).toHaveBeenLastCalledWith({
       animation: STREAM_SCROLL_ANIMATION,
+      wait: true,
       preserveScrollPosition: true,
     })
     testState.scrollToBottom.mockClear()

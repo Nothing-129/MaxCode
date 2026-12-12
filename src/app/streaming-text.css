@@ -1,6 +1,8 @@
-/* Streamdown marks previously rendered characters with a zero duration on each
-   update. Keep the duration stable so their existing CSS animations finish
-   naturally while new characters begin fading in; no full-paragraph replay. */
-.chat-markdown [data-sd-animate] {
+/* Keep the desktop fade, but release finished animations. The final frame
+   already matches the underlying text and marker styles. */
+.chat-markdown [data-sd-animate],
+.chat-markdown [data-sd-animate-marker]::marker {
   animation-duration: 350ms;
+  animation-timing-function: ease-out;
+  animation-fill-mode: none;
 }

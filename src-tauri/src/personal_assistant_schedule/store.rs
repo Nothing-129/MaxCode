@@ -137,7 +137,7 @@ struct ScheduleRow {
 }
 
 impl ScheduleRow {
-    fn to_schedule(self, runs: Vec<ScheduleRun>) -> Schedule {
+    fn into_schedule(self, runs: Vec<ScheduleRun>) -> Schedule {
         let kind = if self.kind == "routine" {
             ScheduleKind::Routine
         } else {
@@ -176,7 +176,7 @@ struct RunRow {
 }
 
 impl RunRow {
-    fn to_run(self) -> Result<ScheduleRun, AppCommandError> {
+    fn into_run(self) -> Result<ScheduleRun, AppCommandError> {
         Ok(ScheduleRun {
             id: self.id,
             scheduled_at: self.scheduled_at,
@@ -238,9 +238,9 @@ async fn with_history(
     .await
     .map_err(db_error)?
     .into_iter()
-    .map(RunRow::to_run)
+    .map(RunRow::into_run)
     .collect::<Result<Vec<_>, _>>()?;
-    Ok(row.to_schedule(runs))
+    Ok(row.into_schedule(runs))
 }
 
 fn next_for_new_edit(
@@ -461,7 +461,7 @@ pub async fn act(
             if row.enabled {
                 return Ok(());
             }
-            let mut draft = row.to_schedule(Vec::new()).draft;
+            let mut draft = row.into_schedule(Vec::new()).draft;
             let next = if draft.kind == ScheduleKind::Reminder && draft.repeat.is_none() {
                 let was_delivered = RunRow::find_by_statement(sql(
                     "SELECT * FROM personal_assistant_schedule_run
@@ -680,7 +680,7 @@ async fn claim_due_at(
             row.queued_at = None;
         }
         claims.push(ClaimedRun {
-            schedule: row.to_schedule(Vec::new()),
+            schedule: row.into_schedule(Vec::new()),
             run,
             owner_started: due.owner_started,
         });

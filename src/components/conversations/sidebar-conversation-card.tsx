@@ -19,6 +19,7 @@ import { useTranslations } from "next-intl"
 import { useImeGuard } from "@/hooks/use-ime-guard"
 import type { DbConversationSummary } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { isConversationSettled } from "@/lib/conversation-lab"
 import {
   conversationTitleTopic,
   formatConversationTitle,
@@ -71,10 +72,43 @@ export function resetConversationPointerSelectionGuardForTests() {
  * Parent/child relationships and guide rails share this 20px depth step. */
 export const CONV_RAIL_DEPTH_STEP = "1.25rem"
 
+// Both outlines span 3…21 on each axis so they line up at 12px without scaling.
+function ProjectMarker({ kind }: { kind: "pin" | "settled" }) {
+  return (
+    <svg
+      aria-hidden
+      data-project-marker={kind}
+      width="0.75rem"
+      height="0.75rem"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {kind === "pin" ? (
+        <path d="M4 3h16 M7 3v8l-4 3v2h18v-2l-4-3V3 M12 16v5" />
+      ) : (
+        <>
+          <rect x="3" y="3" width="18" height="5" rx="1" />
+          <path d="M5 8v11q0 2 2 2h10q2 0 2-2V8 M10 12h4" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+// Projects shares one axis for each folder icon and its session markers.
+export function conversationRailAxis(depth: number, projectRow = false) {
+  const start = projectRow ? "0.375rem" : "0.875rem"
+  return `calc(${start} + ${depth} * ${CONV_RAIL_DEPTH_STEP})`
+}
+
 /**
  * Vertical guide rails for a delegation sub-session's ANCESTORS. A row at `depth`
  * draws one rail per ancestor level (axis 0 … depth−1), each a 2px line at
- * `axis(level) = 0.875rem + level·CONV_RAIL_DEPTH_STEP` from the row's left edge
+ * on the axis returned by conversationRailAxis for that level
  * — the same x as that ancestor row's own rail. Stacked across a contiguous
  * subtree they render each parent's rail as a single continuous vertical line
  * running down through all of its descendants, so a child's left rail lines up
@@ -92,9 +126,11 @@ export const CONV_RAIL_DEPTH_STEP = "1.25rem"
 export function SubsessionAncestorRails({
   depth,
   from = 0,
+  projectRow = false,
 }: {
   depth: number
   from?: number
+  projectRow?: boolean
 }) {
   if (depth <= from) return null
   return (
@@ -110,7 +146,7 @@ export function SubsessionAncestorRails({
             style={{
               top: "-0.0625rem",
               bottom: "-0.0625rem",
-              left: `calc(0.875rem + ${level} * ${CONV_RAIL_DEPTH_STEP})`,
+              left: conversationRailAxis(level, projectRow),
               width: "0.125rem",
               transform: "translateX(-50%)",
             }}
@@ -130,6 +166,7 @@ interface SidebarConversationCardProps {
   isMobile?: boolean
   compactMobile?: boolean
   stackMetadata?: boolean
+  projectRow?: boolean
   onConversationPointerDown?: (
     event: ReactPointerEvent<HTMLButtonElement>,
     conversation: DbConversationSummary
@@ -173,6 +210,7 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
   isMobile = false,
   compactMobile = false,
   stackMetadata = false,
+  projectRow = false,
   onSelect,
   onConversationPointerDown,
   onDoubleClick,
@@ -266,6 +304,10 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
   )
   const isPinned = conversation.pinned_at != null
   const isSubsession = conversation.parent_id != null
+  const showPin = projectRow && !isSubsession && isPinned
+  const showSettled =
+    projectRow && !isSubsession && isConversationSettled(conversation)
+  const markerCount = Number(showPin) + Number(showSettled)
   const showHoverActions = !isSubsession
   const stackedLayout = (isMobile && !compactMobile) || stackMetadata
   const showFolderMeta = Boolean(folderLabel) && !(isMobile && compactMobile)
@@ -293,7 +335,7 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
             style={
               depth > 0
                 ? ({
-                    "--conv-rail-axis": `calc(0.875rem + ${depth} * ${CONV_RAIL_DEPTH_STEP})`,
+                    "--conv-rail-axis": conversationRailAxis(depth, projectRow),
                   } as CSSProperties)
                 : undefined
             }
@@ -334,7 +376,11 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                 {/* Ancestor guide rails (depth ≥ 1): keep each parent's vertical
                     line continuous down through this nested row, so the child's
                     left rail aligns under the parent's. */}
-                <SubsessionAncestorRails depth={depth} from={railFrom} />
+                <SubsessionAncestorRails
+                  depth={depth}
+                  from={railFrom}
+                  projectRow={projectRow}
+                />
                 {/* This row's OWN rail, through its agent icon. Omitted for
                     root sessions in every section: only delegation children
                     draw a rail, so independent siblings never share a spine. */}
@@ -354,7 +400,31 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                     }}
                   />
                 )}
-                {!stackMetadata && (
+                {showPin && (
+                  <span
+                    className="absolute -translate-x-1/2 text-muted-foreground"
+                    style={{
+                      left: showSettled
+                        ? "calc(var(--conv-rail-axis) - 1rem)"
+                        : "var(--conv-rail-axis)",
+                    }}
+                    title={tSidebar("sectionPinned")}
+                  >
+                    <ProjectMarker kind="pin" />
+                    <span className="sr-only">{tSidebar("sectionPinned")}</span>
+                  </span>
+                )}
+                {showSettled && (
+                  <span
+                    className="absolute -translate-x-1/2 text-muted-foreground"
+                    style={{ left: "var(--conv-rail-axis)" }}
+                    title={tSidebar("lab.finished")}
+                  >
+                    <ProjectMarker kind="settled" />
+                    <span className="sr-only">{tSidebar("lab.finished")}</span>
+                  </span>
+                )}
+                {!projectRow && !stackMetadata && (
                   <div
                     className={cn(
                       "pointer-events-none absolute top-1/2 z-10 flex items-center justify-center overflow-visible",
@@ -467,7 +537,12 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                     <ConversationTitleLabel
                       data-open-in-tab={isOpenInTab || undefined}
                       className={cn(
-                        "maxcode-sidebar-label relative min-w-0 text-[0.875rem] leading-[1.375rem] font-[430]",
+                        "relative min-w-0 text-[0.875rem] leading-[1.375rem] font-[430]",
+                        projectRow
+                          ? "font-normal text-[#303030] dark:text-sidebar-foreground"
+                          : "maxcode-sidebar-label",
+                        showSettled &&
+                          "text-[#707070] dark:text-muted-foreground",
                         showFolderMeta
                           ? "shrink grow-0 overflow-hidden"
                           : "flex-1"
@@ -520,13 +595,8 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                 )}
               </button>
 
-              {/* Expand/collapse affordance for delegation children. It overlays
-                  the agent icon at the rail axis: idle shows the icon, and
-                  hovering (or focusing) the row swaps in this chevron at the very
-                  same spot while the icon fades. A sibling of the row button (HTML
-                  forbids nested buttons) with `stopPropagation` so a toggle never
-                  selects the row; pointer events stay off until revealed so a
-                  click on the icon area still selects the row when not hovering. */}
+              {/* Projects keeps the chevron to the left of both markers. Other views
+                  swap it in for the agent icon on hover or focus. */}
               {hasChildren && onToggleExpand && (
                 <button
                   type="button"
@@ -547,10 +617,13 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                     "opacity-0 pointer-events-none transition-opacity duration-150",
                     "group-hover:opacity-100 group-hover:pointer-events-auto",
                     "group-focus-within:opacity-100 group-focus-within:pointer-events-auto",
-                    "[@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto"
+                    "[@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto",
+                    projectRow && "opacity-100 pointer-events-auto"
                   )}
                   style={{
-                    left: "var(--conv-rail-axis, 0.875rem)",
+                    left: markerCount
+                      ? `calc(var(--conv-rail-axis) - ${markerCount}rem)`
+                      : "var(--conv-rail-axis, 0.875rem)",
                     width: "0.875rem",
                     transform: "translateX(-50%)",
                   }}
@@ -579,6 +652,7 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                   data-conversation-status=""
                   className={cn(
                     "flex items-center",
+                    projectRow && "min-w-4 justify-center",
                     stackedLayout && "w-3 justify-end"
                   )}
                 >

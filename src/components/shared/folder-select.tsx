@@ -73,7 +73,7 @@ export const FolderOptionItem = memo(function FolderOptionItem({
       onSelect={onSelect}
       title={folder.path ?? undefined}
       data-current={selected}
-      className="min-h-8 gap-2.5 rounded-lg px-2.5 py-1.5 data-[selected=true]:bg-transparent hover:bg-muted/60 data-[selected=true]:hover:bg-muted/60 [&_svg]:stroke-[1.5]"
+      className="min-h-8 gap-2 rounded-(--frame-inner) px-2.5 py-1.5 data-[selected=true]:bg-transparent hover:bg-muted/60 data-[selected=true]:hover:bg-muted/60 [&_svg]:stroke-[1.5]"
     >
       {folder.icon ?? <Folder className="h-4 w-4" />}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -172,7 +172,7 @@ export function FolderMenuContent({
             title={action.description}
             aria-pressed={action.selected}
             onClick={action.onSelect}
-            className="mx-1 flex min-h-8 shrink-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-start text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring [&_svg]:stroke-[1.5]"
+            className="flex min-h-8 shrink-0 items-center gap-2 rounded-(--frame-inner) px-2.5 py-1.5 text-start text-sm hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring [&_svg]:stroke-[1.5]"
           >
             <Icon
               aria-hidden="true"
@@ -193,9 +193,7 @@ export function FolderMenuContent({
           </button>
         )
       })}
-      {!!actions?.length && (
-        <hr className="mx-1 mt-1 shrink-0 border-border/60" />
-      )}
+      {!!actions?.length && <hr className="mt-1 shrink-0 border-border/60" />}
       <FolderMenuList
         searchRef={searchRef}
         folders={folders}
@@ -238,7 +236,7 @@ function FolderMenuList({
       shouldFilter={false}
       loop={loop}
       onKeyDown={composer ? undefined : (event) => event.stopPropagation()}
-      className="min-h-0 rounded-xl [&_[cmdk-input-wrapper]]:mx-1 [&_[cmdk-input-wrapper]]:shrink-0 [&_[cmdk-input-wrapper]]:border-b-0 [&_[cmdk-input-wrapper]]:px-0 [&_[cmdk-input-wrapper]]:pt-2.5 [&_[cmdk-input-wrapper]]:pb-1"
+      className="min-h-0 rounded-(--frame-inner) [&_[cmdk-input-wrapper]]:shrink-0 [&_[cmdk-input-wrapper]]:border-b-0 [&_[cmdk-input-wrapper]]:px-0 [&_[cmdk-input-wrapper]]:pb-1.5"
     >
       <CommandInput
         ref={searchRef}
@@ -252,7 +250,7 @@ function FolderMenuList({
       <CommandList className="flex min-h-0 max-h-none flex-col overflow-hidden">
         <div
           data-folder-scroll=""
-          className="min-h-0 max-h-64 overflow-y-auto overscroll-contain py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="min-h-0 max-h-64 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {visibleFolders.length === 0 && (
             <div
@@ -262,7 +260,7 @@ function FolderMenuList({
               {labelEmpty}
             </div>
           )}
-          <CommandGroup>
+          <CommandGroup className="p-0">
             {visibleFolders.map((f) => (
               <FolderOptionItem
                 showPath={(nameCounts.get(displayName(f)) ?? 0) > 1}

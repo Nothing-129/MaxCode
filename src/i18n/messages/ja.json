@@ -2165,8 +2165,9 @@
       "lab": {
         "back": "戻る",
         "forward": "進む",
-        "filter": "プロジェクトで絞り込み",
-        "all": "すべてのプロジェクト",
+        "switchToTime": "プロジェクト別に表示中。時間順に切り替え",
+        "switchToProject": "時間順に表示中。プロジェクト別に切り替え",
+        "globalSearch": "全体検索",
         "running": "作業中",
         "snoozed": "スヌーズ中",
         "finished": "対応済み",
@@ -2189,7 +2190,6 @@
         "search": "検索",
         "clear": "検索をクリア",
         "projects": "プロジェクト",
-        "searchProjects": "プロジェクトを検索…",
         "addProject": "プロジェクトを追加",
         "source": "ソース",
         "newProject": "新規プロジェクト",
@@ -2211,12 +2211,13 @@
         "days": "日",
         "done": "完了",
         "working": "作業中",
+        "composeInProject": "「{project}」で新しい会話を開始",
         "compose": "新しいスレッド",
         "settleShort": "対応済みにする"
       },
       "navigation": {
         "personalAssistants": "アシスタント",
-        "lab": "新しいチャット",
+        "lab": "会話",
         "label": "機能ナビゲーション",
         "home": "ホーム",
         "today": "今日",
@@ -2241,6 +2242,7 @@
         "clear": "リセット",
         "clearDate": "日付をリセット",
         "presets": {
+          "all": "期間指定なし",
           "today": "今日",
           "yesterday": "昨日",
           "last3": "過去3日",

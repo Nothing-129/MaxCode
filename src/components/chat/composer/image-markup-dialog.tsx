@@ -45,7 +45,7 @@ export interface MarkedScreenshot {
 }
 
 const TOOL_BUTTON = cn(
-  "inline-flex h-full items-center gap-1.5 rounded-xl border border-transparent px-2.5 text-sm font-medium text-foreground/60 transition-all outline-none",
+  "inline-flex h-full items-center gap-1.5 rounded-(--frame-inner) border border-transparent px-2.5 text-sm font-medium text-foreground/60 transition-all outline-none",
   "hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0",
   "aria-pressed:bg-background aria-pressed:text-foreground dark:aria-pressed:border-input dark:aria-pressed:bg-input/30"
 )
@@ -325,7 +325,7 @@ export function ScreenshotMarkupDialog({
           <div
             role="group"
             aria-label={t("markupTools")}
-            className="inline-flex h-9 items-center rounded-4xl bg-muted p-[3px]"
+            className="inline-flex h-(--control-md) items-center ui-tabs-frame rounded-(--frame-radius) bg-muted p-(--frame-inset)"
           >
             <button
               type="button"

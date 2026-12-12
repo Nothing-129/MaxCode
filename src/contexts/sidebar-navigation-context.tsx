@@ -1,15 +1,25 @@
 "use client"
 
 import { usePersistedNavigation } from "@/hooks/use-persisted-navigation"
-import { createContext, useContext, useEffect, useState } from "react"
+import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react"
 import {
   localDateKey,
   START_OF_DAY,
   END_OF_DAY,
   minuteBoundary,
+  migrateSidebarView,
   loadDateFilter,
   resolveDateFilter,
   DATE_FILTER_STORAGE_KEY,
+  LAB_DATE_FILTER_STORAGE_KEY,
+  SIDEBAR_VIEW_STORAGE_KEY,
   type ConversationDateFilter,
   type DatePreset,
   type SidebarView,
@@ -19,7 +29,6 @@ export const NAVIGATION_IDS = [
   "home",
   "lab",
   "projects",
-  "conversations",
   "tasks",
   "automations",
   "personalAssistants",
@@ -30,17 +39,19 @@ const ORDER_STORAGE_KEY = "workspace:navigation-order"
 
 function normalizeOrder(value: unknown): NavigationId[] {
   const saved = Array.isArray(value) ? value : []
+  // Keep the new entry's position if both exist. Older layouts only had Chats.
+  const order = saved.includes("lab") ? saved : saved.map(migrateSidebarView)
   return [
     ...new Set<NavigationId>([
-      ...saved.filter((id): id is NavigationId => NAVIGATION_IDS.includes(id)),
+      ...order.filter((id): id is NavigationId => NAVIGATION_IDS.includes(id)),
       ...NAVIGATION_IDS,
     ]),
   ]
 }
 
-const SIDEBAR_VIEWS: readonly SidebarView[] = [
+type ActiveSidebarView = Exclude<SidebarView, "conversations">
+const SIDEBAR_VIEWS: readonly ActiveSidebarView[] = [
   "home",
-  "conversations",
   "projects",
   "tasks",
   "lab",
@@ -52,7 +63,7 @@ const SidebarNavigationContext = createContext<{
   groupByFolder: boolean
   toggleFolderGrouping: () => void
   view: SidebarView
-  setView: (view: SidebarView) => void
+  setView: (view: ActiveSidebarView) => void
   date: string
   setDate: (date: string | null) => void
   endDate: string
@@ -108,20 +119,34 @@ export function SidebarNavigationProvider({
     "recent",
     GROUP_MODES
   )
-  const [view, setView] = usePersistedNavigation(
-    "workspace:sidebar-view",
+  const [view, setStoredView] = usePersistedNavigation(
+    SIDEBAR_VIEW_STORAGE_KEY,
     "home",
-    SIDEBAR_VIEWS
+    SIDEBAR_VIEWS,
+    migrateSidebarView
   )
-  // Restore the date filter without overwriting it on mount.
-  const [filter, setFilter] = useState<ConversationDateFilter>(loadDateFilter)
+  const setView = useCallback(
+    (next: ActiveSidebarView) => {
+      setStoredView(next)
+      const workspace = useAppWorkspaceStore.getState()
+      const defer = next === "lab"
+      if (workspace.deferSettled != null && workspace.deferSettled !== defer)
+        void workspace.refreshConversations(defer)
+    },
+    [setStoredView]
+  )
+  const conversationDate = useState(() => loadDateFilter())
+  const labDate = useState(() => loadDateFilter(LAB_DATE_FILTER_STORAGE_KEY))
+  const [filter, setFilter] = view === "lab" ? labDate : conversationDate
+  const dateKey =
+    view === "lab" ? LAB_DATE_FILTER_STORAGE_KEY : DATE_FILTER_STORAGE_KEY
   useEffect(() => {
     try {
-      localStorage.setItem(DATE_FILTER_STORAGE_KEY, JSON.stringify(filter))
+      localStorage.setItem(dateKey, JSON.stringify(filter))
     } catch {
       /* Storage is optional. */
     }
-  }, [filter])
+  }, [dateKey, filter])
   const [today, setToday] = useState(() => localDateKey(new Date()))
 
   useEffect(() => {
@@ -174,7 +199,7 @@ export function SidebarNavigationProvider({
     })
   }
   const setDate = (value: string | null) => {
-    if (value === null) setPreset("today")
+    if (value === null) setFilter({ preset: view === "lab" ? "all" : "today" })
     else updateEndpoint("start", value, startTime)
   }
   const setEndDate = (value: string) => updateEndpoint("end", value, endTime)

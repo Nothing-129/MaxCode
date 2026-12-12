@@ -17,6 +17,7 @@ function renderHeader(owningProject: typeof project | undefined) {
     <NextIntlClientProvider locale="en" messages={enMessages}>
       <ConversationDetailHeader
         tabId="open-conversation"
+        agentType="codex"
         conversationId={8}
         runtimeConversationId={null}
         folderId={27}
@@ -40,12 +41,40 @@ describe("MaxCode contract: conversation header project action", () => {
     (owningProject) => {
       const { container } = renderHeader(owningProject)
       const title = container.querySelector("[data-conversation-title]")
-      expect(title?.parentElement).toHaveClass(
+      const row = title?.parentElement
+      const icon = screen.getByRole("img", { name: "Codex" })
+      expect(icon).toHaveClass("hidden", "md:inline-flex", "shrink-0")
+      expect(icon).toHaveAttribute("title", "Codex")
+      expect(icon.firstElementChild).toHaveClass("size-3.5", "opacity-60")
+      expect(row).toHaveClass("flex", "min-w-0", "items-center", "md:gap-5")
+      expect(row).not.toHaveClass("flex-col")
+      expect(title).toHaveClass("truncate", "md:text-base", "md:font-semibold")
+      expect(row?.parentElement).toHaveClass(
+        "md:@container",
         "md:static",
         "md:flex-1",
         "md:justify-start"
       )
-      expect(title?.parentElement).toHaveClass("flex-col", "items-center")
+      if (owningProject) {
+        const folder = screen.getByRole("button", { name: /Project alias/ })
+        expect(title?.nextElementSibling).toBe(folder)
+        expect(folder.firstElementChild).toBe(icon)
+        expect(icon.nextElementSibling).toBe(screen.getByText(project.alias))
+        expect(row?.previousElementSibling).toBeNull()
+        expect(folder).toHaveClass(
+          "hidden",
+          "md:inline-flex",
+          "max-w-[min(32cqi,16rem)]",
+          "before:w-px",
+          "text-[0.8125rem]",
+          "text-muted-foreground",
+          "[&>svg]:size-3.5"
+        )
+        expect(screen.getByText(project.alias)).toHaveClass("truncate")
+      } else {
+        expect(row?.previousElementSibling).toBe(icon)
+        expect(row?.childElementCount).toBe(1)
+      }
     }
   )
 

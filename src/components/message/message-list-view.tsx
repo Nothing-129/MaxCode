@@ -1,7 +1,7 @@
 "use client"
 
 import {
-  ConversationMessageRail,
+  TrackingConversationMessageRail,
   buildHistoryMessageRailEntries,
   railPreview,
   withLiveAnswer,
@@ -10,6 +10,7 @@ import {
 import { useConversationOutline } from "@/hooks/use-conversation-outline"
 import { useMessageNavJump } from "./use-message-nav-jump"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { createStore } from "zustand"
 import {
   useConversationRuntimeActions,
   type ConversationTimelineTurn,
@@ -1290,16 +1291,13 @@ export function createThreadProjector() {
     let lastUserIdx: number | null = null
     let lastAssistantItem: AssistantTurnItem | null = null
     for (let idx = 0; idx < items.length; idx++) {
-      const item = items[idx]
-      if (item.kind !== "turn") continue
+      const row = items[idx]
+      if (row.kind !== "turn") continue
 
-      // Reset before recomputing: a cached merged item carries last render's
-      // values and the conditions below only ever assign `true`.
-      item.showStats = false
-      item.isRoleTransition = false
-      item.previousUserIndex = null
-      item.previousUserAt = null
-      item.isLastAssistantRun = false
+      // A merged run can be reused from the cache. Its position flags belong
+      // to this projection only: never mutate a row held by a memoized view.
+      const item = row.sourceTurns.length > 1 ? { ...row } : row
+      items[idx] = item
 
       // isRoleTransition: role differs from previous turn item
       if (idx > 0) {
@@ -1681,7 +1679,8 @@ export function MessageListView({
   const selectionBoxRef = useRef<HTMLDivElement | null>(null)
 
   const [threadOverflows, setThreadOverflows] = useState(false)
-  const [visibleThreadIndex, setVisibleThreadIndex] = useState(0)
+  // Only the navigation rail subscribes to the scrolling row.
+  const [visibleThreadIndex] = useState(() => createStore<number>(() => 0))
   const threadIndexByTurnId = useMemo(() => {
     const indices = new Map<string, number>()
     if (!showMessageNav) return indices
@@ -1854,7 +1853,7 @@ export function MessageListView({
             renderItem={renderThreadItem}
             emptyState={hasPendingSubmissions ? null : emptyState}
             scrollApiRef={scrollApiRef}
-            onVisibleIndexChange={setVisibleThreadIndex}
+            onVisibleIndexChange={visibleThreadIndex.setState}
             onOverflowChange={setThreadOverflows}
             hasOlder={hasOlderTurns}
             isLoadingOlder={loadingOlderTurns}
@@ -1883,7 +1882,7 @@ export function MessageListView({
           />
         )}
         {showMessageNav && threadOverflows && (
-          <ConversationMessageRail
+          <TrackingConversationMessageRail
             entries={railEntries}
             visibleIndex={visibleThreadIndex}
             scrollApiRef={scrollApiRef}

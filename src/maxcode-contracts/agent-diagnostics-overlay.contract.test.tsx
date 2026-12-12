@@ -19,6 +19,10 @@ vi.mock("@/components/layout/app-title-bar", () => ({
   AppTitleBar: ({ left }: { left?: ReactNode }) => <header>{left}</header>,
 }))
 vi.mock("@/components/ui/app-toaster", () => ({ AppToaster: () => null }))
+// The About panel starts an unrelated desktop update subscription.
+vi.mock("@/components/settings/settings-about", () => ({
+  SettingsAbout: () => null,
+}))
 // Keep the settings host and shared diagnostics dialog real; isolate the
 // unrelated agent configuration APIs from this portal/stacking regression.
 vi.mock("@/app/settings/agents/page", () => ({

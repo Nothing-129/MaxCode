@@ -51,6 +51,7 @@ const spies = vi.hoisted(() => ({
 }))
 const mockState = vi.hoisted(() => ({
   nativeDesktop: false,
+  isMac: false,
   activeFolder: { id: 7, path: "/x" } as { id: number; path: string } | null,
   isMobile: false,
   sidebarOpen: true,
@@ -99,6 +100,7 @@ vi.mock("@/contexts/active-folder-context", () => ({
   useActiveFolder: () => ({ activeFolder: mockState.activeFolder }),
 }))
 vi.mock("@/contexts/tab-context", () => ({
+  useTabStore: () => null,
   useTabActions: () => ({
     openNewConversationTab: spies.openNewConversationTab,
     openChatModeTab: spies.openChatModeTab,
@@ -112,15 +114,23 @@ vi.mock("@/contexts/automations-view-context", () => ({
   }),
 }))
 vi.mock("@/contexts/todos-view-context", () => ({
+  useOptionalTodosView: () => null,
   useTodosView: () => ({
     tasks: [],
     attentionCount: mockState.attentionCount,
     refetch: async () => {},
   }),
 }))
+vi.mock("@/components/conversations/conversation-lab-state", () => ({
+  useLabState: () => ({
+    marks: new Map(),
+    signals: new Map(),
+    seenFailures: new Map(),
+  }),
+}))
 vi.mock("@/contexts/sidebar-navigation-context", () => ({
   useSidebarNavigation: () =>
-    mockState.isMobile
+    mockState.isMobile && mockState.sidebarView !== "lab"
       ? null
       : {
           order: ["home", "conversations", "projects", "tasks", "automations"],
@@ -141,7 +151,7 @@ vi.mock("@/contexts/workbench-route-context", () => ({
   }),
 }))
 vi.mock("@/hooks/use-platform", () => ({
-  usePlatform: () => ({ isMac: mockState.nativeDesktop }),
+  usePlatform: () => ({ isMac: mockState.isMac }),
 }))
 vi.mock("@/hooks/use-is-mac", () => ({ useIsMac: () => false }))
 vi.mock("@/hooks/use-shortcut-settings", () => ({
@@ -167,7 +177,9 @@ vi.mock("@/lib/api", () => ({
   updateUiPreferences: uiPrefsSpies.updateUiPreferences,
 }))
 vi.mock("@/contexts/search-dialog-context", () => ({
-  useSearchDialog: () => ({ setOpen: spies.setSearchOpen }),
+  useSearchDialog: () => ({
+    setOpen: spies.setSearchOpen,
+  }),
 }))
 vi.mock("@/lib/platform", () => ({
   isNativeDesktop: () => mockState.nativeDesktop,
@@ -184,6 +196,77 @@ function renderSidebar() {
 }
 
 describe("sidebar tools beside search", () => {
+  it.each([
+    ["macOS desktop", true, true],
+    ["macOS browser", false, true],
+    ["Windows/Linux desktop", true, false],
+    ["Windows/Linux browser", false, false],
+  ] as const)(
+    "keeps the new conversation toolbar below the platform header on %s",
+    (_platform, nativeDesktop, isMac) => {
+      mockState.sidebarView = "lab"
+      mockState.nativeDesktop = nativeDesktop
+      mockState.isMac = isMac
+      const { container } = renderSidebar()
+      const header = container.querySelector("aside")!.firstElementChild!
+      const brand = screen.getByRole("img", { name: "MaxCode" })
+      const date = screen.getByRole("button", {
+        name: enMessages.Folder.sidebar.navigation.filterDate,
+      })
+      const collapse = screen.getByRole("button", { name: "Hide Sidebar" })
+      expect(header).toContainElement(collapse)
+      if (nativeDesktop && isMac) {
+        expect(header).not.toContainElement(brand)
+        expect(header.nextElementSibling).toContainElement(brand)
+        expect(header.nextElementSibling).toContainElement(date)
+        expect(header.firstElementChild).toHaveStyle({ width: "76px" })
+        expect(header.querySelector("[data-drag-region].flex-1")).toBeVisible()
+      } else {
+        expect(header).toContainElement(brand)
+        expect(header).toContainElement(date)
+        expect(header.querySelector("[data-drag-region]")).toBeNull()
+      }
+      const search = screen.getByRole("button", { name: "Search" })
+      expect(header).toContainElement(search)
+      expect(screen.queryByRole("searchbox")).toBeNull()
+      expect(
+        header.querySelector("[data-drag-region]")?.contains(search)
+      ).toBeFalsy()
+      expect(container.querySelector(".lucide-list-filter")).toBeNull()
+      const lab = enMessages.Folder.sidebar.lab
+      fireEvent.click(screen.getByRole("button", { name: lab.switchToProject }))
+      expect(
+        screen.getByRole("button", { name: lab.switchToTime })
+      ).toBeVisible()
+      expect(screen.getByRole("button", { name: lab.compose })).toBeVisible()
+      expect(header).toContainElement(collapse)
+    }
+  )
+
+  it.each([false, true])(
+    "opens global search directly from the only magnifier in New chats (mobile %s)",
+    async (mobile) => {
+      mockState.sidebarView = "lab"
+      mockState.isMobile = mobile
+      spies.setSearchOpen.mockClear()
+      const user = userEvent.setup()
+      const { container } = renderSidebar()
+      const l = enMessages.Folder.sidebar.lab
+      expect(container.querySelector("aside input")).toBeNull()
+      const search = screen.getByRole("button", { name: "Search" })
+      expect(search.closest("[data-sidebar-tools]")).toBeVisible()
+      expect(screen.getByRole("button", { name: l.compose })).toHaveTextContent(
+        l.compose
+      )
+      expect(
+        screen.getByRole("button", { name: l.switchToProject })
+      ).toBeVisible()
+      await user.click(search)
+      expect(spies.setSearchOpen).toHaveBeenCalledExactlyOnceWith(true)
+      expect(spies.toggleSidebar).toHaveBeenCalledTimes(mobile ? 1 : 0)
+    }
+  )
+
   it.each(["conversations", "projects", "tasks"])(
     "omits the entire overflow menu outside Home (%s)",
     (view) => {
@@ -202,6 +285,7 @@ describe("sidebar tools beside search", () => {
     spies.scrollToActive.mockClear()
     mockState.sidebarView = "home"
     mockState.nativeDesktop = false
+    mockState.isMac = false
     mockState.isMobile = false
     mockState.isCoarsePointer = false
     mockState.attentionCount = 0
@@ -325,6 +409,7 @@ describe("sidebar tools beside search", () => {
 
   it("right-aligns desktop tools in the top row after a draggable flexible spacer", () => {
     mockState.nativeDesktop = true
+    mockState.isMac = true
     const { container } = renderSidebar()
     const header = container.querySelector("aside")!.firstElementChild!
     const tools = screen

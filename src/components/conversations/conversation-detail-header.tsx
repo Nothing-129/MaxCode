@@ -35,7 +35,9 @@ import { OPEN_CONVERSATION_SHARE_EVENT } from "@/lib/conversation-share-events"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
 import { getRuntimeSession } from "@/stores/conversation-runtime-store"
-import type { FolderDetail } from "@/lib/types"
+import { AgentIcon } from "@/components/agent-icon"
+import { getAgentLabel } from "@/lib/custom-agents"
+import type { AgentType, FolderDetail } from "@/lib/types"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -69,6 +71,7 @@ import { SessionDetailsDialog } from "./session-details-dialog"
 
 interface ConversationDetailHeaderProps {
   tabId: string
+  agentType?: AgentType
   selectionActive?: boolean
   /** Persisted DB id — null for an unsaved draft (rename / pin /
    *  details / delete disabled until the first send persists the row). */
@@ -108,6 +111,7 @@ function linkTitleHost(title: string): string | undefined {
  */
 export const ConversationDetailHeader = memo(function ConversationDetailHeader({
   tabId,
+  agentType,
   selectionActive,
   conversationId,
   runtimeConversationId,
@@ -146,6 +150,8 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
     conversationId == null ? undefined : s.childSummaries?.get(conversationId)
   )
   const conversation = summary ?? child
+  const agent = agentType ?? conversation?.agent_type
+  const agentName = agent && getAgentLabel(agent)
   const canLinkTodo =
     conversation?.parent_id == null &&
     (runtimeId == null ||
@@ -301,22 +307,72 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
     />
   )
 
+  const agentIcon = agent && (
+    <span
+      role="img"
+      aria-label={agentName}
+      title={agentName}
+      className={cn("hidden shrink-0 md:inline-flex", !projectName && "me-1")}
+    >
+      <AgentIcon agentType={agent} className="size-3.5 opacity-60" />
+    </span>
+  )
+
   const header = (
     // Transparent (no surface class): the title header reads as part of the
     // message canvas below it rather than as a frosted chrome band. The supplied
     // desktop reference uses a compact title and quiet sharing action, sharing
     // one row with window controls. With a workspace background image on, the whole top
     // of the column reveals the canvas.
-    <div className="relative flex h-14 min-w-0 shrink-0 items-center gap-1 md:h-12 md:gap-2 md:pl-[var(--conversation-header-left,0.75rem)] md:pr-[max(5.5rem,var(--conversation-header-right,0.75rem))]">
+    <div className="group/conversation-header relative flex h-14 min-w-0 shrink-0 items-center gap-1 md:h-12 md:gap-2 md:pl-[var(--conversation-header-left,0.75rem)] md:pr-[max(5.5rem,var(--conversation-header-right,0.75rem))]">
       <MobileHeaderActionsSlot active={activeTabId === tabId}>
         {conversationMenuItems}
       </MobileHeaderActionsSlot>
-      <div className="absolute inset-x-2 inset-y-0 flex min-w-0 flex-col items-center justify-center md:static md:flex-1 md:flex-row md:justify-start md:gap-1 md:self-stretch">
-        {projectName && (
-          <>
+      <div className="absolute inset-x-0 inset-y-0 flex min-w-0 flex-col items-center justify-center md:@container md:static md:flex-1 md:flex-row md:justify-start md:gap-1 md:self-stretch">
+        {!projectName && agentIcon}
+        <div className="flex min-w-0 max-w-full items-center md:gap-5">
+          <span
+            data-conversation-title=""
+            data-selection-active={selectionActive}
+            className="grid min-w-0 max-w-full grid-cols-[minmax(0,auto)] truncate text-[15px] leading-[18px] font-medium text-foreground md:cursor-grab md:text-base md:leading-5 md:font-semibold md:active:cursor-grabbing"
+            style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+            onPointerDown={(event) => {
+              if (event.button === 1) {
+                event.preventDefault()
+                event.stopPropagation()
+                return
+              }
+              titleDragged.current = false
+              handleTitleDrag(event)
+            }}
+            onClick={(event) => {
+              if (event.button !== 0 || titleDragged.current || !folderPath)
+                return
+              openNewConversationTab(folderId, folderPath)
+            }}
+            onAuxClick={(event) => {
+              if (event.button !== 1) return
+              event.preventDefault()
+              event.stopPropagation()
+              closePane(tabId)
+            }}
+            title={displayTitle}
+          >
+            <ConversationTitleTransition
+              tabId={tabId}
+              title={headerTitle}
+              titleLocked={titleLocked}
+            >
+              <ConversationTitleLabel
+                title={headerTitle}
+                fallback={t("untitledConversation")}
+              />
+            </ConversationTitleTransition>
+          </span>
+          {projectName && (
             <button
               type="button"
-              className="hidden min-h-7 min-w-0 max-w-[45%] cursor-pointer items-center gap-1.5 rounded-sm text-[15px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:inline-flex [&>svg]:size-4"
+              className="relative hidden h-7 max-w-[min(32cqi,16rem)] shrink-0 cursor-pointer items-center gap-1 rounded-sm text-[0.8125rem] leading-4 text-muted-foreground transition-colors before:absolute before:-start-2.5 before:h-3.5 before:w-px before:bg-foreground/15 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:inline-flex [&>svg]:size-3.5"
               style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
               aria-label={`${projectName} · ${t("newConversation")}`}
               title={`${projectName} · ${t("newConversation")}`}
@@ -324,65 +380,25 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
                 if (folderPath) openNewConversationTab(folderId, folderPath)
               }}
             >
-              <LabProjectBadge
-                name={projectName}
-                folderColor={project?.color}
-              />
+              {agentIcon ?? (
+                <LabProjectBadge
+                  name={projectName}
+                  folderColor={project?.color}
+                />
+              )}
               <span className="truncate">{projectName}</span>
             </button>
-            <span
-              aria-hidden="true"
-              className="hidden shrink-0 text-muted-foreground md:inline"
-            >
-              /
-            </span>
-          </>
-        )}
-        <span
-          data-conversation-title=""
-          data-selection-active={selectionActive}
-          className="grid min-w-0 max-w-full grid-cols-[minmax(0,auto)] truncate text-[15px] leading-[18px] font-medium text-foreground md:cursor-grab md:active:cursor-grabbing"
-          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-          onPointerDown={(event) => {
-            if (event.button === 1) {
-              event.preventDefault()
-              event.stopPropagation()
-              return
-            }
-            titleDragged.current = false
-            handleTitleDrag(event)
-          }}
-          onClick={(event) => {
-            if (event.button !== 0 || titleDragged.current || !folderPath)
-              return
-            openNewConversationTab(folderId, folderPath)
-          }}
-          onAuxClick={(event) => {
-            if (event.button !== 1) return
-            event.preventDefault()
-            event.stopPropagation()
-            closePane(tabId)
-          }}
-          title={displayTitle}
-        >
-          <ConversationTitleTransition
-            tabId={tabId}
-            title={headerTitle}
-            titleLocked={titleLocked}
-          >
-            <ConversationTitleLabel
-              title={headerTitle}
-              fallback={t("untitledConversation")}
-            />
-          </ConversationTitleTransition>
-        </span>
+          )}
+        </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               className={cn(
                 "hidden items-center justify-center md:flex",
-                desktopChromeButtonClassName
+                desktopChromeButtonClassName,
+                "[@media(hover:hover)]:opacity-0 group-hover/conversation-header:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100",
+                "transition-[color,background-color,opacity] motion-reduce:transition-none"
               )}
               aria-label={tConv("moreActions")}
               title={tConv("moreActions")}

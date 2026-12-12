@@ -47,6 +47,8 @@ import { remarkRestoreWindowsPaths } from "./remark-windows-paths"
 import { remarkLocalImages } from "./remark-local-images"
 import { markdownLocalImageComponents } from "./markdown-local-image"
 import { MATH_FENCE_PAD, useStreamdownPlugins } from "./streamdown-plugins"
+import { rehypeStreamingText, streamingTextComponents } from "./streaming-text"
+import { StreamingBlock, StreamingTableBody } from "./streaming-table"
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"]
@@ -495,6 +497,7 @@ const remarkPlugins = [
 const rehypePlugins = rehypePluginsAllowingCodeg(
   withRelativeFileLinks(defaultRehypePlugins)
 )
+const streamingRehypePlugins = [...rehypePlugins, rehypeStreamingText]
 
 /**
  * How finished Markdown renders. Streamdown defaults to `mode="streaming"` +
@@ -521,14 +524,6 @@ const rehypePlugins = rehypePluginsAllowingCodeg(
  */
 const FINISHED_MODE = "static" as const
 const FINISHED_PARSE_INCOMPLETE_MARKDOWN = false
-
-const STREAMING_FADE = {
-  animation: "fadeIn",
-  duration: 350,
-  easing: "ease-out",
-  sep: "char",
-  stagger: 0,
-} as const
 
 /**
  * How remend repairs an unclosed link while the text is still streaming: it
@@ -564,7 +559,7 @@ function MessageResponseImpl({
   ...props
 }: MessageResponseProps) {
   const animate = mode === "streaming"
-  const fadeCharacters =
+  const fadeText =
     animate &&
     typeof navigator !== "undefined" &&
     !MOBILE_USER_AGENT.test(navigator.userAgent)
@@ -580,6 +575,16 @@ function MessageResponseImpl({
         : visibleContent,
     [visibleContent]
   )
+  const streamTables =
+    animate &&
+    !props.components &&
+    !props.BlockComponent &&
+    !props.parseMarkdownIntoBlocksFn &&
+    !props.remarkRehypeOptions &&
+    !props.allowedTags &&
+    !props.plugins &&
+    !props.rehypePlugins &&
+    !props.remarkPlugins
   const components = useMemo(
     () => ({
       ...props.components,
@@ -589,8 +594,10 @@ function MessageResponseImpl({
       ...markdownLocalImageComponents,
       ...mermaidComponents,
       ...markdownTableComponents,
+      ...(streamTables && { tbody: StreamingTableBody }),
+      ...(fadeText && streamingTextComponents),
     }),
-    [props.components, linkMode]
+    [props.components, linkMode, fadeText, streamTables]
   )
   const remendOptions = useMemo(
     () => (remend ? { ...remend, ...LIVE_REMEND } : LIVE_REMEND),
@@ -620,13 +627,14 @@ function MessageResponseImpl({
       )}
       plugins={plugins}
       remarkPlugins={remarkPlugins}
-      rehypePlugins={rehypePlugins}
+      rehypePlugins={fadeText ? streamingRehypePlugins : rehypePlugins}
       mode={mode}
       parseIncompleteMarkdown={parseIncompleteMarkdown}
       remend={remendOptions}
+      BlockComponent={streamTables ? StreamingBlock : undefined}
       {...props}
       isAnimating={animate}
-      animated={fadeCharacters ? STREAMING_FADE : false}
+      animated={false}
       // Merge after spreading props so a caller can still override other
       // elements, but the selected link policy on `a` — and the diagram block
       // on `pre` — always win. Public shares use an external-only renderer

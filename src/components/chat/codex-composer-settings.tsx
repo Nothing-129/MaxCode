@@ -224,7 +224,7 @@ export function CodexComposerSettings({
         sideOffset={8}
         collisionPadding={8}
         aria-label={t("agentSettings")}
-        className="w-[min(30rem,calc(100vw-1rem))] max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) gap-0 overflow-y-auto rounded-2xl border px-3 pt-3 pb-2 sm:px-4 sm:pt-4"
+        className="w-[min(30rem,calc(100vw-1rem))] max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) gap-0 overflow-y-auto rounded-2xl border p-3 sm:p-4"
       >
         <div
           className={cn(
@@ -399,7 +399,7 @@ function PermissionPicker({
           align="end"
           sideOffset={5}
           collisionPadding={8}
-          className="w-[21rem] max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) gap-1.5 overflow-y-auto overscroll-contain rounded-xl border p-1.5"
+          className="w-[21rem] max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) gap-1.5 overflow-y-auto overscroll-contain ui-selector-frame rounded-(--frame-radius) border p-(--frame-inset)"
         >
           {options.map((item) => {
             const selected = item.value === setting.currentValue
@@ -409,7 +409,7 @@ function PermissionPicker({
                 type="button"
                 aria-pressed={selected}
                 disabled={readOnly}
-                className="flex min-h-12 w-full shrink-0 items-center gap-2 rounded-md px-2.5 py-2.5 text-start hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent"
+                className="flex min-h-12 w-full shrink-0 items-center gap-2 rounded-(--frame-inner) px-2.5 py-2.5 text-start hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent"
                 onClick={() => {
                   setting.onSelect(item.value)
                   setExpanded(false)

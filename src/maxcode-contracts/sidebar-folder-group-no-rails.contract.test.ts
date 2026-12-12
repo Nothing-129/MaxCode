@@ -29,9 +29,9 @@ describe("folder group indentation", () => {
     const list = source(
       "src/components/conversations/sidebar-conversation-list.tsx"
     )
-    expect(list).toContain(`{variant !== "repo" ? (
-                  <SubsessionAncestorRails depth={depth} from={depth - 1} />
-                ) : null}`)
+    expect(list).toMatch(
+      /variant !== "repo" \? \(\s*<SubsessionAncestorRails\s+depth=\{depth\}\s+from=\{depth - 1\}\s+projectRow=\{projectView\}/
+    )
     expect(list).toContain(
       "(isRootGroup || isWorktree ? 1 : 0) + groupDepth(folderId)"
     )

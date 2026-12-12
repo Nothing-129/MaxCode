@@ -8,6 +8,13 @@ export type SidebarView =
   | "tasks"
   | "lab"
 
+export const SIDEBAR_VIEW_STORAGE_KEY = "workspace:sidebar-view"
+
+// Only the sidebar destination changed. The workbench route is still "conversations".
+export function migrateSidebarView(saved: string) {
+  return saved === "conversations" ? "lab" : saved
+}
+
 const VIEW_SECTIONS: Record<SidebarView, readonly SidebarSectionKey[]> = {
   home: ["pinned", "folders", "chats", "recent", "todos"],
   conversations: ["pinned", "recent"],
@@ -103,7 +110,7 @@ export const ROLLING_DATE_PRESET_DAYS: Partial<Record<DatePreset, number>> = {
   last15: 15,
 }
 export type ConversationDateFilter =
-  | { preset: DatePreset }
+  | { preset: DatePreset | "all" }
   | {
       preset: "custom"
       start: string
@@ -113,11 +120,14 @@ export type ConversationDateFilter =
       range: boolean
     }
 export const DATE_FILTER_STORAGE_KEY = "workspace:conversation-date-filter"
+export const LAB_DATE_FILTER_STORAGE_KEY = "workspace:lab-date-filter"
 
 export function resolveDateFilter(
   filter: ConversationDateFilter,
   today: string
 ) {
+  // An empty range leaves the lab's list and search unbounded.
+  if (filter.preset === "all") return { start: "", end: "" }
   if (filter.preset === "custom")
     return {
       start: filter.start,
@@ -140,11 +150,13 @@ export function resolveDateFilter(
   return { start: localDateKey(start), end }
 }
 
-export function loadDateFilter(): ConversationDateFilter {
+export function loadDateFilter(
+  key = DATE_FILTER_STORAGE_KEY
+): ConversationDateFilter {
   try {
-    const value = JSON.parse(
-      localStorage.getItem(DATE_FILTER_STORAGE_KEY) ?? "null"
-    )
+    const value = JSON.parse(localStorage.getItem(key) ?? "null")
+    if (key === LAB_DATE_FILTER_STORAGE_KEY && value?.preset === "all")
+      return { preset: "all" }
     if (value && DATE_PRESETS.includes(value.preset))
       return { preset: value.preset }
     const valid = (date: unknown): date is string =>
@@ -175,7 +187,10 @@ export function loadDateFilter(): ConversationDateFilter {
   } catch {
     /* Unavailable or invalid browser storage uses today's default. */
   }
-  return { preset: "today" }
+  // Before independent filters, both views used the conversation preference.
+  return key === LAB_DATE_FILTER_STORAGE_KEY
+    ? loadDateFilter()
+    : { preset: "today" }
 }
 
 /** Dedicated conversation browsing can use longer batches than the Home overview. */

@@ -47,6 +47,23 @@ beforeEach(() => {
 })
 
 describe("inline local images in real chat Markdown", () => {
+  it("keeps the local image label intact while surrounding text fades", async () => {
+    const { container } = render(
+      <MarkdownImageProvider rootPath="/repo">
+        <MessageResponse mode="streaming">
+          {"图像 ![预览](./preview.png) 正文"}
+        </MessageResponse>
+      </MarkdownImageProvider>
+    )
+    expect(await screen.findByRole("img", { name: "预览" })).toHaveAttribute(
+      "src",
+      `data:image/png;base64,${PNG}`
+    )
+    expect(container.querySelector("[data-sd-animate]")).toHaveTextContent(
+      "图像"
+    )
+  })
+
   it.each([
     [
       "![Preview](</repo/My Images/preview.png>)",

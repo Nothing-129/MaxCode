@@ -2165,8 +2165,9 @@
       "lab": {
         "back": "返回",
         "forward": "前進",
-        "filter": "依專案篩選",
-        "all": "所有專案",
+        "switchToTime": "目前依專案分組，點擊依時間排序",
+        "switchToProject": "目前依時間排序，點擊依專案分組",
+        "globalSearch": "全域搜尋",
         "running": "執行中",
         "snoozed": "已暫緩",
         "finished": "已收尾",
@@ -2189,7 +2190,6 @@
         "search": "搜尋",
         "clear": "清除搜尋",
         "projects": "專案",
-        "searchProjects": "搜尋專案…",
         "addProject": "新增專案",
         "source": "來源",
         "newProject": "新建專案",
@@ -2211,12 +2211,13 @@
         "days": "天",
         "done": "完成",
         "working": "執行中",
+        "composeInProject": "在「{project}」中建立新對話",
         "compose": "新增對話",
         "settleShort": "收尾"
       },
       "navigation": {
         "personalAssistants": "個人助理",
-        "lab": "新會話",
+        "lab": "對話",
         "label": "功能導覽",
         "home": "首頁",
         "today": "今日",
@@ -2241,6 +2242,7 @@
         "clear": "清除",
         "clearDate": "清除日期篩選",
         "presets": {
+          "all": "不限時間",
           "today": "今日",
           "yesterday": "昨日",
           "last3": "最近3天",

@@ -221,16 +221,42 @@ async function desktopEnvironment(
   return { ...env, PATH: [...new Set(directories)].join(":") }
 }
 
+// Keep the one-shot probe local. No redirect handling or general-purpose
+// fetch stack is needed while bringing up this process's private server.
+function backendHealthy(backendUrl, token) {
+  return new Promise((resolve) => {
+    const request = require("node:http").request(
+      backendUrl + "/api/health",
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(2000),
+      },
+      (response) => {
+        response.resume()
+        resolve(response.statusCode >= 200 && response.statusCode < 300)
+      }
+    )
+    request.on("error", () => resolve(false))
+    request.end()
+  })
+}
+
 async function startBackend({
   executable,
   staticDir,
   dataDir,
   codegHome,
+  onSpawn,
   onExit,
   signal,
 }) {
-  await fs.promises.access(executable, fs.constants.X_OK)
-  await fs.promises.access(path.join(staticDir, "index.html"))
+  const [environment] = await Promise.all([
+    desktopEnvironment(),
+    fs.promises.access(executable, fs.constants.X_OK),
+    fs.promises.access(path.join(staticDir, "index.html")),
+  ])
+  if (signal?.aborted) throw new Error("Backend startup canceled")
   const readyDir = await fs.promises.mkdtemp(
     path.join(os.tmpdir(), "maxcode-electron-")
   )
@@ -241,7 +267,6 @@ async function startBackend({
   let exited = false
   let failure = null
   let output = ""
-  const environment = await desktopEnvironment()
   const child = spawn(executable, [], {
     cwd: path.dirname(executable),
     detached: process.platform !== "win32",
@@ -308,7 +333,25 @@ async function startBackend({
     return stopPromise
   }
 
+  // The server publishes ready.json by atomic rename. A notification is
+  // only a hint to read it. Keep the deadline, port and health checks even
+  // on platforms that miss events or cannot watch the temporary directory.
+  let watcher
+  let changed = Promise.withResolvers()
+  function closeWatcher() {
+    watcher?.close()
+    watcher = undefined
+  }
   try {
+    onSpawn?.()
+    try {
+      watcher = fs.watch(readyDir, { persistent: false }, () =>
+        changed.resolve()
+      )
+      watcher.on("error", closeWatcher)
+    } catch {
+      // Timed reads below still work when the directory cannot be watched.
+    }
     const deadline = Date.now() + 45000
     while (Date.now() < deadline) {
       if (signal?.aborted) throw new Error("Backend startup canceled")
@@ -323,25 +366,24 @@ async function startBackend({
           throw new Error("Backend published an invalid port")
         }
         const backendUrl = `http://127.0.0.1:${ready.port}`
-        const response = await fetch(`${backendUrl}/api/health`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          signal: AbortSignal.timeout(2000),
-        })
-        if (response.ok) return { backendUrl, token, stop }
-      } catch (error) {
-        if (error.code !== "ENOENT" && !(error instanceof TypeError)) {
-          throw error
+        if (await backendHealthy(backendUrl, token)) {
+          return { backendUrl, token, stop }
         }
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error
       }
-      await wait(100)
+      await Promise.race([changed.promise, wait(100)])
+      changed = Promise.withResolvers()
     }
     throw new Error(
       `Backend did not become ready within 45 seconds.\n${output}`
     )
   } catch (error) {
+    closeWatcher()
     await stop()
     throw error
+  } finally {
+    closeWatcher()
   }
 }
 

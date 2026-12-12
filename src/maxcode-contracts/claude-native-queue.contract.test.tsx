@@ -130,7 +130,10 @@ describe("MaxCode agent-specific adjust direction", () => {
       screen.queryByRole("button", { name: "Append to current turn" })
     ).toBeNull()
     fireEvent.click(buttons[1])
-    expect(actions.onQueueReorder).toHaveBeenCalledWith([queue[1], queue[0]])
+    expect(actions.onQueueReorder).toHaveBeenCalledWith(
+      [queue[1], queue[0]],
+      true
+    )
     expect(actions.onCancel).toHaveBeenCalledOnce()
     expect(actions.onQueueSteer).not.toHaveBeenCalled()
   })

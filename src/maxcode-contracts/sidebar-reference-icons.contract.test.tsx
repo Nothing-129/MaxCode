@@ -1,5 +1,4 @@
 import { render } from "@testing-library/react"
-import { MessagesSquare } from "lucide-react"
 import { describe, expect, it } from "vitest"
 import {
   SidebarNavigationIcon,
@@ -37,39 +36,30 @@ describe("sidebar reference icons", () => {
     }
   )
 
-  it("preserves the original conversation bubbles when switching to solid selection", () => {
+  it("keeps the enlarged assistant face aligned in both rail states", () => {
     const { container } = render(
       <>
-        <MessagesSquare />
-        <SidebarRailIcon name="conversations" selected={false} />
-        <SidebarRailIcon name="conversations" selected />
+        <SidebarRailIcon name="personalAssistants" selected={false} />
+        <SidebarRailIcon name="personalAssistants" selected />
       </>
     )
-    const [original, outline, solid] = container.querySelectorAll("svg")
-    const paths = (icon: Element) =>
-      Array.from(icon.querySelectorAll("path"), (path) =>
-        path.getAttribute("d")
-      )
-    expect(paths(outline)).toEqual(paths(original))
-    expect(solid.querySelector("path")).toHaveAttribute(
-      "d",
-      original.querySelector("path")!.getAttribute("d")
-    )
-    expect(outline).toHaveAttribute("fill", "none")
-    expect(solid).toHaveAttribute("fill", "currentColor")
+    const [outline, solid] = container.querySelectorAll("svg")
+    const face = (icon: SVGSVGElement) =>
+      icon.querySelector('[fill-rule="evenodd"]')!.getAttribute("d")!
+    expect(face(outline)).toMatch(/^M6 6h12a3 3 0 0 1 3 3v9/)
+    expect(face(solid).startsWith(face(outline))).toBe(true)
+    expect(face(solid).length).toBeGreaterThan(face(outline).length)
   })
 
-  it("distinguishes the experimental single message bubble from the regular conversations icon", () => {
+  it("uses a single message bubble for Chats in both states", () => {
     const { container } = render(
       <>
         <SidebarRailIcon name="lab" selected={false} />
         <SidebarRailIcon name="lab" selected />
-        <SidebarRailIcon name="conversations" selected={false} />
       </>
     )
-    const [outline, solid, conversations] = container.querySelectorAll("svg")
+    const [outline, solid] = container.querySelectorAll("svg")
     expect(outline).toHaveClass("lucide-message-square-text")
-    expect(conversations).toHaveClass("lucide-messages-square")
     const shape = solid.querySelector("path")
     expect(shape).toHaveAttribute("fill-rule", "evenodd")
     expect(shape?.getAttribute("d")).toContain(

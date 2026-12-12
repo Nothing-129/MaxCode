@@ -4,12 +4,18 @@ import { NextIntlClientProvider } from "next-intl"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SearchCommandDialog } from "@/components/conversations/search-command-dialog"
-import { listAllConversations } from "@/lib/api"
+import {
+  SearchDialogProvider,
+  useSearchDialog,
+} from "@/contexts/search-dialog-context"
+import { listAllConversations, listConversationAgents } from "@/lib/api"
 import enMessages from "@/i18n/messages/en.json"
 
 // The active folder and its conversations, per test: the agent filter chips
 // only render once the folder holds more than one agent type.
 const workspace = vi.hoisted(() => ({
+  deferred: false,
+  openTab: vi.fn(() => true),
   resetFileTree: vi.fn(),
   activeFolderId: null as number | null,
   conversations: [] as { folder_id: number; agent_type: string }[],
@@ -19,10 +25,11 @@ vi.mock("@/components/agent-icon", () => ({ AgentIcon: () => null }))
 
 vi.mock("@/lib/api", () => ({
   listAllConversations: vi.fn(async () => []),
+  listConversationAgents: vi.fn(async () => ["grok", "codex"]),
 }))
 
 vi.mock("@/contexts/tab-context", () => ({
-  useTabActions: () => ({ openTab: vi.fn() }),
+  useTabActions: () => ({ openTab: workspace.openTab }),
 }))
 
 vi.mock("@/contexts/workbench-route-context", () => ({
@@ -48,6 +55,7 @@ vi.mock("@/stores/app-workspace-store", () => ({
   useAppWorkspaceStore: (selector: (s: unknown) => unknown) =>
     selector({
       conversations: workspace.conversations,
+      deferSettled: workspace.deferred,
       allFolders: [
         { id: 1, name: "backend", path: "/backend", kind: "project" },
         {
@@ -79,13 +87,86 @@ function renderDialog() {
 }
 
 describe("conversation search scope contract", () => {
+  it("starts a fresh global search each time the sidebar icon opens it", async () => {
+    const user = userEvent.setup()
+    function Harness() {
+      const { open, setOpen } = useSearchDialog()
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Start fresh</button>
+          <SearchCommandDialog open={open} onOpenChange={setOpen} />
+        </>
+      )
+    }
+    render(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <SearchDialogProvider>
+          <Harness />
+        </SearchDialogProvider>
+      </NextIntlClientProvider>
+    )
+    await user.click(screen.getByText("Start fresh"))
+    const input = screen.getByPlaceholderText(
+      enMessages.Folder.search.placeholder
+    )
+    expect(input).toHaveValue("")
+    await user.type(input, "MaxCode")
+    await waitFor(() =>
+      expect(listAllConversations).toHaveBeenCalledWith({
+        search: "MaxCode",
+        folder_ids: null,
+        agent_type: null,
+      })
+    )
+    await user.clear(input)
+    await user.type(input, "build")
+    expect(input).toHaveValue("build")
+    await user.keyboard("{Escape}")
+    await user.click(screen.getByText("Start fresh"))
+    expect(
+      screen.getByPlaceholderText(enMessages.Folder.search.placeholder)
+    ).toHaveValue("")
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
+    workspace.deferred = false
     workspace.activeFolderId = 1
     workspace.conversations = [
       { folder_id: 1, agent_type: "codex" },
       { folder_id: 2, agent_type: "grok" },
     ]
+  })
+
+  it("finds and opens an agent's settled thread even when no archive page is cached", async () => {
+    workspace.deferred = true
+    workspace.conversations = [{ folder_id: 1, agent_type: "codex" }]
+    const user = userEvent.setup()
+    const thread = {
+      id: 74,
+      folder_id: 2,
+      title: "Archived notes",
+      agent_type: "grok",
+      status: "pending_review",
+      lab_settled_at: 123,
+      updated_at: new Date().toISOString(),
+    } as Awaited<ReturnType<typeof listAllConversations>>[number]
+    vi.mocked(listAllConversations).mockResolvedValueOnce([thread])
+    renderDialog()
+    await user.click(await screen.findByRole("button", { name: "Grok" }))
+    expect(listConversationAgents).toHaveBeenCalledWith(null)
+    await user.click(await screen.findByText("Archived notes"))
+    expect(listAllConversations).toHaveBeenCalledWith({
+      folder_ids: null,
+      agent_type: "grok",
+      search: null,
+    })
+    expect(workspace.openTab).toHaveBeenCalledWith(
+      2,
+      74,
+      "grok",
+      "Archived notes"
+    )
   })
 
   it("searches globally despite an active folder and supports explicit folders", async () => {

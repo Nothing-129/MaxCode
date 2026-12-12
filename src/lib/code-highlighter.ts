@@ -1,3 +1,4 @@
+/// <reference lib="es2021.weakref" />
 import type {
   BundledLanguage,
   BundledTheme,
@@ -151,6 +152,90 @@ export function getCachedHighlightedCode(options: HighlightRequest) {
   return canHighlight(options.code) ? read(cacheKey(options)) : null
 }
 
+type TokenizeOptions = {
+  lang: BundledLanguage | "text"
+  themes: {
+    light: BundledTheme | ThemeRegistrationAny
+    dark: BundledTheme | ThemeRegistrationAny
+  }
+}
+
+// A live fence can grow by a fraction of a line per paint. Keep just one
+// opportunistic checkpoint, never a cache of all the source prefixes.
+// Collection, edits and switching streams can always fall back to Shiki.
+type FenceCheckpoint = {
+  prefix: string
+  syntax: string
+  lines: TokensResult["tokens"]
+  state: NonNullable<TokensResult["grammarState"]>
+}
+// Keep the checkpoint alive while React is displaying the result, without
+// keeping either object alive after the view is replaced or unmounted.
+const liveResults = new WeakMap<TokensResult, FenceCheckpoint>()
+let lastResult: WeakRef<TokensResult> | undefined
+
+function tokenizeLiveFence(
+  highlighter: Highlighter,
+  code: string,
+  options: TokenizeOptions
+): TokensResult {
+  const end = code.lastIndexOf("\n") + 1
+  if (
+    end < 256 ||
+    typeof WeakRef === "undefined" ||
+    options.lang === "text" ||
+    typeof options.themes.light !== "string" ||
+    typeof options.themes.dark !== "string" ||
+    code.includes("\r")
+  ) {
+    return highlighter.codeToTokens(code, options)
+  }
+  const syntax = JSON.stringify(options)
+  const visible = lastResult?.deref()
+  let previous = visible && liveResults.get(visible)
+  if (
+    previous &&
+    (syntax !== previous.syntax || !code.startsWith(previous.prefix))
+  ) {
+    previous = undefined
+  }
+  // Reuse the grammar stack for both themes (including multi-line comments,
+  // strings and embedded languages). Shiki's offsets are local to the input.
+  function segment(
+    start: number,
+    stop: number,
+    state?: TokensResult["grammarState"]
+  ) {
+    const result = highlighter.codeToTokens(code.slice(start, stop), {
+      ...options,
+      grammarState: state,
+    })
+    if (start) {
+      for (const line of result.tokens) {
+        for (const token of line) token.offset += start
+      }
+    }
+    return result
+  }
+  const start = previous?.prefix.length ?? 0
+  if (!previous || end > start) {
+    // Do not feed the separator itself to Shiki: that adds an empty line.
+    const head = segment(start, end - 1, previous?.state)
+    if (!head.grammarState) return highlighter.codeToTokens(code, options)
+    previous = {
+      prefix: code.slice(0, end),
+      syntax,
+      state: head.grammarState,
+      lines: previous ? previous.lines.concat(head.tokens) : head.tokens,
+    }
+  }
+  const tail = segment(end, code.length, previous.state)
+  const result = { ...tail, tokens: previous.lines.concat(tail.tokens) }
+  liveResults.set(result, previous)
+  lastResult = new WeakRef(result)
+  return result
+}
+
 function requestHighlight(
   options: HighlightRequest,
   callback?: Callback
@@ -218,10 +303,13 @@ function requestHighlight(
       // A streaming update or unmount can dispose the last subscriber while
       // the engine/grammar is loading. Do not tokenize that obsolete prefix.
       if (!request.prefetch && request.callbacks.size === 0) return
-      result = highlighter.codeToTokens(options.code, {
+      const tokenizeOptions = {
         lang: language,
         themes: { light: themes[0], dark: themes[1] },
-      })
+      } satisfies TokenizeOptions
+      result = options.isIncomplete
+        ? tokenizeLiveFence(highlighter, options.code, tokenizeOptions)
+        : highlighter.codeToTokens(options.code, tokenizeOptions)
       // Incomplete blocks are superseded on the next streaming batch. Keeping
       // every prefix turns one growing block into quadratic retained tokens.
       if (request.cacheResult) remember(key, result)
