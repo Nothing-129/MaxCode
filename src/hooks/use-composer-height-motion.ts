@@ -13,8 +13,9 @@ export function useComposerHeightMotion(
     if (!ready || !root || !documentNode || !root.animate) return
     const tray = root.querySelector<HTMLElement>("[data-attachment-tray]")
     let trayOpen = tray?.dataset.open === "true"
-    let previous = root.getBoundingClientRect().height
-    let width = root.getBoundingClientRect().width
+    const initial = root.getBoundingClientRect()
+    let previous = initial.height
+    let width = initial.width
     let animation: Animation | undefined
     // Measure with the shell at its final height. During expansion the visual
     // height is smaller than the document and OverlayScrollbars sees temporary
@@ -24,9 +25,11 @@ export function useComposerHeightMotion(
         "[data-overlayscrollbars-viewport]"
       )
       if (viewport) {
-        root.dataset.composerOverflow = String(
+        const overflow = String(
           viewport.scrollHeight - viewport.clientHeight > 1
         )
+        if (root.dataset.composerOverflow !== overflow)
+          root.dataset.composerOverflow = overflow
       }
     }
     updateOverflow()
@@ -35,10 +38,12 @@ export function useComposerHeightMotion(
       const openingOnTouch =
         open && !trayOpen && window.matchMedia("(pointer: coarse)").matches
       trayOpen = open
-      const current = root.getBoundingClientRect()
       const from =
-        animation?.playState === "running" ? current.height : previous
+        animation?.playState === "running"
+          ? root.getBoundingClientRect().height
+          : previous
       animation?.cancel()
+      animation = undefined
       const target = root.getBoundingClientRect()
       updateOverflow()
       const resized = Math.abs(target.width - width) > 1

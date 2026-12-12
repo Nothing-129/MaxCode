@@ -1,15 +1,12 @@
 "use client"
 
 import { useRef, type ComponentType } from "react"
+import dynamic from "next/dynamic"
 import { useSurfaceTransition } from "@/hooks/use-surface-transition"
 import {
   useWorkbenchRoute,
   type WorkbenchRouteId,
 } from "@/contexts/workbench-route-context"
-import {
-  AutomationsPage,
-  AutomationsPageTitle,
-} from "@/components/automations/automations-page"
 import { CanvasPage, CanvasPageTitle } from "@/components/canvas/canvas-page"
 import { ForgeChromeActions } from "@/components/forge/forge-chrome-actions"
 import { ForgePage, ForgePageTitle } from "@/components/forge/forge-page"
@@ -19,10 +16,29 @@ import {
 } from "@/components/personal-assistants/personal-assistants-page"
 import { TodosChromeActions } from "@/components/todos/todos-chrome-actions"
 import { TodosPage, TodosPageTitle } from "@/components/todos/todos-page"
-import {
-  TokenUsagePage,
-  TokenUsagePageTitle,
-} from "@/components/token-usage/token-usage-page"
+
+// Both title and body come from the same module. Eagerly importing even the
+// small title would pull the page and its editors/charts into every chat.
+const AutomationsPage = dynamic(() =>
+  import("@/components/automations/automations-page").then(
+    (m) => m.AutomationsPage
+  )
+)
+const AutomationsPageTitle = dynamic(() =>
+  import("@/components/automations/automations-page").then(
+    (m) => m.AutomationsPageTitle
+  )
+)
+const TokenUsagePage = dynamic(() =>
+  import("@/components/token-usage/token-usage-page").then(
+    (m) => m.TokenUsagePage
+  )
+)
+const TokenUsagePageTitle = dynamic(() =>
+  import("@/components/token-usage/token-usage-page").then(
+    (m) => m.TokenUsagePageTitle
+  )
+)
 
 /**
  * Registry of full-page routes that take over the main content region. The

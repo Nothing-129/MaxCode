@@ -38,6 +38,11 @@ export function HeavyPluginsWarmup() {
     // no listener lingers past the first trigger.
     function warm() {
       if (warmed) return
+      if (document.hidden) {
+        document.addEventListener("visibilitychange", warm)
+        return
+      }
+      document.removeEventListener("visibilitychange", warm)
       warmed = true
       window.removeEventListener("pointerdown", warm, true)
       window.removeEventListener("keydown", warm, true)
@@ -68,6 +73,7 @@ export function HeavyPluginsWarmup() {
     return () => {
       window.removeEventListener("pointerdown", warm, true)
       window.removeEventListener("keydown", warm, true)
+      document.removeEventListener("visibilitychange", warm)
       cancelIdle()
     }
   }, [])

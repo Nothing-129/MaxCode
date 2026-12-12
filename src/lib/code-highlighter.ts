@@ -82,7 +82,9 @@ function once(key: string, load: () => Promise<void>) {
 function cacheKey({ code, language, themes }: HighlightRequest) {
   // Full content prevents two snippets with equal lengths and ends from
   // incorrectly sharing tokens. The key's storage counts against the budget.
-  return JSON.stringify([language, themes, code])
+  // The JSON tuple is self-delimiting. Keep the (often very large) source
+  // verbatim rather than escaping every quote/newline on every cache lookup.
+  return JSON.stringify([language, themes]) + code
 }
 
 function read(key: string) {
@@ -139,10 +141,8 @@ export function rawCodeTokens(code: string): TokensResult {
 function canHighlight(code: string) {
   if (code.length > HIGHLIGHT_LIMITS.codeLength) return false
   let lines = 1
-  for (let i = 0; i < code.length; i++) {
-    if (code.charCodeAt(i) === 10 && ++lines > HIGHLIGHT_LIMITS.lines) {
-      return false
-    }
+  for (let i = code.indexOf("\n"); i !== -1; i = code.indexOf("\n", i + 1)) {
+    if (++lines > HIGHLIGHT_LIMITS.lines) return false
   }
   return true
 }

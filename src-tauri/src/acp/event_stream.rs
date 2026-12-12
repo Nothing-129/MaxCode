@@ -606,7 +606,7 @@ mod tests {
             payload: AcpEvent::UserMessage {
                 message_id: "u1".into(),
                 blocks: vec![UserMessageBlock::Image {
-                    data: base64,
+                    data: base64.into(),
                     mime_type: "image/png".into(),
                 }],
             },

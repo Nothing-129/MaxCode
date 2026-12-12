@@ -36,6 +36,7 @@ import {
   formatFileRangeLabel,
 } from "@/lib/reference-link"
 import type { MarkupMark } from "@/lib/image-markup"
+import { isElectron } from "@/lib/electron"
 import { randomUUID } from "@/lib/utils"
 import type { PromptCapabilitiesInfo, PromptInputBlock } from "@/lib/types"
 import type { Editor } from "@tiptap/core"
@@ -79,6 +80,29 @@ import {
 
 /** Console prefix, so a log line still names the surface it came from. */
 type LogLabel = string
+
+// Keep the draft bytes for undo, markup and optimistic messages. Neither
+// operation depends on the other or on the mobile picker's paint barrier.
+async function prepareDesktopImage(file: File, sessionId: string | null) {
+  const start = performance.now()
+  const elapsed = () => Math.round(performance.now() - start)
+  const [upload, draft] = await Promise.allSettled([
+    uploadAttachment(file, sessionId).then(({ path }) => ({
+      path,
+      uploadMs: elapsed(),
+    })),
+    blobToBase64(file).then((data) => ({ data, draftMs: elapsed() })),
+  ])
+  // Settle both before freeing this worker so errors cannot bypass the pool.
+  if (upload.status === "rejected") throw upload.reason
+  if (draft.status === "rejected") throw draft.reason
+  console.debug("[image-timing]", {
+    bytes: file.size,
+    uploadMs: upload.value.uploadMs,
+    draftMs: draft.value.draftMs,
+  })
+  return { path: upload.value.path, data: draft.value.data }
+}
 
 async function waitForAttachmentPaint(waitForVisible = false): Promise<void> {
   // The Android picker can deliver files before the chat becomes visible.
@@ -544,12 +568,14 @@ export function useComposerAttachments({
 
       // Android can return the files while the chat is still hidden. Reserve the
       // cards by name so its first visible frame doesn't depend on file I/O.
+      const desktop = isElectron()
       const pending = accepted.map((file, index) => ({
         file,
         attachment: {
           id: `image:${Date.now()}:${index}:${randomUUID()}`,
           type: "image" as const,
           data: "",
+          previewFile: desktop ? file : undefined,
           uri: null,
           name: file.name || `image-${Date.now()}-${index + 1}`,
           mimeType: file.type.startsWith("image/")
@@ -562,33 +588,37 @@ export function useComposerAttachments({
       const failed: Array<{ name: string; reason: unknown }> = []
       const quotaRejected: string[] = []
       const CONCURRENCY = 3
-      const unreadable = new Set<string>()
-      for (let i = 0; i < pending.length; i += CONCURRENCY) {
-        await waitForAttachmentPaint(i === 0)
-        await Promise.all(
-          pending
-            .slice(i, i + CONCURRENCY)
-            .map(async ({ attachment, file }) => {
-              try {
-                const data = await blobToBase64(file)
-                setAttachments((prev) =>
-                  prev.map((a) => (a.id === attachment.id ? { ...a, data } : a))
-                )
-              } catch (reason) {
-                unreadable.add(attachment.id)
-                failed.push({ name: attachment.name, reason })
-                setAttachments((prev) =>
-                  prev.filter((a) => a.id !== attachment.id)
-                )
-              }
-            })
+      let parsed = pending
+      if (!desktop) {
+        const unreadable = new Set<string>()
+        for (let i = 0; i < pending.length; i += CONCURRENCY) {
+          await waitForAttachmentPaint(i === 0)
+          await Promise.all(
+            pending
+              .slice(i, i + CONCURRENCY)
+              .map(async ({ attachment, file }) => {
+                try {
+                  const data = await blobToBase64(file)
+                  setAttachments((prev) =>
+                    prev.map((a) =>
+                      a.id === attachment.id ? { ...a, data } : a
+                    )
+                  )
+                } catch (reason) {
+                  unreadable.add(attachment.id)
+                  failed.push({ name: attachment.name, reason })
+                  setAttachments((prev) =>
+                    prev.filter((a) => a.id !== attachment.id)
+                  )
+                }
+              })
+          )
+        }
+        parsed = pending.filter(
+          ({ attachment }) => !unreadable.has(attachment.id)
         )
+        if (parsed.length > 0) await waitForAttachmentPaint()
       }
-      const parsed = pending.filter(
-        ({ attachment }) => !unreadable.has(attachment.id)
-      )
-      if (parsed.length > 0) await waitForAttachmentPaint()
-
       let cursor = 0
       const workers = Array.from(
         { length: Math.min(CONCURRENCY, parsed.length) },
@@ -597,11 +627,25 @@ export function useComposerAttachments({
             const idx = cursor++
             const { attachment, file } = parsed[idx]
             try {
-              const r = await uploadAttachment(file, attachmentTabId ?? null)
-              const uri = buildFileUri(r.path)
+              const sessionId = attachmentTabId ?? null
+              const { path, data } = desktop
+                ? await prepareDesktopImage(file, sessionId)
+                : {
+                    path: (await uploadAttachment(file, sessionId)).path,
+                    data: undefined,
+                  }
+              const uri = buildFileUri(path)
               setAttachments((prev) =>
                 prev.map((a) =>
-                  a.id === attachment.id ? { ...a, uri, uploading: false } : a
+                  a.id === attachment.id && a.type === "image"
+                    ? {
+                        ...a,
+                        data: data ?? a.data,
+                        previewFile: undefined,
+                        uri,
+                        uploading: false,
+                      }
+                    : a
                 )
               )
             } catch (error) {

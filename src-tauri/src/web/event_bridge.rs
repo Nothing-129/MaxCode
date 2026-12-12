@@ -359,7 +359,11 @@ pub const TOKEN_USAGE_SYNC_PROGRESS_EVENT: &str = "token-usage-sync://progress";
 pub fn emit_event(emitter: &EventEmitter, event: &str, payload: impl Serialize) {
     match emitter {
         EventEmitter::WebOnly { broadcaster, .. } => {
-            let _ = broadcaster.send(event, &payload);
+            // Unlike callers of send(), this path does not need the JSON value
+            // for anything else. Avoid materializing it on a headless server.
+            if broadcaster.sender.receiver_count() != 0 {
+                let _ = broadcaster.send(event, &payload);
+            }
         }
         EventEmitter::Noop => {}
     }
@@ -519,6 +523,18 @@ mod tests {
     use super::*;
     use crate::db::entities::conversation::ConversationStatus;
     use crate::models::AgentType;
+
+    #[test]
+    fn emission_without_web_clients_skips_serialization() {
+        struct Unused;
+        impl Serialize for Unused {
+            fn serialize<S: Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                panic!("no receiver needs this payload")
+            }
+        }
+        let emitter = EventEmitter::test_web_only(Arc::new(WebEventBroadcaster::new()));
+        emit_event(&emitter, "test", Unused);
+    }
 
     fn fresh_state() -> Arc<RwLock<SessionState>> {
         Arc::new(RwLock::new(SessionState::new(

@@ -177,11 +177,14 @@ pub async fn hydrate_prompt_blocks(
     if resolved.is_empty() {
         return Ok(());
     }
+    let started = std::time::Instant::now();
     let _hydration_permit = HYDRATION_CONCURRENCY.acquire().await.map_err(|_| {
         // Only reachable if the semaphore were closed, which never happens —
         // defensive rather than a panic in the prompt path.
         AcpError::protocol("image attachment hydration unavailable".to_string())
     })?;
+    let waited = started.elapsed();
+    let count = resolved.len();
     for (idx, canonical) in resolved {
         let bytes = tokio::fs::read(&canonical).await.map_err(|e| {
             AcpError::protocol(format!(
@@ -197,6 +200,11 @@ pub async fn hydrate_prompt_blocks(
             _ => unreachable!("resolved indices only point at marker blocks"),
         }
     }
+    tracing::info!(
+        "[image-timing] images={count} wait_ms={} read_encode_ms={}",
+        waited.as_millis(),
+        started.elapsed().saturating_sub(waited).as_millis()
+    );
     Ok(())
 }
 

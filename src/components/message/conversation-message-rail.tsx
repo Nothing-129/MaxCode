@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl"
 import { Loader2, RotateCw } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { MessageTurn } from "@/lib/types"
+import type { AdaptedContentPart } from "@/lib/adapters/ai-elements-adapter"
 import type { ThreadRenderItem } from "./message-list-view"
 import type { MessageScrollContextValue } from "./message-scroll-context"
 
@@ -20,16 +21,37 @@ export interface MessageRailEntry {
   answer: string
 }
 
+export function railPreview(parts: AdaptedContentPart[]) {
+  return parts
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n")
+    .trim()
+    .slice(0, 800)
+}
+
+/** An earlier outline can contain the loaded prompt too. Its displayed
+ * position need not be last, so match the rendered index, not the ordinal. */
+export function withLiveAnswer(
+  entries: MessageRailEntry[],
+  threadIndex: number,
+  answer: string
+) {
+  if (!answer) return entries
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (entries[i].threadIndex !== threadIndex) continue
+    const updated = entries.slice()
+    updated[i] = { ...entries[i], answer }
+    return updated
+  }
+  return entries
+}
+
 /** Read plain text only; navigating never parses diffs or renders tools. */
 export function buildMessageRailEntries(items: ThreadRenderItem[]) {
   const entries: MessageRailEntry[] = []
   for (const [threadIndex, item] of items.entries()) {
     if (item.kind !== "turn") continue
-    const text = item.group.parts
-      .flatMap((part) => (part.type === "text" ? [part.text] : []))
-      .join("\n")
-      .trim()
-      .slice(0, 800)
+    const text = railPreview(item.group.parts)
     if (item.group.role === "user") {
       entries.push({
         id: item.group.id,
@@ -104,11 +126,7 @@ export function buildHistoryMessageRailEntries(
       if (item.kind !== "turn") continue
       if (item.group.role === "user") break
       if (item.group.role !== "assistant") continue
-      const text = item.group.parts
-        .flatMap((part) => (part.type === "text" ? [part.text] : []))
-        .join("\n")
-        .trim()
-        .slice(0, 800)
+      const text = railPreview(item.group.parts)
       seamEntry.answer = [seamEntry.answer, text]
         .filter(Boolean)
         .join("\n\n")

@@ -215,14 +215,9 @@ const MarkdownTableHeading: Components["th"] = ({ children, ...props }) => {
         aria-label={t("copyColumn")}
         aria-labelledby={`${id} ${id}-label`}
         title={t("copyColumn")}
-        className="group/column-copy absolute inset-0 cursor-copy rounded-sm hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="absolute inset-0 cursor-pointer rounded-sm hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         onClick={(event) => void copyColumn(event.currentTarget)}
-      >
-        <CopyIcon
-          aria-hidden="true"
-          className="absolute end-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground opacity-50 group-hover/column-copy:opacity-100 group-focus-visible/column-copy:opacity-100"
-        />
-      </button>
+      />
     </StreamdownTableHeading>
   )
 }

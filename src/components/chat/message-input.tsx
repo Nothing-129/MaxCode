@@ -1172,12 +1172,15 @@ export function MessageInput({
     if (!selection.empty) return close()
     if (editor.isActive("code") || editor.isActive("codeBlock")) return close()
     const { $from } = selection
-    const before = $from.parent.textBetween(
-      0,
-      $from.parentOffset,
-      undefined,
-      " "
-    )
+    // A whitespace boundary is sufficient context for either trigger. Fall
+    // back to the whole paragraph for long unbroken tokens (including CJK).
+    const end = $from.parentOffset
+    const start = Math.max(0, end - 128)
+    const suffix = $from.parent.textBetween(start, end, undefined, " ")
+    const before =
+      start && !/\s/.test(suffix)
+        ? $from.parent.textBetween(0, end, undefined, " ")
+        : suffix
     const regex =
       agentType === "codex" ? /(^|\s)([/$])(\S*)$/ : /(^|\s)(\/)(\S*)$/
     const match = before.match(regex)

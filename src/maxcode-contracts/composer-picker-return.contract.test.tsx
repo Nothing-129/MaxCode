@@ -33,7 +33,12 @@ function Composer() {
   return (
     <>
       <button onClick={attach.handleUploadLocalFiles}>Choose</button>
-      <button disabled={attach.hasUploadingImage}>Send</button>
+      <button
+        disabled={attach.hasUploadingImage}
+        data-images={attach.imageAttachments.length}
+      >
+        Send
+      </button>
       <ComposerImageThumbnails
         attachments={attach.imageAttachments}
         onRemove={attach.removeAttachment}
@@ -61,6 +66,7 @@ function chooseFiles(...files: File[]) {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.resetAllMocks()
   vi.restoreAllMocks()
 })
@@ -153,6 +159,64 @@ describe("returning from the system file picker", () => {
     )
     expect(screen.getByRole("img", { name: good.name })).toBeVisible()
     expect(uploadAttachment).toHaveBeenCalledExactlyOnceWith(good, null)
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled()
+  })
+
+  it("previews the original Electron file and starts uploading before the draft read finishes", async () => {
+    vi.stubGlobal("maxcodeElectron", { platform: "darwin" })
+    const revoke = vi.fn()
+    const create = vi.fn(() => "blob:original")
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL = create
+        static revokeObjectURL = revoke
+      }
+    )
+    const file = new File(["bytes"], "original.png", { type: "image/png" })
+    let finish!: (s: string) => void
+    vi.mocked(blobToBase64).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    vi.mocked(uploadAttachment).mockResolvedValue({
+      path: "/uploads/original.png",
+      name: file.name,
+      size: file.size,
+      mimeType: file.type,
+    })
+    const selected = chooseFiles(file)
+    expect(create).toHaveBeenCalledWith(file)
+    expect(screen.getByRole("img")).toHaveAttribute("src", "blob:original")
+    expect(uploadAttachment).toHaveBeenCalledExactlyOnceWith(file, null)
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled()
+    await act(async () => {
+      finish("Ynl0ZXM=")
+      await selected
+    })
+    expect(revoke).toHaveBeenCalledWith("blob:original")
+    expect(screen.getByRole("img")).toHaveAttribute(
+      "src",
+      "data:image/png;base64,Ynl0ZXM="
+    )
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled()
+  })
+
+  it("discards an Electron upload failure even if the preview was readable", async () => {
+    vi.stubGlobal("maxcodeElectron", { platform: "darwin" })
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const file = new File(["bytes"], "failed.png", { type: "image/png" })
+    vi.mocked(blobToBase64).mockResolvedValue("Ynl0ZXM=")
+    vi.mocked(uploadAttachment).mockRejectedValue(new Error("Upload failed"))
+    const selection = chooseFiles(file)
+    await act(async () => {
+      await selection
+    })
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute(
+      "data-images",
+      "0"
+    )
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled()
   })
 })

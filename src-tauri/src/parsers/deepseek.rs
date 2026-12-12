@@ -283,7 +283,7 @@ fn rejected_prompt_turns(root: &Path, session_id: &str) -> Vec<MessageTurn> {
             .map(|block| match block {
                 UserMessageBlock::Text { text } => ContentBlock::Text { text },
                 UserMessageBlock::Image { data, mime_type } => ContentBlock::Image {
-                    data,
+                    data: data.to_string(),
                     mime_type,
                     uri: None,
                 },

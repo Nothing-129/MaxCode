@@ -51,10 +51,8 @@ export function useSidebarScrollMotion(viewport: HTMLElement | null) {
     const tick = (time: number) => {
       const elapsed = lastTime ? Math.min(time - lastTime, 48) : 16
       lastTime = time
-      target = Math.max(
-        0,
-        Math.min(target, viewport.scrollHeight - viewport.clientHeight)
-      )
+      const max = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
+      target = Math.max(0, Math.min(target, max))
       // Integrate a critically damped spring analytically. New wheel samples
       // move the destination without restarting the animation or dropping its
       // velocity. Keep subpixel position separately from rounded DOM offsets.
@@ -65,14 +63,13 @@ export function useSidebarScrollMotion(viewport: HTMLElement | null) {
       const momentum = velocity + frequency * displacement
       position = target + (displacement + momentum * seconds) * decay
       velocity = (velocity - frequency * momentum * seconds) * decay
-      const max = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
       position = Math.max(0, Math.min(position, max))
-      viewport.scrollTop = position
-      applied = viewport.scrollTop
       if (Math.abs(target - position) < 0.5 && Math.abs(velocity) < 5) {
         viewport.scrollTop = target
         stop()
       } else {
+        viewport.scrollTop = position
+        applied = viewport.scrollTop
         frame = requestAnimationFrame(tick)
       }
     }

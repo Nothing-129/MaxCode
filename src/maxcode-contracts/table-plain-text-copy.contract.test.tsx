@@ -58,6 +58,15 @@ afterEach(() => {
 })
 
 describe("table plain text copy contract", () => {
+  it("highlights copyable headers on hover without showing an icon", () => {
+    renderTable()
+    for (const button of screen.getAllByRole("button", { name: /复制单列/ })) {
+      expect(button).toBeEmptyDOMElement()
+      expect(button).toHaveClass("cursor-pointer", "hover:bg-foreground/5")
+      expect(button).not.toHaveClass("cursor-copy")
+    }
+  })
+
   it("joins cells with spaces, preserves empty columns and flattens cell line breaks", () => {
     expect(
       tableDataToPlainText({

@@ -311,8 +311,11 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
   const refreshVisible = useCallback(() => {
     if (document.visibilityState !== "hidden") void refetch(true)
   }, [refetch])
-  const { count: unreadCount, refresh: refreshUnread } =
-    useTodoUnreadCount(knownTeams)
+  const {
+    count: unreadCount,
+    refresh: refreshUnread,
+    poll: pollUnread,
+  } = useTodoUnreadCount(knownTeams)
   const markRead = useCallback(
     async (origin: TodoOrigin) => {
       await todoOriginCall({ origin, action: "mark_read" })
@@ -408,11 +411,23 @@ export function TodosViewProvider({ children }: { children: ReactNode }) {
     if (!inactiveTeams.length) return
     // Keep inactive team counts fresh without occupying a browser connection
     // with a permanent event stream for every team.
-    const timer = window.setInterval(() => {
-      for (const { id } of inactiveTeams) refreshUnread(id)
-    }, 15_000)
-    return () => window.clearInterval(timer)
-  }, [knownTeams, remoteTeamId, refreshUnread])
+    let timer: number | undefined
+    const schedule = () => {
+      window.clearInterval(timer)
+      // Wake already refreshes every scope. Start a fresh interval rather
+      // than letting an overdue background timer race the foreground read.
+      if (document.visibilityState === "hidden") return
+      timer = window.setInterval(() => {
+        for (const { id } of inactiveTeams) pollUnread(id)
+      }, 15_000)
+    }
+    schedule()
+    document.addEventListener("visibilitychange", schedule)
+    return () => {
+      document.removeEventListener("visibilitychange", schedule)
+      window.clearInterval(timer)
+    }
+  }, [knownTeams, remoteTeamId, pollUnread])
 
   const scope = state ? todoScopeKey(state) : null
   useEffect(() => {

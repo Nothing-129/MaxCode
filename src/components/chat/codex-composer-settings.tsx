@@ -47,6 +47,33 @@ function isUltrafast(value: string) {
   return value.toLowerCase().replace(/[\s_-]/g, "") === "ultrafast"
 }
 
+function SpeedIcon({ speed }: { speed: string }) {
+  const tier = speed.toLowerCase()
+  if (tier === "fast") {
+    return (
+      <Zap aria-hidden="true" strokeWidth={1.5} className="size-3 shrink-0" />
+    )
+  }
+  if (tier !== "ultrafast") return null
+
+  return (
+    <svg
+      aria-hidden="true"
+      data-ultrafast-icon=""
+      className="h-3 w-4.5 shrink-0"
+      viewBox="0 0 36 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M14 3 3 14h8l-2 8L21 10h-9z" />
+      <path d="m30 2-6 7h4l-1 5 7-8h-5z" />
+    </svg>
+  )
+}
+
 interface Props {
   model: SessionSelectorSetting
   reasoning?: SessionSelectorSetting
@@ -180,9 +207,7 @@ export function CodexComposerSettings({
           aria-label={activeSpeed ? `${summary} · ${activeSpeed}` : summary}
         >
           <span className="truncate">{summary}</span>
-          {activeSpeed && (
-            <Zap aria-hidden strokeWidth={1.5} className="size-3 shrink-0" />
-          )}
+          {activeSpeed && <SpeedIcon speed={activeSpeed} />}
           <ChevronDown aria-hidden className="size-3 shrink-0" />
         </button>
       </PopoverTrigger>
@@ -314,13 +339,7 @@ export function CodexComposerSettings({
                     className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground disabled:opacity-45 sm:px-3"
                     onClick={item.onSelect}
                   >
-                    {item.name.toLowerCase() === "fast" && (
-                      <Zap
-                        aria-hidden
-                        strokeWidth={1.5}
-                        className="size-3 shrink-0"
-                      />
-                    )}
+                    <SpeedIcon speed={item.name} />
                     {item.name}
                   </button>
                 ))}

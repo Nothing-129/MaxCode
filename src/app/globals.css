@@ -3417,7 +3417,6 @@ div.monaco-diff-editor.side-by-side .editor.modified {
 }
 [data-streamdown="table-header-cell"]:has(> [data-table-column-copy]) {
   position: relative;
-  padding-inline-end: 2em;
 }
 [data-table-column-label] :is(a, button) {
   position: relative;

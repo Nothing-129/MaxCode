@@ -145,6 +145,20 @@ describe("prefetchHeavyPlugins", () => {
 })
 
 describe("useStreamdownPlugins", () => {
+  it("does not rerender unrelated prose or math when the code engine warms", async () => {
+    const prose = vi.fn(() => useStreamdownPlugins("plain"))
+    const math = vi.fn(() => useStreamdownPlugins("$$x$$"))
+    renderHook(prose)
+    const formula = renderHook(math)
+    await waitFor(() => expect(formula.result.current.math).toBeDefined())
+    prose.mockClear()
+    math.mockClear()
+    const code = renderHook(() => useStreamdownPlugins("```js\nx\n```"))
+    await waitFor(() => expect(code.result.current.code).toBeDefined())
+    expect(prose).not.toHaveBeenCalled()
+    expect(math).not.toHaveBeenCalled()
+  })
+
   it("returns cjk-only and loads no engine for plain text", async () => {
     const { result } = renderHook(() => useStreamdownPlugins("just text"))
 

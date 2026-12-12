@@ -1959,6 +1959,7 @@ pub(super) async fn spawn_agent_connection(
         tokio::sync::oneshot::Receiver<()>,
     )>,
 ) -> Result<tokio::sync::oneshot::Receiver<()>, AcpError> {
+    let launch_started = std::time::Instant::now();
     let inherited_codex_config = std::env::var("CODEX_CONFIG").ok();
     if let Some(config) = super::conversation_model_config::codex_resume_config(
         agent_type,
@@ -2086,14 +2087,24 @@ pub(super) async fn spawn_agent_connection(
             return Err(e);
         }
     };
+    let mut refill_after_init = None;
     if let Some((pool, ready)) = standby {
-        pool.prepare_next(
-            &mut agent,
-            scratch.as_ref(),
-            &launch_cwd,
-            &runtime_env,
-            wants_prompt_suggestions,
-            ready,
+        let checkout = std::time::Instant::now();
+        refill_after_init = pool
+            .prepare_next(
+                &mut agent,
+                scratch.as_ref(),
+                &launch_cwd,
+                &runtime_env,
+                wants_prompt_suggestions,
+                ready,
+            )
+            .await;
+        tracing::info!(
+            "[codex-connect] id={connection_id} prepare_ms={} checkout_ms={} reserved={}",
+            checkout.duration_since(launch_started).as_millis(),
+            checkout.elapsed().as_millis(),
+            agent.standby.is_some()
         );
     }
     let warmed_handshake = agent.standby_handshake();
@@ -2235,6 +2246,7 @@ pub(super) async fn spawn_agent_connection(
                 let result = run_connection(
                     agent,
                     warmed_handshake,
+                    refill_after_init,
                     conn_id.clone(),
                     agent_type,
                     working_dir,
@@ -5682,6 +5694,7 @@ async fn run_connection(
     warmed_handshake: Option<
         tokio::sync::oneshot::Receiver<agent_client_protocol::schema::v1::InitializeResponse>,
     >,
+    refill_after_init: Option<tokio::sync::oneshot::Sender<()>>,
     connection_id: String,
     agent_type: AgentType,
     working_dir: Option<String>,
@@ -6110,6 +6123,7 @@ async fn run_connection(
                 "[ACP][{agent_name_for_log}] Sending Initialize (protocol={}, timeout=60s)",
                 ProtocolVersion::V1
             );
+            let mut reused = false;
             let init_started = std::time::Instant::now();
             let init_resp = match unless_cancelled(
                 &handshake,
@@ -6117,7 +6131,10 @@ async fn run_connection(
                     std::time::Duration::from_secs(60),
                     async {
                         if let Some(handshake) = warmed_handshake {
-                            if let Ok(response) = handshake.await {return Ok(response);}
+                            if let Ok(response) = handshake.await {
+                                reused = true;
+                                return Ok(response);
+                            }
                         }
                         cx.send_request_to(Agent, init_request).block_task().await
                     },
@@ -6155,6 +6172,7 @@ async fn run_connection(
                     return Err(agent_client_protocol::util::internal_error(INIT_TIMEOUT_SENTINEL));
                 }
             };
+            let initialized = std::time::Instant::now();
             emit_prompt_capabilities(
                 &state,
                 &emitter_clone,
@@ -7032,7 +7050,12 @@ async fn run_connection(
                     }
                 }
             } else {
-                // Create new session
+                // Start only the next process. Publication still requires
+                // this session's successful SessionStarted signal.
+                if let Some(kickoff) = refill_after_init {
+                    let _ = kickoff.send(());
+                }
+                let request_started = std::time::Instant::now();
                 let (new_resp, models_raw) = unless_cancelled(
                     &handshake,
                     send_new_session_capturing_models(
@@ -7047,6 +7070,7 @@ async fn run_connection(
                 )
                 .await?
                 .map_err(|e| tag_new_session_failure(e, agent_type, &mcp_servers))?;
+                let session_received = std::time::Instant::now();
                 let sid = new_resp.session_id.0.to_string();
                 let initial_config_options = new_resp.config_options.clone();
                 let grok_meta = if agent_type == AgentType::Grok {
@@ -7096,6 +7120,19 @@ async fn run_connection(
                 )
                 .await??;
                 emit_selectors_ready(&state, &emitter_clone).await;
+                if agent_type == AgentType::Codex {
+                    let timing = format!(
+                        "[codex-connect] id={conn_id} reused={reused} init_ms={} setup_ms={} session_new_ms={} settings_ms={} mcp_count={}",
+                        initialized.duration_since(init_started).as_millis(),
+                        request_started.duration_since(initialized).as_millis(),
+                        session_received.duration_since(request_started).as_millis(),
+                        session_received.elapsed().as_millis(),
+                        mcp_servers.len(),
+                    );
+                    tracing::info!("{timing}");
+                    #[cfg(test)]
+                    eprintln!("{timing}");
+                }
 
                 let loop_result = run_conversation_loop(
                     &mut session,
@@ -11506,6 +11543,11 @@ async fn run_conversation_loop(
                 // event (for example, an image sent to a text-only model).
                 // Keep the original visible blocks until the response settles
                 // so that rejection can be recovered from history.
+                let image_start = (agent_type == AgentType::Codex
+                    && prompt_blocks
+                        .iter()
+                        .any(|b| matches!(b, ContentBlock::Image(_))))
+                .then(std::time::Instant::now);
                 let deepseek_prompt = (agent_type == AgentType::DeepSeek)
                     .then(|| user_message.clone())
                     .flatten();
@@ -11574,6 +11616,13 @@ async fn run_conversation_loop(
                 retry_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                 // Use Box::pin (heap) instead of tokio::pin! (stack) so the
                 // future can be moved into a background task on cancel.
+                let mut image_dispatch = image_start.map(|start| {
+                    tracing::info!(
+                        "[image-timing] codex pre_dispatch_ms={}",
+                        start.elapsed().as_millis()
+                    );
+                    std::time::Instant::now()
+                });
                 let mut prompt_response = Box::pin(
                     cx.clone()
                         .send_request_to(Agent, prompt_request)
@@ -11817,6 +11866,9 @@ async fn run_conversation_loop(
                                         // infallible by construction —
                                         // see `handle_turn_notification`.
                                         if is_agent_output_update(agent_type, &notif.update) {
+                                            if let Some(start) = image_dispatch.take() {
+                                                tracing::info!("[image-timing] codex first_output_ms={}", start.elapsed().as_millis());
+                                            }
                                             if let Some(cursor) = codex_compaction_log.as_mut() {
                                                 let meta = match &notif.update {
                                                     SessionUpdate::ToolCall(call) => call.meta.as_ref(),
@@ -26905,6 +26957,7 @@ mod tests {
                 .spawn(move || {
                     let ended = runtime.block_on(run_connection(
                         client_end,
+                        None,
                         None,
                         "conn-handshake".to_string(),
                         agent_type,

@@ -18,6 +18,10 @@ import type { ReferenceAttrs } from "./types"
  * inline reference badge (e.g. an `@file` mention with no prose) as sendable.
  */
 export function isComposerEmpty(editor: Editor): boolean {
+  // Most edits are in a plain paragraph. Finding one sendable character
+  // proves non-emptiness without serializing the rest of a large draft.
+  const first = editor.state.doc.firstChild?.firstChild
+  if (first?.isText && first.text && /\S/.test(first.text)) return false
   if (editor.isEmpty) return true
   if (editor.getText().trim().length > 0) return false
   let hasReference = false

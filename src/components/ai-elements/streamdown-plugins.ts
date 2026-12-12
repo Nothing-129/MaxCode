@@ -27,7 +27,7 @@ export type HeavyKind = "code" | "math" | "mermaid"
 //
 // This module loads each engine on demand — the first time rendered content
 // actually contains the syntax that plugin handles — and at most once
-// process-wide. Mounted consumers subscribe to a version counter and re-render
+// process-wide. Consumers subscribe to the engines they need and re-render
 // when an engine resolves, upgrading the already-rendered fallback in place.
 //
 // Correctness: each engine only *affects* output when its trigger syntax is
@@ -49,10 +49,8 @@ const loaded: {
 } = {}
 const inflight = new Set<HeavyKind>()
 const listeners = new Set<() => void>()
-let version = 0
 
 function emit(): void {
-  version += 1
   for (const listener of listeners) listener()
 }
 
@@ -63,9 +61,8 @@ function subscribe(onStoreChange: () => void): () => void {
   }
 }
 
-function getVersion(): number {
-  return version
-}
+const skipSubscription = () => () => {}
+const mermaidSnapshot = () => loaded.mermaid ?? null
 
 // Guard against unsupported language identifiers (e.g. "##", "function", or a
 // bare "mermaid" while its engine is still loading) that appear as the info
@@ -231,11 +228,15 @@ export function prefetchHeavyPlugins(kinds: HeavyKind[]): void {
  * the engine exactly as lazy as `useStreamdownPlugins` makes it.
  */
 export function useMermaidEngine(): MermaidPlugin | null {
-  useSyncExternalStore(subscribe, getVersion, getVersion)
+  const engine = useSyncExternalStore(
+    subscribe,
+    mermaidSnapshot,
+    mermaidSnapshot
+  )
   useEffect(() => {
     ensure("mermaid")
   }, [])
-  return loaded.mermaid ?? null
+  return engine
 }
 
 export type HeavyPluginNeeds = Record<HeavyKind, boolean>
@@ -305,8 +306,16 @@ export function useStreamdownPlugins(
   // object on every token, which would churn its plugin-dependent memos.
   const { code: needCode, math: needMath, mermaid: needMermaid } = needs
 
-  // Re-render this consumer whenever a lazily-imported engine resolves.
-  const currentVersion = useSyncExternalStore(subscribe, getVersion, getVersion)
+  // A code warm-up must not invalidate every prose/math block in the view.
+  const snapshot = () =>
+    (needCode && loaded.code ? 1 : 0) |
+    (needMath && loaded.math ? 2 : 0) |
+    (needMermaid && loaded.mermaid ? 4 : 0)
+  const ready = useSyncExternalStore(
+    needCode || needMath || needMermaid ? subscribe : skipSubscription,
+    snapshot,
+    snapshot
+  )
 
   useEffect(() => {
     if (needCode) ensure("code")
@@ -315,18 +324,13 @@ export function useStreamdownPlugins(
   }, [needCode, needMath, needMermaid])
 
   return useMemo(() => {
-    if (!needCode && !needMath && !needMermaid) return CJK_ONLY
+    if (!ready) return CJK_ONLY
     const plugins: PluginConfig = { cjk }
-    if (needCode && loaded.code) plugins.code = loaded.code
-    if (needMath && loaded.math) plugins.math = loaded.math
-    if (needMermaid && loaded.mermaid) plugins.mermaid = loaded.mermaid
+    if (ready & 1) plugins.code = loaded.code
+    if (ready & 2) plugins.math = loaded.math
+    if (ready & 4) plugins.mermaid = loaded.mermaid
     return plugins
-    // `currentVersion` is the load signal: a resolved `ensure()` mutates the
-    // module `loaded` cache and bumps the version, so this memo re-runs and
-    // splices the freshly-loaded engine in. The needs booleans are the other
-    // deps; `loaded` itself is intentionally read untracked (version covers it).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needCode, needMath, needMermaid, currentVersion])
+  }, [ready])
 }
 
 /** Test-only: reset the module-level plugin cache between test cases. */
@@ -336,5 +340,4 @@ export function __resetStreamdownPluginsForTest(): void {
   loaded.mermaid = undefined
   inflight.clear()
   listeners.clear()
-  version = 0
 }

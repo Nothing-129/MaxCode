@@ -18,6 +18,43 @@ async fn an_unused_process_can_only_be_claimed_once_and_only_by_its_launch_key()
     drop(first);
 }
 
+#[tokio::test(start_paused = true)]
+async fn only_wait_for_an_active_matching_refill_and_bound_the_wait() {
+    use tokio::time::Instant;
+    let pool = CodexStandby::default();
+    assert_eq!(pool.wait_for_matching_start([1; 32]).await, None);
+    let (producer, finished) = tokio::sync::watch::channel(());
+    pool.0.lock().unwrap().starting = Some(Starting {
+        key: [1; 32],
+        finished,
+    });
+    let start = Instant::now();
+    assert_eq!(pool.wait_for_matching_start([2; 32]).await, None);
+    assert!(start.elapsed().is_zero());
+    assert_eq!(pool.wait_for_matching_start([1; 32]).await, Some(0));
+    assert_eq!(start.elapsed(), REFILL_GRACE);
+    drop(producer);
+    assert_eq!(pool.wait_for_matching_start([1; 32]).await, Some(0));
+    assert_eq!(start.elapsed(), REFILL_GRACE);
+}
+
+#[tokio::test(start_paused = true)]
+async fn invalidation_during_checkout_keeps_the_next_generation_separate() {
+    let pool = CodexStandby::default();
+    let (producer, finished) = tokio::sync::watch::channel(());
+    pool.0.lock().unwrap().starting = Some(Starting {
+        key: [1; 32],
+        finished,
+    });
+    let (generation, ()) = tokio::join!(
+        biased;
+        pool.wait_for_matching_start([1; 32]),
+        async { pool.clear().await; drop(producer); }
+    );
+    assert_eq!(generation, Some(0));
+    assert_ne!(generation, Some(pool.0.lock().unwrap().generation));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 #[ignore = "uses the locally installed managed Codex and creates empty ACP sessions"]
 async fn measure_cold_warm_and_concurrent_codex_drafts() {
@@ -63,6 +100,30 @@ async fn measure_cold_warm_and_concurrent_codex_drafts() {
         m.connections.lock().await[id]
             .child_pid
             .load(std::sync::atomic::Ordering::SeqCst)
+    }
+    // Optional rapid-fire diagnostic. Reuse the exact same client and readiness
+    // boundary as the long-idle test, without pre-opening speculative sessions.
+    if std::env::var_os("MAXCODE_TEST_CODEX_INTERVALS").is_some() {
+        for gap in [0, 0, 500, 1000, 2000, 4000] {
+            tokio::time::sleep(Duration::from_millis(gap)).await;
+            let before = manager
+                .codex_standby
+                .0
+                .lock()
+                .unwrap()
+                .idle
+                .as_ref()
+                .and_then(|(_, child)| child.pid());
+            let run = open(&manager, &emitter, cwd).await;
+            eprintln!(
+                "gap_ms={gap} standby_before={before:?} actual_pid={} ready_ms={}",
+                pid(&manager, &run.0).await,
+                run.2
+            );
+            manager.disconnect(&run.0).await.unwrap();
+        }
+        manager.disconnect_all().await;
+        return;
     }
     let mut baseline = vec![];
     for _ in 0..2 {

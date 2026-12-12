@@ -2411,6 +2411,12 @@ export interface MessageTurnAdapter {
     streamingIndices?: Set<number>,
     inProgressToolCallIdsByIndex?: Map<number, Set<string>>
   ): AdaptedMessage[]
+  /** Continue the same live turn without evicting the unchanged history. */
+  adaptStreaming(
+    turn: MessageTurn,
+    text: AdapterMessageText,
+    inProgress?: Set<string>
+  ): AdaptedMessage
   clear(): void
 }
 
@@ -2441,7 +2447,32 @@ export function createMessageTurnAdapter(): MessageTurnAdapter {
   const cache = new Map<string, TurnCacheEntry>()
   const goalObjectiveHints = new Map<string, string[]>()
 
+  function adaptFresh(
+    turn: MessageTurn,
+    text: AdapterMessageText,
+    streaming: boolean,
+    inProgress?: Set<string>
+  ) {
+    const adapted = adaptMessageTurn(
+      turn,
+      text,
+      streaming,
+      inProgress,
+      goalObjectiveHints.get(turn.id)
+    )
+    const objectives = collectGoalObjectives(adapted.content)
+    if (objectives.length > 0) {
+      goalObjectiveHints.set(
+        turn.id,
+        mergeGoalObjectiveHints(goalObjectiveHints.get(turn.id), objectives)
+      )
+    }
+    return adapted
+  }
+
   return {
+    adaptStreaming: (turn, text, inProgress) =>
+      adaptFresh(turn, text, true, inProgress),
     adapt(turns, text, streamingIndices, inProgressToolCallIdsByIndex) {
       const seen = new Set<string>()
       const out: AdaptedMessage[] = new Array(turns.length)
@@ -2475,22 +2506,8 @@ export function createMessageTurnAdapter(): MessageTurnAdapter {
           }
         }
 
-        const adapted = adaptMessageTurn(
-          turn,
-          text,
-          isStreaming,
-          inProgress,
-          goalObjectiveHints.get(turn.id)
-        )
+        const adapted = adaptFresh(turn, text, isStreaming, inProgress)
         out[i] = adapted
-
-        const objectives = collectGoalObjectives(adapted.content)
-        if (objectives.length > 0) {
-          goalObjectiveHints.set(
-            turn.id,
-            mergeGoalObjectiveHints(goalObjectiveHints.get(turn.id), objectives)
-          )
-        }
 
         if (cacheable) {
           cache.set(turn.id, {
@@ -2512,15 +2529,13 @@ export function createMessageTurnAdapter(): MessageTurnAdapter {
         }
       }
 
-      if (cache.size > seen.size) {
-        for (const id of cache.keys()) {
-          if (!seen.has(id)) cache.delete(id)
-        }
+      // Even a shrinking cache may contain stale ids (e.g. replaced by a
+      // streaming turn, or a different window with fewer goal objectives).
+      for (const id of cache.keys()) {
+        if (!seen.has(id)) cache.delete(id)
       }
-      if (goalObjectiveHints.size > seen.size) {
-        for (const id of goalObjectiveHints.keys()) {
-          if (!seen.has(id)) goalObjectiveHints.delete(id)
-        }
+      for (const id of goalObjectiveHints.keys()) {
+        if (!seen.has(id)) goalObjectiveHints.delete(id)
       }
 
       return out

@@ -388,6 +388,9 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown> & {
 // avoid it — 4 spaces means "indented code" at top level but "content column"
 // inside a nested list, and a prefix scan cannot tell those apart.
 export function normalizeMathDelimiters(text: string): string {
+  // Plain streaming batches need neither literal masking nor newline folding.
+  if (!text.includes("\r") && !text.includes("\\[") && !text.includes("\\("))
+    return text
   const { masked, restore } = maskLiteralSpans(text)
   // Fold line endings only after masking, so the offsets and line scans below
   // match what remark-parse sees while masked code keeps its own bytes.
@@ -569,12 +572,29 @@ function MessageResponseImpl({
     typeof children === "string" ? children : "",
     animate
   )
+  const visibleContent = typeof children === "string" ? displayed : children
   const normalized = useMemo(
     () =>
-      typeof children === "string"
-        ? normalizeMathDelimiters(displayed)
-        : children,
-    [children, displayed]
+      typeof visibleContent === "string"
+        ? normalizeMathDelimiters(visibleContent)
+        : visibleContent,
+    [visibleContent]
+  )
+  const components = useMemo(
+    () => ({
+      ...props.components,
+      ...(linkMode === "public"
+        ? publicMarkdownLinkComponents
+        : markdownLinkComponents),
+      ...markdownLocalImageComponents,
+      ...mermaidComponents,
+      ...markdownTableComponents,
+    }),
+    [props.components, linkMode]
+  )
+  const remendOptions = useMemo(
+    () => (remend ? { ...remend, ...LIVE_REMEND } : LIVE_REMEND),
+    [remend]
   )
   const plugins = useStreamdownPlugins(
     typeof normalized === "string" ? normalized : undefined
@@ -603,7 +623,7 @@ function MessageResponseImpl({
       rehypePlugins={rehypePlugins}
       mode={mode}
       parseIncompleteMarkdown={parseIncompleteMarkdown}
-      remend={remend ? { ...remend, ...LIVE_REMEND } : LIVE_REMEND}
+      remend={remendOptions}
       {...props}
       isAnimating={animate}
       animated={fadeCharacters ? STREAMING_FADE : false}
@@ -611,15 +631,7 @@ function MessageResponseImpl({
       // elements, but the selected link policy on `a` — and the diagram block
       // on `pre` — always win. Public shares use an external-only renderer
       // that never reaches into WorkspaceProvider.
-      components={{
-        ...props.components,
-        ...(linkMode === "public"
-          ? publicMarkdownLinkComponents
-          : markdownLinkComponents),
-        ...markdownLocalImageComponents,
-        ...mermaidComponents,
-        ...markdownTableComponents,
-      }}
+      components={components}
     >
       {normalized}
     </Streamdown>

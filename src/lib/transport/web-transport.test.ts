@@ -113,6 +113,23 @@ const ok200 = () => ({ status: 200, ok: true, json: async () => ({}) })
 const resp401 = () => ({ status: 401, ok: false, json: async () => ({}) })
 
 describe("WebTransport connection state machine", () => {
+  it("does not arm a ready timer or let a stale unsubscribe remove a reopened channel", async () => {
+    const { t, ws } = connectReady()
+    const before = vi.getTimerCount()
+    const listener = vi.fn()
+    const first = t.subscribe("test://channel", listener)
+    expect(vi.getTimerCount()).toBe(before)
+    const unsubscribe = await first
+    unsubscribe()
+    const current = await t.subscribe("test://channel", listener)
+    unsubscribe()
+    const data = JSON.stringify({ channel: "test://channel", payload: 42 })
+    ws.onmessage?.({ data })
+    current()
+    ws.onmessage?.({ data })
+    expect(listener).toHaveBeenCalledExactlyOnceWith(42)
+  })
+
   it("does not report an expired session when an unauthenticated call returns 401", async () => {
     localStorage.removeItem("codeg_token")
     fetchMock.mockResolvedValue(resp401())

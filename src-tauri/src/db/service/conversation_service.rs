@@ -1360,7 +1360,9 @@ async fn fill_summary_metadata(
             .into_iter()
             .flatten()
             .collect();
-    let folder_ids = summaries.iter().map(|summary| summary.folder_id);
+    // A busy folder can have thousands of conversations. Bind its id only once.
+    let folder_ids: std::collections::HashSet<i32> =
+        summaries.iter().map(|summary| summary.folder_id).collect();
     let assistant_folders: std::collections::HashSet<i32> = personal_assistant::Entity::find()
         .filter(personal_assistant::Column::FolderId.is_in(folder_ids))
         .select_only()
@@ -1524,11 +1526,11 @@ pub async fn list_all(
             // Exclude conversations whose folder was soft-deleted.
             let active_folder_ids: Vec<i32> = folder::Entity::find()
                 .filter(folder::Column::DeletedAt.is_null())
+                .select_only()
+                .column(folder::Column::Id)
+                .into_tuple()
                 .all(conn)
-                .await?
-                .into_iter()
-                .map(|m| m.id)
-                .collect();
+                .await?;
             if active_folder_ids.is_empty() {
                 return Ok(Vec::new());
             }

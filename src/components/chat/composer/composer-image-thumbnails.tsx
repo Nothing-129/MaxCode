@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useCallback, useState, type ReactNode } from "react"
 import { AnimatePresence, motion, useIsPresent } from "motion/react"
 import { ScreenshotMarkupDialog } from "./image-markup-dialog"
 import type { MarkupMark } from "@/lib/image-markup"
@@ -31,6 +31,28 @@ function toDisplay(attachment: ImageInputAttachment): UserImageDisplay {
     mime_type: attachment.mimeType,
     uri: attachment.uri,
   }
+}
+
+function PendingImage({ file }: { file: File }) {
+  const bind = useCallback(
+    (node: HTMLImageElement | null) => {
+      if (!node || !URL.createObjectURL) return
+      const url = URL.createObjectURL(file)
+      node.src = url
+      return () => URL.revokeObjectURL(url)
+    },
+    [file]
+  )
+  // A local object URL lives exactly as long as the pending tile.
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      ref={bind}
+      alt={file.name}
+      decoding="async"
+      className="size-9 shrink-0 rounded-lg object-cover"
+    />
+  )
 }
 
 /** Removed tiles may paint briefly, but their controls stop responding at once. */
@@ -117,7 +139,9 @@ export function ComposerImageThumbnails({
                   title={attachment.name}
                   aria-label={attachment.name}
                 >
-                  {attachment.data ? (
+                  {attachment.previewFile ? (
+                    <PendingImage file={attachment.previewFile} />
+                  ) : attachment.data ? (
                     <Image
                       src={`data:${attachment.mimeType};base64,${attachment.data}`}
                       alt={attachment.name}

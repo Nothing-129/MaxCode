@@ -1142,7 +1142,7 @@ mod tests {
             .map(|b| match b {
                 UserMessageBlock::Text { text } => ("text", text.clone(), String::new()),
                 UserMessageBlock::Image { data, mime_type } => {
-                    ("image", data.clone(), mime_type.clone())
+                    ("image", data.to_string(), mime_type.clone())
                 }
             })
             .collect();

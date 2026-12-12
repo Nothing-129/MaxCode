@@ -15,10 +15,19 @@ use crate::models::AgentType;
 use agent_client_protocol::schema::v1::McpServer;
 use sha2::{Digest, Sha256};
 
+// A local handshake usually takes a few hundred milliseconds. Never wait for
+// a prior session to open, or inherit the speculative 60s initialize timeout.
+const REFILL_GRACE: std::time::Duration = std::time::Duration::from_millis(650);
+struct Starting {
+    key: [u8; 32],
+    finished: tokio::sync::watch::Receiver<()>,
+}
+
 #[derive(Default)]
 struct Slot {
     generation: u64,
     idle: Option<([u8; 32], StandbyProcess)>,
+    starting: Option<Starting>,
     refill: Option<tokio::task::JoinHandle<()>>,
 }
 
@@ -32,6 +41,7 @@ impl Slot {
         (stored == key).then_some(process)
     }
     fn invalidate(&mut self) {
+        self.starting = None;
         self.generation = self.generation.wrapping_add(1);
         if let Some(job) = self.refill.take() {
             job.abort();
@@ -51,7 +61,22 @@ impl CodexStandby {
         }
     }
 
-    pub(super) fn prepare_next(
+    async fn wait_for_matching_start(&self, key: [u8; 32]) -> Option<u64> {
+        let (generation, mut finished) = {
+            let slot = self.0.lock().unwrap();
+            let start = slot.starting.as_ref()?;
+            if start.key != key || slot.idle.is_some() {
+                return None;
+            }
+            (slot.generation, start.finished.clone())
+        };
+        // Success, failure and invalidation all drop the sender. Never hold
+        // the slot mutex while the producer needs it to publish the child.
+        let _ = tokio::time::timeout(REFILL_GRACE, finished.changed()).await;
+        Some(generation)
+    }
+
+    pub(super) async fn prepare_next(
         self: &Arc<Self>,
         agent: &mut AcpAgent,
         scratch: Option<&LaunchScratch>,
@@ -59,60 +84,80 @@ impl CodexStandby {
         env: &BTreeMap<String, String>,
         suggestions: bool,
         ready: tokio::sync::oneshot::Receiver<()>,
-    ) {
-        let Some(key) = identity(agent, cwd, scratch, env) else {
-            return;
-        };
+    ) -> Option<tokio::sync::oneshot::Sender<()>> {
+        let key = identity(agent, cwd, scratch, env)?;
+        let waited = self.wait_for_matching_start(key).await;
+        if waited.is_some() && identity(agent, cwd, scratch, env) != Some(key) {
+            return None;
+        }
         let mut slot = self.0.lock().unwrap();
+        // Another caller claimed it or the pool was cleared during the wait.
+        // Leave the new generation (and its replacement job) alone.
+        if waited.is_some_and(|generation| generation != slot.generation) {
+            return None;
+        }
         agent.standby = slot.claim(key);
         let generation = slot.generation;
         let owner = Arc::downgrade(self);
         let env = env.clone();
         let cwd = cwd.to_owned();
+        let (kickoff, handshake) = tokio::sync::oneshot::channel();
         slot.refill = Some(tokio::spawn(async move {
-            if ready.await.is_err() {
+            // Overlap adapter startup with the foreground session request.
+            // A failed foreground session drops the speculative child, even
+            // if it already completed its handshake. No session is pre-opened.
+            if handshake.await.is_err() {
                 return;
             }
-            let scratch = super::scratch_dir::create();
-            let plan = super::connection::build_agent(
-                AgentType::Codex,
-                &env,
-                &cwd,
-                &Arc::new(StderrTail::new()),
-                scratch.as_ref().map(LaunchScratch::path),
-                suggestions,
-                None,
-            )
-            .await;
-            let Ok(plan) = plan else {
-                if let Some(scratch) = scratch {
-                    scratch.release();
+            let (_finished, finished) = tokio::sync::watch::channel(());
+            let admitted = async {
+                ready.await.map_err(|_| ())?;
+                let pool = owner.upgrade().ok_or(())?;
+                let mut slot = pool.0.lock().unwrap();
+                if slot.generation != generation {
+                    return Err(());
                 }
-                return;
+                slot.starting = Some(Starting { key, finished });
+                Ok(())
             };
-            if identity(&plan, &cwd, scratch.as_ref(), &env) != Some(key) {
-                if let Some(scratch) = scratch {
-                    scratch.release();
-                }
-                return;
-            }
-            let Some(mut child) = plan.prestart(scratch) else {
-                return;
-            };
-            let request = super::connection::initialize_request(
-                AgentType::Codex,
-                super::host_tools_policy::HostToolsPolicy::from_env(&env),
-            );
-            if !matches!(
+            let initialize = async {
+                let scratch = super::scratch_dir::create();
+                let plan = super::connection::build_agent(
+                    AgentType::Codex,
+                    &env,
+                    &cwd,
+                    &Arc::new(StderrTail::new()),
+                    scratch.as_ref().map(LaunchScratch::path),
+                    suggestions,
+                    None,
+                )
+                .await;
+                let Some(plan) = plan
+                    .ok()
+                    .filter(|plan| identity(plan, &cwd, scratch.as_ref(), &env) == Some(key))
+                else {
+                    if let Some(scratch) = scratch {
+                        scratch.release();
+                    }
+                    return Err(());
+                };
+                let mut child = plan.prestart(scratch).ok_or(())?;
+                let request = super::connection::initialize_request(
+                    AgentType::Codex,
+                    super::host_tools_policy::HostToolsPolicy::from_env(&env),
+                );
                 tokio::time::timeout(
                     std::time::Duration::from_secs(60),
-                    child.initialize(&request)
+                    child.initialize(&request),
                 )
-                .await,
-                Ok(Some(()))
-            ) {
+                .await
+                .map_err(|_| ())?
+                .ok_or(())?;
+                Ok::<_, ()>(child)
+            };
+            let Ok(((), child)) = tokio::try_join!(admitted, initialize) else {
                 return;
-            }
+            };
             let Some(owner) = owner.upgrade() else {
                 return;
             };
@@ -121,6 +166,7 @@ impl CodexStandby {
                 slot.idle = Some((key, child));
             }
         }));
+        Some(kickoff)
     }
 }
 

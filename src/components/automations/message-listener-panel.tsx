@@ -23,7 +23,10 @@ export function MessageListenerPanel({
   const [restarting, setRestarting] = useState(false)
   useEffect(() => {
     let cancelled = false
+    let pending = false
     const refresh = async () => {
+      if (cancelled || pending || document.hidden) return
+      pending = true
       try {
         const next = await automationListenerStatus(automation.id)
         if (!cancelled) {
@@ -32,12 +35,16 @@ export function MessageListenerPanel({
         }
       } catch (e) {
         if (!cancelled) setLoadError(e instanceof Error ? e.message : String(e))
+      } finally {
+        pending = false
       }
     }
+    document.addEventListener("visibilitychange", refresh)
     void refresh()
     const timer = setInterval(() => void refresh(), 5000)
     return () => {
       cancelled = true
+      document.removeEventListener("visibilitychange", refresh)
       clearInterval(timer)
     }
   }, [automation.id, automation.enabled, automation.updated_at])

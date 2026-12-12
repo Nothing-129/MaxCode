@@ -20,6 +20,26 @@ afterEach(() => {
 })
 
 describe("HeavyPluginsWarmup", () => {
+  it("defers hidden-window prefetch until visible and cleans up on unmount", () => {
+    vi.useFakeTimers()
+    vi.stubGlobal("requestIdleCallback", undefined)
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
+    try {
+      const first = render(<HeavyPluginsWarmup />)
+      act(() => vi.advanceTimersByTime(2000))
+      first.unmount()
+      const second = render(<HeavyPluginsWarmup />)
+      act(() => vi.advanceTimersByTime(2000))
+      expect(mocks.prefetchHeavyPlugins).not.toHaveBeenCalled()
+      hidden.mockReturnValue(false)
+      document.dispatchEvent(new Event("visibilitychange"))
+      expect(mocks.prefetchHeavyPlugins).toHaveBeenCalledTimes(1)
+      second.unmount()
+    } finally {
+      hidden.mockRestore()
+    }
+  })
+
   it("prefetches only the code engine when the browser goes idle", () => {
     let idleCb: (() => void) | null = null
     const requestIdle = vi.fn((cb: () => void) => {

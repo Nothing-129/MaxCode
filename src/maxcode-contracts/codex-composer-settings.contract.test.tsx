@@ -266,53 +266,77 @@ it("hides an advertised Ultrafast tier without changing the saved speed", () => 
   expect(onSelect).toHaveBeenCalledWith("priority")
 })
 
-it("places the ACP Ultrafast option to the right of Fast and uses its own values", () => {
+it("shares a compact, staggered double lightning icon for Ultrafast", () => {
   const onFast = vi.fn()
   const onUltrafast = vi.fn()
-  render(
-    <NextIntlClientProvider locale="en" messages={messages}>
-      <CodexComposerSettings
-        model={setting(
-          "Model",
-          [{ value: "sol", name: "Sol" }],
-          "sol",
-          vi.fn()
-        )}
-        speed={setting(
-          "Fast mode",
-          [
-            { value: "false", name: "Off" },
-            { value: "true", name: "On" },
-          ],
-          "false",
-          onFast
-        )}
-        legacyFast
-        ultrafast={setting(
-          "Ultrafast mode",
-          [
-            { value: "off", name: "Off" },
-            { value: "on", name: "On" },
-          ],
-          "on",
-          onUltrafast
-        )}
-      />
-    </NextIntlClientProvider>
-  )
 
-  fireEvent.click(screen.getByRole("button", { name: /Sol.*Ultrafast/ }))
+  function Settings() {
+    const [value, setValue] = useState("off")
+    return (
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <CodexComposerSettings
+          model={setting(
+            "Model",
+            [{ value: "sol", name: "Sol" }],
+            "sol",
+            vi.fn()
+          )}
+          speed={setting(
+            "Fast mode",
+            [
+              { value: "false", name: "Off" },
+              { value: "true", name: "On" },
+            ],
+            "false",
+            onFast
+          )}
+          legacyFast
+          ultrafast={setting(
+            "Ultrafast mode",
+            [
+              { value: "off", name: "Off" },
+              { value: "on", name: "On" },
+            ],
+            value,
+            (next) => {
+              onUltrafast(next)
+              setValue(next)
+            }
+          )}
+        />
+      </NextIntlClientProvider>
+    )
+  }
+
+  render(<Settings />)
+  const trigger = screen.getByRole("button", { name: "Sol" })
+  expect(trigger.querySelector(".lucide-zap")).toBeNull()
+  fireEvent.click(trigger)
   const panel = within(screen.getByRole("dialog"))
   const standard = panel.getByRole("button", { name: "Standard" })
   const fast = panel.getByRole("button", { name: "Fast" })
   const ultrafast = panel.getByRole("button", { name: "Ultrafast" })
   expect(fast.nextElementSibling).toBe(ultrafast)
-  expect(ultrafast).toHaveAttribute("aria-pressed", "true")
-  expect(standard).toHaveAttribute("aria-pressed", "false")
-  fireEvent.click(standard)
-  expect(onUltrafast).toHaveBeenLastCalledWith("off")
+  expect(fast.querySelectorAll(".lucide-zap")).toHaveLength(1)
+  const pickerIcon = ultrafast.querySelector("svg[data-ultrafast-icon]")
+  expect(pickerIcon).toHaveAttribute("aria-hidden", "true")
+  expect(pickerIcon?.querySelectorAll("path")).toHaveLength(2)
+  expect(ultrafast.querySelectorAll("svg")).toHaveLength(1)
   fireEvent.click(ultrafast)
   expect(onUltrafast).toHaveBeenLastCalledWith("on")
-  fireEvent.click(fast)
+  expect(ultrafast).toHaveAttribute("aria-pressed", "true")
+  expect(standard).toHaveAttribute("aria-pressed", "false")
+  fireEvent.keyDown(panel.getByRole("searchbox"), { key: "Escape" })
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(trigger).toHaveAccessibleName("Sol · Ultrafast")
+  const summaryIcon = trigger.querySelector("svg[data-ultrafast-icon]")
+  expect(summaryIcon?.isEqualNode(pickerIcon)).toBe(true)
+  fireEvent.click(trigger)
+  const reopened = within(screen.getByRole("dialog"))
+  fireEvent.click(reopened.getByRole("button", { name: "Standard" }))
+  expect(onUltrafast).toHaveBeenLastCalledWith("off")
+  expect(trigger.querySelector("svg[data-ultrafast-icon]")).toBeNull()
+  expect(trigger.querySelector(".lucide-zap")).toBeNull()
+  fireEvent.click(reopened.getByRole("button", { name: "Fast" }))
   expect(onFast).toHaveBeenCalledExactlyOnceWith("true")
 })

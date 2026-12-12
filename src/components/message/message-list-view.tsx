@@ -3,12 +3,17 @@
 import {
   ConversationMessageRail,
   buildHistoryMessageRailEntries,
+  railPreview,
+  withLiveAnswer,
   type MessageRailEntry,
 } from "./conversation-message-rail"
 import { useConversationOutline } from "@/hooks/use-conversation-outline"
 import { useMessageNavJump } from "./use-message-nav-jump"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useConversationRuntimeActions } from "@/stores/conversation-runtime-store"
+import {
+  useConversationRuntimeActions,
+  type ConversationTimelineTurn,
+} from "@/stores/conversation-runtime-store"
 import { useOverlayHostHidden } from "@/components/ui/overlay-host-hidden"
 import { useVisibleRuntimeSession } from "@/hooks/use-visible-runtime-session"
 import { useDocumentVisible } from "@/lib/document-visibility"
@@ -38,7 +43,7 @@ import {
   mergeAdjacentBackgroundTaskGroups,
   type AdaptedContentPart,
   type AdaptedMessage,
-  type MessageTurnAdapter,
+  type AdapterMessageText,
   type ToolCallState,
   type UserImageDisplay,
   type UserResourceDisplay,
@@ -1094,111 +1099,96 @@ const AutoScrollOnSend = memo(function AutoScrollOnSend({
   return null
 })
 
-export function MessageListView({
-  conversationId,
-  imageRoot,
-  agentType,
-  connStatus,
-  retrying = false,
-  awaitingUser = false,
-  isActive = true,
-  sendSignal = 0,
-  pendingSubmissions,
-  detailLoading = false,
-  detailError = null,
-  acpLoadError = null,
-  hideEmptyState = false,
-  onReload,
-  onNewSession,
-  showMessageNav = true,
-  userTurnHeader = null,
-  onEditMessage,
-  onQuoteSelection,
-  onAskSelection,
-  onSaveNoteSelection,
-}: MessageListViewProps) {
-  const t = useTranslations("Folder.chat.messageList")
-  const sharedT = useTranslations("Folder.chat.shared")
-  const modelLabel = useModelLabels(agentType)
-  const documentVisible = useDocumentVisible()
-  const hostHidden = useOverlayHostHidden()
-  const visible = isActive && !hostHidden && documentVisible
-  const { session, timelineTurns } = useVisibleRuntimeSession(
-    conversationId,
-    visible
-  )
-  const [snapOnReveal, setSnapOnReveal] = useState(false)
-  if (!visible && !snapOnReveal) setSnapOnReveal(true)
-  useEffect(() => {
-    if (!visible || !snapOnReveal) return
-    // Give the virtualized rows a frame to catch up before resuming the spring.
-    let inner = 0
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => setSnapOnReveal(false))
-    })
-    return () => {
-      cancelAnimationFrame(outer)
-      cancelAnimationFrame(inner)
+function resolveGroup(msg: AdaptedMessage): ResolvedMessageGroup {
+  return {
+    id: msg.id,
+    role: msg.role === "tool" ? "assistant" : msg.role,
+    parts: msg.content,
+    resources: msg.userResources ?? [],
+    images: msg.userImages ?? [],
+    usage: msg.usage,
+    duration_ms: msg.duration_ms,
+    model: msg.model,
+    completed_at: msg.completed_at,
+    timestamp: msg.timestamp,
+  }
+}
+
+interface ThreadProjection {
+  threadItems: ThreadRenderItem[]
+  // Omit only an isolated streaming answer; its rail preview is patched below.
+  navigationItems: ThreadRenderItem[]
+  nonStreamingAdapted: AdaptedMessage[]
+  lastAssistantRunning: boolean
+}
+
+/** One bounded projection per view. History entries are immutable and reused
+ * by the runtime prefix cache; any changed entry invalidates the shortcut. */
+export function createThreadProjector() {
+  const turnAdapter = createMessageTurnAdapter()
+  const groupCache = new WeakMap<AdaptedMessage, ResolvedMessageGroup>()
+  const mergedRunCache: MergedAssistantRunCache = new WeakMap()
+  let previous:
+    | {
+        timeline: ConversationTimelineTurn[]
+        text: AdapterMessageText
+        result: ThreadProjection
+      }
+    | undefined
+  return (
+    timelineTurns: ConversationTimelineTurn[],
+    adapterText: AdapterMessageText,
+    pendingKey: string,
+    waiting: boolean
+  ): ThreadProjection => {
+    const index = timelineTurns.length - 1
+    const live = timelineTurns[index]
+    if (
+      previous &&
+      previous.text === adapterText &&
+      previous.timeline.length === timelineTurns.length &&
+      live?.phase === "streaming" &&
+      live.turn.role === "assistant" &&
+      previous.timeline[index].turn.id === live.turn.id
+    ) {
+      let unchanged = true
+      for (let i = 0; i < index; i++) {
+        if (previous.timeline[i] !== timelineTurns[i]) {
+          unchanged = false
+          break
+        }
+      }
+      if (unchanged) {
+        const ids = live.inProgressToolCallIds
+        const group = resolveGroup(
+          turnAdapter.adaptStreaming(
+            live.turn,
+            adapterText,
+            ids?.size ? ids : undefined
+          )
+        )
+        if (group.role === "assistant" && !compactionOnlyPart(group)) {
+          const { threadItems, nonStreamingAdapted } = previous.result
+          const tail = threadItems[threadItems.length - 1]
+          if (tail.kind === "turn") {
+            const items = threadItems.slice()
+            items[items.length - 1] = {
+              ...tail,
+              key: pendingKey,
+              group,
+              sourceTurns: singletonSourceTurns(live.turn),
+            }
+            return {
+              threadItems: items,
+              navigationItems: previous.result.navigationItems,
+              nonStreamingAdapted,
+              lastAssistantRunning: true,
+            }
+          }
+        }
+      }
     }
-  }, [visible, snapOnReveal])
-  const liveMessage = session?.liveMessage ?? null
-  const submittedQueue = pendingSubmissions?.queue
-  const renderedSubmissionTurnIds = useMemo(() => {
-    if (!submittedQueue?.length) return undefined
-    return new Set(timelineTurns.map(({ turn }) => turn.id))
-  }, [submittedQueue, timelineTurns])
-  const visibleSubmissions = submittedQueue?.filter(
-    (item) => !renderedSubmissionTurnIds?.has(item.id)
-  )
-  const hasPendingSubmissions = Boolean(visibleSubmissions?.length)
-
-  // Reverse infinite scroll: older history exists above the loaded window
-  // (windowed detail with a non-zero offset). Legacy full responses never
-  // report an offset, so the loader row and near-top trigger stay off.
-  const detail = session?.detail ?? null
-  const imageFolderId = detail?.summary.folder_id
-  const storedImageRoot = useAppWorkspaceStore(
-    (s) =>
-      s.allFolders.find((folder) => folder.id === imageFolderId)?.path ?? null
-  )
-  const hasOlderTurns = isWindowedDetail(detail) && detail.turns_offset > 0
-  const loadingOlderTurns = session?.loadingOlderTurns ?? false
-  const { loadOlderTurns, loadOlderTurnsThrough } =
-    useConversationRuntimeActions()
-  const handleLoadOlder = useCallback(() => {
-    loadOlderTurns(conversationId)
-  }, [loadOlderTurns, conversationId])
-
-  const adapterText = useMemo(
-    () => ({
-      attachedResources: sharedT("attachedResources"),
-      toolCallFailed: sharedT("toolCallFailed"),
-    }),
-    [sharedT]
-  )
-
-  const sessionSyncState = session?.syncState ?? "idle"
-
-  // Per-instance turn adapter: caches per-turn `AdaptedMessage` so unchanged
-  // historical turns survive every streaming-token re-render with stable refs.
-  const [turnAdapter] = useState<MessageTurnAdapter>(() =>
-    createMessageTurnAdapter()
-  )
-
-  // Sibling cache mapping each cached `AdaptedMessage` to its derived
-  // `ResolvedMessageGroup`, so `HistoricalMessageGroup`'s `memo` can short-
-  // circuit on prop reference equality.
-  const [groupCache] = useState<WeakMap<AdaptedMessage, ResolvedMessageGroup>>(
-    () => new WeakMap()
-  )
-
-  // Reuses merged multi-sub-turn assistant items across streaming-batch
-  // re-renders — see MergedAssistantRunCacheEntry for the validity contract.
-  const [mergedRunCache] = useState<MergedAssistantRunCache>(
-    () => new WeakMap()
-  )
-
-  const threadState = useMemo(() => {
+    previous = undefined
     const allTurns = timelineTurns.map((item) => item.turn)
     const streamingIndices = new Set<number>()
     const inProgressToolCallIdsByIndex = new Map<number, Set<string>>()
@@ -1231,18 +1221,7 @@ export function MessageListView({
     const groups = allAdapted.map((msg) => {
       let group = groupCache.get(msg)
       if (!group) {
-        group = {
-          id: msg.id,
-          role: msg.role === "tool" ? "assistant" : msg.role,
-          parts: msg.content,
-          resources: msg.userResources ?? [],
-          images: msg.userImages ?? [],
-          usage: msg.usage,
-          duration_ms: msg.duration_ms,
-          model: msg.model,
-          completed_at: msg.completed_at,
-          timestamp: msg.timestamp,
-        }
+        group = resolveGroup(msg)
         groupCache.set(msg, group)
       }
       return group
@@ -1355,30 +1334,144 @@ export function MessageListView({
       lastAssistantRunning = !lastAssistantItem.isResponseComplete
     }
 
-    return {
-      threadItems: stabilizePendingReply(
-        items,
-        `pending-reply-${conversationId}:${sendSignal}`,
-        connStatus === "prompting" || sessionSyncState === "awaiting_persist"
-      ),
+    const threadItems = stabilizePendingReply(items, pendingKey, waiting)
+    const result = {
+      threadItems,
+      navigationItems: threadItems,
       nonStreamingAdapted: nonStreaming,
       // "The agent is replying right now." True for the local stream and for a
       // passive viewer reading a round the backend still flags in-flight, and
       // false the instant the reply settles — see `ReplyFoldState`.
       lastAssistantRunning,
     }
-  }, [
-    adapterText,
+    // Only an isolated assistant after a nonempty user can change without
+    // affecting earlier merging, stats or compaction placement.
+    const tail = items[items.length - 1]
+    const user = items[items.length - 2]
+    if (
+      streamingIndices.size === 1 &&
+      live?.phase === "streaming" &&
+      live.turn.role === "assistant" &&
+      timelineTurns[index - 1]?.turn.role === "user" &&
+      user?.kind === "turn" &&
+      user.group.role === "user" &&
+      !isEmptyTurnItem(user) &&
+      tail?.kind === "turn" &&
+      tail.group.role === "assistant" &&
+      tail.sourceTurns.length === 1 &&
+      tail.sourceTurns[0] === live.turn &&
+      !tail.compaction &&
+      !timelineTurns.some(
+        (item, i) => i < index && item.inProgressToolCallIds?.size
+      )
+    ) {
+      result.navigationItems = items.slice(0, -1)
+      previous = { timeline: timelineTurns, text: adapterText, result }
+    }
+    return result
+  }
+}
+
+export function MessageListView({
+  conversationId,
+  imageRoot,
+  agentType,
+  connStatus,
+  retrying = false,
+  awaitingUser = false,
+  isActive = true,
+  sendSignal = 0,
+  pendingSubmissions,
+  detailLoading = false,
+  detailError = null,
+  acpLoadError = null,
+  hideEmptyState = false,
+  onReload,
+  onNewSession,
+  showMessageNav = true,
+  userTurnHeader = null,
+  onEditMessage,
+  onQuoteSelection,
+  onAskSelection,
+  onSaveNoteSelection,
+}: MessageListViewProps) {
+  const t = useTranslations("Folder.chat.messageList")
+  const sharedT = useTranslations("Folder.chat.shared")
+  const modelLabel = useModelLabels(agentType)
+  const documentVisible = useDocumentVisible()
+  const hostHidden = useOverlayHostHidden()
+  const visible = isActive && !hostHidden && documentVisible
+  const { session, timelineTurns } = useVisibleRuntimeSession(
     conversationId,
-    sendSignal,
-    connStatus,
-    sessionSyncState,
-    timelineTurns,
-    turnAdapter,
-    groupCache,
-    mergedRunCache,
-  ])
-  const { threadItems, nonStreamingAdapted, lastAssistantRunning } = threadState
+    visible
+  )
+  const [snapOnReveal, setSnapOnReveal] = useState(false)
+  if (!visible && !snapOnReveal) setSnapOnReveal(true)
+  useEffect(() => {
+    if (!visible || !snapOnReveal) return
+    // Give the virtualized rows a frame to catch up before resuming the spring.
+    let inner = 0
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => setSnapOnReveal(false))
+    })
+    return () => {
+      cancelAnimationFrame(outer)
+      cancelAnimationFrame(inner)
+    }
+  }, [visible, snapOnReveal])
+  const liveMessage = session?.liveMessage ?? null
+  const submittedQueue = pendingSubmissions?.queue
+  const renderedSubmissionTurnIds = useMemo(() => {
+    if (!submittedQueue?.length) return undefined
+    return new Set(timelineTurns.map(({ turn }) => turn.id))
+  }, [submittedQueue, timelineTurns])
+  const visibleSubmissions = submittedQueue?.filter(
+    (item) => !renderedSubmissionTurnIds?.has(item.id)
+  )
+  const hasPendingSubmissions = Boolean(visibleSubmissions?.length)
+
+  // Reverse infinite scroll: older history exists above the loaded window
+  // (windowed detail with a non-zero offset). Legacy full responses never
+  // report an offset, so the loader row and near-top trigger stay off.
+  const detail = session?.detail ?? null
+  const imageFolderId = detail?.summary.folder_id
+  const storedImageRoot = useAppWorkspaceStore(
+    (s) =>
+      s.allFolders.find((folder) => folder.id === imageFolderId)?.path ?? null
+  )
+  const hasOlderTurns = isWindowedDetail(detail) && detail.turns_offset > 0
+  const loadingOlderTurns = session?.loadingOlderTurns ?? false
+  const { loadOlderTurns, loadOlderTurnsThrough } =
+    useConversationRuntimeActions()
+  const handleLoadOlder = useCallback(() => {
+    loadOlderTurns(conversationId)
+  }, [loadOlderTurns, conversationId])
+
+  const adapterText = useMemo(
+    () => ({
+      attachedResources: sharedT("attachedResources"),
+      toolCallFailed: sharedT("toolCallFailed"),
+    }),
+    [sharedT]
+  )
+
+  const sessionSyncState = session?.syncState ?? "idle"
+
+  const [project] = useState(createThreadProjector)
+  const pendingKey = `pending-reply-${conversationId}:${sendSignal}`
+  const waiting =
+    connStatus === "prompting" || sessionSyncState === "awaiting_persist"
+  const threadState = useMemo(
+    () => project(timelineTurns, adapterText, pendingKey, waiting),
+    [project, timelineTurns, adapterText, pendingKey, waiting]
+  )
+
+  const {
+    threadItems,
+    navigationItems,
+    nonStreamingAdapted,
+    lastAssistantRunning,
+  } = threadState
 
   // See `ReplyFoldState`. Derived during render rather than in an effect so a
   // send and the fold it causes land in the same commit — an effect would paint
@@ -1592,13 +1685,13 @@ export function MessageListView({
   const threadIndexByTurnId = useMemo(() => {
     const indices = new Map<string, number>()
     if (!showMessageNav) return indices
-    for (const [index, item] of threadItems.entries()) {
+    for (const [index, item] of navigationItems.entries()) {
       if (item.kind === "turn" && item.group.role === "user") {
         indices.set(item.group.id, index)
       }
     }
     return indices
-  }, [showMessageNav, threadItems])
+  }, [showMessageNav, navigationItems])
   const windowedDetail = isWindowedDetail(detail) ? detail : null
   // The count doubles as the server's outline capability flag. Older
   // servers keep the existing rail over the loaded window, with no fetch.
@@ -1613,18 +1706,29 @@ export function MessageListView({
       showMessageNav && threadOverflows && isActive && earlierUserCount > 0,
   })
   const earlierOutlineState = earlierOutline.state
-  const railEntries = useMemo(
+  const railBase = useMemo(
     () =>
       showMessageNav
         ? buildHistoryMessageRailEntries(
-            threadItems,
+            navigationItems,
             earlierOutlineState.status === "ready"
               ? earlierOutlineState.turns
               : null,
             earlierUserCount
           )
         : [],
-    [showMessageNav, threadItems, earlierOutlineState, earlierUserCount]
+    [showMessageNav, navigationItems, earlierOutlineState, earlierUserCount]
+  )
+  const liveTail = threadItems[threadItems.length - 1]
+  const liveAnswer =
+    showMessageNav &&
+    navigationItems !== threadItems &&
+    liveTail?.kind === "turn"
+      ? railPreview(liveTail.group.parts)
+      : ""
+  const railEntries = useMemo(
+    () => withLiveAnswer(railBase, navigationItems.length - 1, liveAnswer),
+    [railBase, navigationItems.length, liveAnswer]
   )
   const { select: selectNavEntry, revealingTurnId } = useMessageNavJump({
     conversationId,

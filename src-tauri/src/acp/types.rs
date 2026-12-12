@@ -997,13 +997,18 @@ pub enum ConfigStaleKind {
 /// `Resource` (how an `image:false` / `embedded_context:true` agent carries a
 /// pasted image — and still how a format the agent cannot decode travels) is
 /// promoted to `Image` so the viewer renders a thumbnail, not a link.
-// `Eq` because `FeedbackItem` carries these and derives it; every field is a
-// `String`, so the bound costs nothing.
+// Share large image payloads across live events, replay buffers and snapshots.
+// Serde still exposes the original plain string on the wire.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UserMessageBlock {
-    Text { text: String },
-    Image { data: String, mime_type: String },
+    Text {
+        text: String,
+    },
+    Image {
+        data: std::sync::Arc<str>,
+        mime_type: String,
+    },
 }
 
 /// Project the wire `PromptInputBlock`s the sender submitted into the lean
@@ -1022,7 +1027,7 @@ pub fn user_blocks_from_prompt(blocks: &[PromptInputBlock]) -> Vec<UserMessageBl
             PromptInputBlock::Image {
                 data, mime_type, ..
             } => UserMessageBlock::Image {
-                data: data.clone(),
+                data: data.as_str().into(),
                 mime_type: mime_type.clone(),
             },
             // An image-mime embedded resource carries a pasted image for agents
@@ -1037,7 +1042,7 @@ pub fn user_blocks_from_prompt(blocks: &[PromptInputBlock]) -> Vec<UserMessageBl
                 ..
             } => match (mime_type, blob) {
                 (Some(mt), Some(b)) if mt.starts_with("image/") => UserMessageBlock::Image {
-                    data: b.clone(),
+                    data: b.as_str().into(),
                     mime_type: mt.clone(),
                 },
                 _ => UserMessageBlock::Text {
@@ -1901,6 +1906,28 @@ mod envelope_tests {
             }
             other => panic!("expected ConversationStatusChanged, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn user_blocks_share_image_bytes_and_keep_wire_format() {
+        let blocks = user_blocks_from_prompt(&[PromptInputBlock::Image {
+            data: "QUJD".into(),
+            mime_type: "image/png".into(),
+            uri: None,
+        }]);
+        let copy = blocks.clone();
+        let (UserMessageBlock::Image { data: a, .. }, UserMessageBlock::Image { data: b, .. }) =
+            (&blocks[0], &copy[0])
+        else {
+            panic!("missing image")
+        };
+        assert!(std::sync::Arc::ptr_eq(a, b));
+        let json = serde_json::to_value(&blocks).unwrap();
+        assert_eq!(json[0]["data"], "QUJD");
+        assert_eq!(
+            serde_json::from_value::<Vec<UserMessageBlock>>(json).unwrap(),
+            blocks
+        );
     }
 
     #[test]

@@ -159,6 +159,7 @@ export class WebTransport implements Transport {
   // reconnect would still race the broadcaster's `receiver_count == 0`
   // guard. Awaiting this directly before such HTTP calls closes that gap.
   async waitForReady(): Promise<void> {
+    if (this.readyResolved) return
     let timeoutId: ReturnType<typeof setTimeout> | undefined
     const timeoutPromise = new Promise<"timeout">((resolve) => {
       timeoutId = setTimeout(() => resolve("timeout"), READY_TIMEOUT_MS)
@@ -240,11 +241,13 @@ export class WebTransport implements Transport {
     event: string,
     handler: (payload: T) => void
   ): Promise<UnsubscribeFn> {
-    if (!this.handlers.has(event)) {
-      this.handlers.set(event, new Set())
+    let handlers = this.handlers.get(event)
+    if (!handlers) {
+      handlers = new Set()
+      this.handlers.set(event, handlers)
     }
     const wrappedHandler = handler as (payload: unknown) => void
-    this.handlers.get(event)!.add(wrappedHandler)
+    handlers.add(wrappedHandler)
 
     // If WS is not connected but we now have a token, connect
     if (!this.ws && getToken()) {
@@ -263,7 +266,9 @@ export class WebTransport implements Transport {
     }
 
     return () => {
-      this.handlers.get(event)?.delete(wrappedHandler)
+      handlers.delete(wrappedHandler)
+      if (!handlers.size && this.handlers.get(event) === handlers)
+        this.handlers.delete(event)
     }
   }
 
@@ -638,7 +643,7 @@ export class WebTransport implements Transport {
   // ── Heartbeat / zombie-socket recovery ──────────────────────────────────
 
   private noteInbound() {
-    this.clearPongWait()
+    if (this.awaitingPong) this.clearPongWait()
   }
 
   private clearPongWait() {

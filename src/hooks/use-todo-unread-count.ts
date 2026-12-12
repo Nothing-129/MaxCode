@@ -3,12 +3,18 @@ import { todoUnreadCount, type TodoTeam } from "@/lib/todos"
 
 export function useTodoUnreadCount(teams: TodoTeam[]) {
   const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map())
-  const refreshRef = useRef<(scopeId?: string) => void>(() => {})
+  const refreshRef = useRef<(scopeId?: string, poll?: boolean) => void>(
+    () => {}
+  )
   const refresh = useCallback((scopeId?: string) => {
     refreshRef.current(scopeId)
   }, [])
+  const poll = useCallback(
+    (scopeId: string) => refreshRef.current(scopeId, true),
+    []
+  )
   useEffect(() => {
-    const scopeIds = ["personal", ...teams.map(({ id }) => id)]
+    const scopeIds = new Set(["personal", ...teams.map(({ id }) => id)])
     const inFlight = new Map<string, { refreshAgain: boolean }>()
     let disposed = false
 
@@ -37,11 +43,16 @@ export function useTodoUnreadCount(teams: TodoTeam[]) {
       }
     }
 
-    refreshRef.current = (scopeId) => {
+    refreshRef.current = (scopeId, poll) => {
       if (document.visibilityState === "hidden") return
-      for (const id of scopeIds) {
-        if (!scopeId || scopeId === id) void readCount(id)
+      if (!scopeId) {
+        for (const id of scopeIds) void readCount(id)
+        return
       }
+      // Polling is not evidence of a change. Only real invalidations need a
+      // trailing read when a slow team host still has a request in flight.
+      if (scopeIds.has(scopeId) && !(poll && inFlight.has(scopeId)))
+        void readCount(scopeId)
     }
     refresh()
     return () => {
@@ -54,5 +65,5 @@ export function useTodoUnreadCount(teams: TodoTeam[]) {
     (total, team) => total + (counts.get(team.id) ?? 0),
     counts.get("personal") ?? 0
   )
-  return { count, refresh }
+  return { count, refresh, poll }
 }

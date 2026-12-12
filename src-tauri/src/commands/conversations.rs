@@ -1525,7 +1525,7 @@ fn sig_from_user_message_blocks(
             crate::acp::types::UserMessageBlock::Image { data, mime_type } => {
                 UserContentSig::Image {
                     mime_type: mime_type.clone(),
-                    data: data.clone(),
+                    data: data.to_string(),
                 }
             }
         })
