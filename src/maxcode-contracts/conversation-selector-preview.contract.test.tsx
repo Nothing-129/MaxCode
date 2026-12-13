@@ -103,6 +103,9 @@ it("shows database model and effort on a cold client without a local preview", (
     "gpt-5.6",
     "medium",
   ])
+  expect(result.current?.[1].kind).toMatchObject({
+    options: [{ value: "medium", name: "Medium" }],
+  })
   // Switching to another conversation must use that row even with no catalog.
   rerender({
     ...base,

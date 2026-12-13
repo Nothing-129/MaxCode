@@ -133,3 +133,41 @@ it("pins the displayed Fast state when saving a task and keeps a saved override"
       .fast_mode
   ).toBe("false")
 })
+
+it("maps a saved Codex Fast switch to the advertised select without changing other agents", () => {
+  const snapshot = {
+    modes: null,
+    available_commands: [],
+    config_options: [
+      model,
+      {
+        id: "fast_mode",
+        name: "Fast",
+        kind: {
+          type: "select" as const,
+          current_value: "off",
+          groups: [],
+          options: [
+            { value: "off", name: "Off" },
+            { value: "on", name: "On" },
+          ],
+        },
+      },
+    ],
+  }
+  const saved = { "fast-mode": "true", extra: "keep" }
+  expect(
+    effectiveSelections(snapshot, null, saved, "codex").config_values
+  ).toEqual({
+    model: "p/new",
+    fast_mode: "on",
+    extra: "keep",
+  })
+  expect(
+    effectiveSelections(snapshot, null, saved, "pi").config_values
+  ).toEqual({
+    model: "p/new",
+    fast_mode: "off",
+    ...saved,
+  })
+})

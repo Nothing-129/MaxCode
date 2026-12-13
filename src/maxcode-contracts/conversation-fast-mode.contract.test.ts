@@ -1,3 +1,4 @@
+import { isReasoningConfigOption } from "@/lib/composer-config-visibility"
 import { beforeEach, expect, it } from "vitest"
 import { renderHook } from "@testing-library/react"
 import { isFastModeEnabled } from "@/components/chat/model-fast-mode"
@@ -142,4 +143,61 @@ it("keeps only the latest enabled Codex speed and does not replay it into other 
   expect(getSavedPrefsForConnect("codex").configValues).toEqual({
     "fast-mode": "true",
   })
+})
+
+it("keeps a saved Fast toggle out of the reasoning slot before the catalog arrives", () => {
+  const preview = persistedSelectorPreview(
+    { "fast-mode": "true", model: "gpt-6.2-sol", reasoning_effort: "ultra" },
+    null,
+    null,
+    "codex"
+  )
+  expect(preview?.find(isReasoningConfigOption)?.id).toBe("reasoning_effort")
+  expect(preview?.[0].kind).toEqual({ type: "boolean", current_value: true })
+})
+
+it.each(["fast-mode", "fast_mode", "ultrafast-mode"])(
+  "reads an older %s on value with a boolean catalog",
+  (id) => {
+    const preview = persistedSelectorPreview(
+      { [id]: "on" },
+      [{ id, name: id, kind: { type: "boolean", current_value: false } }],
+      null,
+      "codex"
+    )
+    expect(isFastModeEnabled(preview?.[0])).toBe(true)
+  }
+)
+
+it("does not keep a cached Ultrafast selection after choosing Fast in a draft", () => {
+  const options: SessionConfigOptionInfo[] = [
+    {
+      id: "fast-mode",
+      name: "Fast",
+      kind: { type: "boolean", current_value: false },
+    },
+    {
+      id: "ultrafast-mode",
+      name: "Ultrafast",
+      kind: { type: "boolean", current_value: true },
+    },
+  ]
+  saveConfigPreference("codex", "fast_mode", "on")
+  const current = () =>
+    applySavedConfigPreferences("codex", options)?.map(
+      (o) => o.kind.current_value
+    )
+  expect(current()).toEqual([true, false])
+  saveConfigPreference("codex", "fast-mode", "false")
+  expect(current()).toEqual([false, false])
+  saveConfigPreference("codex", "ultrafast-mode", "true")
+  expect(current()).toEqual([false, true])
+  expect(options[1].kind.current_value).toBe(true)
+})
+
+it("uses the last Fast edit when its id changes between catalogs", () => {
+  saveConfigPreference("codex", "fast-mode", "true")
+  saveConfigPreference("codex", "fast_mode", "off")
+  const prefs = getSavedPrefsForConnect("codex").configValues
+  expect(prefs?.["fast-mode"] ?? prefs?.fast_mode).toBe("off")
 })

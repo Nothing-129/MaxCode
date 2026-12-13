@@ -31,6 +31,7 @@ const transport = vi.hoisted(() => ({
     }
   >(() => ({ detach: vi.fn() })),
   connect: vi.fn(),
+  setOption: vi.fn(),
   prompt: vi.fn(),
   status: vi.fn(),
   list: vi.fn(),
@@ -70,6 +71,7 @@ vi.mock("@/lib/api", () => ({
   acpListEnabledAgents: transport.list,
   acpFindConnectionForConversation: async () => null,
   acpConnect: transport.connect,
+  acpSetConfigOption: transport.setOption,
   acpPrompt: transport.prompt,
   acpDisconnect: async () => {},
 }))
@@ -79,6 +81,7 @@ afterEach(() => {
   localStorage.removeItem("maxcode:enabled-acp-agents:v1")
   resetAcpAgentsStore()
   localStorage.removeItem("maxcode:selectors-cache:v1")
+  localStorage.removeItem("maxcode:selector-prefs")
   resetSelectorsCache()
   vi.clearAllMocks()
 })
@@ -357,3 +360,111 @@ it("starts only the confirmed draft while the registry is pending, then reuses t
   expect(transport.connect).toHaveBeenCalledTimes(2)
   expect(transport.status).toHaveBeenCalledTimes(2)
 })
+
+it.each([
+  ["fast-mode", false, true],
+  ["ultrafast-mode", false, true],
+  ["model", "gpt-6.2-sol", "gpt-6.2-astra"],
+  ["reasoning_effort", "high", "ultra"],
+  ["mode", "read-only", "workspace-write"],
+  ["collaboration_mode", "default", "plan"],
+] as const)(
+  "refreshes a live Codex picker when only %s changes",
+  async (id, initial, changed) => {
+    transport.status.mockResolvedValue(installed)
+    transport.connect.mockResolvedValueOnce("speed-connection")
+    const { result } = renderHook(
+      () => ({ actions: useAcpActions(), draft: useConnection("speed") }),
+      { wrapper: Wrapper }
+    )
+    await act(async () => {
+      await result.current.actions.connect("speed", "codex", "/workspace")
+    })
+    const handlers = transport.attach.mock.calls[0][2]
+    for (const [index, value] of [initial, changed, initial].entries()) {
+      // The final reset comes from the server without a local edit.
+      if (index === 1) {
+        await act(async () => {
+          await result.current.draft.setConfigOption(id, String(value))
+        })
+        expect(transport.setOption).toHaveBeenLastCalledWith(
+          "speed-connection",
+          id,
+          String(value)
+        )
+      }
+      act(() =>
+        handlers.onEvent({
+          type: "session_config_options",
+          connection_id: "speed-connection",
+          seq: index + 1,
+          config_options: [
+            {
+              id,
+              name: id,
+              kind:
+                typeof value === "boolean"
+                  ? { type: "boolean", current_value: value }
+                  : {
+                      type: "select",
+                      current_value: value,
+                      groups: [],
+                      options: [initial, changed].map((v) => ({
+                        value: String(v),
+                        name: String(v),
+                      })),
+                    },
+            },
+          ],
+        })
+      )
+      expect(result.current.draft.configOptions?.[0].kind.current_value).toBe(
+        value
+      )
+    }
+  }
+)
+
+it.each([
+  { options: [], groups: null },
+  { options: [{ value: "x" }], groups: [] },
+  {
+    options: [],
+    groups: [{ group: "provider", name: "Provider", options: null }],
+  },
+])(
+  "ignores an incomplete cached selector before rendering a draft: %j",
+  (fields) => {
+    localStorage.setItem(
+      "maxcode:selectors-cache:v1",
+      JSON.stringify({
+        codex: {
+          configOptions: [
+            {
+              id: "model",
+              name: "Model",
+              kind: { type: "select", current_value: "x", ...fields },
+            },
+          ],
+        },
+        pi: {
+          configOptions: [
+            {
+              id: "model",
+              name: "Model",
+              kind: {
+                type: "select",
+                current_value: "x",
+                options: [],
+                groups: [],
+              },
+            },
+          ],
+        },
+      })
+    )
+    resetSelectorsCache()
+    expect(getCachedSelectors("codex")).toBeNull()
+    expect(getCachedSelectors("pi")?.configOptions?.[0].id).toBe("model")
+  }
+)

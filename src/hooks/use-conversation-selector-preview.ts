@@ -10,6 +10,7 @@ import {
   getCachedSelectors,
   isCachedSelectors,
 } from "@/lib/selectors-cache-storage"
+import { isCodexSpeedOption, speedEnabled } from "@/lib/codex-speed"
 import { applySavedConfigPreferences } from "@/lib/selector-prefs-storage"
 
 const STORAGE_KEY = "maxcode:conversation-selector-previews:v2"
@@ -95,7 +96,8 @@ function writePreview(key: string, options: SessionConfigOptionInfo[]): void {
 export function persistedSelectorPreview(
   values: Record<string, string> | null | undefined,
   catalog: SessionConfigOptionInfo[] | null,
-  modes: SessionModeStateInfo | null = null
+  modes: SessionModeStateInfo | null = null,
+  agentType?: string
 ): SessionConfigOptionInfo[] | null {
   if (!values || Object.keys(values).length === 0) return null
   return Object.entries(values)
@@ -108,16 +110,31 @@ export function persistedSelectorPreview(
     .map(([id, value]) => {
       const option = catalog?.find((item) => item.id === id)
       const kind = option?.kind
+      if (agentType === "codex" && isCodexSpeedOption(id)) {
+        return {
+          id,
+          name: option?.name ?? id,
+          category: "other",
+          kind: {
+            type: "boolean" as const,
+            current_value: speedEnabled(value),
+          },
+        }
+      }
+      const fallbackLabel =
+        agentType === "codex" && id === "reasoning_effort"
+          ? value.charAt(0).toUpperCase() + value.slice(1)
+          : value
       const label =
         kind?.type === "select"
           ? ([
               ...kind.options,
               ...(kind.groups ?? []).flatMap((group) => group.options),
-            ].find((item) => item.value === value)?.name ?? value)
+            ].find((item) => item.value === value)?.name ?? fallbackLabel)
           : id === "mode"
             ? (modes?.available_modes.find((mode) => mode.id === value)?.name ??
               value)
-            : value
+            : fallbackLabel
       return {
         id,
         name: option?.name ?? id,
@@ -183,7 +200,8 @@ export function useConversationSelectorPreview({
   const persisted = persistedSelectorPreview(
     persistedValues,
     catalog?.configOptions ?? null,
-    catalog?.modes ?? null
+    catalog?.modes ?? null,
+    agentType
   )
   if (!preview?.length) return persisted
   // The cached preview may predate a permission change made on another

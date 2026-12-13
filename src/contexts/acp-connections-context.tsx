@@ -1544,9 +1544,9 @@ function sameConfigOptions(
     const leftKind = left.kind
     const rightKind = right.kind
     if (leftKind.type !== rightKind.type) return false
+    if (leftKind.current_value !== rightKind.current_value) return false
 
-    if (leftKind.type === "select") {
-      if (leftKind.current_value !== rightKind.current_value) return false
+    if (leftKind.type === "select" && rightKind.type === "select") {
       if (leftKind.options.length !== rightKind.options.length) return false
       if (leftKind.groups.length !== rightKind.groups.length) return false
 
@@ -5504,16 +5504,26 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
           break
         }
         case "session_notice": {
-          // ACP Session Notice — a live advisory, not a record. The toast is
-          // the primary surface (it is what "fire-and-forget" wants, and it is
-          // what replaces the `**bold label:**` transcript line these used to
-          // be folded into); the reducer additionally mirrors `warning`/`error`
-          // into the failure table so the banner keeps the role the AIR
-          // advisory lane filled before notices outranked it.
-          //
-          // The text is adapter-authored English and is shown verbatim, the
-          // same way `SessionFailureRecord.title` already is — localizing it
-          // is not possible without re-authoring every adapter's vocabulary.
+          const { connections, activeKey } = storeRef.current
+          // Codex sends successful automatic reviews through its warning channel.
+          // Keep denials, errors and unrecognized review outcomes visible.
+          if (
+            connections.get(contextKey)?.agentType === "codex" &&
+            (e.notice.severity === "warning" || e.notice.severity === "info") &&
+            /^Automatic approval review approved(?:$|:| \(risk:)/.test(
+              e.notice.title
+            )
+          ) {
+            break
+          }
+
+          // Each surface keeps its own banner. Only the focused one may toast.
+          dispatch({
+            type: "SESSION_NOTICE",
+            contextKey,
+            notice: e.notice,
+          })
+          if (activeKey !== contextKey) break
           const body = e.notice.description
             ? `${e.notice.title} — ${e.notice.description}`
             : e.notice.title
@@ -5527,11 +5537,6 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
             // `info` is the level that degrades most gracefully.
             toast.info(body)
           }
-          dispatch({
-            type: "SESSION_NOTICE",
-            contextKey,
-            notice: e.notice,
-          })
           break
         }
         case "plugin_load_failures": {

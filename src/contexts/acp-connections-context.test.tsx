@@ -3985,6 +3985,7 @@ describe("AcpConnectionsProvider Grok cross-agent-type model switch", () => {
     // or the upgrade is a net loss. Text is adapter-authored and shown
     // verbatim — unlike the localized `configOptionAdjusted` above.
     const handlers = await connectGrokOwner()
+    act(() => h.actions!.setActiveKey(TAB))
     h.toastWarning.mockClear()
     h.toastError.mockClear()
     h.toastInfo.mockClear()

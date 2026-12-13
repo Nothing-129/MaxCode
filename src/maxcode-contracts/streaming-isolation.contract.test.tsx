@@ -1,3 +1,4 @@
+import { toast } from "sonner"
 import { useEffect } from "react"
 import { act, cleanup, render } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -127,6 +128,36 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.useRealTimers()
+})
+
+it("silences successful Codex reviews and keeps other notices in their own session", async () => {
+  await connect("front", "codex")
+  await connect("back", "codex")
+  h.actions!.setActiveKey("front")
+  const warning = vi.spyOn(toast, "warning").mockReturnValue("warning")
+  const error = vi.spyOn(toast, "error").mockReturnValue("error")
+  const approved =
+    "Automatic approval review approved (risk: low, authorization: high): 只读检查"
+  const denied = "Automatic approval review denied (risk: high): blocked"
+  function notice(key: string, title: string, severity = "warning") {
+    emit(key, { type: "session_notice", notice: { title, severity } })
+  }
+  notice("front", approved)
+  notice("front", approved)
+  notice("back", approved)
+  expect(h.store!.getConnection("front")?.sessionFailures).toHaveLength(0)
+  expect(h.store!.getConnection("back")?.sessionFailures).toHaveLength(0)
+  notice("back", denied)
+  notice("back", "Provider unavailable", "error")
+  expect(warning).not.toHaveBeenCalled()
+  expect(error).not.toHaveBeenCalled()
+  expect(h.store!.getConnection("back")?.sessionFailures).toHaveLength(2)
+
+  h.actions!.setActiveKey("back")
+  notice("back", denied)
+  notice("back", "Provider unavailable", "error")
+  expect(warning).toHaveBeenCalledWith(denied)
+  expect(error).toHaveBeenCalledWith("Provider unavailable")
 })
 
 const longReply = "a".repeat(100_000)

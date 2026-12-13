@@ -1,5 +1,6 @@
 "use client"
 
+import { speedEnabled } from "@/lib/codex-speed"
 import { Switch } from "@/components/ui/switch"
 import type { SessionConfigOptionInfo } from "@/lib/types"
 
@@ -8,7 +9,7 @@ export function isFastModeEnabled(
   override?: string
 ) {
   const current = override ?? option?.kind.current_value
-  return current === true || current === "on" || current === "true"
+  return speedEnabled(current)
 }
 
 export function ModelFastMode({

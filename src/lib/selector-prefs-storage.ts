@@ -18,6 +18,13 @@
  */
 
 import type { SessionConfigOptionInfo, SessionModeStateInfo } from "@/lib/types"
+import {
+  CODEX_FAST_OPTIONS,
+  CODEX_ULTRAFAST_OPTION,
+  isCodexSpeedOption,
+  speedEnabled,
+  codexSpeedOverride,
+} from "@/lib/codex-speed"
 import { getCachedSelectors } from "@/lib/selectors-cache-storage"
 import {
   isPermissionConfigCategory,
@@ -25,8 +32,6 @@ import {
 } from "@/lib/permission-config"
 
 const STORAGE_KEY = "maxcode:selector-prefs"
-const CODEX_FAST_OPTIONS = ["fast-mode", "fast_mode"]
-const CODEX_ULTRAFAST_OPTION = "ultrafast-mode"
 
 interface SelectorPrefs {
   modeId?: string
@@ -221,7 +226,17 @@ export function saveConfigPreference(
 ) {
   updatePrefs(agentType, (prefs) => {
     const configValues = { ...prefs.configValues, [configId]: valueId }
-    if (agentType === "codex" && (valueId === "true" || valueId === "on")) {
+    if (agentType === "codex" && CODEX_FAST_OPTIONS.includes(configId)) {
+      // Never send a stale fast-mode value ahead of a newer fast_mode edit.
+      for (const id of CODEX_FAST_OPTIONS) {
+        if (
+          id !== configId &&
+          speedEnabled(configValues[id]) !== speedEnabled(valueId)
+        )
+          delete configValues[id]
+      }
+    }
+    if (agentType === "codex" && speedEnabled(valueId)) {
       if (configId === CODEX_ULTRAFAST_OPTION) {
         for (const id of CODEX_FAST_OPTIONS) delete configValues[id]
       } else if (CODEX_FAST_OPTIONS.includes(configId)) {
@@ -264,26 +279,17 @@ export function applySavedConfigPreferences(
   if (!options) return null
   const { configValues } = getSavedPrefsForConnect(agentType)
   if (!configValues) return options
+  const hasSpeed =
+    agentType === "codex" && Object.keys(configValues).some(isCodexSpeedOption)
   let changed = false
   const next = options.map((option) => {
-    let saved = configValues[option.id]
+    // A saved speed replaces both cached switches. An absent companion
+    // must not turn Fast back into Ultrafast (or vice versa).
+    const saved =
+      hasSpeed && isCodexSpeedOption(option.id)
+        ? codexSpeedOverride(option, configValues, "false")
+        : configValues[option.id]
     if (saved == null) return option
-    // Older Codex adapters advertise Fast as on/off; newer ones may expose a
-    // boolean. Preserve the same choice when the cached option changes shape.
-    if (
-      agentType === "codex" &&
-      [...CODEX_FAST_OPTIONS, CODEX_ULTRAFAST_OPTION].includes(option.id)
-    ) {
-      if (option.kind.type === "boolean") {
-        if (saved === "on") saved = "true"
-        if (saved === "off") saved = "false"
-      } else if (option.kind.type === "select") {
-        const alternate =
-          saved === "true" ? "on" : saved === "false" ? "off" : null
-        if (alternate && selectHasValue(option.kind, alternate))
-          saved = alternate
-      }
-    }
     if (option.kind.type === "select") {
       if (
         option.kind.current_value === saved ||

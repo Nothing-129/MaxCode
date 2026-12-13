@@ -38,17 +38,31 @@ function isModeState(value: unknown): value is SessionModeStateInfo {
 }
 
 function isSelectOption(value: unknown): boolean {
-  return isRecord(value) && typeof value.value === "string"
+  return (
+    isRecord(value) &&
+    typeof value.value === "string" &&
+    typeof value.name === "string"
+  )
 }
 
 function isConfigOption(value: unknown): value is SessionConfigOptionInfo {
   if (!isRecord(value) || typeof value.id !== "string") return false
+  if (typeof value.name !== "string") return false
   if (!isRecord(value.kind) || typeof value.kind.type !== "string") return false
   if (value.kind.type === "select") {
     return (
       typeof value.kind.current_value === "string" &&
       Array.isArray(value.kind.options) &&
-      value.kind.options.every(isSelectOption)
+      value.kind.options.every(isSelectOption) &&
+      Array.isArray(value.kind.groups) &&
+      value.kind.groups.every(
+        (group) =>
+          isRecord(group) &&
+          typeof group.group === "string" &&
+          typeof group.name === "string" &&
+          Array.isArray(group.options) &&
+          group.options.every(isSelectOption)
+      )
     )
   }
   if (value.kind.type === "boolean") {

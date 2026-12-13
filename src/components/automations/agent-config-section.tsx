@@ -23,6 +23,7 @@ import {
   isPermissionConfigCategory,
   isPermissionConfigId,
 } from "@/lib/permission-config"
+import { CODEX_FAST_OPTIONS, codexSpeedOverride } from "@/lib/codex-speed"
 import { cn } from "@/lib/utils"
 import type {
   AgentOptionsSnapshot,
@@ -77,6 +78,23 @@ function modelFastOption(snapshot: AgentOptionsSnapshot) {
   })
 }
 
+// The displayed override and the saved value must use the same option id
+// and encoding even when an older task predates a Codex catalog change.
+function resolveFastValues(
+  agentType: AgentType | null | undefined,
+  fast: SessionConfigOptionInfo | undefined,
+  values: Record<string, string>
+) {
+  if (agentType !== "codex" || !fast) return values
+  const override = codexSpeedOverride(fast, values)
+  if (override == null) return values
+  const resolved = { ...values, [fast.id]: override }
+  for (const id of CODEX_FAST_OPTIONS) {
+    if (id !== fast.id) delete resolved[id]
+  }
+  return resolved
+}
+
 /**
  * The composer's model / mode / permission config surface. The probe is owned
  * by the parent (`useAgentOptions`) and passed in, so the editor runs a single
@@ -88,7 +106,7 @@ export function AgentConfigSection({
   error,
   onReload,
   modeId,
-  configValues,
+  configValues: savedValues,
   onModeChange,
   onConfigChange,
   layout = "stacked",
@@ -162,6 +180,7 @@ export function AgentConfigSection({
   // hide the standalone mode row (some agents surface mode as a config option).
   const showMode = hasModes && !hasOptions
   const fastOption = inline ? modelFastOption(snapshot) : undefined
+  const configValues = resolveFastValues(agentType, fastOption, savedValues)
   const fastEnabled =
     fastOption && isFastModeEnabled(fastOption, configValues[fastOption.id])
   const selectOptions = snapshot.config_options.filter(
@@ -306,13 +325,15 @@ export function AgentConfigSection({
 export function effectiveSelections(
   snapshot: AgentOptionsSnapshot | null,
   modeId: string | null,
-  configValues: Record<string, string>
+  savedValues: Record<string, string>,
+  agentType?: AgentType | null
 ): { mode_id: string | null; config_values: Record<string, string> } {
   // No probe landed → nothing concrete was ever shown; persist the raw overrides.
-  if (!snapshot) return { mode_id: modeId, config_values: configValues }
+  if (!snapshot) return { mode_id: modeId, config_values: savedValues }
 
   const config: Record<string, string> = {}
   const fast = modelFastOption(snapshot)
+  const configValues = resolveFastValues(agentType, fast, savedValues)
   if (fast?.kind.type === "boolean")
     config[fast.id] = configValues[fast.id] ?? String(fast.kind.current_value)
   for (const option of snapshot.config_options) {

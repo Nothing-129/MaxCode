@@ -137,6 +137,45 @@ describe("Chat automation editor", () => {
       ] as ReturnType<typeof useAppWorkspaceStore.getState>["folders"],
     })
   })
+  it.each(["fast-mode", "fast_mode"])(
+    "shows saved %s on as Fast when the probe now returns a boolean",
+    async (id) => {
+      getSnapshot.mockReturnValue({
+        modes: null,
+        available_commands: [],
+        config_options: [
+          configOption("model", "Model", [
+            { value: "gpt-6.2-sol", name: "GPT-6.2-Sol" },
+          ]),
+          {
+            id: "fast-mode",
+            name: "Fast",
+            kind: { type: "boolean", current_value: false },
+          },
+        ],
+      })
+      const submit = mount({
+        ...draft,
+        config: { ...draft.config, config_values: { [id]: "on" } },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "6.2 Sol · Fast" }))
+      expect(screen.getByRole("button", { name: "Fast" })).toHaveAttribute(
+        "aria-pressed",
+        "true"
+      )
+      fireEvent.click(screen.getByRole("button", { name: en.Automations.save }))
+      await waitFor(() =>
+        expect(submit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            config: expect.objectContaining({
+              config_values: { model: "gpt-6.2-sol", "fast-mode": "true" },
+            }),
+          })
+        )
+      )
+    }
+  )
+
   it("uses the Codex chat picker and saves changes with the automation", async () => {
     const snapshot: AgentOptionsSnapshot = {
       modes: null,
