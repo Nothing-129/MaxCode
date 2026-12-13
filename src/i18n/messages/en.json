@@ -3435,7 +3435,6 @@
         "cancel": "Cancel",
         "send": "Send",
         "queueMessage": "Queue message",
-        "codexSteerPlaceholder": "Send to steer Codex, or use the send menu to queue",
         "steerIntoTurn": "Insert into current turn",
         "steerAsNote": "Send note for next check",
         "steerQueuedInstead": "Queued instead — it will be sent with the next turn.",

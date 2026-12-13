@@ -84,6 +84,40 @@ function ConversationSettings() {
   )
 }
 
+it("lets desktop and mobile reasoning rows grow while bounding the model list and popup", () => {
+  const levels = ["None", "Minimal", "Low", "Medium", "High", "Xhigh", "Max"]
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <CodexComposerSettings
+        model={setting(
+          "Model",
+          [{ value: "sol", name: "Sol" }],
+          "sol",
+          vi.fn()
+        )}
+        reasoning={setting(
+          "Reasoning",
+          levels.map((name) => ({ value: name.toLowerCase(), name })),
+          "max",
+          vi.fn()
+        )}
+      />
+    </NextIntlClientProvider>
+  )
+  fireEvent.click(screen.getByRole("button", { name: "Sol · Max" }))
+  const panel = screen.getByRole("dialog")
+  expect(panel).toHaveClass(
+    "max-h-(--radix-popover-content-available-height)",
+    "overflow-y-auto"
+  )
+  expect(panel).not.toHaveClass("md:pb-0")
+  const last = within(panel).getByRole("button", { name: "Max" })
+  expect(last.parentElement?.className).not.toMatch(/max-h-|overflow-y-/)
+  expect(
+    within(panel).getByRole("searchbox").closest("label")?.nextElementSibling
+  ).toHaveClass("max-h-65")
+})
+
 it("shows searchable models and keeps the composer summary in sync while keeping permissions inside the picker", () => {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
@@ -108,7 +142,8 @@ it("shows searchable models and keeps the composer summary in sync while keeping
   const speedControl = within(panel).getByRole("group", { name: "Speed" })
   expect(speedControl).not.toHaveClass("border")
   const speedFooter = speedControl.parentElement
-  expect(speedFooter).toHaveClass("mt-1.5", "pt-2")
+  expect(speedFooter).toHaveClass("mt-1.5", "pt-2", "md:py-2")
+  expect(panel).toHaveClass("md:pb-0")
   expect(panel).toHaveClass("p-3", "sm:p-4", "w-[min(30rem,calc(100vw-1rem))]")
   fireEvent.click(within(panel).getByRole("button", { name: "Older model 5" }))
   expect(trigger).toHaveTextContent("Older model 5")
@@ -121,7 +156,9 @@ it("shows searchable models and keeps the composer summary in sync while keeping
     name: "Reasoning",
   }).firstElementChild
   expect(reasoningHeading).toHaveTextContent(/^Older model 5$/)
+  expect(panel).toHaveClass("md:pt-2")
   for (const heading of [searchHeading, reasoningHeading]) {
+    expect(heading).toHaveClass("md:h-10", "md:pb-2")
     expect(heading).toHaveClass("h-9", "border-b", "border-border")
   }
   expect(searchHeading).not.toHaveClass("focus-within:border-ring")
@@ -145,6 +182,7 @@ it("shows searchable models and keeps the composer summary in sync while keeping
     within(panel).getByRole("button", { name: "Standard" })
   ).toHaveAttribute("aria-pressed", "true")
   const fast = within(panel).getByRole("button", { name: "Fast" })
+  expect(fast).toHaveClass("md:py-2")
   expect(fast.querySelector(".lucide-zap")).toHaveAttribute("fill", "none")
   expect(fast.querySelector(".lucide-zap")).toHaveAttribute(
     "stroke-width",

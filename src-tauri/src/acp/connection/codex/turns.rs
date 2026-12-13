@@ -54,7 +54,7 @@ impl Driver {
                         return Ok(());
                     }
                 }
-                self.begin(None, TurnCompletionOrigin::Prompt).await;
+                self.begin(None, TurnCompletionOrigin::Prompt).await?;
                 if let Some((message_id, blocks)) = user_message {
                     self.session
                         .emit(AcpEvent::UserMessage { message_id, blocks })
@@ -136,7 +136,12 @@ impl Driver {
         Ok(())
     }
 
-    pub(super) async fn begin(&mut self, id: Option<String>, origin: TurnCompletionOrigin) {
+    async fn begin(
+        &mut self,
+        id: Option<String>,
+        origin: TurnCompletionOrigin,
+    ) -> Result<(), AcpError> {
+        self.cancel_suggestion().await?;
         let path = self.session.state.read().await.codex_retry_log_path.clone();
         let start = now_epoch_ms();
         self.active = Some(ActiveTurn {
@@ -153,6 +158,7 @@ impl Driver {
         });
         self.events.reset_turn();
         self.session.status(ConnectionStatus::Prompting).await;
+        Ok(())
     }
 
     pub(super) async fn finish(&mut self, reason: &str) {
@@ -399,7 +405,7 @@ impl Driver {
                 .begin_agent_initiated_turn();
             if claimed {
                 self.begin(Some(id.to_owned()), TurnCompletionOrigin::AgentInitiated)
-                    .await;
+                    .await?;
             }
         }
         Ok(())
@@ -453,6 +459,7 @@ impl Driver {
         if self.active.is_some() {
             return Err(AcpError::TurnInProgress);
         }
+        self.cancel_suggestion().await?;
         let mut params = self.open.clone();
         params["threadId"] = json!(self.sid);
         params["modelProvider"] = json!(self.provider);

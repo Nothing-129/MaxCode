@@ -3435,7 +3435,6 @@
         "cancel": "取消",
         "send": "发送",
         "queueMessage": "加入队列",
-        "codexSteerPlaceholder": "发送即可插话，也可从发送菜单选择排队",
         "steerIntoTurn": "插入当前回合",
         "steerAsNote": "发送留言，供下次检查时读取",
         "steerQueuedInstead": "已转入队列——将随下一回合发送。",

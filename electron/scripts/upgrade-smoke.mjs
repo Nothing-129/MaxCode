@@ -522,13 +522,15 @@ if (process.argv[2] !== "--worker") {
         }
         assert.equal(snapshot?.externalId ?? snapshot?.external_id, codexId)
         if (cli) {
-          await cli.continueThread((text) =>
-            request(backend, "acp_prompt", {
-              connectionId,
-              folderId: folder.id,
-              conversationId,
-              blocks: [{ type: "text", text }],
-            })
+          await cli.continueThread(
+            (text) =>
+              request(backend, "acp_prompt", {
+                connectionId,
+                folderId: folder.id,
+                conversationId,
+                blocks: [{ type: "text", text }],
+              }),
+            () => request(backend, "acp_get_session_snapshot", { connectionId })
           )
           checkNativeHistory()
         } else {

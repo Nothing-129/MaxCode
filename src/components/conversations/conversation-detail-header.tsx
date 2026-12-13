@@ -307,12 +307,17 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
     />
   )
 
+  const titleDivider =
+    "relative items-center before:absolute before:-start-2.5 before:h-3.5 before:w-px before:bg-foreground/15"
   const agentIcon = agent && (
     <span
       role="img"
       aria-label={agentName}
       title={agentName}
-      className={cn("hidden shrink-0 md:inline-flex", !projectName && "me-1")}
+      className={cn(
+        "hidden shrink-0 md:inline-flex",
+        !projectName && titleDivider
+      )}
     >
       <AgentIcon agentType={agent} className="size-3.5 opacity-60" />
     </span>
@@ -329,7 +334,6 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
         {conversationMenuItems}
       </MobileHeaderActionsSlot>
       <div className="absolute inset-x-0 inset-y-0 flex min-w-0 flex-col items-center justify-center md:@container md:static md:flex-1 md:flex-row md:justify-start md:gap-1 md:self-stretch">
-        {!projectName && agentIcon}
         <div className="flex min-w-0 max-w-full items-center md:gap-5">
           <span
             data-conversation-title=""
@@ -369,10 +373,13 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
               />
             </ConversationTitleTransition>
           </span>
-          {projectName && (
+          {projectName ? (
             <button
               type="button"
-              className="relative hidden h-7 max-w-[min(32cqi,16rem)] shrink-0 cursor-pointer items-center gap-1 rounded-sm text-[0.8125rem] leading-4 text-muted-foreground transition-colors before:absolute before:-start-2.5 before:h-3.5 before:w-px before:bg-foreground/15 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:inline-flex [&>svg]:size-3.5"
+              className={cn(
+                titleDivider,
+                "hidden h-7 max-w-[min(32cqi,16rem)] shrink-0 cursor-pointer gap-1 rounded-sm text-[0.8125rem] leading-4 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring md:inline-flex [&>svg]:size-3.5"
+              )}
               style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
               aria-label={`${projectName} · ${t("newConversation")}`}
               title={`${projectName} · ${t("newConversation")}`}
@@ -388,6 +395,8 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
               )}
               <span className="truncate">{projectName}</span>
             </button>
+          ) : (
+            agentIcon
           )}
         </div>
         <DropdownMenu>

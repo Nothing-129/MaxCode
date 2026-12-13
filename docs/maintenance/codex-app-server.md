@@ -26,6 +26,14 @@ MaxCode 通过标准输入输出直连官方 [Codex App Server 协议](https://d
 4. 用户消息走 `turn/start`，追加指令走带 `expectedTurnId` 的 `turn/steer`，取消走 `turn/interrupt`。请求是否送达无法确认时保留错误，避免自动重发。后台命令由 `thread/backgroundTerminals/list` 确认，再以原生进程标识停止。
 5. [协议驱动](../../src-tauri/src/acp/connection/codex/mod.rs) 把事件留在现有会话通道中。[配置](../../src-tauri/src/acp/connection/codex/settings.rs) 以 CLI 返回的模型能力和生效权限为准。[审批](../../src-tauri/src/acp/connection/codex/requests.rs) 沿用 MaxCode 的用户确认、提问和计划审核队列。
 
+## 下一句建议
+
+Codex 正常回复后，MaxCode 可以在空输入框显示一行灰字。按 Tab 或点箭头会把它填进输入框，用户仍可编辑和决定是否发送。没有合适的建议时不显示。自动化任务、聊天渠道、取消或失败的回复都跳过预测。环境变量 `CODEX_ACP_PROMPT_SUGGESTIONS=false` 可关闭这项功能。
+
+[建议生成逻辑](../../src-tauri/src/acp/connection/codex/suggestions.rs) 优先请求 `thread/prediction/request`。实测 CLI 0.177.1 在协议中列出了这个方法，但调用会返回 `-32601`。只有收到这个错误才改用 [`thread/sample`](https://github.com/openai/codex/pull/55339)，同一连接会记住结果。该方法沿用会话的提供商和模型，额外消耗一次模型请求。它只读取已完成的对话，不启动新一轮、不执行工具，也不会把预测写入对话历史。
+
+用户发出新消息、分叉会话或断开连接时，驱动会取消等待中的采样。超过 20 秒的预测、旧轮次的结果和空内容均丢弃。预测失败不影响正常聊天。
+
 ## 如何复测
 
 在已准备好 Node、pnpm 和 Rust 环境的 macOS 或 Linux 仓库根目录执行以下命令。最后三条命令调用本机安装的官方 CLI，本次验证使用 0.177.1。三项测试各自创建临时配置和会话文件。第一项由本机的 Responses 测试服务提供模型回复，第二项只读取导入的示例历史，第三项只创建空线程。均不需要真实模型账号。
@@ -45,6 +53,13 @@ MAXCODE_TEST_CODEX_BINARY="$(command -v codex)" cargo test --no-default-features
 [模拟进程](../../src/maxcode-contracts/fixtures/codex-app-server.cjs) 用于复现乱序消息、连接异常、并发审批、提问、计划审核、目标和后台终端。[接口测试](../../src/maxcode-contracts/codex-app-server-web.contract.rs) 使用临时数据库以及真实 HTTP 和 WebSocket 路由，连接这个模拟进程，检查模型切换、会话快照、消息顺序与断开连接。
 
 [预热与并发测试](../../src/maxcode-contracts/codex-standby.contract.rs) 在临时用户主目录下创建独立的 `CODEX_HOME` 和托管安装目录，使用符号链接指向指定的 CLI。它会等待 125 秒后核对备用进程是否被复用，再同时开启两个会话，验证更改其中一个的权限、断开该会话都不影响另一个。
+
+[建议契约](../../src/maxcode-contracts/codex-suggestions.contract.rs) 覆盖原生预测、兼容采样、发送新消息时取消和过期结果。验证实际安装的 CLI 时，在仓库根目录执行以下命令。测试在临时目录和本机模拟模型上续聊旧会话，检查建议出现在会话快照中，并确认重开后历史只有两轮真实问答。
+
+```bash
+pnpm desktop:pack
+MAXCODE_TEST_CODEX_BINARY="$(command -v codex)" pnpm desktop:upgrade-smoke
+```
 
 ## 使用时需要注意
 

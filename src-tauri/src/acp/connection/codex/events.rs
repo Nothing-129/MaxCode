@@ -10,7 +10,7 @@ pub(super) struct Events {
     pub edits: HashMap<String, Value>,
     subagents: HashMap<String, (String, String)>,
     pub terminals: terminals::Terminals,
-    prediction_turn: Option<String>,
+    has_reply: bool,
 }
 
 impl Events {
@@ -25,7 +25,7 @@ impl Events {
         self.tools
             .extend(self.subagents.values().map(|(id, _)| id.clone()));
         self.edits.clear();
-        self.prediction_turn = None;
+        self.has_reply = false;
     }
 }
 
@@ -89,6 +89,9 @@ impl Driver {
         if delta.is_empty() {
             return;
         }
+        if !thinking && !self.events.has_reply && !delta.trim().is_empty() {
+            self.events.has_reply = true;
+        }
         *offset += delta.len();
         self.progress(false).await;
         let event = if thinking {
@@ -114,6 +117,9 @@ impl Driver {
         }
         match turn["status"].as_str() {
             Some("completed") if active.error.is_none() => {
+                let suggest = self.events.has_reply
+                    && active.origin == TurnCompletionOrigin::Prompt
+                    && active.cancel_deadline.is_none();
                 if self.settings.collaboration == "plan" {
                     if let Some((id, plan)) = active.plan.take() {
                         if self.review_plan(id, plan).await {
@@ -122,22 +128,9 @@ impl Driver {
                     }
                 }
                 self.finish("end_turn").await;
-                if self.suggestions && self.open_goal.is_none() {
+                if suggest {
                     if let Some(id) = turn["id"].as_str() {
-                        self.events.prediction_turn = Some(id.to_owned());
-                        if let Err(e) = self
-                            .rpc
-                            .call(
-                                "thread/prediction/request",
-                                json!({"threadId":self.sid,"sourceTurnId":id}),
-                            )
-                            .await
-                        {
-                            if self.rpc.broken {
-                                return Err(e);
-                            }
-                            self.suggestions = false;
-                        }
+                        self.request_suggestion(id).await?;
                     }
                 }
             }
@@ -222,18 +215,7 @@ impl Driver {
                         .await;
                 }
             }
-            "thread/prediction/updated"
-                if self.suggestions
-                    && self.active.is_none()
-                    && self
-                        .events
-                        .prediction_turn
-                        .as_ref()
-                        .is_some_and(|id| params["sourceTurnId"] == *id) =>
-            {
-                let text = params["result"]["text"].as_str().map(str::to_owned);
-                self.session.emit(AcpEvent::PromptSuggestion { text }).await;
-            }
+            "thread/prediction/updated" => self.native_suggestion(&params).await,
             "warning" | "configWarning" | "guardianWarning" => {
                 if let Some(title) = params["message"]
                     .as_str()

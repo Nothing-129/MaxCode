@@ -490,9 +490,10 @@ export function MessageInput({
     steerChannel === "native" &&
     !!onSteer &&
     !!onEnqueue
-  const resolvedPlaceholder = steerByDefault
-    ? t("codexSteerPlaceholder")
-    : (placeholder ?? t("askAnything"))
+  const resolvedPlaceholder =
+    isPrompting && agentType === "codex"
+      ? ""
+      : (placeholder ?? t("askAnything"))
   // The predicted follow-up prompt, only where sending it could follow: never
   // mid-turn (Enter then queues or steers), never into a queued message being
   // edited, never into a composer that cannot send.
@@ -2286,11 +2287,15 @@ export function MessageInput({
             disabled={steering}
             size="icon"
             variant="secondary"
-            className="h-8 w-8 rounded-full"
+            className={cn(
+              "h-8 w-8 rounded-full",
+              steerByDefault &&
+                "bg-[#216ae4]/10 text-[#216ae4] hover:bg-[#216ae4]/15 dark:bg-[#216ae4]/25 dark:text-[#8bbaff] dark:hover:bg-[#216ae4]/35"
+            )}
             title={t(steerByDefault ? "steerIntoTurn" : "queueMessage")}
           >
             {steerByDefault ? (
-              <Zap className="size-4" />
+              <Zap className="size-4 fill-current" strokeWidth={1.5} />
             ) : (
               <ArrowUp className="size-4" strokeWidth={2.5} />
             )}
@@ -2492,7 +2497,7 @@ export function MessageInput({
                 }
                 ref={editorRef}
                 placeholder={shownPlaceholder}
-                ariaLabel={resolvedPlaceholder}
+                ariaLabel={resolvedPlaceholder || t("askAnything")}
                 removeFileLabel={(name) => t("removeAttachmentAria", { name })}
                 promptSuggestion={offeredSuggestion}
                 suggestionAction={

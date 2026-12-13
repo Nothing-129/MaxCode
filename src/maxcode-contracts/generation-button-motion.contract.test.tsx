@@ -43,9 +43,23 @@ describe("generation button motion", () => {
     expect(send).toContain("onClick={handleSend}")
   })
 
-  it("breathes only the halo, crossfades glyphs, and preserves travel across system preferences", () => {
+  it("rotates only a non-interactive inner arc while the stop button stays fixed", () => {
     const css = source("src/app/interaction-motion.css")
-    expect(css).toContain("maxcode-generation-halo 2s ease-in-out infinite")
+    expect(css).not.toContain("maxcode-generation-halo")
+    const stop = '.maxcode-generation-button[data-generation-running="true"]'
+    const arc = css.split(stop + "::after {")[1].split("}")[0]
+    expect(arc).toContain("inset: 1.5px")
+    expect(arc).toContain("pointer-events: none")
+    expect(arc).toContain("mask: radial-gradient")
+    expect(arc).toContain("animation: maxcode-stop-sweep 2s linear infinite")
+    expect(arc).not.toContain("box-shadow")
+    expect(css).toContain("transform: rotate(1turn)")
+    expect(css).toContain(stop + "::after {\n  animation-play-state: paused")
+    expect(css).not.toMatch(/\.maxcode-generation-button:(hover|active)/)
+  })
+
+  it("preserves send feedback and glyph transitions", () => {
+    const css = source("src/app/interaction-motion.css")
     expect(css).toContain("transition: opacity 160ms ease-out")
     expect(css).toContain("scale: 1.04")
     expect(css).toContain("scale: 0.94")

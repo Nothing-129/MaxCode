@@ -408,6 +408,22 @@ describe("MaxCode pending steering draft preservation", () => {
     })
   }
 
+  it.each([true, false])(
+    "keeps the empty Codex composer blank during replies (live feedback %s)",
+    async (enabled) => {
+      const editor = await mountPrompting({
+        agentType: "codex",
+        onSteer: enabled ? vi.fn() : undefined,
+        placeholder: "Codex is responding...",
+        promptSuggestion: "Previous suggestion",
+      })
+      const hint = editor.view.dom.querySelector("[data-placeholder]")
+      expect(hint?.getAttribute("data-placeholder") ?? "").toBe("")
+      expect(editor.view.dom).toHaveAttribute("aria-label", MI.askAnything)
+      expect(screen.queryByText("Previous suggestion")).toBeNull()
+    }
+  )
+
   it("Codex sends Enter and the primary button to the running turn and queues only when requested", async () => {
     const user = userEvent.setup()
     const onSteer = vi.fn().mockResolvedValue(undefined)
@@ -422,6 +438,16 @@ describe("MaxCode pending steering draft preservation", () => {
       onSend,
     })
     typeDraft(editor, "use the current turn")
+    const stop = screen.getByTitle(MI.cancel)
+    const steer = screen.getByTitle(MI.steerIntoTurn)
+    for (const button of [stop, steer]) {
+      expect(button).toHaveClass("h-8", "w-8", "rounded-full")
+    }
+    expect(stop.parentElement).toHaveClass("items-center")
+    expect(stop.parentElement).toContainElement(steer)
+    expect(stop).toHaveClass("bg-[#216ae4]", "text-white")
+    expect(steer).toHaveClass("bg-[#216ae4]/10", "text-[#216ae4]")
+    expect(steer.querySelector("svg")).toHaveClass("fill-current")
     enter(editor)
     await waitFor(() => expect(editor.isEmpty).toBe(true))
     expect(onSteer).toHaveBeenCalledWith("use the current turn", undefined)

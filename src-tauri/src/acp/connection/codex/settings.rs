@@ -138,6 +138,13 @@ fn select(
         };
         options.insert(0, choice(current, label, None));
     }
+    if id == "reasoning_effort" {
+        for option in &mut options {
+            if let Some(first) = option.name.get_mut(..1) {
+                first.make_ascii_uppercase();
+            }
+        }
+    }
     SessionConfigOptionInfo {
         id: id.into(),
         name: name.into(),

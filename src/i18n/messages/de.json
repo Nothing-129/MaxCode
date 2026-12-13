@@ -3433,7 +3433,6 @@
         "cancel": "Abbrechen",
         "send": "Senden",
         "queueMessage": "In Warteschlange stellen",
-        "codexSteerPlaceholder": "Codex direkt anweisen oder im Sendemenü in die Warteschlange stellen",
         "steerIntoTurn": "In laufenden Turn einfügen",
         "steerAsNote": "Notiz für die nächste Prüfung senden",
         "steerQueuedInstead": "Stattdessen in die Warteschlange gestellt – wird mit dem nächsten Turn gesendet.",

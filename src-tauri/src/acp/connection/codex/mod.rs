@@ -4,6 +4,7 @@ mod events;
 mod requests;
 mod rpc;
 mod settings;
+mod suggestions;
 mod terminals;
 mod turns;
 
@@ -89,7 +90,7 @@ struct Driver {
     open_goal: Option<String>,
     goal_seq: u64,
     last_goal: Option<Value>,
-    suggestions: bool,
+    suggestions: suggestions::Suggestions,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -191,7 +192,7 @@ pub(super) async fn run(
         let models = load_models(&mut rpc, provider.as_deref()).await?;
         let settings = Settings::new(&response, models, &values);
         let mut driver = Driver {
-            suggestions,
+            suggestions: suggestions::Suggestions::new(suggestions),
             session,
             rpc,
             sid,
@@ -416,11 +417,19 @@ impl Driver {
             tokio::select! {
                 msg=self.rpc.next()=> self.frame(msg?).await?,
                 cmd=commands.recv()=>match cmd {
-                    None|Some(ConnectionCommand::Disconnect)=>break,
+                    None|Some(ConnectionCommand::Disconnect)=>{
+                        self.cancel_suggestion().await?;
+                        break
+                    },
                     Some(cmd)=>self.command(cmd).await?,
                 },
                 Some(response)=self.requests.rx.recv()=> self.respond(response).await?,
-                _=poll.tick(),if self.active.is_some()=>self.poll_logs().await?,
+                _=poll.tick(),if self.active.is_some() || self.suggestions.pending()=>{
+                    if self.suggestions.expired() {
+                        self.cancel_suggestion().await?;
+                    }
+                    self.poll_logs().await?;
+                },
                 _=background.tick(),if self.events.terminals.running()=>self.refresh_terminals().await?,
             }
         }
@@ -430,7 +439,7 @@ impl Driver {
     async fn frame(&mut self, mut frame: Value) -> Result<(), AcpError> {
         let params = frame["params"].take();
         let Some(method) = frame["method"].as_str() else {
-            return Ok(());
+            return self.suggestion_response(&frame).await;
         };
         let other = params["threadId"].as_str().is_some_and(|id| id != self.sid);
         if let Some(id) = frame.get("id") {

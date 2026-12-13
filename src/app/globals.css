@@ -2116,9 +2116,7 @@
 
 /* Pause decorative loops while a kept-mounted surface is covered. */
 .conversation-tab-hidden
-  :is(.animate-pulse, .animate-ping, .animate-bounce, .forge-progress),
-.conversation-tab-hidden
-  .maxcode-generation-button[data-generation-running="true"]::before {
+  :is(.animate-pulse, .animate-ping, .animate-bounce, .forge-progress) {
   animation-play-state: paused;
 }
 

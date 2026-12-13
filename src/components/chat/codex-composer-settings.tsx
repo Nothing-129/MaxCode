@@ -19,7 +19,9 @@ import type { SessionSelectorSetting } from "./session-selectors-panel"
 
 const composerControlTone =
   "font-medium text-muted-foreground hover:text-foreground"
-const pickerColumnHeading = "mb-2 flex h-9 items-center border-b border-border"
+// Match the desktop panel's top inset below both headings to center the row.
+const pickerColumnHeading =
+  "mb-2 flex h-9 items-center border-b border-border md:h-10 md:pb-2"
 
 const speedOptions = [
   {
@@ -175,6 +177,7 @@ export function CodexComposerSettings({
       onSelect: () => ultrafast.onSelect(ultrafastOn.value),
     })
   }
+  const hasFooter = speeds.length > 0 || !!permission
   const activeSpeed = ultrafastEnabled
     ? "Ultrafast"
     : speedLabel?.toLowerCase() === "fast"
@@ -224,7 +227,10 @@ export function CodexComposerSettings({
         sideOffset={8}
         collisionPadding={8}
         aria-label={t("agentSettings")}
-        className="w-[min(30rem,calc(100vw-1rem))] max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) gap-0 overflow-y-auto rounded-2xl border p-3 sm:p-4"
+        className={cn(
+          "w-[min(30rem,calc(100vw-1rem))] max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) gap-0 overflow-y-auto rounded-2xl border p-3 sm:p-4 md:pt-2",
+          hasFooter && "md:pb-0"
+        )}
       >
         <div
           className={cn(
@@ -263,7 +269,8 @@ export function CodexComposerSettings({
                 }}
               />
             </label>
-            <ScrollArea className="max-h-64" autoHide="scroll">
+            {/* Seven rows plus the six gaps between them. */}
+            <ScrollArea className="max-h-65" autoHide="scroll">
               <div className="space-y-1.5">
                 {visible.map((item) => (
                   <SettingsRow
@@ -301,7 +308,7 @@ export function CodexComposerSettings({
                   {modelShortLabel}
                 </span>
               </div>
-              <div className="max-h-64 space-y-1.5 overflow-y-auto">
+              <div className="space-y-1.5">
                 {settingOptions(reasoning).map((item) => (
                   <SettingsRow
                     key={item.value}
@@ -321,8 +328,8 @@ export function CodexComposerSettings({
             </section>
           )}
         </div>
-        {(speeds.length > 0 || permission) && (
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+        {hasFooter && (
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t pt-2 md:py-2">
             {speeds.length > 0 && (
               <div
                 role="group"
@@ -336,7 +343,7 @@ export function CodexComposerSettings({
                     aria-pressed={item.selected}
                     disabled={readOnly}
                     title={item.description ?? undefined}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground disabled:opacity-45 sm:px-3"
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground disabled:opacity-45 sm:px-3 md:py-2"
                     onClick={item.onSelect}
                   >
                     <SpeedIcon speed={item.name} />
@@ -349,7 +356,7 @@ export function CodexComposerSettings({
               <PermissionPicker
                 setting={permission}
                 readOnly={readOnly}
-                className="ms-auto max-w-full"
+                className="ms-auto max-w-full md:flex"
               />
             )}
           </div>

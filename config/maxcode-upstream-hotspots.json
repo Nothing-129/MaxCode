@@ -1145,7 +1145,7 @@
         "worktree-2026-11-30",
         "worktree-2026-12-12"
       ],
-      "description": "Keep the desktop header 48px high with a left-aligned 16px semibold conversation title. Show the corresponding tab’s 14px agent icon at 60% opacity on desktop only, including drafts and split panes. On the same line after the title, show a thin divider, the agent icon and the muted 13px project alias or name, falling back to a folder icon when the agent is unknown. In chats without a project keep the agent icon before the single-line title. Truncate both labels independently and cap the project at 32% of the header content width or 16rem, whichever is smaller. Clicking the project or the title opens a draft in the displayed conversation's folder. Desktop workspace chats without a project use the same left inset as project conversations and show a single title line beside the overflow menu. Mobile conversations keep a centered title. Omit the standalone desktop compose button and omit new conversation from the active conversation overflow menu. Keep the sidebar and menu/aux toggles inside the conversation area with native no-drag controls. The sidebar toggle lives immediately before search inside the expanded desktop sidebar and reappears in main navigation only when collapsed. Settings stays beside search; locate-active-conversation is available only in the sidebar overflow menu on desktop and mobile; aux panel has no empty header strip. The right overlay only receives input on visible buttons; no invisible drag filler may cover the conversation actions menu.",
+      "description": "Keep the desktop header 48px high with a left-aligned 16px semibold conversation title. Show the corresponding tab’s 14px agent icon at 60% opacity on desktop only, including drafts and split panes. On the same line after the title, show a thin divider, the agent icon and the muted 13px project alias or name, falling back to a folder icon when the agent is unknown. In chats without a project place the same divider and agent icon after the title, omitting both when the agent is unknown. Truncate both labels independently and cap the project at 32% of the header content width or 16rem, whichever is smaller. Clicking the project or the title opens a draft in the displayed conversation's folder. Desktop workspace chats without a project use the same left inset as project conversations and show a single title line beside the overflow menu. Mobile conversations keep a centered title. Omit the standalone desktop compose button and omit new conversation from the active conversation overflow menu. Keep the sidebar and menu/aux toggles inside the conversation area with native no-drag controls. The sidebar toggle lives immediately before search inside the expanded desktop sidebar and reappears in main navigation only when collapsed. Settings stays beside search; locate-active-conversation is available only in the sidebar overflow menu on desktop and mobile; aux panel has no empty header strip. The right overlay only receives input on visible buttons; no invisible drag filler may cover the conversation actions menu.",
       "paths": [
         "src/components/layout/left-edge-chrome.tsx",
         "src/components/layout/right-edge-chrome.tsx",
@@ -1724,16 +1724,19 @@
       "id": "chat.generation-button-motion",
       "category": "product",
       "origins": [
-        "worktree-2026-10-27"
+        "worktree-2026-10-27",
+        "worktree-2026-12-13"
       ],
-      "description": "Running stop buttons breathe a faint decorative halo on a stable circle; hover/press provide scale feedback and persistent stop/send glyphs crossfade in 160ms. Actions remain immediate and decorative glyphs are hidden from accessibility.",
+      "description": "Stop and steer buttons stay equally sized. The solid blue stop button pairs with a blue-tinted Codex steer button and a filled lightning glyph. Only a short white arc rotates inside the running stop button, pausing in hidden tabs. Send retains hover and press scaling. Stop and send glyphs crossfade in 160ms. Actions remain immediate and decorative glyphs are hidden from accessibility.",
       "paths": [
         "src/components/chat/message-input.tsx",
         "src/components/chat/composer/generation-action-icon.tsx",
+        "src/app/globals.css",
         "src/app/interaction-motion.css"
       ],
       "contracts": [
-        "src/maxcode-contracts/generation-button-motion.contract.test.tsx"
+        "src/maxcode-contracts/generation-button-motion.contract.test.tsx",
+        "src/maxcode-contracts/composer-focus-draft.contract.test.tsx"
       ]
     },
     {
@@ -3029,7 +3032,7 @@
     {
       "id": "runtime.codex-app-server",
       "category": "runtime",
-      "description": "Codex uses the official CLI App Server v2 over stdio for desktop and server conversations. Preserve the recorded thread id and provider on resume, keep native defaults until an explicit choice, and share the existing MaxCode event stream, approvals, goal controls, model selectors and task lifecycle. Other agents retain their own transports.",
+      "description": "Codex uses the official CLI App Server v2 over stdio for desktop and server conversations. Preserve the recorded thread id and provider on resume, keep native defaults until an explicit choice, and share the existing MaxCode event stream, approvals, goal controls, model selectors and task lifecycle. Capitalize the first letter of reasoning effort labels and preserve the lowercase protocol values. Other agents retain their own transports.",
       "origins": [
         "worktree-2026-12-13"
       ],
@@ -3060,9 +3063,40 @@
       ]
     },
     {
+      "id": "chat.codex-prompt-suggestions",
+      "category": "runtime",
+      "description": "After a successful interactive reply, Codex offers an editable next message. Use native prediction when available or a cancellable thread/sample on unsupported CLIs. Never send the suggestion automatically, persist it to history or show a stale result.",
+      "origins": [
+        "worktree-2026-12-13"
+      ],
+      "paths": [
+        "src-tauri/src/acp/connection/codex/mod.rs",
+        "src-tauri/src/acp/connection/codex/events.rs",
+        "src-tauri/src/acp/connection/codex/rpc.rs",
+        "src-tauri/src/acp/connection/codex/suggestions.rs",
+        "src-tauri/src/acp/connection/codex/turns.rs",
+        "src/contexts/acp-connections-context.tsx",
+        "src/lib/snapshot-denormalize.ts",
+        "src/components/chat/message-input.tsx",
+        "src/components/chat/composer/accept-prompt-suggestion.tsx",
+        "src/components/chat/composer/rich-composer.tsx",
+        "docs/maintenance/codex-app-server.md",
+        "electron/scripts/upgrade-codex.mjs",
+        "electron/scripts/upgrade-smoke.mjs",
+        "src/maxcode-contracts/codex-app-server.contract.rs",
+        "src/maxcode-contracts/codex-suggestions.contract.rs",
+        "src/maxcode-contracts/codex-app-server-web.contract.rs",
+        "src/maxcode-contracts/fixtures/codex-app-server.cjs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/codex-app-server.contract.test.ts",
+        "src/maxcode-contracts/composer-touch-suggestion.contract.test.tsx"
+      ]
+    },
+    {
       "id": "chat.codex-native-steering",
       "category": "runtime",
-      "description": "Codex live feedback defaults on independently of MCP feedback. With a confirmed native channel, the submit shortcut and primary button use turn/steer with expectedTurnId. The menu queues one message. Queue edits, other agents, IME input and newline shortcuts retain their behavior. A closed turn routes the whole draft to the queue. Uncertain delivery leaves the draft intact without automatic retry.",
+      "description": "Codex live feedback defaults on independently of MCP feedback. With a confirmed native channel, the submit shortcut and primary button use turn/steer with expectedTurnId. The menu queues one message. The empty Codex composer stays visually blank during replies and retains its accessible label. Queue edits, other agents, IME input and newline shortcuts retain their behavior. A closed turn routes the whole draft to the queue. Uncertain delivery leaves the draft intact without automatic retry.",
       "origins": [
         "worktree-2026-10-17",
         "worktree-2026-12-13"
@@ -8000,7 +8034,7 @@
         "worktree-2026-12-10",
         "worktree-2026-12-11"
       ],
-      "description": "Automation and task editors, task settings and delegation defaults reuse the composer model and mode menus while preserving inherited and explicit overrides. Project, model, reasoning and permission menus share soft neutral floating surfaces, trailing checkmarks and consistent label/description hierarchy, retaining keyboard behavior and available viewport bounds. Adapt reference proportions to the workbench: 296px detail menus, theme-scaled outer radius, 6px inset, 8px vertical row padding and 14px/12px text hierarchy. Keep Fast visible outside the options scroller in regular, searchable and compact model menus. Draw the divider between Fast and the model list, below Fast in compact menus and above Fast in wide menus. The Codex chat composer combines model search, current-model reasoning, available speed tiers, and permission in one popover with a per-conversation model, reasoning and speed summary trigger. The summary uses the compact Codex model label without a GPT prefix. The model panel opens permissions in a separate anchored overlay so the panel does not grow; permission rows keep their full height and the overlay scrolls independently when space is limited, showing permission names, existing icons and the selected checkmark without descriptions. The composer summary shows model and reasoning in the previous selector’s medium-weight muted foreground. Picker labels reuse existing Codex option names and recommendations. Searchable model popovers focus the popup on mobile layouts or with a coarse primary pointer, leaving search unfocused until tapped. The model search and reasoning columns share aligned dividers that do not change color on focus. The reasoning column visually shows only the current model in its heading. Model and reasoning rows are borderless, with a fill and checkmark for the selection. The model column includes historical options by default and uses an auto-hiding overlay scrollbar. The picker footer uses compact vertical spacing and borderless speed and permission controls. The speed control uses segmented choices, mapping binary Fast to Standard and Fast, with a thin outline lightning icon on the Fast option and the same icon-only Fast state in the composer summary. Standard is visible only inside the picker. When Codex advertises its separate ultrafast-mode option, show Ultrafast to the right of Fast in the chat picker and use the adapter’s advertised on/off values. Use one compact outline icon with a large lower-left bolt and a small upper-right bolt on the Ultrafast option and in the selected composer summary. The panel caps its desktop width at 30rem. Phone layouts keep the viewport-bounded panel and truncate the model summary to available space. The Codex automation editor also uses this combined picker, initialized from saved overrides and probed defaults, and saves the original option IDs and values with the automation.",
+      "description": "Automation and task editors, task settings and delegation defaults reuse the composer model and mode menus while preserving inherited and explicit overrides. Project, model, reasoning and permission menus share soft neutral floating surfaces, trailing checkmarks and consistent label/description hierarchy, retaining keyboard behavior and available viewport bounds. Adapt reference proportions to the workbench: 296px detail menus, theme-scaled outer radius, 6px inset, 8px vertical row padding and 14px/12px text hierarchy. Keep Fast visible outside the options scroller in regular, searchable and compact model menus. Draw the divider between Fast and the model list, below Fast in compact menus and above Fast in wide menus. The Codex chat composer combines model search, current-model reasoning, available speed tiers, and permission in one popover with a per-conversation model, reasoning and speed summary trigger. The summary uses the compact Codex model label without a GPT prefix. The model panel opens permissions in a separate anchored overlay so the panel does not grow; permission rows keep their full height and the overlay scrolls independently when space is limited, showing permission names, existing icons and the selected checkmark without descriptions. The composer summary shows model and reasoning in the previous selector’s medium-weight muted foreground. Picker labels reuse existing Codex option names and recommendations. Searchable model popovers focus the popup on mobile layouts or with a coarse primary pointer, leaving search unfocused until tapped. The model search and reasoning columns share aligned dividers that do not change color on focus. Center both desktop headings vertically between the panel top and these dividers. The reasoning column visually shows only the current model in its heading. Model and reasoning rows are borderless, with a fill and checkmark for the selection. The model column includes historical options by default and uses an auto-hiding overlay scrollbar. The picker footer uses compact vertical spacing with equal top and bottom padding on desktop and borderless speed and permission controls. The speed control uses segmented choices, mapping binary Fast to Standard and Fast, with a thin outline lightning icon on the Fast option and the same icon-only Fast state in the composer summary. Standard is visible only inside the picker. When Codex advertises its separate ultrafast-mode option, show Ultrafast to the right of Fast in the chat picker and use the adapter’s advertised on/off values. Use one compact outline icon with a large lower-left bolt and a small upper-right bolt on the Ultrafast option and in the selected composer summary. The panel caps its desktop width at 30rem. Reasoning rows grow with the available levels on desktop and mobile without a nested scrollbar. The model list scrolls after seven standard rows on both layouts. Phone layouts keep the viewport-bounded panel and truncate the model summary to available space. The Codex automation editor also uses this combined picker, initialized from saved overrides and probed defaults, and saves the original option IDs and values with the automation.",
       "paths": [
         "src/components/ui/popover.tsx",
         "src/components/shared/agent-option-picker.tsx",

@@ -21,6 +21,8 @@ let turnId
 let sequence = 0
 let terminal
 let objective
+let delayedSample
+let cancelAck
 let provider = process.env.MAXCODE_TEST_CODEX_PROVIDER || "original"
 let initialized = false
 const notify = (method, params) =>
@@ -67,7 +69,8 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   log(message)
   const { method, id, params } = message
   const ok = (result = {}) => send({ id, result })
-  const fail = (message) => send({ id, error: { code: -32602, message } })
+  const fail = (message, code = -32602) =>
+    send({ id, error: { code, message } })
   if (!method) {
     if (id === "permission" || id === "question" || id === "edit") completed()
     return
@@ -78,6 +81,13 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     return
   }
   if (!initialized) return fail("missing initialized")
+  if (cancelAck && (method === "turn/start" || method === "thread/fork")) {
+    // Both replies race the foreground acknowledgement. Neither can become
+    // the new turn's answer or break its RPC.
+    send({ id: cancelAck, result: {} })
+    send(delayedSample)
+    cancelAck = delayedSample = undefined
+  }
   switch (method) {
     case "thread/start":
       return ok(thread())
@@ -286,12 +296,65 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       item("contextCompaction", "compact", {})
       return completed()
     }
-    case "thread/prediction/request":
-      ok()
-      return notify("thread/prediction/updated", {
-        sourceTurnId: params.sourceTurnId,
-        result: { text: "next" },
-      })
+    case "thread/prediction/request": {
+      if (threadId === "transient-suggestions" && sequence === 1) {
+        fail("model unavailable")
+        return notify("thread/name/updated", { threadName: "sample settled" })
+      }
+      if (["native-suggestions", "transient-suggestions"].includes(threadId)) {
+        notify("thread/prediction/updated", {
+          sourceTurnId: params.sourceTurnId,
+          result: { type: "completed", text: "native next" },
+        })
+        return ok()
+      }
+      // The real 0.177.1 CLI advertises this method but rejects it.
+      return fail(method + " is not implemented yet", -32601)
+    }
+    case "thread/sample": {
+      if (params.expectedTurnId !== turnId) return fail("wrong turn")
+      const result = {
+        responseId: "sample",
+        sourceTurnId: turnId,
+        text: "next",
+      }
+      if (threadId === "no-suggestions") {
+        fail("unknown method", -32601)
+        return notify("thread/name/updated", { threadName: "sample settled" })
+      }
+      if (
+        ["slow-suggestions", "expired-suggestions"].includes(threadId) &&
+        sequence === 1
+      ) {
+        delayedSample = { id, result: { ...result, text: "stale" } }
+        return notify("thread/name/updated", { threadName: "sample started" })
+      }
+      if (threadId === "invalid-suggestions") {
+        if (sequence === 1) fail("temporarily unavailable")
+        else if (sequence === 2) ok({ ...result, sourceTurnId: "stale" })
+        else if (sequence === 3) ok({ ...result, text: null })
+        else if (sequence === 4) ok({ ...result, text: "NONE" })
+        else if (sequence === 5) ok({ ...result, text: "two\nlines" })
+        else if (sequence === 6) ok({ ...result, text: "字".repeat(257) })
+        else if (sequence === 7) ok({ ...result, text: "    " })
+        else ok({ ...result, text: "  再跑一次测试  " })
+        return notify("thread/name/updated", { threadName: "sample settled" })
+      }
+      return ok(result)
+    }
+    case "thread/sample/cancel":
+      if (delayedSample && params.requestId === delayedSample.id) {
+        if (threadId === "expired-suggestions") {
+          send(delayedSample)
+          ok()
+          return notify("thread/name/updated", {
+            threadName: "sample cancelled",
+          })
+        }
+        cancelAck = id
+        return
+      }
+      return ok()
     case "thread/backgroundTerminals/list":
       return ok({ data: terminal ? [terminal] : [] })
     case "thread/backgroundTerminals/terminate":

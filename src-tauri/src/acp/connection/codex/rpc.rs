@@ -15,6 +15,7 @@ use super::AcpError;
 const MAX_FRAME: usize = 64 * 1024 * 1024;
 const MAX_PENDING: usize = 4096;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(15);
+const BACKGROUND_ID: &str = "maxcode-bg-";
 
 pub(super) struct Rpc {
     input: ChildStdin,
@@ -89,6 +90,19 @@ impl Rpc {
         self.read().await.map(|(frame, _)| frame)
     }
 
+    // A sample can run for seconds. Give it a separate JSON-RPC id namespace
+    // so it never holds up turn/start, approvals, or the foreground timeout.
+    pub async fn background(&mut self, method: &str, params: Value) -> Result<String, AcpError> {
+        if self.broken {
+            return Err(AcpError::ProcessExited);
+        }
+        let id = format!("{BACKGROUND_ID}{}", self.next_id);
+        self.next_id += 1;
+        self.write(json!({"method":method,"id":id,"params":params}))
+            .await?;
+        Ok(id)
+    }
+
     pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, AcpError> {
         if self.broken {
             return Err(AcpError::ProcessExited);
@@ -107,8 +121,13 @@ impl Rpc {
             let mut bytes = 0;
             loop {
                 let (frame, size) = self.read().await?;
-                // Server-initiated requests have their own id namespace.
-                if frame["method"].is_string() {
+                // Preserve wire order even when a background reply (including
+                // a late cancellation) arrives before this acknowledgement.
+                if frame["method"].is_string()
+                    || frame["id"]
+                        .as_str()
+                        .is_some_and(|id| id.starts_with(BACKGROUND_ID))
+                {
                     bytes += size;
                     if self.pending.len() >= MAX_PENDING || bytes > MAX_FRAME {
                         return Err(AcpError::codex("Too many pending Codex notifications"));

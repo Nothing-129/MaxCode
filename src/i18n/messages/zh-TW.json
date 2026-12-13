@@ -3433,7 +3433,6 @@
         "cancel": "取消",
         "send": "傳送",
         "queueMessage": "加入佇列",
-        "codexSteerPlaceholder": "傳送即可插話，也可從傳送選單選擇排隊",
         "steerIntoTurn": "插入目前回合",
         "steerAsNote": "傳送留言，供下次檢查時讀取",
         "steerQueuedInstead": "已轉入佇列——將隨下一回合傳送。",

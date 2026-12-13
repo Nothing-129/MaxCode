@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 import { parsePermissionToolCall } from "@/lib/permission-request"
 import { isSearchNoMatchResult } from "@/lib/search-no-match"
+import { denormalizeSnapshot } from "@/lib/snapshot-denormalize"
 import { inferLiveToolName } from "@/lib/tool-call-normalization"
+import type { LiveSessionSnapshot } from "@/lib/types"
 import { source } from "./contract-source"
 
 const acp = (file: string) => source("src-tauri/src/acp/" + file)
@@ -81,6 +83,43 @@ describe("Codex App Server", () => {
     expect(source("src-tauri/src/commands/agent_auto_updates.rs")).toContain(
       "legacy_codex_marker_selects_only_its_verified_official_cli"
     )
+  })
+
+  it("restores a Codex suggestion as a draft hint and clears it on the next turn", () => {
+    expect(
+      source("src/maxcode-contracts/codex-app-server.contract.rs")
+    ).toContain("codex-suggestions.contract.rs")
+    const snapshot: LiveSessionSnapshot = {
+      connection_id: "codex",
+      conversation_id: null,
+      folder_id: null,
+      status: "connected",
+      external_id: "old-thread",
+      live_message: null,
+      active_tool_calls: [],
+      pending_permission: null,
+      modes: null,
+      current_mode: null,
+      config_options: null,
+      prompt_capabilities: null,
+      usage: null,
+      fork_supported: true,
+      available_commands: [],
+      selectors_ready: true,
+      event_seq: 17,
+    }
+    const offered = denormalizeSnapshot({
+      ...snapshot,
+      prompt_suggestion: "再跑一次测试",
+    })
+    expect(offered.promptSuggestion).toBe("再跑一次测试")
+    expect(offered.liveMessage).toBeNull()
+    const next = denormalizeSnapshot({
+      ...snapshot,
+      event_seq: 18,
+      status: "prompting",
+    })
+    expect(next.promptSuggestion).toBeNull()
   })
 
   it("keeps saved thread identity and treats the native sandbox as authoritative", () => {

@@ -3433,7 +3433,6 @@
         "cancel": "취소",
         "send": "보내기",
         "queueMessage": "대기열에 추가",
-        "codexSteerPlaceholder": "보내면 현재 응답에 추가됩니다. 보내기 메뉴에서 대기열에 넣을 수도 있습니다.",
         "steerIntoTurn": "현재 턴에 삽입",
         "steerAsNote": "다음 확인용 메모 보내기",
         "steerQueuedInstead": "대신 대기열에 추가되었습니다. 다음 턴에 전송됩니다.",

@@ -72,8 +72,10 @@ describe("MaxCode contract: conversation header project action", () => {
         )
         expect(screen.getByText(project.alias)).toHaveClass("truncate")
       } else {
-        expect(row?.previousElementSibling).toBe(icon)
-        expect(row?.childElementCount).toBe(1)
+        expect(row?.previousElementSibling).toBeNull()
+        expect(title?.nextElementSibling).toBe(icon)
+        expect(icon).toHaveClass("before:w-px", "before:-start-2.5")
+        expect(icon.closest("button")).toBeNull()
       }
     }
   )

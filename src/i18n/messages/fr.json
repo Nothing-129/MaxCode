@@ -3433,7 +3433,6 @@
         "cancel": "Annuler",
         "send": "Envoyer",
         "queueMessage": "Mettre en file d'attente",
-        "codexSteerPlaceholder": "Envoyez pour guider Codex ou utilisez le menu pour mettre le message en attente",
         "steerIntoTurn": "Insérer dans le tour en cours",
         "steerAsNote": "Envoyer une note pour la prochaine vérification",
         "steerQueuedInstead": "Mis en file d'attente — il sera envoyé au tour suivant.",

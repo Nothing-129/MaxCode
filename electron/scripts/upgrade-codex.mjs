@@ -14,11 +14,12 @@ const priorQuestion = "Codex prior question"
 const priorAnswer = "Codex prior answer"
 const followUp = "Continue old project"
 const nextAnswer = "Continued same conversation"
+const suggestion = "Run the project tests"
 
 // A minimal Responses stream is enough for both 'codex exec' and the app
 // server. No tool calls, account credentials or remote model are needed.
 function reply(turn) {
-  const text = turn === 1 ? priorAnswer : nextAnswer
+  const text = [priorAnswer, nextAnswer, suggestion][turn - 1]
   const item = {
     type: "message",
     role: "assistant",
@@ -171,9 +172,15 @@ export async function startRealCodexFixture(project) {
           continued ? bytes.subarray(0, history.length) : bytes,
           history
         )
-        if (continued) assert.ok(bytes.includes(nextAnswer))
+        if (continued) {
+          assert.ok(bytes.includes(nextAnswer))
+          assert.ok(
+            !bytes.includes(suggestion),
+            "Suggestion leaked into the rollout"
+          )
+        }
       },
-      async continueThread(send) {
+      async continueThread(send, snapshot) {
         await send(followUp)
         for (let i = 0; i < 250; i++) {
           if (readFileSync(path).includes(nextAnswer)) {
@@ -183,7 +190,17 @@ export async function startRealCodexFixture(project) {
           await wait(100)
         }
         assert.ok(continued, "Second reply did not reach the original rollout")
-        assert.equal(requests.length, 2)
+        for (let i = 0; i < 150; i++) {
+          if ((await snapshot())?.prompt_suggestion === suggestion) break
+          await wait(50)
+        }
+        assert.equal((await snapshot()).prompt_suggestion, suggestion)
+        assert.equal(requests.length, 3)
+        assert.ok(requests[2].includes(nextAnswer))
+        assert.equal(
+          JSON.parse(requests[2]).model,
+          JSON.parse(requests[1]).model
+        )
         for (const message of [priorQuestion, priorAnswer, followUp]) {
           assert.ok(
             requests[1].includes(message),
@@ -195,8 +212,9 @@ export async function startRealCodexFixture(project) {
         assert.ok(
           historyText.includes(followUp) && historyText.includes(nextAnswer)
         )
+        assert.ok(!historyText.includes(suggestion))
         console.log(
-          "[upgrade smoke] PASS resumed and continued a real Codex thread against the local model, reopened both turns"
+          "[upgrade smoke] PASS resumed a real Codex thread, received a draft suggestion and reopened only the two actual turns"
         )
       },
     }

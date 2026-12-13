@@ -69,6 +69,7 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
         assert!(log.contains(r#""model":"two""#));
         assert_eq!(log.matches(r#""method":"turn/start""#).count(), 2);
         assert_eq!(log.matches(r#""method":"turn/steer""#).count(), 1);
+        assert_eq!(log.matches(r#""method":"thread/sample""#).count(), 1);
         assert!(log.contains(r#""expectedTurnId":"t-2""#));
         assert!(!log.contains(r#""method":"session/"#));
         return;
@@ -160,6 +161,7 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
     )
     .await;
     let mut text = String::new();
+    let mut completed = false;
     loop {
         let event = frame(&mut ws).await;
         if event["type"] != "event" || event["subscription_id"] != "chat" {
@@ -173,6 +175,11 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
             Some("content_delta") => text.push_str(envelope["text"].as_str().unwrap()),
             Some("turn_complete") => {
                 assert_eq!(envelope["stop_reason"], "end_turn");
+                completed = true;
+            }
+            Some("prompt_suggestion") => {
+                assert!(completed);
+                assert_eq!(envelope["text"], "next");
                 break;
             }
             Some("error") => panic!("Codex error: {envelope}"),
@@ -182,6 +189,7 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
     assert_eq!(text, "你好! done");
     let snapshot = post(&server, "acp_get_session_snapshot", connection.clone()).await;
     assert_eq!(snapshot["external_id"], "parent");
+    assert_eq!(snapshot["prompt_suggestion"], "next");
     assert_eq!(snapshot["folder_id"], folder["id"]);
     assert!(snapshot["conversation_id"].is_number());
     // Native steering works on a running turn with the optional MCP tool off.
@@ -207,6 +215,7 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
     .await;
     assert_eq!(note["status"], "delivered");
     let snapshot = post(&server, "acp_get_session_snapshot", connection.clone()).await;
+    assert!(snapshot["prompt_suggestion"].is_null());
     assert_eq!(snapshot["feedback"][0]["id"], note["id"]);
     assert_eq!(snapshot["external_id"], "parent");
     post(&server, "acp_cancel", connection.clone()).await;

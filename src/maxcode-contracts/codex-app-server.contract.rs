@@ -8,6 +8,9 @@ use tokio::time::timeout;
 #[path = "codex-app-server-web.contract.rs"]
 mod web_contract;
 
+#[path = "codex-suggestions.contract.rs"]
+mod suggestion_contract;
+
 fn text(t: &str) -> PromptInputBlock {
     PromptInputBlock::Text { text: t.into() }
 }
@@ -30,7 +33,19 @@ struct Client {
 }
 
 impl Client {
-    async fn launch(root: &Path, binary: &Path, sid: Option<&str>, config: &str) -> Self {
+    async fn scripted(root: &Path, binary: &Path, sid: Option<&str>) -> Self {
+        // Explicitly reserve every model request for the scripted foreground turns.
+        Self::launch_for(root, binary, sid, "{}", "web", false).await
+    }
+
+    async fn launch_for(
+        root: &Path,
+        binary: &Path,
+        sid: Option<&str>,
+        config: &str,
+        owner: &str,
+        suggestions: bool,
+    ) -> Self {
         let manager = ConnectionManager::new();
         let path = root.to_string_lossy().into_owned();
         let env = BTreeMap::from([
@@ -44,7 +59,7 @@ impl Client {
             ("INITIAL_AGENT_MODE".to_owned(), String::new()),
             (
                 CODEX_PROMPT_SUGGESTIONS_ENV.to_owned(),
-                (config != "{}").to_string(),
+                suggestions.to_string(),
             ),
         ]);
         let injection = if sid == Some("interactive") {
@@ -75,7 +90,7 @@ impl Client {
             Some(path),
             sid.map(str::to_owned),
             env,
-            "web".into(),
+            owner.into(),
             EventEmitter::Noop,
             manager.connections.clone(),
             None,
@@ -102,15 +117,21 @@ impl Client {
         }
     }
 
-    async fn fake(root: &Path, sid: Option<&str>) -> Self {
+    fn fixture_binary(root: &Path) -> PathBuf {
         let binary = root.join("codex cli");
         fs::write(&binary, include_bytes!("fixtures/codex-app-server.cjs")).unwrap();
         fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
-        Self::launch(
+        binary
+    }
+
+    async fn fake(root: &Path, sid: Option<&str>) -> Self {
+        Self::launch_for(
             root,
-            &binary,
+            &Self::fixture_binary(root),
             sid,
             r#"{"model_provider":"global","features.apps":false}"#,
+            "web",
+            true,
         )
         .await
     }
@@ -555,6 +576,7 @@ async fn native_commands_use_their_own_methods() {
 /// tools in the temporary home. No credentials or external model are involved.
 enum LocalReply {
     Text,
+    Suggestion,
     Wait,
     RequestCommand,
     RequestEdit,
@@ -564,7 +586,10 @@ enum LocalReply {
 fn local_response(index: usize, action: LocalReply) -> String {
     let id = format!("resp_{index}");
     let message_id = format!("msg_{index}");
-    let text = "Local test reply";
+    let text = match action {
+        LocalReply::Suggestion => "再跑一次测试",
+        _ => "Local test reply",
+    };
     let arguments = match action {
         LocalReply::RequestCommand => Some(json!({
             "cmd":"printf approval-test",
@@ -678,7 +703,7 @@ enabled = false
     };
     let settings = root.join("config.toml");
     fs::write(&settings, config("local_fixture")).unwrap();
-    let mut c = Client::launch(&root, &binary, None, "{}").await;
+    let mut c = Client::scripted(&root, &binary, None).await;
     let sid = c.ready().await;
     // Select a model offered by this CLI. A provider may start on a custom
     // model for which the catalog exposes no reasoning controls.
@@ -721,7 +746,7 @@ enabled = false
     );
     c.close().await;
     fs::write(&settings, config("other_fixture")).unwrap();
-    let mut c = Client::launch(&root, &binary, Some(&sid), "{}").await;
+    let mut c = Client::scripted(&root, &binary, Some(&sid)).await;
     assert_eq!(c.ready().await, sid);
     c.send("continue local test").await;
     let events = c.turn("end_turn").await;
@@ -816,7 +841,7 @@ enabled = false
         if status=="completed" && output.contains("local-check"))), "missing command output: {events:?}");
     c.close().await;
     // Repeated assistant messages must still select the requested occurrence.
-    let mut c = Client::launch(&root, &binary, Some(&sid), "{}").await;
+    let mut c = Client::scripted(&root, &binary, Some(&sid)).await;
     assert_eq!(c.ready().await, sid);
     let branch = c
         .fork(Some(ForkPoint {
@@ -856,7 +881,7 @@ enabled = false
     assert!(!cut_text.contains("continue local test"));
     // These commands have different native acknowledgement shapes. For
     // compaction the turn id arrives later in a notification.
-    let mut c = Client::launch(&root, &binary, Some(&branch), "{}").await;
+    let mut c = Client::scripted(&root, &binary, Some(&branch)).await;
     assert_eq!(c.ready().await, branch);
     c.send("/compact").await;
     let events = c.turn("end_turn").await;
@@ -871,6 +896,39 @@ enabled = false
     c.send("after review").await;
     c.turn("end_turn").await;
     c.close().await;
+
+    // Make the real CLI wait 30 seconds for a prediction. A new user prompt
+    // must still get both its own answer and a fresh suggestion immediately.
+    let mut c = Client::launch_for(&root, &binary, Some(&branch), "{}", "web", true).await;
+    assert_eq!(c.ready().await, branch);
+    script.lock().unwrap().extend([
+        LocalReply::Text,
+        LocalReply::Wait,
+        LocalReply::Text,
+        LocalReply::Suggestion,
+    ]);
+    c.send("first prompt with suggestions").await;
+    c.turn("end_turn").await;
+    timeout(Duration::from_secs(10), pending.notified())
+        .await
+        .expect("real CLI never started sampling");
+    c.send("new message during sampling").await;
+    let events = c.turn("end_turn").await;
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, AcpEvent::ContentDelta {text, ..} if text == "Local test reply")));
+    assert!(!events.iter().any(|e| matches!(
+        e,
+        AcpEvent::PromptSuggestion { .. } | AcpEvent::Error { .. }
+    )));
+    assert_eq!(
+        suggestion_contract::next_offer(&mut c).await,
+        "再跑一次测试"
+    );
+    c.close().await;
+    let turns = serde_json::to_string(&history.get_conversation(&branch).unwrap().turns).unwrap();
+    assert!(turns.contains("new message during sampling"));
+    assert!(!turns.contains("再跑一次测试"));
     server.abort();
 }
 
@@ -1061,6 +1119,44 @@ async fn preflight_checks_the_selected_cli_and_never_falls_back_on_a_bad_overrid
     assert!(result.adapter.is_none());
     assert_eq!(result.checks.len(), 1);
     assert_eq!(result.checks[0].check_id, "codex_cli");
+}
+
+#[test]
+fn codex_effort_labels_keep_lowercase_values() {
+    let open = json!({"model":"example","reasoningEffort":"xhigh"});
+    let levels = [
+        ("low", "Low"),
+        ("medium", "Medium"),
+        ("high", "High"),
+        ("xhigh", "Xhigh"),
+    ];
+    let model = json!({
+        "model": "example",
+        "supportedReasoningEfforts": levels.map(|(id, _)| json!({"reasoningEffort":id}))
+    });
+    for models in [vec![model], vec![]] {
+        let expected = if models.is_empty() {
+            &levels[3..]
+        } else {
+            &levels[..]
+        };
+        let settings = Settings::new(&open, models, &BTreeMap::new());
+        let option = settings
+            .options()
+            .into_iter()
+            .find(|o| o.id == "reasoning_effort")
+            .unwrap();
+        let SessionConfigKindInfo::Select(select) = option.kind else {
+            panic!("expected reasoning effort selector");
+        };
+        assert_eq!(select.current_value, "xhigh");
+        let actual: Vec<_> = select
+            .options
+            .iter()
+            .map(|o| (o.value.as_str(), o.name.as_str()))
+            .collect();
+        assert_eq!(actual, expected);
+    }
 }
 
 #[test]

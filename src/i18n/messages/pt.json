@@ -3433,7 +3433,6 @@
         "cancel": "Cancelar",
         "send": "Enviar",
         "queueMessage": "Adicionar à fila",
-        "codexSteerPlaceholder": "Envie para orientar o Codex ou use o menu para adicionar à fila",
         "steerIntoTurn": "Inserir no turno atual",
         "steerAsNote": "Enviar nota para a próxima verificação",
         "steerQueuedInstead": "Adicionado à fila — será enviado no próximo turno.",
