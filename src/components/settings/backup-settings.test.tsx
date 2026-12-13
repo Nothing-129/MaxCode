@@ -199,6 +199,16 @@ describe("BackupSettings — export", () => {
 })
 
 describe("BackupSettings — restore", () => {
+  it("offers both MaxCode and legacy encrypted backups in the file picker", async () => {
+    renderSettings()
+    await openRestoreTab()
+    const picker =
+      document.querySelector<HTMLInputElement>('input[type="file"]')
+    expect(picker?.accept.split(",")).toEqual(
+      expect.arrayContaining([".maxcodebak", ".codegbak", ".zip"])
+    )
+  })
+
   it("keeps the restore button disabled for an incompatible archive", async () => {
     renderSettings()
     await openRestoreTab()

@@ -16,7 +16,7 @@ export interface CachedSelectors {
   configOptions: SessionConfigOptionInfo[] | null
 }
 
-const STORAGE_KEY = "codeg:selectors-cache:v1"
+const STORAGE_KEY = "maxcode:selectors-cache:v1"
 
 const memory = new Map<string, CachedSelectors>()
 let hydrated = false

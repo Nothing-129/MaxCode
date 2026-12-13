@@ -76,7 +76,7 @@ pub use types::{
 /// Feed this to [`crate::db::service::conversation_service::bind_external_id`]
 /// so it can tell "this conversation continues under a new agent session" from
 /// "an unrelated session landed on this row". The first is routine: when a
-/// custom agent has forgotten a session, codeg opens a fresh one and links the
+/// custom agent has forgotten a session, MaxCode opens a fresh one and links the
 /// transcripts, and both the reader and the generic parser then treat the chain
 /// as one conversation. Splitting there would clone the conversation in the
 /// sidebar on every restart. The second is codeg#500, where the split is the

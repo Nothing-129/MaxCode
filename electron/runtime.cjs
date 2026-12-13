@@ -161,6 +161,7 @@ function sanitizeStorage(value, token = "") {
   const entries = Object.entries(value).filter(
     ([key, item]) =>
       key !== "codeg_token" &&
+      key !== "maxcode_token" &&
       typeof item === "string" &&
       (!token || !item.includes(token))
   )
@@ -171,15 +172,19 @@ function sanitizeStorage(value, token = "") {
   return result
 }
 
-function legacyDataDir(app, env = process.env, platform = process.platform) {
-  if (env.CODEG_DATA_DIR) {
-    return path.resolve(env.CODEG_DATA_DIR)
-  }
+function desktopPaths(app, env = process.env, platform = process.platform) {
+  const custom = env.MAXCODE_DATA_DIR || env.CODEG_DATA_DIR
+  const home = env.MAXCODE_HOME || env.CODEG_HOME
   const base =
     platform === "linux"
       ? env.XDG_DATA_HOME || path.join(app.getPath("home"), ".local", "share")
       : app.getPath("appData")
-  return path.join(base, "app.codeg")
+  return {
+    dataDir: custom ? path.resolve(custom) : path.join(base, "app.maxcode"),
+    legacyDataDir: custom ? undefined : path.join(base, "app.codeg"),
+    // Setting HOME implicitly would also redirect uploads and ACP transcripts.
+    maxcodeHome: home ? path.resolve(home) : undefined,
+  }
 }
 
 // Finder/LaunchServices does not inherit the terminal's PATH. Import only PATH
@@ -246,7 +251,9 @@ async function startBackend({
   executable,
   staticDir,
   dataDir,
-  codegHome,
+  legacyDataDir,
+  legacyBackend = /^codeg-server(?:\.exe)?$/i.test(path.basename(executable)),
+  maxcodeHome,
   onSpawn,
   onExit,
   signal,
@@ -267,26 +274,39 @@ async function startBackend({
   let exited = false
   let failure = null
   let output = ""
+  // An explicitly launched previous backend still expects the old names.
+  // The desktop owns all connection details, including intentionally empty
+  // paths. Do not let inherited server variables point it at a different user.
+  const env = { ...environment, MAXCODE_LEGACY_DATA_DIR: legacyDataDir || "" }
+  for (const [suffix, value] of Object.entries({
+    RUNTIME: "electron",
+    ELECTRON_READY_FILE: readyFile,
+    HOST: "127.0.0.1",
+    PORT: "0",
+    TOKEN: token,
+    DATA_DIR: dataDir,
+    HOME: maxcodeHome || "",
+    STATIC_DIR: staticDir,
+  })) {
+    env[`MAXCODE_${suffix}`] = value
+    if (legacyBackend) env[`CODEG_${suffix}`] = value
+    else delete env[`CODEG_${suffix}`]
+  }
   const child = spawn(executable, [], {
     cwd: path.dirname(executable),
     detached: process.platform !== "win32",
     windowsHide: true,
     stdio: ["pipe", "pipe", "pipe"],
-    env: {
-      ...environment,
-      CODEG_RUNTIME: "electron",
-      CODEG_HOST: "127.0.0.1",
-      CODEG_PORT: "0",
-      CODEG_TOKEN: token,
-      CODEG_DATA_DIR: dataDir,
-      ...(codegHome ? { CODEG_HOME: codegHome } : {}),
-      CODEG_STATIC_DIR: staticDir,
-      CODEG_ELECTRON_READY_FILE: readyFile,
-    },
+    env,
   })
+  let deadline = Date.now() + 45000
   const record = (chunk) => {
     const safe = chunk.toString().replaceAll(token, "[redacted]")
     output = (output + safe).slice(-12000)
+    // Large SQLite snapshots and first-time file copies can exceed 45s.
+    if (safe.includes("[maxcode-upgrade] begin"))
+      deadline = Date.now() + 30 * 60_000
+    if (safe.includes("[maxcode-upgrade] ready")) deadline = Date.now() + 45000
     process.stderr.write(safe)
   }
   child.stdout.on("data", record)
@@ -352,7 +372,6 @@ async function startBackend({
     } catch {
       // Timed reads below still work when the directory cannot be watched.
     }
-    const deadline = Date.now() + 45000
     while (Date.now() < deadline) {
       if (signal?.aborted) throw new Error("Backend startup canceled")
       if (failure) throw failure
@@ -375,9 +394,7 @@ async function startBackend({
       await Promise.race([changed.promise, wait(100)])
       changed = Promise.withResolvers()
     }
-    throw new Error(
-      `Backend did not become ready within 45 seconds.\n${output}`
-    )
+    throw new Error(`Backend startup timed out.\n${output}`)
   } catch (error) {
     closeWatcher()
     await stop()
@@ -393,7 +410,7 @@ module.exports = {
   externalUrl,
   isTrustedAppUrl,
   isTrustedUrl,
-  legacyDataDir,
+  desktopPaths,
   localPath,
   sanitizeStorage,
   startBackend,

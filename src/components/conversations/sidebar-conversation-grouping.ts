@@ -395,7 +395,7 @@ export function worktreeChildrenByParent(
  * value actually present for every worktree: the folder row's own `git_branch`
  * column is never written by the folder flow (it stays NULL), so relying on it
  * alone left every worktree labeled by its directory name
- * (`codeg-automation-3-run-8`) instead. The seeded branch lives in the alias
+ * (`maxcode-automation-3-run-8`) instead. The seeded branch lives in the alias
  * rather than in `git_branch` on purpose — it is a label fixed at creation, not
  * a live readout, and `git_branch` seeds the store's branch map, where a stale
  * value would misreport what is checked out now. A user who renames the folder

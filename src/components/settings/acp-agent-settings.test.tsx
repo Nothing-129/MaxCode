@@ -27,12 +27,10 @@ import {
   patchEnvByImportantKey,
   patchImportantConfigText,
   providerToRebindTo,
-  codexSandboxSeedsAcpPreset,
   rebaseDeepSeekDraft,
   setAdapterChannel,
   setClaudeEnvFlagInConfigText,
   setHostToolsAgentMode,
-  showsCodexReadOnlyAcpWarning,
   toggleGrokReasoningEffort,
 } from "./acp-agent-settings"
 import { parse as parseTomlDocument } from "smol-toml"
@@ -738,7 +736,8 @@ describe("buildAcpAdapterCheck", () => {
       native_label: "Claude Code CLI",
       native_path: "/opt/homebrew/bin/claude",
       shared_config_dir: "~/.claude",
-      docs_url: "https://docs.codeg.app/guide/supported-agents#acp-adapters",
+      docs_url:
+        "https://github.com/Nothing-129/MaxCode/blob/main/docs/maintenance/agent-auto-updates.md#acp-adapters",
       ...overrides,
     }
   }
@@ -828,7 +827,7 @@ describe("getAgentChecks adapter ordering", () => {
             native_path: "/usr/local/bin/claude",
             shared_config_dir: "~/.claude",
             docs_url:
-              "https://docs.codeg.app/guide/supported-agents#acp-adapters",
+              "https://github.com/Nothing-129/MaxCode/blob/main/docs/maintenance/agent-auto-updates.md#acp-adapters",
           },
         },
       }
@@ -1026,7 +1025,7 @@ describe("buildVersionCheck", () => {
   // The opt-in latest channel keeps the Upgrade action available in the pass
   // state: an installed latest-channel agent normally sits AT or AHEAD of the
   // pin, so the compare-to-pin flow would never offer an upgrade again — and
-  // codeg cannot know whether npm has something newer, because nothing polls
+  // MaxCode cannot know whether npm has something newer, because nothing polls
   // in the background.
   it("keeps Upgrade available for an installed latest-channel npx agent", () => {
     const check = buildVersionCheck(
@@ -1035,7 +1034,7 @@ describe("buildVersionCheck", () => {
         distribution_type: "npx",
         registry_version: "0.57.0",
         installed_version: "0.60.0",
-        env: { CODEG_ADAPTER_CHANNEL: "latest" },
+        env: { MAXCODE_ADAPTER_CHANNEL: "latest" },
       })
     )
     expect(check?.status).toBe("pass")
@@ -1068,7 +1067,7 @@ describe("buildVersionCheck", () => {
         distribution_type: "npx",
         registry_version: "0.57.0",
         installed_version: "0.50.0",
-        env: { CODEG_ADAPTER_CHANNEL: "latest" },
+        env: { MAXCODE_ADAPTER_CHANNEL: "latest" },
       })
     )
     expect(check?.status).toBe("warn")
@@ -1084,7 +1083,7 @@ describe("buildVersionCheck", () => {
         distribution_type: "binary",
         registry_version: "1.0.0",
         installed_version: "1.0.0",
-        env: { CODEG_ADAPTER_CHANNEL: "latest" },
+        env: { MAXCODE_ADAPTER_CHANNEL: "latest" },
       })
     )
     expect(check?.message).toContain("built-in recommended version")
@@ -1560,7 +1559,9 @@ describe("patchCodexConfigTomlText — codeg's requires_openai_auth default", ()
     const parsed = parseTomlDocument(configTomlText) as {
       model_providers?: Record<string, { requires_openai_auth?: unknown }>
     }
-    const value = parsed.model_providers?.codeg?.requires_openai_auth
+    const value = (
+      parsed.model_providers?.codeg ?? parsed.model_providers?.maxcode
+    )?.requires_openai_auth
     return typeof value === "boolean" ? value : undefined
   }
 
@@ -1712,7 +1713,7 @@ describe("patchCodexConfigTomlText — codeg's requires_openai_auth default", ()
 
   // Regression (review round 1): `"http_headers.x-..." = "v"` is ONE literal
   // key, not an http_headers sub-table. Mistaking it for the nested path would
-  // suppress the default and break codeg's own auth.json-based auth.
+  // suppress the default and break MaxCode's own auth.json-based auth.
   it("does not mistake a quoted dotted key for the header table", () => {
     const toml = [
       BOUND_PROVIDER,
@@ -1967,7 +1968,7 @@ describe("codex WebSocket feature key survives unrelated toggles", () => {
   }
 
   // A config that declares WebSockets ONLY through the feature key: the reader
-  // falls back to it for the codeg provider, so the panel shows the switch on.
+  // falls back to it for the MaxCode provider, so the panel shows the switch on.
   const FEATURE_ONLY = [
     'model = "gpt-5"',
     "",
@@ -2033,7 +2034,7 @@ describe("codex WebSocket feature key survives unrelated toggles", () => {
 })
 
 describe("host-tools toggle — hand the fs/terminal channels back to the agent", () => {
-  const KEY = "CODEG_ACP_HOST_TOOLS"
+  const KEY = "MAXCODE_ACP_HOST_TOOLS"
 
   it("is off for an agent that has never touched the knob", () => {
     expect(hostToolsAgentModeEnabled("")).toBe(false)
@@ -2046,7 +2047,7 @@ describe("host-tools toggle — hand the fs/terminal channels back to the agent"
     expect(hostToolsAgentModeEnabled(on)).toBe(true)
 
     // Off writes an EXPLICIT `default` rather than deleting the key. Deleting
-    // would let a process-wide `CODEG_ACP_HOST_TOOLS=agent` keep winning, so
+    // would let a process-wide `MAXCODE_ACP_HOST_TOOLS=agent` keep winning, so
     // the switch could not turn the mode off at all — it would read false
     // while the next connection still withheld the channels.
     const off = setHostToolsAgentMode(on, false)
@@ -2082,7 +2083,7 @@ describe("host-tools toggle — hand the fs/terminal channels back to the agent"
   })
 
   it("overrides an inherited value in both directions", () => {
-    // The backend resolves env_json first, then codeg's process env. Whatever
+    // The backend resolves env_json first, then MaxCode's process env. Whatever
     // the operator exported, one flip of the switch must decide the outcome —
     // so both states write an explicit value and neither leaves the key absent.
     const off = setHostToolsAgentMode("", false)
@@ -2095,7 +2096,7 @@ describe("host-tools toggle — hand the fs/terminal channels back to the agent"
 })
 
 describe("adapter-channel control — opt into the latest adapter release", () => {
-  const KEY = "CODEG_ADAPTER_CHANNEL"
+  const KEY = "MAXCODE_ADAPTER_CHANNEL"
 
   it("defaults to pinned for an agent that has never touched the control", () => {
     expect(adapterChannelFromEnvText("")).toBe("pinned")
@@ -2343,33 +2344,5 @@ describe("important env keys", () => {
         "qmodel_38max"
       )
     ).toContain("QODER_MODEL=qmodel_38max")
-  })
-})
-
-describe("codex ACP preset disclosures", () => {
-  // Every claim the panel makes about the seeded approval preset is only true
-  // when a preset is actually seeded. `default_permissions` shadowing means
-  // `codex_initial_agent_mode` declines to map the config at all, so the
-  // session falls back to the adapter's `agent` default — whose approvals are
-  // pre-screened by a model, not routed to the user.
-  it("stops claiming a seeded preset once default_permissions shadows the keys", () => {
-    expect(codexSandboxSeedsAcpPreset(false)).toBe(true)
-    expect(codexSandboxSeedsAcpPreset(true)).toBe(false)
-  })
-
-  it("only notes the 1.7–1.13 read-only gap when codeg really seeds read-only", () => {
-    // Unshadowed read-only: codeg injects the `read-only` preset, which on
-    // codex-acp 1.7.0–1.13.x is workspace-write with `approvalsReviewer:
-    // "user"` (2.0.0 made it read-only again). Both halves of the note hold.
-    expect(showsCodexReadOnlyAcpWarning("read-only", false)).toBe(true)
-    // Shadowed: no preset is injected, so the warning's promise that every
-    // escalation reaches the user would be false — and it would sit directly
-    // under `sandboxShadowedWarning` saying the key is ignored.
-    expect(showsCodexReadOnlyAcpWarning("read-only", true)).toBe(false)
-    // Other sandbox modes never select the read-only preset ("" = unset).
-    for (const mode of ["workspace-write", "danger-full-access", ""] as const) {
-      expect(showsCodexReadOnlyAcpWarning(mode, false)).toBe(false)
-      expect(showsCodexReadOnlyAcpWarning(mode, true)).toBe(false)
-    }
   })
 })

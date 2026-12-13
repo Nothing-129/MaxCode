@@ -23,8 +23,11 @@ import javax.crypto.spec.GCMParameterSpec;
 
 final class SecureConfigStore {
     private static final String ANDROID_KEYSTORE = "AndroidKeyStore";
-    private static final String KEY_ALIAS = "codeg_web_connection_v1";
-    private static final String PREFERENCES = "codeg_web_secure_config_v1";
+    private static final String KEY_ALIAS = "maxcode_web_connection_v1";
+    private static final String PREFERENCES = "maxcode_web_secure_config_v1";
+    private static final String ORIGINAL_KEY_ALIAS = "codeg_web_connection_v1";
+    private static final String ORIGINAL_PREFERENCES = "codeg_web_secure_config_v1";
+    private static final String USE_ORIGINAL_KEY = "use_original_encryption_key";
 
     private static final String CONNECTIONS_KEY = "connections_json_v2";
     private static final String ACTIVE_ID_KEY = "active_connection_id_v2";
@@ -42,6 +45,26 @@ final class SecureConfigStore {
 
     SecureConfigStore(Context context) {
         preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
+        // Keep the original ciphertext, IV and Android Keystore identity together.
+        // A saved empty catalog is intentional and must stay empty on restart.
+        if (preferences.getAll().isEmpty()) {
+            SharedPreferences original = context.getSharedPreferences(
+                    ORIGINAL_PREFERENCES, Context.MODE_PRIVATE);
+            if (original.contains(CONNECTIONS_KEY) || original.contains(LEGACY_URL_KEY)) {
+                SharedPreferences.Editor copy = preferences.edit();
+                for (String field : new String[] {CONNECTIONS_KEY, ACTIVE_ID_KEY,
+                        LEGACY_URL_KEY, LEGACY_CIPHERTEXT_KEY, LEGACY_IV_KEY}) {
+                    if (original.contains(field)) copy.putString(field, original.getString(field, null));
+                }
+                // One edit is atomic. A failed disk write leaves the original
+                // available for the next launch and the same values in memory.
+                copy.putBoolean(USE_ORIGINAL_KEY, true).apply();
+            }
+        }
+    }
+
+    private String keyAlias() {
+        return preferences.getBoolean(USE_ORIGINAL_KEY, false) ? ORIGINAL_KEY_ALIAS : KEY_ALIAS;
     }
 
     synchronized ConnectionCatalog loadCatalog() {
@@ -214,7 +237,7 @@ final class SecureConfigStore {
         try {
             KeyStore keyStore = KeyStore.getInstance(ANDROID_KEYSTORE);
             keyStore.load(null);
-            return (SecretKey) keyStore.getKey(KEY_ALIAS, null);
+            return (SecretKey) keyStore.getKey(keyAlias(), null);
         } catch (GeneralSecurityException error) {
             throw error;
         } catch (Exception error) {
@@ -227,7 +250,7 @@ final class SecureConfigStore {
                 KeyProperties.KEY_ALGORITHM_AES,
                 ANDROID_KEYSTORE);
         generator.init(new KeyGenParameterSpec.Builder(
-                        KEY_ALIAS,
+                        keyAlias(),
                         KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)

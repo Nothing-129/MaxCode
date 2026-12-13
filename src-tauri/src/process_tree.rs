@@ -7,20 +7,20 @@
 //! A Windows process keeps the id of the process that started it after that
 //! parent exits, and the system hands the freed id to a later process. Read as
 //! parent links, stale ids join processes that are no relation, and can close
-//! a loop: codeg started by a launcher that has since exited (an installer, an
+//! a loop: MaxCode started by a launcher that has since exited (an installer, an
 //! updater) still lists the launcher's id as its parent, and once a process
 //! somewhere under an agent is given that id, the links read
-//! `agent → … → that process → codeg → agent`. `kill_tree` walks that loop with
+//! `agent → … → that process → MaxCode → agent`. `kill_tree` walks that loop with
 //! no record of where it has been, so its list of processes grows until an
-//! allocation fails, and a failed allocation aborts codeg outright
+//! allocation fails, and a failed allocation aborts MaxCode outright
 //! (`0xc0000409`, with no panic and nothing in the log). Had the walk ended, it
-//! would have ended codeg and every agent it runs, as it ends any unrelated
+//! would have ended MaxCode and every agent it runs, as it ends any unrelated
 //! process a stale id names.
 //!
 //! So here a listed parent counts only for a process that started no earlier
 //! than the parent did. A process can only have been started by one that was
 //! already running, and a process given a freed id started after everything
-//! the id's previous holder started. No process is taken twice, and codeg
+//! the id's previous holder started. No process is taken twice, and MaxCode
 //! itself never. Each process taken is held open until it has been ended, so
 //! its id cannot pass to another process in between.
 
@@ -87,7 +87,7 @@ mod walk {
     /// cannot be asked (it is gone, or not ours to end); such a process is
     /// left out, with everything below it. A listed parent counts only for a
     /// process started no earlier than that parent (see the module docs), no
-    /// process is taken twice, and `this`, codeg itself, never.
+    /// process is taken twice, and `this`, MaxCode itself, never.
     pub(super) fn descendants(
         target: u32,
         target_started: u64,
@@ -393,7 +393,7 @@ mod tests {
     /// nothing outside the tree.
     #[test]
     fn a_tree_is_found_parents_first() {
-        // codeg (1) started 100 and 500; 100 started 200 and 300; 200 started
+        // MaxCode (1) started 100 and 500; 100 started 200 and 300; 200 started
         // 400.
         let snapshot = [
             (1, 0),
@@ -415,12 +415,12 @@ mod tests {
         assert_eq!(found, vec![(200, 100), (300, 100), (400, 200)]);
     }
 
-    /// The loop behind codeg's aborts. codeg (10) was started by a launcher
+    /// The loop behind MaxCode's aborts. MaxCode (10) was started by a launcher
     /// that has exited (20), and a process under the agent (100) was later
-    /// given 20, so the listed parents run agent → 30 → 20 → codeg → agent.
-    /// The walk ends, and takes neither codeg nor its other agent (101).
+    /// given 20, so the listed parents run agent → 30 → 20 → MaxCode → agent.
+    /// The walk ends, and takes neither MaxCode nor its other agent (101).
     #[test]
-    fn a_loop_through_codeg_ends_and_leaves_codeg_alone() {
+    fn a_loop_through_maxcode_ends_and_leaves_maxcode_alone() {
         let snapshot = [(10, 20), (100, 10), (101, 10), (30, 100), (20, 30)];
         let started = HashMap::from([
             (10, 1_000),
@@ -435,7 +435,7 @@ mod tests {
 
     /// A listed parent that started after the process naming it is a later
     /// holder of a freed id, not its parent, even where that process is not
-    /// codeg: it is left out, with everything below it.
+    /// maxcode: it is left out, with everything below it.
     #[test]
     fn a_parent_younger_than_its_child_is_no_parent() {
         // 20 is the agent's child; 50, started before 20 by an earlier holder
@@ -455,9 +455,9 @@ mod tests {
         assert_eq!(found, vec![(200, 100), (300, 200)]);
     }
 
-    /// codeg is never taken, whatever the links and times say.
+    /// MaxCode is never taken, whatever the links and times say.
     #[test]
-    fn codeg_is_never_taken() {
+    fn maxcode_is_never_taken() {
         let snapshot = [(100, 1), (50, 100), (60, 50)];
         let found = descendants(100, 10, snapshot, 50, |pid| Some(u64::from(pid)));
         assert!(found.is_empty(), "{found:?}");

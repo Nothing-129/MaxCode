@@ -131,14 +131,15 @@ describe("MaxCode automatic agent updates", () => {
     expect(worker).toContain(
       'cmd.env("GROK_HOME", prefix.join("grok-runtime"))'
     )
-    expect(worker).toContain('cli.args(["cli", "--version"])')
+    expect(worker).toMatch(/args\(\["app-server",\s*"--help"\]\)/)
+    expect(worker).toContain('contains("--listen")')
     expect(worker).toContain("live_or_draining_agent_names()")
     expect(worker).toContain(
       "INSTALL_REVISION.load(Ordering::SeqCst) != revision"
     )
     expect(worker).toContain('file.persist(root.join("active.json"))')
     expect(worker).not.toContain("uninstall_npm_global_package")
-    expect(source("src-tauri/src/bin/codeg_server.rs")).toContain(
+    expect(source("src-tauri/src/bin/maxcode_server.rs")).toContain(
       "agent_auto_updates::run("
     )
     const acp = source("src-tauri/src/commands/acp.rs")

@@ -13,7 +13,7 @@ import type { SessionConfigOptionInfo, SessionModeInfo } from "@/lib/types"
 
 // Inheritance is a form choice. Only a concrete protocol value or null
 // crosses the form boundary.
-const INHERIT = "__codeg_default__"
+const INHERIT = "__maxcode_default__"
 
 interface OverrideProps {
   value: string | null

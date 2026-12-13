@@ -75,7 +75,7 @@ describe("selected November upstream preserves MaxCode behavior", () => {
     const registry = source("src-tauri/src/acp/registry.rs")
     for (const pin of [
       "claude-agent-acp@0.115.0",
-      "codex-acp@2.13.1-preview.13",
+      "@openai/codex@0.177.1",
       "zcode-acp-server@0.105.0",
     ]) {
       expect(registry).toContain(pin)

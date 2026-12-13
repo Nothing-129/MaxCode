@@ -16,7 +16,7 @@
  *
  * One row is not a job: since claude-agent-acp 0.97.0 a turn Claude Code starts
  * on its own after the prompt ended (to answer a finished background task, or
- * at a scheduled wakeup) arrives as a `turn` task. codeg draws that turn from
+ * at a scheduled wakeup) arrives as a `turn` task. MaxCode draws that turn from
  * Claude Code's transcript file, which cannot say whether the turn is still
  * running; this row can, and its stop interrupts the turn.
  *
@@ -147,7 +147,7 @@ function AsyncTaskRow({
   // door. Widening the scope to cover a temp tree the adapter chose is the
   // wrong trade for reading a log file, and it would still hand a `.output`
   // extension to whatever the OS guesses. `openFilePreview` takes an absolute
-  // path anywhere, reads through codeg's own backend, and works in web too —
+  // path anywhere, reads through MaxCode's own backend, and works in web too —
   // so this button no longer needs `isLocalDesktop()` gating either.
   const handleOpenOutput = useCallback(() => {
     if (!task.output_file_path) return

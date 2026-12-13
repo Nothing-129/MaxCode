@@ -79,7 +79,7 @@ describe("MaxCode contract: updater and release channel", () => {
     const oldProductName = /(?<![A-Za-z0-9_./-])codeg(?![A-Za-z0-9_./-])/i
     const checkProse = (value: unknown, path: string) => {
       if (typeof value === "string") {
-        // Real identifiers such as CODEG_LOG, ~/.codeg and codeg-mcp stay valid.
+        // Real identifiers such as MAXCODE_LOG, ~/.codeg and maxcode-mcp stay valid.
         expect(value, path).not.toMatch(oldProductName)
       } else if (value && typeof value === "object") {
         for (const [key, child] of Object.entries(value)) {

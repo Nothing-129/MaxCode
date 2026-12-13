@@ -47,7 +47,7 @@ export function isContextCompactionMeta(meta: unknown): boolean {
  * the summary from the transcript onto the divider's result (claude's
  * continuation record, codex's `compacted` record).
  */
-export const COMPACTION_SUMMARY_META_KEY = "codeg.compactionSummary"
+export const COMPACTION_SUMMARY_META_KEY = "maxcode.compactionSummary"
 
 /**
  * The retained summary a compaction call carries, or `null`.
@@ -62,7 +62,11 @@ export function contextCompactionSummary(
   output: string | null | undefined
 ): string | null {
   if (!isContextCompactionMeta(meta)) return null
-  if ((meta as Record<string, unknown>)[COMPACTION_SUMMARY_META_KEY] !== true) {
+  const fields = meta as Record<string, unknown>
+  if (
+    (fields[COMPACTION_SUMMARY_META_KEY] ??
+      fields["codeg.compactionSummary"]) !== true
+  ) {
     return null
   }
   return typeof output === "string" && output.trim().length > 0 ? output : null

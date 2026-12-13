@@ -1,9 +1,7 @@
 //! Live user-feedback settings persistence + the submit command surface.
 //!
-//! One knob survives across restarts:
-//!   * `feedback.enabled` — feature kill switch (default false). When on,
-//!     `codeg-mcp` exposes the `check_user_feedback` tool so an agent can pull
-//!     mid-turn user notes; the conversation UI shows the "send a note" bar.
+//! Codex can steer a live turn directly, so its composer defaults to immediate
+//! delivery without enabling the opt-in MCP feedback tool for other agents.
 //!
 //! On startup `apply_persisted_feedback_config` reads this key from
 //! `app_metadata` and pushes it into the shared [`FeedbackRuntimeConfig`] that
@@ -16,21 +14,39 @@
 //! `ConnectionManager::submit_feedback`; the manager owns the turn-in-flight
 //! gate and the broadcast.
 
-use sea_orm::DatabaseConnection;
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde::{Deserialize, Serialize};
 
 use crate::acp::feedback::{FeedbackConfig, FeedbackRuntimeConfig};
 use crate::app_error::AppCommandError;
+use crate::db::error::DbError;
 use crate::db::service::app_metadata_service;
 use crate::web::event_bridge::{emit_event, EventEmitter, FEEDBACK_SETTINGS_CHANGED_EVENT};
 
 pub const KEY_FEEDBACK_ENABLED: &str = "feedback.enabled";
+const KEY_CODEX_FEEDBACK_ENABLED: &str = "feedback.codex_enabled";
 
-/// Off by default (`enabled: false`): enabling injects a new tool into every
-/// agent and changes agent behavior, so it is opt-in (matching delegation).
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct FeedbackSettings {
     pub enabled: bool,
+    pub codex_enabled: bool,
+}
+
+impl Default for FeedbackSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            codex_enabled: true,
+        }
+    }
+}
+
+/// Older clients write only `enabled`. A save from another window must also
+/// leave the other switch untouched when it has not been edited.
+#[derive(Debug, Default, Deserialize)]
+pub struct FeedbackSettingsUpdate {
+    pub enabled: Option<bool>,
+    pub codex_enabled: Option<bool>,
 }
 
 impl FeedbackSettings {
@@ -41,17 +57,24 @@ impl FeedbackSettings {
     }
 }
 
-/// Read the persisted key from `app_metadata`, falling back to the default for
-/// a missing or malformed value. Never errors hard — corrupt persistence is
-/// treated as "no preference yet" (matches `load_delegation_settings`).
-pub async fn load_feedback_settings(conn: &DatabaseConnection) -> FeedbackSettings {
+async fn read_settings(conn: &impl ConnectionTrait) -> Result<FeedbackSettings, DbError> {
     let mut settings = FeedbackSettings::default();
-    if let Ok(Some(raw)) = app_metadata_service::get_value(conn, KEY_FEEDBACK_ENABLED).await {
-        if let Ok(v) = raw.parse::<bool>() {
-            settings.enabled = v;
+    for (key, field) in [
+        (KEY_FEEDBACK_ENABLED, &mut settings.enabled),
+        (KEY_CODEX_FEEDBACK_ENABLED, &mut settings.codex_enabled),
+    ] {
+        if let Some(value) = app_metadata_service::get_value_conn(conn, key)
+            .await?
+            .and_then(|s| s.parse().ok())
+        {
+            *field = value;
         }
     }
-    settings
+    Ok(settings)
+}
+
+pub async fn load_feedback_settings(conn: &DatabaseConnection) -> FeedbackSettings {
+    read_settings(conn).await.unwrap_or_default()
 }
 
 /// Pull settings from the DB and push the resulting `FeedbackConfig` onto the
@@ -77,14 +100,22 @@ pub async fn set_feedback_settings_core(
     conn: &DatabaseConnection,
     config: &FeedbackRuntimeConfig,
     emitter: &EventEmitter,
-    desired: FeedbackSettings,
+    update: FeedbackSettingsUpdate,
 ) -> Result<FeedbackSettings, AppCommandError> {
-    app_metadata_service::upsert_value(conn, KEY_FEEDBACK_ENABLED, &desired.enabled.to_string())
-        .await
-        .map_err(AppCommandError::from)?;
-    config.set(desired.clone().into_runtime_config()).await;
-    emit_event(emitter, FEEDBACK_SETTINGS_CHANGED_EVENT, &desired);
-    Ok(desired)
+    let tx = conn.begin().await.map_err(DbError::from)?;
+    for (key, value) in [
+        (KEY_FEEDBACK_ENABLED, update.enabled),
+        (KEY_CODEX_FEEDBACK_ENABLED, update.codex_enabled),
+    ] {
+        if let Some(value) = value {
+            app_metadata_service::upsert_value(&tx, key, &value.to_string()).await?;
+        }
+    }
+    let saved = read_settings(&tx).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    config.set(saved.clone().into_runtime_config()).await;
+    emit_event(emitter, FEEDBACK_SETTINGS_CHANGED_EVENT, &saved);
+    Ok(saved)
 }
 
 #[cfg(test)]
@@ -96,6 +127,7 @@ mod tests {
         let db = crate::db::test_helpers::fresh_in_memory_db().await;
         let settings = load_feedback_settings(&db.conn).await;
         assert!(!settings.enabled);
+        assert!(settings.codex_enabled);
     }
 
     #[tokio::test]
@@ -106,7 +138,10 @@ mod tests {
             &db.conn,
             &config,
             &EventEmitter::Noop,
-            FeedbackSettings { enabled: true },
+            FeedbackSettingsUpdate {
+                enabled: Some(true),
+                ..Default::default()
+            },
         )
         .await
         .unwrap();
@@ -118,6 +153,40 @@ mod tests {
 
         // Runtime handle received the new value (MCP injection reads this).
         assert!(config.is_enabled().await);
+    }
+
+    #[tokio::test]
+    async fn codex_steering_and_legacy_feedback_saves_are_independent() {
+        let db = crate::db::test_helpers::fresh_in_memory_db().await;
+        let config = FeedbackRuntimeConfig::new();
+        for (update, enabled, codex_enabled) in [
+            (serde_json::json!({"enabled": false}), false, true),
+            (serde_json::json!({"codex_enabled": false}), false, false),
+            (serde_json::json!({"enabled": true}), true, false),
+            (
+                serde_json::json!({"codex_enabled": true, "enabled": false}),
+                false,
+                true,
+            ),
+        ] {
+            let saved = set_feedback_settings_core(
+                &db.conn,
+                &config,
+                &EventEmitter::Noop,
+                serde_json::from_value(update).unwrap(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                saved,
+                FeedbackSettings {
+                    enabled,
+                    codex_enabled
+                }
+            );
+            assert_eq!(load_feedback_settings(&db.conn).await, saved);
+            assert_eq!(config.is_enabled().await, enabled);
+        }
     }
 
     #[tokio::test]

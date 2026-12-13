@@ -234,13 +234,13 @@ export function OfficePreview({
     if (!frame || watchUrl == null) return
     const say = () =>
       frame.contentWindow?.postMessage(
-        { codegOfficePreview: active ? "shown" : "hidden" },
+        { maxcodeOfficePreview: active ? "shown" : "hidden" },
         "*"
       )
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { codegOfficePreview?: unknown } | null
+      const data = event.data as { maxcodeOfficePreview?: unknown } | null
       if (event.source === frame.contentWindow) {
-        if (data?.codegOfficePreview === "ready") say()
+        if (data?.maxcodeOfficePreview === "ready") say()
       }
     }
     window.addEventListener("message", onMessage)

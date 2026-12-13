@@ -1,17 +1,11 @@
 "use client"
 
 /**
- * State + actions for the live-feedback ("steering") side channel, lifted out of
- * the old always-on composer bar. The user opens a dialog (from the composer
- * "+" menu) and sends a short note to the running agent; it is delivered the next
- * time the agent calls the `check_user_feedback` MCP tool. Sent notes render as
- * read-only rows above the composer, flipping from "waiting" to "received" once
- * the agent reads them.
- *
- * Cooperative by design: the agent must call the tool to see a note, so this is
- * a side channel, not a hard interrupt. If the turn ends between opening the
- * dialog and sending, the note is rerouted through the message queue
- * (`onResendAsPrompt`) so it is never silently dropped.
+ * The composer and feedback dialog share the session's live-feedback channel.
+ * A native push delivers instructions to the running turn. The MCP fallback
+ * records a note until the agent calls `check_user_feedback`. If the turn
+ * ends before submission, the dialog uses `onResendAsPrompt` and the composer
+ * handles its own queue fallback, including attachments.
  *
  * A note the agent never got round to reading survives the turn it was written
  * for: at turn end the list keeps the still-`pending` rows and flips to its
@@ -55,7 +49,7 @@ function mergeNotes(
 export interface UseSessionFeedbackArgs {
   connectionId: string | null
   connStatus: ConnectionStatus | null
-  /** Whether the live-feedback feature is enabled (global setting). */
+  /** The selected agent's live-feedback preference. */
   enabled: boolean
   /**
    * Note ids the live transcript adopted as mid-turn user turns
@@ -77,12 +71,11 @@ export interface UseSessionFeedbackArgs {
 export interface UseSessionFeedback {
   /** All notes for the current turn (pending + delivered). */
   notes: FeedbackItem[]
-  /** Global feature flag — gates whether the "+" menu entry is shown at all. */
+  /** The selected agent's switch also gates the "+" menu entry. */
   featureEnabled: boolean
   /** Whether a note can be sent right now (entry is enabled vs. greyed out). */
   canSubmit: boolean
-  /** Which channel a note would ride: `native` = the ACP `_session/steering`
-   *  push (injected into the running turn immediately), `pull` = the
+  /** A native channel uses Codex `turn/steer` or ACP steering. Pull uses the
    *  `check_user_feedback` MCP tool (read when the agent next checks). Drives
    *  copy and the composer's mid-turn send entry. Backend-synthesized — never
    *  derived from agent type here. */
@@ -142,7 +135,7 @@ export function useSessionFeedback({
   // retrofit the tool onto an already-running agent. Starts false until the
   // snapshot confirms.
   const [toolAvailable, setToolAvailable] = useState(false)
-  // Whether notes ride the native `_session/steering` push channel for THIS
+  // Whether notes ride the native push channel for THIS
   // session (backend-synthesized from advertisement + registry policy +
   // runtime version proof — never re-derived from agent type here). Same
   // monotonic-upgrade discipline as `toolAvailable` for SNAPSHOT reads
@@ -244,10 +237,10 @@ export function useSessionFeedback({
   // it's still "connecting", BEFORE the backend sets `feedback_tool_available`
   // / `native_steering_available` at spawn. That first read returns false and
   // would never refresh, leaving the "+" entry permanently disabled. Once the
-  // connection is actually live, re-read (only while either is still unknown —
-  // a `false` no-ops so this can't loop, and it stops once both are known).
+  // connection is live, try again until native delivery is confirmed. Native
+  // Codex runs without a pull tool and needs no snapshot on every turn change.
   useEffect(() => {
-    if (!enabled || !connectionId || (toolAvailable && nativeSteering)) return
+    if (!enabled || !connectionId || nativeSteering) return
     if (connStatus !== "connected" && connStatus !== "prompting") return
     let cancelled = false
     void acpGetSessionSnapshot(connectionId)
@@ -263,7 +256,7 @@ export function useSessionFeedback({
     return () => {
       cancelled = true
     }
-  }, [enabled, connectionId, connStatus, toolAvailable, nativeSteering])
+  }, [enabled, connectionId, connStatus, nativeSteering])
 
   // Build the note list from the live event stream, scoped to this connection.
   useAcpEvent(

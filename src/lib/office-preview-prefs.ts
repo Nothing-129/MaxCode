@@ -11,7 +11,7 @@ export interface AgentTurnFilesEvent {
   /** Absolute paths, as the filesystem spells them. */
   paths: string[]
 }
-const AUTO_PREVIEW_EVENT = "codeg:office-auto-preview-changed"
+const AUTO_PREVIEW_EVENT = "maxcode:office-auto-preview-changed"
 
 export function loadOfficeAutoPreview(): boolean {
   if (typeof window === "undefined") return false

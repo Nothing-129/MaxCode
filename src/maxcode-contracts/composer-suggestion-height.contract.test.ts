@@ -6,7 +6,7 @@ describe("suggestion visibility preserves the composer height", () => {
   it("lays the preview over the first line without reserving document height", () => {
     const css = source("src/app/globals.css")
     const preview = css.match(
-      /\.codeg-composer \.codeg-composer-suggestion-preview\s*\{([^}]+)\}/
+      /\.maxcode-composer \.maxcode-composer-suggestion-preview\s*\{([^}]+)\}/
     )?.[1]
 
     expect(preview).toContain("position: absolute")

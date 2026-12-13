@@ -1,7 +1,7 @@
 package app.codeg.web;
 
 final class WebBootstrapScript {
-    private static final String TOKEN_KEY = "codeg_token";
+    private static final String TOKEN_KEY = "maxcode_token";
 
     private WebBootstrapScript() {}
 
@@ -9,6 +9,9 @@ final class WebBootstrapScript {
         return "(function(){localStorage.setItem("
                 + JavaScriptEscaper.quote(TOKEN_KEY)
                 + ","
+                + JavaScriptEscaper.quote(token)
+                // Saved connections may still use a pre-rename server.
+                + ");localStorage.setItem('codeg_token',"
                 + JavaScriptEscaper.quote(token)
                 + ");window.location.replace("
                 + JavaScriptEscaper.quote(workspaceUrl)

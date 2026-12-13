@@ -140,7 +140,7 @@ async fn run_claim(state: Arc<AppState>, claim: ClaimedRun) {
 }
 
 fn reminder_text(claim: &ClaimedRun) -> String {
-    // As in Codeg, a reminder missed while the app was closed is delivered
+    // As in MaxCode, a reminder missed while the app was closed is delivered
     // once when the app returns. Preserve when the reminder was due.
     let late = (Utc::now() - claim.run.scheduled_at).num_seconds();
     let prompt = &claim.schedule.draft.prompt;
@@ -242,7 +242,7 @@ async fn wake(state: &Arc<AppState>, claim: &ClaimedRun) -> Result<WakeResult, S
     Ok(WakeResult::Reply(reply))
 }
 
-/// Codeg's routine wake instruction and quiet reply convention
+/// MaxCode's routine wake instruction and quiet reply convention
 /// (personal_agent/routines.rs, Apache-2.0).
 fn routine_prompt(claim: &ClaimedRun) -> String {
     let reporting = if claim.owner_started {
@@ -329,7 +329,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn codeg_silence_is_not_a_report() {
+    fn maxcode_silence_is_not_a_report() {
         let (outcome, detail) = classify_reply(Some("\n [[silent]]. \n".into()), false);
         assert!(matches!(outcome, RunOutcome::Quiet));
         assert!(detail.is_none());

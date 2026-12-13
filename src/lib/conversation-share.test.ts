@@ -10,8 +10,8 @@ import {
 
 describe("conversation share capabilities", () => {
   it("keeps the token in the fragment", () => {
-    expect(buildConversationShareUrl("https://codeg.example/", "abc")).toBe(
-      "https://codeg.example/share#abc"
+    expect(buildConversationShareUrl("https://maxcode.example/", "abc")).toBe(
+      "https://maxcode.example/share#abc"
     )
   })
 

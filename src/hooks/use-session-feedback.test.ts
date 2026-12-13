@@ -288,6 +288,26 @@ describe("useSessionFeedback", () => {
     expect(result.current.steerAvailable).toBe(true)
   })
 
+  it("keeps a native-only session ready without loading a snapshot per turn", async () => {
+    mockSnapshot.mockResolvedValue(
+      snapshot({
+        feedback_tool_available: false,
+        native_steering_available: true,
+      })
+    )
+    const { result, rerender } = renderHook(
+      (props: UseSessionFeedbackArgs) => useSessionFeedback(props),
+      { initialProps: baseProps }
+    )
+    await waitFor(() => expect(result.current.channel).toBe("native"))
+    mockSnapshot.mockClear()
+    rerender({ ...baseProps, connStatus: "connected" })
+    expect(result.current.canSubmit).toBe(false)
+    rerender(baseProps)
+    expect(result.current.canSubmit).toBe(true)
+    expect(mockSnapshot).not.toHaveBeenCalled()
+  })
+
   it("stays on the pull channel when only the tool is available", async () => {
     mockSnapshot.mockResolvedValue(
       snapshot({

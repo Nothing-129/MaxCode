@@ -48,7 +48,7 @@ import {
   formatScheduleTime,
 } from "./assistant-activity-editor"
 
-// Based on Codeg 0.51.1 (Apache-2.0), personal-agent/routines-section.tsx
+// Based on MaxCode 0.51.1 (Apache-2.0), personal-agent/routines-section.tsx
 // and routine-bits.tsx. Activity and the action menu belong to one assistant.
 const OUTCOME_TONE: Record<AssistantScheduleRun["outcome"], string> = {
   running: "text-primary",

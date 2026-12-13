@@ -60,13 +60,13 @@ Grok 设置面板与 TOML 保留、ZCode 回合统计/取消/协商能力。Rust
 - 原有未跟踪文件逐字节核对全部不变；原有已跟踪改动中仅本轮重叠的设置、
   Grok 翻译、热点清单和维护文档发生追加修改。
 
-- 最终 `cargo test --no-default-features --bin codeg-server --lib`：共享库
+- 最终 `cargo test --no-default-features --bin maxcode-server --lib`：共享库
   4472 项通过、2 项原有忽略，服务器入口 2 项通过。取消尾部、附件冷读取、
   回放正文边界及全部新增 Grok/ZCode 契约通过。
 
-- `cargo check --no-default-features --features native-keyring --bin codeg-server
-  --bin codeg-mcp`：通过。
-- `cargo clippy --no-default-features --bin codeg-server --bin codeg-mcp --lib
+- `cargo check --no-default-features --features native-keyring --bin maxcode-server
+  --bin maxcode-mcp`：通过。
+- `cargo clippy --no-default-features --bin maxcode-server --bin maxcode-mcp --lib
   -- -D warnings`：通过。
 
 两项检查曾等待另一个工作树占用的共享 Cargo 构建锁，最终均成功退出。

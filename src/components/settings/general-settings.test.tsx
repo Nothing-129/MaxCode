@@ -146,7 +146,10 @@ describe("GeneralSettings", () => {
 
     // Sibling toggles keep their label association through SettingRow.
     expect(screen.getByLabelText("Enable delegation")).toBeInTheDocument()
-    expect(screen.getByLabelText("Live Feedback")).toBeInTheDocument()
+    expect(screen.getByLabelText("Codex live feedback")).toBeInTheDocument()
+    expect(
+      screen.getByLabelText("Live feedback for other agents")
+    ).toBeInTheDocument()
     expect(screen.getByLabelText("Ask user question")).toBeInTheDocument()
     expect(screen.getByLabelText("Get session info")).toBeInTheDocument()
     expect(screen.getByLabelText("Manage automations")).toBeInTheDocument()

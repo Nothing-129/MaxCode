@@ -25,7 +25,7 @@ use crate::parsers::{
 /// Resolve Qoder's global config dir the way Qoder itself does.
 ///
 /// The resolver is three env vars deep, and reading only the first of them
-/// puts codeg in a different directory than the CLI it just launched —
+/// puts MaxCode in a different directory than the CLI it just launched —
 /// sessions vanish from the list, and skills install where nothing loads them:
 ///
 /// ```js
@@ -52,7 +52,7 @@ use crate::parsers::{
 /// Re-checked against the pinned 1.1.45 bundle: same precedence, same keys,
 /// same `.qoder` config-dir name.)
 ///
-/// Not mirrored, deliberately: the `--config-dir` FLAG, which codeg never
+/// Not mirrored, deliberately: the `--config-dir` FLAG, which MaxCode never
 /// passes, and the `QODERCN_*` twin, which belongs to the separate `.qoder-cn`
 /// distribution rather than the `@qoder-ai/qodercli` package pinned here.
 pub(crate) fn resolve_qoder_config_dir() -> PathBuf {
@@ -941,7 +941,7 @@ mod tests {
     const SIDECHAIN_LINE: &str = r#"{"type":"assistant","uuid":"sc1","timestamp":"2026-08-16T15:45:35.000Z","message":{"role":"assistant","model":"qmodel_38max","content":[{"type":"text","text":"sub-agent internal output"}]},"parentUuid":null,"isSidechain":true,"cwd":"/private/tmp/probe","sessionId":"s1","userType":"external","entrypoint":"cli","version":"1.1.23","gitBranch":"main"}"#;
 
     // The shape a REAL ACP-entrypoint session writes (captured from
-    // `~/.qoder/projects/*/*.jsonl` on a machine codeg drove): the human prompt
+    // `~/.qoder/projects/*/*.jsonl` on a machine MaxCode drove): the human prompt
     // is a block ARRAY, not a string, and there is no `gitBranch`.
     const ACP_USER_LINE: &str = r#"{"type":"user","uuid":"au1","timestamp":"2026-07-25T12:08:58.095Z","message":{"role":"user","content":[{"type":"text","text":"hi"}]},"permissionMode":"bypassPermissions","origin":{"kind":"human"},"promptId":"351c","parentUuid":null,"isSidechain":false,"cwd":"/Users/x/work/codeg","sessionId":"s2","userType":"external","entrypoint":"acp","version":"unknown"}"#;
     // …and a failed turn is a real assistant record carrying the raw provider
@@ -1257,7 +1257,7 @@ mod tests {
         // The consequence, named on purpose: with no content record left there
         // is no `started_at`, so a cleared session drops out of the SCAN list —
         // the same path every content-free transcript already takes. It is not a
-        // deletion: an already-imported session keeps its row in codeg's DB, and
+        // deletion: an already-imported session keeps its row in MaxCode's DB, and
         // the file itself is untouched.
         assert!(parse_summary(&path).is_none());
     }
@@ -1289,7 +1289,7 @@ mod tests {
         );
     }
 
-    // The ACP entrypoint — the one codeg itself drives — writes the human
+    // The ACP entrypoint — the one MaxCode itself drives — writes the human
     // prompt as a block ARRAY. Reading only `content.as_str()` dropped the whole
     // user turn AND left the session untitled.
     #[test]

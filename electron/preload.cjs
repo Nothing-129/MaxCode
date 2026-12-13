@@ -16,6 +16,7 @@ if (bootstrap) {
   // Chromium localStorage is keyed by origin, including the backend's ephemeral
   // port. Restore before the app's first script reads preferences and mirror
   // later writes to the main process's private profile directory.
+  let writable = true
   try {
     if (restoreStorage) {
       localStorage.clear()
@@ -23,18 +24,26 @@ if (bootstrap) {
         localStorage.setItem(key, value)
       }
     }
+    localStorage.removeItem("maxcode_token")
     localStorage.removeItem("codeg_token")
   } catch {
-    // A full or unavailable browser store must not prevent desktop startup.
+    // An empty or partial Chromium snapshot must never replace the profile.
+    writable = false
+    ipcRenderer.send("maxcode:preference-restore-failed")
   }
   let lastSnapshot = JSON.stringify(storage)
   const savePreferences = (synchronous = false) => {
+    if (!writable) return
     try {
       const snapshot = {}
       for (let index = 0; index < localStorage.length; index++) {
         const key = localStorage.key(index)
         const value = localStorage.getItem(key)
-        if (key !== "codeg_token" && !value?.includes(config.token)) {
+        if (
+          key !== "maxcode_token" &&
+          key !== "codeg_token" &&
+          !value?.includes(config.token)
+        ) {
           Object.defineProperty(snapshot, key, {
             value,
             enumerable: true,

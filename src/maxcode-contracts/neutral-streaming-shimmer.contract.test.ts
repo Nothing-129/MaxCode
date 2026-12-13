@@ -8,9 +8,8 @@ const statusComponents = [
   "src/components/message/goal-tool-call.tsx",
   "src/components/message/delegation-status-row.tsx",
   "src/components/message/background-task-card.tsx",
-  "src/components/message/content-parts-renderer.tsx",
   "src/components/message/agent-capsule.tsx",
-  "src/components/message/codeg-mcp-tool-card.tsx",
+  "src/components/message/maxcode-mcp-tool-card.tsx",
   "src/components/ai-elements/reasoning.tsx",
 ]
 

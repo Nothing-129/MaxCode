@@ -8,7 +8,7 @@ import {
 import { Decoration, DecorationSet } from "@tiptap/pm/view"
 
 /** CSS class painted over the selected range while the editor is unfocused. */
-export const INACTIVE_SELECTION_CLASS = "codeg-inactive-selection"
+export const INACTIVE_SELECTION_CLASS = "maxcode-inactive-selection"
 
 /** Plugin state is a single boolean: whether the editor currently has focus. */
 export const inactiveSelectionKey = new PluginKey<boolean>(

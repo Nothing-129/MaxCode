@@ -32,9 +32,9 @@
 - `pnpm upstream:guard`：153 个契约文件、755 项测试通过。
 - `pnpm test`：623 个文件、7513 项测试通过。
 - `pnpm exec tsc --noEmit`、`pnpm eslint .`、`pnpm build` 静态导出均通过。
-- `cargo check --no-default-features --features native-keyring --bin codeg-server --bin codeg-mcp` 通过。
-- `env -u CODEG_RUNTIME cargo test --no-default-features --features native-keyring --bin codeg-server --lib`：共享库 3928 项通过、1 项既有忽略，服务器入口 2 项通过。
-- `cargo clippy --no-default-features --bin codeg-server --bin codeg-mcp --lib -- -D warnings` 通过。
+- `cargo check --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp` 通过。
+- `env -u CODEG_RUNTIME cargo test --no-default-features --features native-keyring --bin maxcode-server --lib`：共享库 3928 项通过、1 项既有忽略，服务器入口 2 项通过。
+- `cargo clippy --no-default-features --bin maxcode-server --bin maxcode-mcp --lib -- -D warnings` 通过。
 - 提交前再次执行 `pnpm upstream:impact`，仍按预期返回 2（包含本次已评审热点和未选取上游变化）；`git diff --check` 通过。
 
 首轮前端回归发现上游设置页测试夹具依赖本地已移除的更新 provider，以及两处旧适配器版本断言；修正后重跑全量通过。新增分栏契约按 MaxCode 单标签分栏创建新草稿的规则补齐同组第二标签，再验证真实移动。
@@ -69,9 +69,9 @@
 - `pnpm upstream:guard`：154 个契约文件、760 项测试通过。
 - `pnpm exec tsc --noEmit`、静态导出 `pnpm build` 通过。
 - 全仓 ESLint 首轮仅发现新增 provider 两处格式问题；Prettier 修正后，相关文件及最终新增测试重新 lint 通过。
-- `cargo check --no-default-features --features native-keyring --bin codeg-server --bin codeg-mcp` 通过。
-- `env -u CODEG_RUNTIME cargo test --no-default-features --features native-keyring --bin codeg-server --lib`：3940 项库测试、2 项服务器测试通过，1 项既有忽略。
-- `cargo clippy --no-default-features --bin codeg-server --bin codeg-mcp --lib -- -D warnings` 通过。
+- `cargo check --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp` 通过。
+- `env -u CODEG_RUNTIME cargo test --no-default-features --features native-keyring --bin maxcode-server --lib`：3940 项库测试、2 项服务器测试通过，1 项既有忽略。
+- `cargo clippy --no-default-features --bin maxcode-server --bin maxcode-mcp --lib -- -D warnings` 通过。
 - Rust 首轮继承桌面进程的 `CODEG_RUNTIME=electron`，4 项服务器更新测试被正确拒绝；清除该环境变量后全量通过。未改动生产运行时隔离规则。
 - 更新状态栏新增断言修正为实际带版本号的文案；图片标注新增真实尺寸、上传失败恢复、清除已保存标注的测试。
 - 提交前再次运行 `pnpm upstream:impact`，返回 2（已评审热点及未选取的上游差异）；`git diff --check` 通过。

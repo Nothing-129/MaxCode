@@ -30,7 +30,7 @@ use crate::models::message::{ContentBlock, MessageTurn, TurnRole};
 ///   else the record uuid) along the ACTIVE parentUuid chain, then — new in
 ///   0.75.1 — against the full persisted transcript INCLUDING abandoned
 ///   branches, where a failed id finally falls through to the fingerprint. Up
-///   to 0.74.0 it ignored the fingerprint entirely, so codeg sent the id alone;
+///   to 0.74.0 it ignored the fingerprint entirely, so MaxCode sent the id alone;
 ///   from 0.75.1 both halves are sent, which is what turns a fork point on an
 ///   abandoned branch from a silent tail-fork into an exact hit.
 ///   `crate::parsers::claude` derives the id into
@@ -40,15 +40,15 @@ use crate::models::message::{ContentBlock, MessageTurn, TurnRole};
 /// * **codex-acp 1.8.0** first matches `message_id` against `items[].id`, then
 ///   falls back to hashing each agent message and taking the
 ///   `message_occurrence`-th match. Codex rollout files record NO item ids, so
-///   codeg cannot produce one it would recognise — the fingerprint is the only
-///   path that resolves there, and `message_id` is sent as codeg's own turn id
+///   MaxCode cannot produce one it would recognise — the fingerprint is the only
+///   path that resolves there, and `message_id` is sent as MaxCode's own turn id
 ///   purely because the field is required.
-/// * **deepseek-acp 0.8.0** is the only one that can use BOTH halves, so codeg
+/// * **deepseek-acp 0.8.0** is the only one that can use BOTH halves, so MaxCode
 ///   sends both. Its id side accepts either the wire id it stamps on message
 ///   chunks (`<turn>:<step>`) or the session log's own `message.id`, and
 ///   `crate::parsers::deepseek` records the latter. Its fingerprint side hashes
 ///   the history TWICE — once per assistant message, once per whole turn — and
-///   refuses (`invalid_params`) when the two land on different turns; codeg
+///   refuses (`invalid_params`) when the two land on different turns; MaxCode
 ///   renders one bubble per log turn, so the per-turn reading is the one that
 ///   matches, and the id is what keeps the ambiguous case from ever being
 ///   reached.
@@ -118,7 +118,7 @@ pub fn resolve_fork_point(
     match agent_type {
         // Codex rollouts carry no item ids, so the id can never match and the
         // fingerprint is the only thing that resolves. `message_id` is still
-        // required by the wire contract, so it carries codeg's own turn id —
+        // required by the wire contract, so it carries MaxCode's own turn id —
         // deliberately something codex will not find, which is exactly what
         // makes it fall through to the fingerprint branch.
         AgentType::Codex => {
@@ -145,7 +145,7 @@ pub fn resolve_fork_point(
         //
         // The `text.trim().is_empty()` guard below is load-bearing on Claude,
         // not just tidiness. Every turn `parsers::claude` leaves unnamed is one
-        // codeg SYNTHESIZED with no text of its own (a `/goal` marker, a bare
+        // MaxCode SYNTHESIZED with no text of its own (a `/goal` marker, a bare
         // top-level `tool_use`, a bare `tool_result`); `fingerprint("")` would
         // match every text-free grouping on the agent's side at once and then
         // pick between them by occurrence, forking somewhere arbitrary. A tail
@@ -163,7 +163,7 @@ pub fn resolve_fork_point(
                 .map(|fp| fingerprint_occurrence(turns, idx, fp));
             Some(ForkPoint {
                 // Same reasoning as codex when the transcript named nothing:
-                // the field is required, and codeg's own turn id (`turn-<n>`,
+                // the field is required, and MaxCode's own turn id (`turn-<n>`,
                 // a position, never a record uuid) is deliberately something
                 // neither adapter will find, which is what makes it fall
                 // through to the fingerprint.
@@ -264,9 +264,9 @@ pub async fn fork_session(
 /// subscribed. The codex app-server answers a `thread/resume` of a loaded thread
 /// that still has a subscriber by rejoining it and ignoring every config
 /// override ("thread/resume overrides ignored for loaded thread"). A fork that
-/// named no servers therefore stayed without them, codeg-mcp included, for the
+/// named no servers therefore stayed without them, maxcode-mcp included, for the
 /// whole life of the session: measured live on codex-acp 2.4.0 to 2.6.0, the
-/// fork's model requests carried no codeg-mcp tool while the parent's did. So
+/// fork's model requests carried no maxcode-mcp tool while the parent's did. So
 /// Codex's fork names the servers itself, which mounts them once. codex-acp
 /// 1.13 through 2.1.x unsubscribed the fork, and there the resume cold-restarts
 /// the thread with the resume's identical list: the servers start twice, which
@@ -277,14 +277,14 @@ pub async fn fork_session(
 /// `cwd`, MCP servers and `_meta`, and the resume that follows reuses it only
 /// when those match what the session was started with (the adapter's session
 /// fingerprint: `cwd`, the servers, `_meta.claudeCode` and a few `_meta` keys
-/// codeg never sends; the AIR fork point is not part of it). A fork that names
+/// MaxCode never sends; the AIR fork point is not part of it). A fork that names
 /// nothing makes the resume tear that process down and start a second one,
 /// measured live: two CLI processes per fork where one does. So Claude's fork
 /// names exactly what `build_resume_session_request` names — the same servers
 /// and the same `claude_raw_sdk_session_meta` — and the resume then returns the
 /// running session at once (measured 1 ms, where the restart took ~240 ms).
 /// From 0.73.0 through 0.89.x the fork only copied the transcript and read
-/// neither field, so one request serves every version codeg may launch.
+/// neither field, so one request serves every version MaxCode may launch.
 fn build_fork_request(
     session_id: &SessionId,
     agent_type: AgentType,
@@ -386,7 +386,7 @@ mod tests {
                 &SessionId::new("sess-1"),
                 agent_type,
                 "/work",
-                &[server("codeg-mcp")],
+                &[server("maxcode-mcp")],
                 true,
                 None,
             ))
@@ -405,7 +405,7 @@ mod tests {
     /// `_meta` of Claude's.
     #[test]
     fn a_codex_fork_names_the_servers_its_resume_sends() {
-        let servers = vec![server("codeg-mcp"), server("docs")];
+        let servers = vec![server("maxcode-mcp"), server("docs")];
         let fork = serde_json::to_value(build_fork_request(
             &SessionId::new("sess-1"),
             AgentType::Codex,
@@ -425,7 +425,7 @@ mod tests {
         .unwrap();
         assert_eq!(fork["mcpServers"], resume["mcpServers"]);
         assert_eq!(fork["mcpServers"].as_array().map(Vec::len), Some(2));
-        assert_eq!(fork["mcpServers"][0]["name"], "codeg-mcp");
+        assert_eq!(fork["mcpServers"][0]["name"], "maxcode-mcp");
         assert!(fork.get("_meta").is_none());
 
         // No servers: the bare request.
@@ -450,7 +450,7 @@ mod tests {
     /// that session only when the two agree (anything else restarts it).
     #[test]
     fn a_claude_fork_names_the_settings_its_resume_sends() {
-        let servers = vec![server("codeg-mcp"), server("docs")];
+        let servers = vec![server("maxcode-mcp"), server("docs")];
         let fork = serde_json::to_value(build_fork_request(
             &SessionId::new("sess-1"),
             AgentType::ClaudeCode,
@@ -504,7 +504,7 @@ mod tests {
             &SessionId::new("sess-1"),
             AgentType::ClaudeCode,
             "/work",
-            &[server("codeg-mcp")],
+            &[server("maxcode-mcp")],
             false,
             None,
         ))
@@ -513,7 +513,7 @@ mod tests {
             AgentType::ClaudeCode,
             SessionId::new("sess-2"),
             std::path::Path::new("/work"),
-            vec![server("codeg-mcp")],
+            vec![server("maxcode-mcp")],
             false,
         ))
         .unwrap();
@@ -605,7 +605,7 @@ mod tests {
         );
     }
 
-    /// The one case that must stay a tail fork: a turn codeg synthesized with
+    /// The one case that must stay a tail fork: a turn MaxCode synthesized with
     /// no text and no id. `fingerprint("")` would match every text-free
     /// grouping on Claude's side, so guessing between them by occurrence is
     /// strictly worse than not naming a point at all.
@@ -713,7 +713,7 @@ mod tests {
     }
 
     /// A log that named nothing still forks by content, the codex shape: the id
-    /// is codeg's own turn id, which DeepSeek cannot match, so it falls through
+    /// is MaxCode's own turn id, which DeepSeek cannot match, so it falls through
     /// to the fingerprint instead of failing.
     #[test]
     fn deepseek_falls_back_to_the_fingerprint_with_no_log_id() {

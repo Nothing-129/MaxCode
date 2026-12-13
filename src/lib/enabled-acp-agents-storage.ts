@@ -3,7 +3,7 @@
 import { filterMaintainedAgents } from "@/lib/maintained-agents"
 import type { AcpAgentInfo } from "@/lib/types"
 
-const STORAGE_KEY = "codeg:enabled-acp-agents:v1"
+const STORAGE_KEY = "maxcode:enabled-acp-agents:v1"
 
 type CachedAgent = Pick<
   AcpAgentInfo,

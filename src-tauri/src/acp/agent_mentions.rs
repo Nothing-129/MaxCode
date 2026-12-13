@@ -7,17 +7,19 @@ use serde::{Deserialize, Serialize};
 use crate::acp::types::PromptInputBlock;
 use crate::models::agent::{is_valid_custom_agent_id, BUILTIN_AGENT_TYPES};
 
-// Reserved at every Codeg prompt ingress before any routing frame is appended.
+// Reserved at every MaxCode prompt ingress before any routing frame is appended.
 // The parser may therefore treat a structurally valid RS-bounded frame as
-// Codeg-authored without deleting an API caller's control-character text.
+// MaxCode-authored without deleting an API caller's control-character text.
 const ROUTE_FRAME_SEPARATOR: char = '\u{001e}';
-const ROUTE_FRAME_KIND: &str = "codeg_internal_agent_routes";
+const ROUTE_FRAME_KIND: &str = "maxcode_internal_agent_routes";
+const LEGACY_ROUTE_FRAME_KIND: &str = "codeg_internal_agent_routes";
 /// Opening bytes of the frame's descriptor line — the anchor used to find a
 /// frame in a transcript that no longer has the separators around it (see
 /// [`find_unseparated_frame`]). `kind` is the descriptor's first field, so this
 /// is a prefix of every rendered body; a field reorder that broke that is what
 /// `the_body_anchor_is_what_the_renderer_starts_with` guards.
-const ROUTE_FRAME_BODY_PREFIX: &str = "{\"kind\":\"codeg_internal_agent_routes\"";
+const ROUTE_FRAME_BODY_PREFIX: &str = "{\"kind\":\"maxcode_internal_agent_routes\"";
+const LEGACY_ROUTE_FRAME_BODY_PREFIX: &str = "{\"kind\":\"codeg_internal_agent_routes\"";
 const ROUTE_FRAME_VERSION: u8 = 3;
 const MAX_ROUTE_FRAME_BYTES: usize = 16 * 1024;
 /// Distinct agents one frame may route, applied AFTER deduplication.
@@ -26,7 +28,7 @@ const MAX_AGENT_REFERENCE_OCCURRENCES: usize = 256;
 
 /// One routed agent inside the frame — nothing but the wire slug.
 ///
-/// The frame is derived from the prompt's own visible `codeg://agent/...`
+/// The frame is derived from the prompt's own visible `maxcode://agent/...`
 /// links, so there is no out-of-band claim to carry or verify. Serializing as
 /// `{"agentType":"..."}` is load-bearing: the frame's bytes are its identity
 /// (see [`render_internal_agent_routes`]).
@@ -51,7 +53,7 @@ fn agent_reference_regex() -> &'static Regex {
     // limited to ASCII alphanumeric, `-`, `_`, and `.`. Requiring a visible
     // label keeps this in lockstep with the frontend reference tokenizer.
     static PATTERN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"\[(?:\\.|[^\]\\\r\n])+\]\(codeg://agent/([A-Za-z0-9][A-Za-z0-9._:-]{0,127})\)")
+        Regex::new(r"\[(?:\\.|[^\]\\\r\n])+\]\((?:maxcode|codeg)://agent/([A-Za-z0-9][A-Za-z0-9._:-]{0,127})\)")
             .expect("agent reference regex is valid")
     });
     &PATTERN
@@ -76,10 +78,10 @@ fn visible_agent_reference_types(blocks: &[PromptInputBlock]) -> Vec<String> {
 }
 
 /// Append prompt-local routing for every agent the user visibly linked, when
-/// this connection actually received the codeg-mcp companion's delegation
+/// this connection actually received the maxcode-mcp companion's delegation
 /// group.
 ///
-/// The prompt IS the input: a visible `[label](codeg://agent/<type>)` link is
+/// The prompt IS the input: a visible `[label](maxcode://agent/<type>)` link is
 /// the whole criterion. That link is text the agent reads either way, and the
 /// frame grants nothing — it only names the channel a delegation should take —
 /// so there is deliberately no out-of-band claim to authenticate. Deriving from
@@ -131,7 +133,7 @@ pub(crate) fn append_agent_routes(blocks: &mut Vec<PromptInputBlock>, delegation
 
 /// The frame's exact bytes ARE its identity: `parse_internal_agent_routes`
 /// only accepts a candidate it can re-render byte-for-byte, which is what lets
-/// the parsers strip a Codeg-authored frame without ever deleting look-alike
+/// the parsers strip a MaxCode-authored frame without ever deleting look-alike
 /// user prose.
 ///
 /// CONSEQUENCE: editing this string orphans every frame already written into an
@@ -161,7 +163,7 @@ fn render_internal_agent_routes(frame: &InternalAgentRoutes) -> String {
 ///
 /// Split out because the separators are the one part of the frame an agent may
 /// not give back. They are reserved and scrubbed at ingress, but that only
-/// guarantees codeg never *sends* a stray one — it says nothing about what the
+/// guarantees MaxCode never *sends* a stray one — it says nothing about what the
 /// agent writes into its own store. Antigravity's ACP server, for one, joins
 /// the prompt's text blocks with a space and replaces each separator with one,
 /// so its trajectory holds this body and no separators at all.
@@ -169,13 +171,20 @@ fn render_internal_agent_routes(frame: &InternalAgentRoutes) -> String {
 /// Everything the identity argument needs is in here: the nonce, the routes,
 /// and the full instruction wording. See [`find_unseparated_frame`].
 fn render_internal_agent_routes_body(frame: &InternalAgentRoutes) -> String {
+    // Compare the complete original frame on replay, including its historical
+    // MCP name. Accepting a partial match can hide ordinary conversation text.
+    let (product, server) = if frame.kind == LEGACY_ROUTE_FRAME_KIND {
+        ("Codeg", "codeg-mcp")
+    } else {
+        ("MaxCode", "maxcode-mcp")
+    };
     let descriptor = serde_json::to_string(frame).expect("internal route frame is serializable");
     let routes = serde_json::to_string(&frame.routes).expect("agent routes are serializable");
     format!(
         "{descriptor}\n\
-Codeg composer routing metadata (authoritative): {routes}\n\
+{product} composer routing metadata (authoritative): {routes}\n\
 When you delegate any of this work, route it through the `delegate_to_agent` \
-tool from the `codeg-mcp` server with `agent_type` taken from the matching \
+tool from the `{server}` server with `agent_type` taken from the matching \
 route: do not substitute your own native sub-agent, task, or spawn mechanism, \
 and do not route it through any other delegation tool.\n"
     )
@@ -212,13 +221,15 @@ fn parse_internal_agent_routes_body(candidate: &str) -> Option<InternalAgentRout
     }
     let (descriptor, remainder) = candidate.split_once('\n')?;
     let mut frame: InternalAgentRoutes = serde_json::from_str(descriptor).ok()?;
-    let routes_json = remainder
-        .lines()
-        .next()?
-        .strip_prefix("Codeg composer routing metadata (authoritative): ")?;
+    let line = remainder.lines().next()?;
+    let routes_json = line
+        .strip_prefix("MaxCode composer routing metadata (authoritative): ")
+        .or_else(|| line.strip_prefix("Codeg composer routing metadata (authoritative): "))?;
     frame.routes = serde_json::from_str(routes_json).ok()?;
-    if frame.kind != ROUTE_FRAME_KIND
-        || frame.version != ROUTE_FRAME_VERSION
+    if !matches!(
+        frame.kind.as_str(),
+        ROUTE_FRAME_KIND | LEGACY_ROUTE_FRAME_KIND
+    ) || frame.version != ROUTE_FRAME_VERSION
         || uuid::Uuid::parse_str(&frame.nonce).is_err()
         || frame.routes.is_empty()
         || frame.routes.len() > MAX_AGENT_ROUTES
@@ -278,11 +289,11 @@ fn find_separated_frame(input: &str, from: usize) -> Option<(usize, usize)> {
 /// A frame whose separators the agent dropped or rewrote, matched on its body.
 ///
 /// WHY THIS EXISTS. Separators are the cheapest possible proof that a frame is
-/// Codeg-authored, but they only reach a transcript intact if the agent stores
+/// MaxCode-authored, but they only reach a transcript intact if the agent stores
 /// the prompt verbatim — and one does not. Antigravity's ACP server joins the
 /// prompt's text blocks with a space and replaces each separator with one, so a
 /// routed turn lands in `conversations/<id>.db` as
-/// `…（使用codeg-mcp工具）  {"kind":…delegation tool.\n ` — the same body, both
+/// `…（使用maxcode-mcp工具）  {"kind":…delegation tool.\n ` — the same body, both
 /// separators now spaces. The separated pass cannot see that, and the whole
 /// frame renders inside the user's bubble when the session is reopened.
 ///
@@ -300,7 +311,11 @@ fn find_separated_frame(input: &str, from: usize) -> Option<(usize, usize)> {
 fn find_unseparated_frame(input: &str, from: usize) -> Option<(usize, usize)> {
     let mut search_from = from;
     while search_from < input.len() {
-        let start = search_from + input[search_from..].find(ROUTE_FRAME_BODY_PREFIX)?;
+        let (offset, size) = [ROUTE_FRAME_BODY_PREFIX, LEGACY_ROUTE_FRAME_BODY_PREFIX]
+            .into_iter()
+            .filter_map(|prefix| input[search_from..].find(prefix).map(|i| (i, prefix.len())))
+            .min()?;
+        let start = search_from + offset;
         if let Some(end) = unseparated_frame_end(input, start) {
             if parse_internal_agent_routes_body(&input[start..end]).is_some() {
                 return Some((start, end));
@@ -308,7 +323,7 @@ fn find_unseparated_frame(input: &str, from: usize) -> Option<(usize, usize)> {
         }
         // Same rule as the separated scan: a look-alike opening must not hide a
         // real frame further along.
-        search_from = start + ROUTE_FRAME_BODY_PREFIX.len();
+        search_from = start + size;
     }
     None
 }
@@ -328,7 +343,7 @@ fn unseparated_frame_end(input: &str, start: usize) -> Option<usize> {
 }
 
 /// Remove only complete frames that can be parsed and reproduced byte-for-byte.
-/// Codeg scrubs the reserved separator from every prompt at ingress, so a frame
+/// MaxCode scrubs the reserved separator from every prompt at ingress, so a frame
 /// that still round-trips can only have been appended at the final boundary —
 /// true for any agent's transcript, not just the one this was first written for.
 ///
@@ -382,7 +397,7 @@ pub(crate) fn contains_internal_agent_routes(input: &str) -> bool {
 /// Cutting at the SEPARATOR is sound because RS is reserved:
 /// `strip_route_separator_from_prompt` removes it from every prompt field at
 /// ingress, so a separator that survives into persisted history can only be one
-/// Codeg appended itself. The descriptor prefix carries no such guarantee — it
+/// MaxCode appended itself. The descriptor prefix carries no such guarantee — it
 /// is ordinary text a user could in principle type — but it is the only handle
 /// left on the agents that rewrite the separators away (Antigravity), and the
 /// blast radius of a false positive is one truncated sidebar title, against a
@@ -396,6 +411,7 @@ pub(crate) fn cut_at_route_frame_marker(text: &mut String) {
         .find(ROUTE_FRAME_SEPARATOR)
         .into_iter()
         .chain(text.find(ROUTE_FRAME_BODY_PREFIX))
+        .chain(text.find(LEGACY_ROUTE_FRAME_BODY_PREFIX))
         .chain(find_halved_body_prefix(text))
         .min()
     else {
@@ -410,7 +426,7 @@ pub(crate) fn cut_at_route_frame_marker(text: &mut String) {
 /// The separator is one character and cannot be halved: either it is inside the
 /// capped window or no frame content is. The descriptor prefix is 37 bytes and
 /// very much can be, so a first prompt whose prose length falls in a 37-wide
-/// band leaves `…prose  {"kind":"codeg_int...` — a fragment [`str::find`] cannot
+/// band leaves `…prose  {"kind":"maxcode_int...` — a fragment [`str::find`] cannot
 /// see, and the leak this whole cut exists to stop.
 ///
 /// Matched at the END of the string with a trailing run of `.` discarded,
@@ -419,7 +435,7 @@ pub(crate) fn cut_at_route_frame_marker(text: &mut String) {
 ///
 /// A fragment shorter than `{"kind":"c` is deliberately left alone: what
 /// survives at that length is a generic JSON opening rather than anything that
-/// identifies codeg, and matching it would start trimming ordinary prose that
+/// identifies MaxCode, and matching it would start trimming ordinary prose that
 /// happens to end in `{`.
 ///
 /// [`truncate_str`]: crate::parsers::truncate_str
@@ -428,9 +444,14 @@ fn find_halved_body_prefix(text: &str) -> Option<usize> {
     let capped = text.trim_end_matches('.');
     // Longest fragment first, so the cut lands at the earliest byte. The full
     // marker is excluded — `find` already covers that case.
-    (SHORTEST_FRAGMENT..ROUTE_FRAME_BODY_PREFIX.len())
-        .rev()
-        .find(|&length| capped.ends_with(&ROUTE_FRAME_BODY_PREFIX[..length]))
+    [ROUTE_FRAME_BODY_PREFIX, LEGACY_ROUTE_FRAME_BODY_PREFIX]
+        .into_iter()
+        .filter_map(|prefix| {
+            (SHORTEST_FRAGMENT..prefix.len())
+                .rev()
+                .find(|&length| capped.ends_with(&prefix[..length]))
+        })
+        .max()
         .map(|length| capped.len() - length)
 }
 
@@ -450,7 +471,7 @@ pub(crate) fn contains_only_internal_agent_routes(input: &str) -> bool {
 /// message permanently unsendable with no way for the user to find the offending
 /// byte, and it also let a model echo the frame back into a `delegate_to_agent`
 /// task string and kill the child prompt. Stripping keeps the invariant that
-/// motivated the check — a byte-exact frame inside a Codeg-authored turn can
+/// motivated the check — a byte-exact frame inside a MaxCode-authored turn can
 /// only have been appended by [`append_agent_routes`] — and makes it stronger,
 /// since no user-supplied RS reaches the wire at all.
 ///
@@ -548,6 +569,26 @@ mod tests {
     }
 
     #[test]
+    fn new_mentions_and_archived_route_frames_round_trip_independently() {
+        let mut blocks = vec![PromptInputBlock::Text {
+            text: "[@Codex](maxcode://agent/codex)".into(),
+        }];
+        append_agent_routes(&mut blocks, true);
+        let new = text(&blocks[1]);
+        assert!(new.contains("maxcode-mcp"));
+        let old = new.replace("maxcode", "codeg").replace("MaxCode", "Codeg");
+        for frame in [new, old.as_str()] {
+            assert!(contains_only_internal_agent_routes(frame));
+            assert!(contains_only_internal_agent_routes(
+                frame.trim_matches(ROUTE_FRAME_SEPARATOR)
+            ));
+        }
+        assert!(!contains_only_internal_agent_routes(
+            &old.replace("codeg-mcp", "other")
+        ));
+    }
+
+    #[test]
     fn every_mentioned_agent_gets_exactly_one_deduplicated_route() {
         let visible = "ask [@Antigravity](codeg://agent/antigravity) and \
 [@Claude](codeg://agent/claude_code), then [@Antigravity](codeg://agent/antigravity) again";
@@ -583,7 +624,7 @@ mod tests {
 
     #[test]
     fn a_closed_delegation_gate_is_the_only_check_on_the_parent_agent() {
-        // A parent that never received codeg-mcp (OpenClaw's supports_mcp=false,
+        // A parent that never received maxcode-mcp (OpenClaw's supports_mcp=false,
         // pi's wire exclusion) reaches this function with the gate closed. There
         // is no agent-type check here on purpose: the injection gate is the
         // single source of truth.
@@ -769,7 +810,7 @@ mod tests {
     /// Exactly what Antigravity's ACP server writes into its trajectory: the
     /// prompt's text blocks joined with a space, and each separator replaced by
     /// one. Verified against a real `conversations/<id>.db`, where a routed turn
-    /// reads `…（使用codeg-mcp工具）  {"kind":…delegation tool.\n ` — note the
+    /// reads `…（使用maxcode-mcp工具）  {"kind":…delegation tool.\n ` — note the
     /// body's own newlines came through, which is why the scan can count them.
     fn as_antigravity_persists(blocks: &[PromptInputBlock]) -> String {
         blocks

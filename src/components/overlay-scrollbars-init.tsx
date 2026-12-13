@@ -22,7 +22,7 @@ export function OverlayScrollbarsInit() {
   const [init] = useOverlayScrollbars({
     options: {
       scrollbars: {
-        theme: "os-theme-codeg",
+        theme: "os-theme-maxcode",
         autoHide: "scroll",
         autoHideDelay: 800,
         dragScroll: false,

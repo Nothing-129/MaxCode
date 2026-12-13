@@ -14,7 +14,7 @@
     <string name="server_url_label">服务器地址</string>
     <string name="server_url_hint">192.168.1.20:3030</string>
     <string name="token_label">访问令牌（可选）</string>
-    <string name="token_hint">CODEG_TOKEN</string>
+    <string name="token_hint">MAXCODE_TOKEN</string>
     <string name="show_token">显示 Token</string>
     <string name="connect">连接</string>
     <string name="connecting">正在保存…</string>

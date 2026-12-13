@@ -88,12 +88,12 @@
         "f00a427aa",
         "worktree-2026-12-10"
       ],
-      "description": "Personal assistant routines and reminders belong to their own assistant. Cron wakes reuse its private conversation and follow Codeg's trial and missed-run rules. Due reminders and reports appear in assistant activity, and actionable results use MaxCode's notification settings. Existing Automations remain independent.",
+      "description": "Personal assistant routines and reminders belong to their own assistant. Cron wakes reuse its private conversation and follow MaxCode's trial and missed-run rules. Due reminders and reports appear in assistant activity, and actionable results use MaxCode's notification settings. Existing Automations remain independent.",
       "paths": [
         "src-tauri/src/personal_assistant_schedule/",
         "src-tauri/src/db/migration/m20261210_000002_personal_assistant_schedule.rs",
         "src-tauri/src/web/handlers/personal_assistant_schedule.rs",
-        "src-tauri/src/bin/codeg_server.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
         "src-tauri/src/web/router.rs",
         "src/components/personal-assistants/",
         "src/contexts/acp-connections-context.tsx",
@@ -1305,9 +1305,10 @@
       "id": "chat.live-activity-label-motion",
       "category": "product",
       "origins": [
-        "worktree-2026-10-29"
+        "worktree-2026-10-29",
+        "worktree-2026-12-13"
       ],
-      "description": "Active work headings and only the trailing live tool-count summary share a CSS-only 1.8s sheen; earlier summaries and summaries followed by prose stay static without opacity or layout changes. Waiting headings share the continuous sheen; completed and historical labels remain static; hidden views pause and forced colors disable the sheen.",
+      "description": "Only the processing heading uses a 1.8s CSS sheen. Working, confirmation, completed and historical headings stay static. All activity counts and grouped tool titles stay static even while streaming and updating. The sheen preserves opacity and layout, pauses in hidden views and stops in forced colors.",
       "paths": [
         "src/components/message/turn-status.tsx",
         "src/components/message/completed-turn-content.tsx",
@@ -1791,9 +1792,10 @@
       "origins": [
         "worktree-2026-10-27",
         "worktree-2026-10-29",
-        "worktree-2026-11-23"
+        "worktree-2026-11-23",
+        "worktree-2026-12-13"
       ],
-      "description": "Pending replies show localized processing copy (处理中 in Simplified Chinese) with an ellipsis and a continuous sheen, without an elapsed clock, enabled disclosure or empty chevron, then Working on the same stable heading and text node. The pending placeholder uses the real assistant message component tree and the same per-send virtualizer key as the first streamed reply, including merged live runs. Persisting the user send must not remove the pending row before the assistant arrives. Empty text, reasoning, tool groups and plans retain the pending copy. Pending and working share the same text node and sheen class without restarting the animation, reply entrance fade or overlaid pending label. Both share typography and baseline. The pending divider is transparent while retaining its border width to prevent layout shifts. Working restores the divider. Confirmation remains explicit.",
+      "description": "Pending replies show localized processing copy (处理中 in Simplified Chinese) with an ellipsis and a sheen, without an elapsed clock, enabled disclosure or empty chevron. The first activity switches the same heading and text node to static Working, even when the translated text is identical. The pending placeholder uses the real assistant message component tree and the same per-send virtualizer key as the first streamed reply, including merged live runs. Persisting the user send must not remove the pending row before the assistant arrives. Empty text, reasoning, tool groups and plans retain the pending copy. The handoff preserves typography and baseline without a reply entrance fade or overlaid pending label. The pending divider is transparent while retaining its border width to prevent layout shifts. Working restores the divider. Confirmation remains explicit.",
       "paths": [
         "src/components/message/turn-status.tsx",
         "src/components/message/message-list-view.tsx",
@@ -2010,19 +2012,19 @@
       "id": "chat.neutral-streaming-shimmer",
       "category": "product",
       "origins": [
-        "worktree-2026-10-27"
+        "worktree-2026-10-27",
+        "worktree-2026-12-13"
       ],
-      "description": "Conversation streaming status shimmers use neutral foreground highlights in light and dark themes, independent of the workspace blue action color. Preserve existing animation timing and streaming-only activation.",
+      "description": "Conversation streaming status shimmers use neutral foreground highlights in light and dark themes, independent of the workspace blue action color. Preserve existing animation timing and streaming-only activation. Activity count summaries do not shimmer.",
       "paths": [
         "src/components/chat/async-task-strip.tsx",
         "src/components/message/agent-tool-call.tsx",
         "src/components/message/goal-tool-call.tsx",
         "src/components/message/delegation-status-row.tsx",
         "src/components/message/background-task-card.tsx",
-        "src/components/message/content-parts-renderer.tsx",
         "src/components/message/completed-turn-content.tsx",
         "src/components/message/agent-capsule.tsx",
-        "src/components/message/codeg-mcp-tool-card.tsx",
+        "src/components/message/maxcode-mcp-tool-card.tsx",
         "src/components/ai-elements/reasoning.tsx",
         "src/components/ai-elements/shimmer.tsx"
       ],
@@ -2580,6 +2582,8 @@
         "src/components/ui/collapsible.tsx",
         "src/components/settings/settings-shell.tsx",
         "src/components/workbench/workbench-content.tsx",
+        "src/components/conversations/conversation-detail-header.tsx",
+        "src/components/conversations/conversation-lab-row.tsx",
         "src/components/conversations/conversation-detail-panel.tsx"
       ],
       "contracts": [
@@ -2773,18 +2777,98 @@
       ]
     },
     {
-      "id": "desktop.original-configuration-directories",
+      "id": "platform.maxcode-brand-upgrade",
       "category": "platform",
-      "description": "Desktop upgrades retain app.codeg data/cache, .codeg home and codeg keyring credentials in place. No automatic namespace migration or configuration reset; ordinary startup must resolve its logger and backend through legacyDataDir.",
+      "description": "New installations and generated names use MaxCode. Upgrade Electron preferences before opening windows, keep the original profile without web tokens, restore drafts and login settings on the web, translate legacy class names in custom CSS selectors without editing saved CSS, preserve Codex provider IDs and old transcript links, and accept old deployment and backup formats. Keep desktop and Android app identities stable for in-place updates.",
       "origins": [
-        "worktree-2026-10-27"
+        "worktree-2026-12-13"
       ],
       "paths": [
         "electron/main.cjs",
         "electron/runtime.cjs",
+        "electron/preload.cjs",
+        "electron/electron-builder.cjs",
+        "electron/preferences.cjs",
+        "electron/legacy-preferences.json",
+        "electron/scripts/cli.mjs",
+        "electron/scripts/smoke.mjs",
+        "electron/scripts/upgrade-smoke.mjs",
+        "electron/scripts/upgrade-codex.mjs",
+        "electron/scripts/mac-notarize.cjs",
+        "src/lib/preference-upgrade.ts",
+        "src/lib/custom-style.ts",
+        "src/app/layout.tsx",
+        "src/lib/transport/ws-auth.ts",
+        "src/lib/transport/web-auth.ts",
+        "src/components/chat/composer/reference-uri.ts",
+        "src/components/ai-elements/rehype-allow-maxcode.ts",
+        "src/components/settings/codex-config-toml.ts",
+        "src/components/settings/acp-agent-settings.tsx",
+        "src/lib/maxcode-mcp-tool.ts",
+        "src-tauri/Cargo.toml",
+        "src-tauri/src/bin/maxcode_server.rs",
+        "src-tauri/src/bin/maxcode_mcp.rs",
+        "src-tauri/src/acp/agent_mentions.rs",
+        "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/acp/codex_model_catalog.rs",
+        "src-tauri/src/commands/acp.rs",
+        "src-tauri/src/commands/backup/crypto.rs",
+        "src-tauri/src/web/auth.rs",
+        "src-tauri/src/web/ws.rs",
+        "src-tauri/src/namespace.rs",
+        "src-tauri/src/logging/mod.rs",
+        "src-tauri/src/logging/init.rs",
+        "src-tauri/src/forge/deliver.rs",
+        "src-tauri/src/work_task/engine.rs",
+        "src-tauri/src/update/install.rs",
+        "public/sw.js",
+        "Dockerfile",
+        "Dockerfile.ci",
+        "docker-compose.yml",
+        "scripts/container-entrypoint.sh",
+        "install.sh",
+        "install.ps1",
+        ".github/workflows/release.yml",
+        "android-webview/app/src/main/java/app/codeg/web/WebBootstrapScript.java",
+        "android-webview/app/src/main/java/app/codeg/web/SecureConfigStore.java",
+        "ios-webview/MaxCode/Core/WebScripts.swift",
+        "src/maxcode-contracts/brand-upgrade.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/brand-upgrade.contract.test.ts"
+      ]
+    },
+    {
+      "id": "desktop.maxcode-storage-upgrade",
+      "category": "platform",
+      "description": "First launch copies the active legacy SQLite snapshot including WAL into maxcode.db after validating schema and session bindings. Preserve original data, settings, credentials, Web access, old backups and native agent histories. Never treat a pre-existing directory or reverted import marker as success.",
+      "origins": [
+        "worktree-2026-12-13"
+      ],
+      "paths": [
+        "electron/main.cjs",
+        "electron/runtime.cjs",
+        "electron/scripts/upgrade-smoke.mjs",
+        "electron/scripts/upgrade-codex.mjs",
+        "docker-compose.yml",
+        "src-tauri/src/namespace.rs",
+        "src-tauri/src/db/mod.rs",
         "src-tauri/src/paths.rs",
         "src-tauri/src/keyring_store.rs",
-        "src-tauri/src/bin/codeg_server.rs"
+        "src-tauri/src/logging/init.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
+        "src-tauri/src/git_credential.rs",
+        "src-tauri/src/commands/experts.rs",
+        "src-tauri/src/acp/binary_cache.rs",
+        "src-tauri/src/acp/prompt_hydration.rs",
+        "src-tauri/src/commands/agent_auto_updates.rs",
+        "src-tauri/src/process.rs",
+        "src-tauri/src/commands/backup/",
+        "src-tauri/src/web/handlers/backup.rs",
+        "src-tauri/tests/backup_api.rs",
+        "src/components/settings/backup-settings.tsx",
+        "src/maxcode-contracts/product-namespace.contract.rs",
+        "src/maxcode-contracts/product-credentials.contract.rs"
       ],
       "contracts": [
         "src/maxcode-contracts/product-namespace.contract.test.ts"
@@ -2889,7 +2973,7 @@
         "src-tauri/src/commands/chat_authoring.rs",
         "src-tauri/src/acp/delegation/",
         "src-tauri/src/acp/connection.rs",
-        "src-tauri/src/bin/codeg_mcp.rs",
+        "src-tauri/src/bin/maxcode_mcp.rs",
         "src-tauri/src/web/handlers/todo.rs",
         "src-tauri/src/web/router.rs",
         "src/contexts/todos-view-context.tsx",
@@ -2943,25 +3027,69 @@
       ]
     },
     {
+      "id": "runtime.codex-app-server",
+      "category": "runtime",
+      "description": "Codex uses the official CLI App Server v2 over stdio for desktop and server conversations. Preserve the recorded thread id and provider on resume, keep native defaults until an explicit choice, and share the existing MaxCode event stream, approvals, goal controls, model selectors and task lifecycle. Other agents retain their own transports.",
+      "origins": [
+        "worktree-2026-12-13"
+      ],
+      "paths": [
+        "src-tauri/src/acp/connection/codex/",
+        "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/acp/agent_process.rs",
+        "src-tauri/src/acp/error.rs",
+        "src-tauri/src/acp/manager.rs",
+        "src-tauri/src/acp/registry.rs",
+        "src-tauri/src/acp/preflight.rs",
+        "src-tauri/src/acp/codex_catalog_source.rs",
+        "src-tauri/src/acp/codex_standby.rs",
+        "src-tauri/src/commands/acp.rs",
+        "src-tauri/src/commands/agent_auto_updates.rs",
+        "src-tauri/src/commands/agent_updates.rs",
+        "src-tauri/src/web/handlers/acp.rs",
+        "src-tauri/src/automation/engine.rs",
+        "src-tauri/src/work_task/engine.rs",
+        "src/components/settings/acp-agent-settings.tsx",
+        "docs/maintenance/codex-app-server.md",
+        "src/maxcode-contracts/codex-app-server.contract.rs",
+        "src/maxcode-contracts/codex-app-server-web.contract.rs",
+        "src/maxcode-contracts/fixtures/codex-app-server.cjs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/codex-app-server.contract.test.ts"
+      ]
+    },
+    {
       "id": "chat.codex-native-steering",
       "category": "runtime",
-      "description": "Codex ACP 2.2.2 runs a reviewed private scratch copy with promptRequired steering and owning-prompt checks. CRLF/LF sources share the same strict unique-anchor validation on Windows and Unix. Only the patched initialize capability enables native delivery. Ended turns and queued requests whose owner changed return content to the host without detached turns; unknown packages retain pull feedback. Native Codex queued drafts preserve attachments and never cancel the running turn.",
+      "description": "Codex live feedback defaults on independently of MCP feedback. With a confirmed native channel, the submit shortcut and primary button use turn/steer with expectedTurnId. The menu queues one message. Queue edits, other agents, IME input and newline shortcuts retain their behavior. A closed turn routes the whole draft to the queue. Uncertain delivery leaves the draft intact without automatic retry.",
       "origins": [
-        "worktree-2026-10-17"
+        "worktree-2026-10-17",
+        "worktree-2026-12-13"
       ],
       "paths": [
         "src-tauri/src/acp/codex_steering.rs",
         "src-tauri/src/acp/codex_catalog_source.rs",
+        "src-tauri/src/commands/feedback.rs",
+        "src-tauri/src/web/handlers/feedback.rs",
+        "src/hooks/use-feedback-enabled.ts",
+        "src/hooks/use-session-feedback.ts",
+        "src/lib/api.ts",
+        "src/components/settings/agent-tools-settings.tsx",
+        "src/components/chat/message-input.tsx",
+        "src/i18n/messages/",
+        "src/maxcode-contracts/codex-app-server-web.contract.rs",
         "src-tauri/src/acp/mod.rs",
         "src-tauri/src/acp/connection.rs",
         "src-tauri/src/acp/manager.rs",
         "src/components/chat/chat-input.tsx",
         "src/components/conversations/conversation-detail-panel.tsx",
         "src/maxcode-contracts/codex-native-steering.contract.rs",
-        "src/maxcode-contracts/fixtures/codex-steering-2.2.2.txt"
+        "src-tauri/src/acp/connection/codex/turns.rs"
       ],
       "contracts": [
-        "src/maxcode-contracts/codex-native-steering.contract.test.ts"
+        "src/maxcode-contracts/codex-native-steering.contract.test.ts",
+        "src/maxcode-contracts/composer-focus-draft.contract.test.tsx"
       ]
     },
     {
@@ -3709,7 +3837,7 @@
         "src/components/conversations/conversation-detail-header.tsx",
         "src/i18n/messages/",
         "src/maxcode-contracts/team-todo.contract.rs",
-        "src-tauri/src/bin/codeg_server.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
         "src/components/settings/agent-tools-settings.tsx"
       ],
       "contracts": [
@@ -3742,7 +3870,7 @@
         "src-tauri/src/commands/chat_authoring.rs",
         "src-tauri/src/web/handlers/automation.rs",
         "src-tauri/src/web/router.rs",
-        "src-tauri/src/bin/codeg_server.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
         "src/components/automations/",
         "src/lib/api.ts",
         "src/lib/types.ts",
@@ -3891,21 +4019,28 @@
     {
       "id": "runtime.codex-draft-standby",
       "category": "runtime",
-      "description": "A fresh Codex conversation may exclusively claim one unused managed CLI process for the same working directory and launch settings. Give the foreground process up to 10 ms before loading the spare adapter, or start it immediately on handshake success. Send no ACP request to the spare before foreground handshake success. Publish only after both the foreground session and standby handshake succeed. A standby completes only ACP initialize, passes that response and any buffered notifications to its exclusive owner, and expires on the configured idle sweep if it remains unclaimed. Unique no-folder chat drafts neither launch nor evict a project spare. A matching draft can wait up to 650 ms for an active refill, revalidates the launch identity and generation, and otherwise starts independently. Report actual handshake reuse and separate session/new and settings timings.",
-      "origins": ["worktree-2026-12-04", "worktree-2026-12-12"],
+      "description": "A new project conversation can exclusively claim a prewarmed managed Codex CLI in the same directory with identical launch settings. The spare receives only App Server initialize after a successful foreground handshake. Only its owner may send initialized and start a thread. No-folder drafts skip reuse. Wait up to 650 ms for a matching refill and recheck its generation. Idle cleanup also reaps unclaimed spares.",
+      "origins": [
+        "worktree-2026-12-04",
+        "worktree-2026-12-12",
+        "worktree-2026-12-13"
+      ],
       "paths": [
         "src-tauri/src/acp/codex_standby.rs",
         "src-tauri/src/acp/agent_process.rs",
         "src-tauri/src/acp/connection.rs",
         "src-tauri/src/acp/manager.rs",
-        "src/maxcode-contracts/codex-standby.contract.rs"
+        "src/maxcode-contracts/codex-standby.contract.rs",
+        "src-tauri/src/acp/connection/codex/mod.rs"
       ],
-      "contracts": ["src/maxcode-contracts/codex-standby.contract.test.ts"]
+      "contracts": [
+        "src/maxcode-contracts/codex-standby.contract.test.ts"
+      ]
     },
     {
       "id": "chat.connection-submit-queue",
       "category": "product",
-      "description": "Submitting while connecting or initializing opens the transcript with the user message and attachments, without per-bubble queue actions. The agent picker stays on the welcome screen. Pending bubbles appear immediately. The connecting hint with an always-spinning icon appears two seconds after submission if still waiting. Waiting, slow connection and retry feedback is centered within the conversation pane. Reconnect preserves pending messages, preview tabs are pinned, and delivery runs in order once selectors, agent and cwd are ready. A stable ID reconciles each waiting message with its delivered turn. Mid-reply follow-ups use the composer queue. Queued image encoding follows negotiated capabilities.",
+      "description": "Submitting while connecting or initializing opens the transcript with the user message and attachments, without per-bubble queue actions. The agent picker stays on the welcome screen. Pending bubbles appear immediately. The connecting hint with an always-spinning icon appears two seconds after submission if still waiting. Waiting, slow connection and retry feedback is centered within the conversation pane. Reconnect preserves pending messages, preview tabs are pinned, and delivery runs in order once selectors, agent and cwd are ready. A stable ID reconciles each waiting message with its delivered turn. Mid-reply follow-ups can use the composer queue. Queued image encoding follows negotiated capabilities.",
       "origins": [
         "worktree-2026-10-10",
         "worktree-2026-12-04"
@@ -4560,7 +4695,7 @@
     {
       "id": "chat.claude-native-queued-steering",
       "category": "runtime",
-      "description": "Enter keeps messages queued during a reply. Each queued message offers one Adjust direction action: Codex with confirmed native steering injects into the current turn; all other maintained agents retain stop-and-prioritize even if they advertise native steering. Codex without native capability retains the safe legacy fallback. Complete draft blocks refuse pull fallback; queue-owned claims survive panel remounts, block auto-flush and duplicate clicks, preserve attachments on failure and remove only confirmed deliveries.",
+      "description": "Queued messages offer one Adjust direction action. Codex with confirmed native steering injects into the current turn. All other maintained agents retain stop-and-prioritize even if they advertise native steering. Codex without native capability retains the safe legacy fallback. Complete draft blocks refuse pull fallback. Queue-owned claims survive panel remounts, block auto-flush and duplicate clicks, preserve attachments on failure and remove only confirmed deliveries.",
       "origins": [
         "cc6e4876",
         "642b0b33",
@@ -4627,7 +4762,7 @@
     {
       "id": "runtime.upstream-socket-ask-20260919",
       "category": "runtime",
-      "description": "Agent scratch and broker sockets respect Unix path budgets with private owned short roots, reject unsafe roots, and preserve existing Electron lifecycle. Only the exact injected codeg-mcp ask tool can bypass redundant approval, only allow-once and while enabled. Native queued drafts never downgrade to pull notes. Only Grok advances to 1.0.34; other catalog entries remain unchanged. Adopted temp directories survive sweeping; broker sockets stay outside every launch scratch root, including symlinked and foreign roots, while downstream ownership and symlink refusal remain enforced.",
+      "description": "Agent scratch and broker sockets respect Unix path budgets with private owned short roots, reject unsafe roots, and preserve existing Electron lifecycle. Only the exact injected maxcode-mcp ask tool can bypass redundant approval, only allow-once and while enabled. Native queued drafts never downgrade to pull notes. Only Grok advances to 1.0.34; other catalog entries remain unchanged. Adopted temp directories survive sweeping; broker sockets stay outside every launch scratch root, including symlinked and foreign roots, while downstream ownership and symlink refusal remain enforced.",
       "origins": [
         "f7d36ea1",
         "b744d2e6",
@@ -4767,7 +4902,7 @@
         "src-tauri/src/acp/",
         "src-tauri/src/parsers/deepseek.rs",
         "src-tauri/src/commands/acp.rs",
-        "src-tauri/src/bin/codeg_server.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
         "src-tauri/src/lib.rs",
         "src-tauri/src/web/handlers/acp.rs",
         "src-tauri/src/web/router.rs",
@@ -4932,7 +5067,7 @@
         "src-tauri/src/commands/agent_updates.rs",
         "src-tauri/src/commands/acp.rs",
         "src-tauri/src/commands/mod.rs",
-        "src-tauri/src/bin/codeg_server.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
         "src-tauri/src/lib.rs",
         "src-tauri/src/web/handlers/acp.rs",
         "src-tauri/src/web/router.rs",
@@ -5710,7 +5845,7 @@
       ],
       "paths": [
         "src/components/settings/settings-shell.tsx",
-        "src-tauri/src/bin/codeg_server.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
         "src-tauri/src/web/mod.rs",
         "src-tauri/src/web/handlers/web_server.rs"
       ],
@@ -6296,7 +6431,7 @@
         "src/components/shared/directory-path-input.tsx",
         "src/i18n/messages/",
         "src-tauri/Cargo.toml",
-        "src-tauri/src/bin/codeg_server.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
         "src-tauri/src/keyring_store.rs",
         "src-tauri/src/git_credential.rs",
         "src-tauri/src/forge/auth.rs",
@@ -6839,7 +6974,7 @@
         "src/components/conversations/conversation-detail-panel.tsx",
         "src-tauri/src/acp/connection.rs",
         "src-tauri/src/acp/idle_sweep.rs",
-        "src-tauri/src/bin/codeg_server.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
         "src-tauri/src/commands/conversation_read.rs",
         "src-tauri/src/acp/lifecycle.rs",
         "src-tauri/src/acp/manager.rs",
@@ -7355,7 +7490,7 @@
         "src/components/ai-elements/remark-local-images.ts",
         "src/components/ai-elements/markdown-local-image.tsx",
         "src/components/ai-elements/message.tsx",
-        "src/components/ai-elements/rehype-allow-codeg.ts",
+        "src/components/ai-elements/rehype-allow-maxcode.ts",
         "src/components/message/message-list-view.tsx"
       ],
       "contracts": [
@@ -7460,7 +7595,7 @@
         "src-tauri/src/acp/connection.rs",
         "src-tauri/src/commands/system_settings.rs",
         "src-tauri/src/models/system.rs",
-        "src-tauri/src/bin/codeg_server.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
         "src/components/settings/general-settings.tsx",
         "src/lib/types.ts"
       ],

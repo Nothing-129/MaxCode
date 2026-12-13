@@ -9,10 +9,10 @@ use std::sync::Arc;
 
 use axum_test::multipart::{MultipartForm, Part};
 use axum_test::TestServer;
-use codeg_lib::app_state::AppState;
-use codeg_lib::db::test_helpers::fresh_disk_db;
-use codeg_lib::web::router::build_router;
-use codeg_lib::web::shutdown::ShutdownSignal;
+use maxcode_lib::app_state::AppState;
+use maxcode_lib::db::test_helpers::fresh_disk_db;
+use maxcode_lib::web::router::build_router;
+use maxcode_lib::web::shutdown::ShutdownSignal;
 use serde_json::{json, Value};
 
 const TEST_TOKEN: &str = "backup-test-token";
@@ -27,7 +27,7 @@ async fn build_server() -> (TestServer, tempfile::TempDir, tempfile::TempDir) {
 
     let db = fresh_disk_db(data_dir.path()).await;
     // Seed a row so the snapshot has observable content.
-    codeg_lib::db::service::folder_service::add_folder(&db.conn, "/tmp/proj")
+    maxcode_lib::db::service::folder_service::add_folder(&db.conn, "/tmp/proj")
         .await
         .expect("seed folder");
 
@@ -56,6 +56,8 @@ async fn export_download_upload_inspect_stage_roundtrip() {
         .await;
     assert_eq!(resp.status_code(), 200, "create ticket: {:?}", resp.text());
     let ticket: Value = resp.json();
+    let filename = ticket["filename"].as_str().expect("download filename");
+    assert!(filename.starts_with("maxcode-backup-") && filename.ends_with(".maxcode.zip"));
     let url = ticket["url"].as_str().expect("url");
     assert!(url.starts_with("/api/backup_download/"));
 
@@ -66,10 +68,8 @@ async fn export_download_upload_inspect_stage_roundtrip() {
     assert_eq!(&bytes[..2], b"PK", "plaintext archive should be a ZIP");
 
     // 3. Upload it back.
-    let form = MultipartForm::new().add_part(
-        "file",
-        Part::bytes(bytes).file_name("codeg-backup.codeg.zip"),
-    );
+    let form =
+        MultipartForm::new().add_part("file", Part::bytes(bytes).file_name(filename.to_owned()));
     let up = server
         .post("/api/backup_upload")
         .add_header(k, &v)
@@ -107,7 +107,7 @@ async fn export_download_upload_inspect_stage_roundtrip() {
     assert_eq!(stage.json::<Value>()["needsRestart"], json!(true));
     assert!(data_dir
         .path()
-        .join(".codeg-restore-pending.json")
+        .join(".maxcode-restore-pending.json")
         .is_file());
 
     // 6. The prepared source is released on a successful stage.
@@ -128,7 +128,10 @@ async fn export_download_upload_inspect_stage_roundtrip() {
         .await;
     assert_eq!(discarded.status_code(), 200, "{:?}", discarded.text());
     assert_eq!(discarded.json::<Value>(), json!(true));
-    assert!(!data_dir.path().join(".codeg-restore-pending.json").exists());
+    assert!(!data_dir
+        .path()
+        .join(".maxcode-restore-pending.json")
+        .exists());
 }
 
 #[tokio::test]

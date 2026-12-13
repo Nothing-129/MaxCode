@@ -24,7 +24,7 @@ import {
   isPermissionConfigId,
 } from "@/lib/permission-config"
 
-const STORAGE_KEY = "codeg:selector-prefs"
+const STORAGE_KEY = "maxcode:selector-prefs"
 const CODEX_FAST_OPTIONS = ["fast-mode", "fast_mode"]
 const CODEX_ULTRAFAST_OPTION = "ultrafast-mode"
 
@@ -86,7 +86,7 @@ function updatePrefs(
 const CURSOR_VARIANT_KEYS = new Set(["thinking", "context", "effort", "fast"])
 
 /**
- * Heal a `model` preference saved before codeg opted into cursor-agent's
+ * Heal a `model` preference saved before MaxCode opted into cursor-agent's
  * parameterized model picker.
  *
  * That older surface identified a model by a stringified variant —

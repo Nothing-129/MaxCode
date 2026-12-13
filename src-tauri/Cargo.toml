@@ -1,10 +1,10 @@
 [package]
-name = "codeg"
-version = "0.30.86"
+name = "maxcode"
+version = "0.30.87"
 description = "Agent Code Generation App"
 authors = ["feitao"]
 edition = "2021"
-default-run = "codeg-server"
+default-run = "maxcode-server"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -12,12 +12,12 @@ default-run = "codeg-server"
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "codeg_lib"
+name = "maxcode_lib"
 
 [features]
 default = []
 # Shared desktop credential storage, independent of the window runtime.
-# Electron's codeg-server enables this so existing Tauri accounts continue to
+# Electron's maxcode-server enables this so existing Tauri accounts continue to
 # use the same OS keyring entries instead of switching to server tokens.json.
 native-keyring = ["dep:keyring"]
 # Exposes test scaffolding (`AppState::new_for_test`, `EventEmitter::test_web_only`,
@@ -27,13 +27,13 @@ native-keyring = ["dep:keyring"]
 test-utils = []
 
 [[bin]]
-name = "codeg-server"
-path = "src/bin/codeg_server.rs"
+name = "maxcode-server"
+path = "src/bin/maxcode_server.rs"
 required-features = []
 
 [[bin]]
-name = "codeg-mcp"
-path = "src/bin/codeg_mcp.rs"
+name = "maxcode-mcp"
+path = "src/bin/maxcode_mcp.rs"
 required-features = []
 
 [dependencies]

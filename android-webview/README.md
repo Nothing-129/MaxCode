@@ -29,7 +29,8 @@
 - 添加、编辑和选择连接均不请求 `/api/health`，不可达地址也可保存，Token 可为空。
 - 普通链接按原路径、查询参数和片段打开，不追加刷新参数，不强制跳转工作区。
 - 仅“根地址 + 非空 Token”保留 MaxCode 自动登录：在同源 `localStorage` 写入
-  `codeg_token` 后打开 `/workspace`；Token 不会放进 URL。普通深链接不注入 Token。
+  `maxcode_token` 和旧服务器使用的 `codeg_token` 后打开 `/workspace`；Token 不会放进 URL。普通深链接不注入 Token。
+- 首次升级会自动复制原连接的密文及活动连接 ID，继续通过原有的 Android Keystore 钥匙解密。新安装使用 MaxCode 钥匙。
 - 只有配置的服务器同源页面留在 WebView，外部链接交给系统浏览器。
 - 支持网页文件选择，兼容单文件 URI 与多选 ClipData 返回（包括多选模式下只选一张图片）；相机、麦克风、定位和第三方 Cookie 默认禁用。
 - 应用回到前台或网络恢复时，会触发现有 Web Transport 的立即心跳/重连。

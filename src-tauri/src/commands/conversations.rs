@@ -154,7 +154,7 @@ fn list_conversations_sync(
             .iter()
             .map(|&at| (at, build_agent_parser(at, &envs.get(at))))
             .collect();
-    // Registered custom agents read back from codeg's own ACP transcripts, so
+    // Registered custom agents read back from MaxCode's own ACP transcripts, so
     // their sessions participate in folder grouping and stats like any other.
     for custom in crate::acp::custom_registry::all() {
         parsers.push((custom, build_agent_parser(custom, &envs.get(custom))));
@@ -425,7 +425,7 @@ pub async fn import_local_conversations_core(
     // Broadcast a sidebar upsert for every title refreshed in place, so other
     // windows and web clients converge live, and propagate the new name to any
     // bound chat thread — the same treatment the scan and list paths give a
-    // title discovered outside codeg. The importing client refetches the list
+    // title discovered outside MaxCode. The importing client refetches the list
     // itself, which also covers the newly imported rows.
     drop(notify_conversation_title_updates(conn, emitter, chat_channel_manager, updated_ids).await);
 
@@ -504,7 +504,7 @@ fn index_folder_rows(rows: &[ScanFolderRow]) -> HashMap<String, &ScanFolderRow> 
 /// top-level by definition.
 ///
 /// Resolving the ROOT rather than a folder id keeps the "is this a worktree"
-/// question separate from "is that repo a folder codeg has", which the importer
+/// question separate from "is that repo a folder MaxCode has", which the importer
 /// answers later and against folders it may not have created yet.
 fn worktree_root_key(path: &str) -> Option<String> {
     let root = crate::git_repo::main_worktree_root(std::path::Path::new(path))?;
@@ -550,7 +550,7 @@ fn build_scan_result(
     struct GroupAcc {
         path: String,
         name: String,
-        exists_in_codeg: bool,
+        exists_in_maxcode: bool,
         folder_id: Option<i32>,
         agent_types: Vec<AgentType>,
         sessions: Vec<ScanSession>,
@@ -582,7 +582,7 @@ fn build_scan_result(
                     .map(|r| r.name.clone())
                     .or_else(|| summary.folder_name.clone())
                     .unwrap_or_else(|| folder_name_from_path(&raw_path)),
-                exists_in_codeg: row.map(|r| !r.deleted).unwrap_or(false),
+                exists_in_maxcode: row.map(|r| !r.deleted).unwrap_or(false),
                 folder_id: row.map(|r| r.id),
                 agent_types: Vec::new(),
                 sessions: Vec::new(),
@@ -616,7 +616,7 @@ fn build_scan_result(
             ScanFolder {
                 path: g.path,
                 name: g.name,
-                exists_in_codeg: g.exists_in_codeg,
+                exists_in_maxcode: g.exists_in_maxcode,
                 folder_id: g.folder_id,
                 agent_types: g.agent_types,
                 sessions: g.sessions,
@@ -882,7 +882,7 @@ pub(crate) async fn import_selected_from_summaries(
         // a partial failure still commits and reports its good rows and still
         // broadcasts the folder it created.
         //
-        // A cwd that is a linked worktree of a repo codeg has goes in as a CHILD
+        // A cwd that is a linked worktree of a repo MaxCode has goes in as a CHILD
         // of that repo, the way `open_worktree_folder_core` records one. Plain
         // `add_folder` leaves `parent_id` NULL, which is exactly the sidebar's
         // test for "top-level folder", so the same worktree lands beside its
@@ -1045,7 +1045,7 @@ pub async fn import_selected_sessions_core(
     import_selected_from_summaries(conn, emitter, summaries, selections).await
 }
 
-/// Build the `meta["codeg.delegation"]` value for a delegation child loaded
+/// Build the `meta["maxcode.delegation"]` value for a delegation child loaded
 /// from the DB. Mirrors the shape produced at runtime by
 /// `acp::delegation::meta_writer::build_delegation_meta`, but only includes
 /// the fields the DB can vouch for: `status`, `child_conversation_id`,
@@ -1139,7 +1139,7 @@ fn parse_delegate_task_id(output: &str) -> Option<String> {
 /// so re-parse those. Depth-capped like the frontend walker.
 ///
 /// Shares `acp::lifecycle`'s key list rather than restating it: that list, its
-/// frontend twins in `delegation-card.ts` / `codeg-mcp-tool.ts`, and this
+/// frontend twins in `delegation-card.ts` / `maxcode-mcp-tool.ts`, and this
 /// walker must peel the same envelopes, or a card and the meta injected beneath
 /// it disagree about which task a call names.
 fn find_task_id_in_value(value: &serde_json::Value, depth: u8) -> Option<String> {
@@ -1198,10 +1198,10 @@ fn parse_resume_task_id(input: &str) -> Option<String> {
 
 /// Walk every `delegate_to_agent` / `resume_delegation` ToolUse block in
 /// `turns` and, when it can be matched to a child conversation in `children`,
-/// set `meta["codeg.delegation"]` to the DB-derived snapshot. Skips blocks
+/// set `meta["maxcode.delegation"]` to the DB-derived snapshot. Skips blocks
 /// whose meta is already populated so the live-broker write (when present)
 /// always wins. Tool-name match is by substring to cover the MCP-prefixed
-/// (`mcp__codeg-mcp__delegate_to_agent`) and bare forms the host may have
+/// (`mcp__maxcode-mcp__delegate_to_agent`) and bare forms the host may have
 /// emitted.
 ///
 /// For `delegate_to_agent`, matching is by `parent_tool_use_id` first, then by
@@ -1288,7 +1288,7 @@ fn inject_delegation_meta(turns: &mut [MessageTurn], children: &[DbConversationS
             };
             if let Some(child) = child {
                 *meta = Some(serde_json::json!({
-                    "codeg.delegation": build_historical_delegation_meta(child),
+                    "maxcode.delegation": build_historical_delegation_meta(child),
                 }));
             }
         }
@@ -1336,7 +1336,7 @@ pub async fn get_folder_conversation_core(
         };
         // The session file is wherever the agent's launch environment put it:
         // a `CLAUDE_CONFIG_DIR`/`CODEX_HOME`/… in its settings moves it out of
-        // the default directory codeg's own environment names.
+        // the default directory MaxCode's own environment names.
         let agent_env = agent_setting_service::load_agent_env(conn, at).await;
         tokio::task::spawn_blocking(move || -> Result<_, AppCommandError> {
             let parser = build_agent_parser(at, &agent_env);
@@ -1496,7 +1496,7 @@ pub async fn get_folder_conversation_core(
     }
 
     // Historical recovery for the read-only sub-agent viewer: JSONL parsers
-    // don't carry `meta["codeg.delegation"]`, so a reloaded conversation
+    // don't carry `meta["maxcode.delegation"]`, so a reloaded conversation
     // can't drive the parent UI's child-conversation lookup. Join on
     // `parent_id = summary.id` to repopulate it from the DB. Failure to
     // fetch children silently degrades to "no button on the card" (the
@@ -2140,7 +2140,7 @@ pub(crate) fn spawn_sync_conversation_title_until_current(
     });
 }
 
-/// Broadcast and propagate title changes discovered outside codeg (for
+/// Broadcast and propagate title changes discovered outside MaxCode (for
 /// example, Codex's session index or an import scan). Both operations are
 /// best-effort: the database update has already committed, so notification
 /// failures must not turn the originating list/scan request into an error.
@@ -2264,7 +2264,7 @@ const CHAT_SCRATCH_STALE: std::time::Duration = std::time::Duration::from_secs(1
 /// Layout-invariant key for a chat scratch dir: its trailing `(<date>, <uuid>)`
 /// path components. The GC matches live dirs by this tail rather than the full
 /// path string, so a different *spelling* of the same data_dir (e.g. a symlinked
-/// vs canonical `CODEG_DATA_DIR` naming the same storage) still matches — a live
+/// vs canonical `MAXCODE_DATA_DIR` naming the same storage) still matches — a live
 /// dir must never be misclassified as an orphan and deleted. `<uuid>` is a v4
 /// UUID (globally unique), so the tail is collision-free in practice. Returns
 /// `None` if the path lacks a leaf or parent component.
@@ -2310,7 +2310,7 @@ pub(crate) async fn gc_orphan_chat_dirs_core_with_threshold(
     // Dirs bound to a live chat conversation, keyed by their layout-invariant
     // `(<date>, <uuid>)` tail (see `chat_dir_key`) rather than the full path
     // string. This survives a data_dir spelled differently across runs (e.g. a
-    // symlinked vs canonical `CODEG_DATA_DIR` pointing at the same storage),
+    // symlinked vs canonical `MAXCODE_DATA_DIR` pointing at the same storage),
     // which a full-string compare would miss — misclassifying the live dir as an
     // orphan and deleting it. We deliberately do NOT canonicalize (it fails on
     // missing paths and could itself alias two distinct dirs); keying by the tail
@@ -3335,12 +3335,14 @@ mod tests {
     fn inject_delegation_meta_populates_completed_child() {
         let mut turns = vec![tool_use_turn(
             Some("tu-1"),
-            "mcp__codeg-mcp__delegate_to_agent",
+            "mcp__maxcode-mcp__delegate_to_agent",
         )];
         let children = vec![summary_child(42, "tu-1", "completed")];
         inject_delegation_meta(&mut turns, &children);
         let meta = first_block_meta(&turns[0]).expect("meta should be set");
-        let inner = meta.get("codeg.delegation").expect("codeg.delegation key");
+        let inner = meta
+            .get("maxcode.delegation")
+            .expect("maxcode.delegation key");
         assert_eq!(inner["status"], "completed");
         assert_eq!(inner["child_conversation_id"], 42);
         assert!(
@@ -3377,7 +3379,7 @@ mod tests {
     #[test]
     fn inject_delegation_meta_falls_back_to_the_task_id() {
         let mut turns = vec![
-            tool_use_turn(Some("call_73UFK2"), "mcp__codeg_mcp__delegate_to_agent"),
+            tool_use_turn(Some("call_73UFK2"), "mcp__maxcode_mcp__delegate_to_agent"),
             tool_result_turn(
                 "call_73UFK2",
                 "Delegation successful. task_id=8ff4c14c-740c-4482-b758-8f2091f97063. \
@@ -3394,7 +3396,7 @@ mod tests {
         inject_delegation_meta(&mut turns, &[child]);
 
         let inner = first_block_meta(&turns[0])
-            .and_then(|m| m.get("codeg.delegation").cloned())
+            .and_then(|m| m.get("maxcode.delegation").cloned())
             .expect("meta should be set");
         assert_eq!(inner["child_conversation_id"], 2890);
     }
@@ -3425,7 +3427,7 @@ mod tests {
     fn inject_delegation_meta_binds_a_resume_call_by_its_task_id_argument() {
         let mut turns = vec![tool_use_turn_with_input(
             Some("tu-resume"),
-            "mcp__codeg-mcp__resume_delegation",
+            "mcp__maxcode-mcp__resume_delegation",
             Some(r#"{"task_id":"b0858712-9257","reason":"the app was killed"}"#),
         )];
         let mut child = summary_child(9, "tu-original-delegate", "completed");
@@ -3435,7 +3437,7 @@ mod tests {
         inject_delegation_meta(&mut turns, &[child]);
 
         let inner = first_block_meta(&turns[0])
-            .and_then(|m| m.get("codeg.delegation").cloned())
+            .and_then(|m| m.get("maxcode.delegation").cloned())
             .expect("meta should be set");
         // The CHILD's real status, not the `running` the resume ack froze.
         assert_eq!(inner["status"], "completed");
@@ -3484,7 +3486,7 @@ mod tests {
         // `params` on `input_preview` on purpose, for readers to peel.
         assert_eq!(
             parse_resume_task_id(
-                r#"{"toolName":"mcp__codeg-mcp__resume_delegation","params":{"task_id":"abc-123"}}"#
+                r#"{"toolName":"mcp__maxcode-mcp__resume_delegation","params":{"task_id":"abc-123"}}"#
             )
             .as_deref(),
             Some("abc-123")
@@ -3497,7 +3499,7 @@ mod tests {
         // Cursor's `{providerIdentifier, toolName, args}`.
         assert_eq!(
             parse_resume_task_id(
-                r#"{"providerIdentifier":"codeg-mcp","toolName":"resume_delegation","args":{"task_id":"abc-123"}}"#
+                r#"{"providerIdentifier":"maxcode-mcp","toolName":"resume_delegation","args":{"task_id":"abc-123"}}"#
             )
             .as_deref(),
             Some("abc-123")
@@ -3543,7 +3545,7 @@ mod tests {
         inject_delegation_meta(&mut turns, &children);
         let inner = first_block_meta(&turns[0])
             .unwrap()
-            .get("codeg.delegation")
+            .get("maxcode.delegation")
             .unwrap();
         assert_eq!(inner["status"], "running");
         assert_eq!(inner["child_conversation_id"], 7);
@@ -3562,7 +3564,7 @@ mod tests {
         inject_delegation_meta(&mut turns, &children);
         let inner = first_block_meta(&turns[0])
             .unwrap()
-            .get("codeg.delegation")
+            .get("maxcode.delegation")
             .unwrap();
         assert_eq!(inner["status"], "completed");
         assert_eq!(inner["child_conversation_id"], 11);
@@ -3581,7 +3583,7 @@ mod tests {
         inject_delegation_meta(&mut turns, &children);
         let inner = first_block_meta(&turns[0])
             .unwrap()
-            .get("codeg.delegation")
+            .get("maxcode.delegation")
             .unwrap();
         assert_eq!(inner["status"], "failed");
         assert!(
@@ -3613,7 +3615,7 @@ mod tests {
     fn inject_delegation_meta_preserves_live_broker_meta() {
         // Defensive: even though parsers always emit `meta: None`, a future
         // snapshot path could carry a live broker write. Don't clobber it.
-        let pre_existing = serde_json::json!({ "codeg.delegation": { "status": "running", "child_conversation_id": 999 } });
+        let pre_existing = serde_json::json!({ "maxcode.delegation": { "status": "running", "child_conversation_id": 999 } });
         let mut turns = vec![MessageTurn {
             id: "t1".into(),
             role: TurnRole::Assistant,
@@ -3636,7 +3638,7 @@ mod tests {
         // The 999 (broker-written) survives — DB-derived 42 is not used here.
         let inner = first_block_meta(&turns[0])
             .unwrap()
-            .get("codeg.delegation")
+            .get("maxcode.delegation")
             .unwrap();
         assert_eq!(inner["child_conversation_id"], 999);
         assert_eq!(inner["status"], "running");
@@ -3666,7 +3668,7 @@ mod tests {
         // tests above; here we just verify the wiring inside the _core fn
         // doesn't error on the join path.
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-inject-test").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-inject-test").await;
         let parent_id = create_conversation_core(
             &db.conn,
             folder_id,
@@ -3703,7 +3705,7 @@ mod tests {
     #[tokio::test]
     async fn create_conversation_core_happy_path() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-conv-test-1").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-conv-test-1").await;
         let id = create_conversation_core(
             &db.conn,
             folder_id,
@@ -4261,7 +4263,7 @@ mod tests {
     async fn chat_folders_excluded_from_user_facing_lists_but_in_all_details() {
         let db = fresh_in_memory_db().await;
         let data_dir = tempfile::tempdir().expect("tempdir");
-        let normal_id = seed_folder(&db, "/tmp/codeg-chat-list-test").await;
+        let normal_id = seed_folder(&db, "/tmp/maxcode-chat-list-test").await;
         let chat_id =
             create_chat_conversation_core(&db.conn, data_dir.path(), AgentType::Codex, None, None)
                 .await
@@ -4320,7 +4322,7 @@ mod tests {
     }
 
     /// #948: `CLAUDE_CONFIG_DIR` set only in the agent's settings moves the
-    /// transcript out of the directory codeg's own environment names. Opening
+    /// transcript out of the directory MaxCode's own environment names. Opening
     /// the conversation must read it from where the agent wrote it, not come
     /// back empty ("no messages"). Hermetic: the relocated dir is a tempdir,
     /// so nothing here reads the real `~/.claude`.
@@ -4333,7 +4335,7 @@ mod tests {
         std::fs::write(
             project.join(format!("{session_id}.jsonl")),
             [
-                r#"{"type":"user","timestamp":"2026-10-14T01:00:00.000Z","uuid":"u1","cwd":"/tmp/codeg-948-proj","message":{"role":"user","content":[{"type":"text","text":"hello"}]}}"#,
+                r#"{"type":"user","timestamp":"2026-10-14T01:00:00.000Z","uuid":"u1","cwd":"/tmp/maxcode-948-proj","message":{"role":"user","content":[{"type":"text","text":"hello"}]}}"#,
                 r#"{"type":"assistant","timestamp":"2026-10-14T01:00:05.000Z","uuid":"a1","parentUuid":"u1","message":{"id":"msg_01","role":"assistant","model":"claude-opus-5","content":[{"type":"text","text":"hi"}]}}"#,
             ]
             .join("\n"),
@@ -4347,7 +4349,7 @@ mod tests {
             &serde_json::json!({ "CLAUDE_CONFIG_DIR": config_dir.path() }).to_string(),
         )
         .await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-948-proj").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-948-proj").await;
         let conversation_id = create_conversation_core(
             &db.conn,
             folder_id,
@@ -4515,7 +4517,7 @@ mod tests {
     #[tokio::test]
     async fn list_all_conversations_core_syncs_codex_index_title_before_search() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-list-codex-index").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-list-codex-index").await;
         let row = conversation_service::create(
             &db.conn,
             folder_id,
@@ -4584,7 +4586,7 @@ mod tests {
     #[tokio::test]
     async fn list_all_conversations_core_preserves_locked_codex_title() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-list-codex-locked").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-list-codex-locked").await;
         let row = conversation_service::create(
             &db.conn,
             folder_id,
@@ -4628,7 +4630,7 @@ mod tests {
     #[tokio::test]
     async fn list_all_conversations_core_keeps_title_when_codex_index_is_missing() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-list-codex-no-index").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-list-codex-no-index").await;
         let row = conversation_service::create(
             &db.conn,
             folder_id,
@@ -4675,7 +4677,7 @@ mod tests {
         use sea_orm::{ConnectionTrait, DbBackend, Statement};
 
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-list-codex-sync-failure").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-list-codex-sync-failure").await;
         let row = conversation_service::create(
             &db.conn,
             folder_id,
@@ -4726,7 +4728,7 @@ mod tests {
     #[tokio::test]
     async fn scan_importable_sessions_syncs_title_and_notifies_clients() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-scan-codex-title-sync").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-scan-codex-title-sync").await;
         let row = conversation_service::create(
             &db.conn,
             folder_id,
@@ -4745,7 +4747,7 @@ mod tests {
         let mut summary = scan_summary(
             "scan-session",
             AgentType::Codex,
-            Some("/tmp/codeg-scan-codex-title-sync"),
+            Some("/tmp/maxcode-scan-codex-title-sync"),
             at(0),
         );
         summary.1.title = Some("Codex index title".into());
@@ -4789,7 +4791,7 @@ mod tests {
     #[tokio::test]
     async fn notify_conversation_title_updates_detaches_channel_sync_from_the_caller() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-notify-detached").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-notify-detached").await;
         let row = conversation_service::create(
             &db.conn,
             folder_id,
@@ -4837,7 +4839,7 @@ mod tests {
     #[tokio::test]
     async fn detached_title_sync_converges_on_a_rename_that_lands_mid_flight() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-notify-late-rename").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-notify-late-rename").await;
         let row = conversation_service::create(
             &db.conn,
             folder_id,
@@ -4890,7 +4892,7 @@ mod tests {
     #[tokio::test]
     async fn detached_title_sync_converges_after_a_run_of_mid_flight_renames() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-notify-rename-run").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-notify-rename-run").await;
         let row = conversation_service::create(
             &db.conn,
             folder_id,
@@ -4969,7 +4971,7 @@ mod tests {
     #[tokio::test]
     async fn update_conversation_status_core_invalid_string_errors() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-status-test").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-status-test").await;
         let conv_id = create_conversation_core(&db.conn, folder_id, AgentType::ClaudeCode, None)
             .await
             .expect("create");
@@ -4987,7 +4989,7 @@ mod tests {
     #[tokio::test]
     async fn update_conversation_title_core_roundtrip() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-title-test").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-title-test").await;
         let conv_id = create_conversation_core(&db.conn, folder_id, AgentType::Gemini, None)
             .await
             .expect("create");
@@ -5003,7 +5005,7 @@ mod tests {
     #[tokio::test]
     async fn delete_conversation_core_soft_deletes() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-delete-test").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-delete-test").await;
         let conv_id = create_conversation_core(&db.conn, folder_id, AgentType::Codex, None)
             .await
             .expect("create");
@@ -5032,7 +5034,7 @@ mod tests {
     #[tokio::test]
     async fn list_child_conversations_core_returns_empty_for_no_parent() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-list-children-empty").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-list-children-empty").await;
         let parent_id = create_conversation_core(&db.conn, folder_id, AgentType::Codex, None)
             .await
             .expect("create parent");
@@ -5048,7 +5050,7 @@ mod tests {
         use crate::db::service::conversation_service;
 
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-list-children-match").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-list-children-match").await;
         let parent_id = create_conversation_core(&db.conn, folder_id, AgentType::ClaudeCode, None)
             .await
             .expect("create parent");
@@ -5325,7 +5327,7 @@ mod tests {
     #[tokio::test]
     async fn emit_conversation_upsert_broadcasts_full_root_summary() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-sync-upsert").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-sync-upsert").await;
         let id = create_conversation_core(&db.conn, folder_id, AgentType::ClaudeCode, None)
             .await
             .expect("create");
@@ -5360,7 +5362,7 @@ mod tests {
     #[tokio::test]
     async fn emit_conversation_upsert_carries_new_status_after_update() {
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-sync-status").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-sync-status").await;
         let id = create_conversation_core(&db.conn, folder_id, AgentType::Codex, None)
             .await
             .expect("create");
@@ -5385,7 +5387,7 @@ mod tests {
         // Anti-resurrection: get_by_id filters deleted_at, so an upsert that
         // races a delete emits nothing instead of re-inserting a tombstone.
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-sync-deleted-silent").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-sync-deleted-silent").await;
         let id = create_conversation_core(&db.conn, folder_id, AgentType::Gemini, None)
             .await
             .expect("create");
@@ -5410,7 +5412,7 @@ mod tests {
         // chevron), unlike a root whose `parent_id` is omitted.
         use crate::acp::delegation::spawner::DelegationLink;
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-sync-child-broadcast").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-sync-child-broadcast").await;
         let parent_id = create_conversation_core(&db.conn, folder_id, AgentType::ClaudeCode, None)
             .await
             .expect("parent");
@@ -5454,7 +5456,7 @@ mod tests {
         // symmetric with the create-time parent re-emit.
         use crate::acp::delegation::spawner::DelegationLink;
         let db = fresh_in_memory_db().await;
-        let folder_id = seed_folder(&db, "/tmp/codeg-delete-child-reemit").await;
+        let folder_id = seed_folder(&db, "/tmp/maxcode-delete-child-reemit").await;
         let parent_id = create_conversation_core(&db.conn, folder_id, AgentType::ClaudeCode, None)
             .await
             .expect("parent");
@@ -5555,7 +5557,7 @@ mod tests {
         assert_eq!(result.folders.len(), 1);
         let folder = &result.folders[0];
         assert_eq!(folder.path, "/tmp/proj");
-        assert!(!folder.exists_in_codeg);
+        assert!(!folder.exists_in_maxcode);
         assert_eq!(folder.folder_id, None);
         assert_eq!(
             folder.agent_types,
@@ -5639,7 +5641,7 @@ mod tests {
         let folder = &result.folders[0];
         assert_eq!(folder.path, "/tmp/proj", "live row's stored path wins");
         assert_eq!(folder.name, "proj");
-        assert!(folder.exists_in_codeg);
+        assert!(folder.exists_in_maxcode);
         assert_eq!(folder.folder_id, Some(2));
     }
 
@@ -5662,7 +5664,7 @@ mod tests {
 
         let folder = &result.folders[0];
         assert!(
-            !folder.exists_in_codeg,
+            !folder.exists_in_maxcode,
             "a soft-deleted row is not a live folder — import will reopen it"
         );
         assert_eq!(folder.folder_id, Some(9));
@@ -6061,7 +6063,7 @@ mod tests {
         assert_eq!(repo_row.parent_id, None);
     }
 
-    // Grouping under a repo codeg has never opened would invent a workspace row
+    // Grouping under a repo MaxCode has never opened would invent a workspace row
     // the user did not ask for, so an unknown repo leaves the folder top-level.
     #[tokio::test]
     async fn batch_import_leaves_a_worktree_top_level_when_its_repo_is_unopened() {

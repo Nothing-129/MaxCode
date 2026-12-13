@@ -124,7 +124,7 @@ fn parse_grok_settings_reads_documented_keys() {
 
 #[test]
 fn parse_grok_settings_migrates_legacy_permission_values() {
-    // codeg's old codeg-invented markers map onto grok's real enum so the
+    // MaxCode's old codeg-invented markers map onto grok's real enum so the
     // dropdown, launch flag, and grok's TUI agree.
     let approve = parse_grok_settings("[ui]\npermission_mode = \"always-approve\"\n");
     assert_eq!(
@@ -271,142 +271,6 @@ fn parse_codex_sandbox_settings_normalizes_legacy_on_failure() {
     // unknown value it would then clobber.
     let s = parse_codex_sandbox_settings("approval_policy = \"on-failure\"\n");
     assert_eq!(s.approval_policy.as_deref(), Some("on-request"));
-}
-
-/// Map a config.toml body the way the launch path does.
-fn initial_mode_for(toml: &str) -> Option<&'static str> {
-    codex_initial_agent_mode(&parse_codex_sandbox_settings(toml))
-}
-
-#[test]
-fn codex_initial_agent_mode_never_widens_the_sandbox() {
-    // The invariant that matters: codex-acp's default preset is `agent`
-    // (workspace-write), so an explicitly read-only config used to be
-    // silently upgraded to writable. Every approval policy — including the
-    // ones that cannot be represented — must still land on `read-only`.
-    for policy in [
-        "",
-        "approval_policy = \"untrusted\"\n",
-        "approval_policy = \"on-request\"\n",
-        "approval_policy = \"on-failure\"\n",
-        "approval_policy = \"never\"\n",
-    ] {
-        let toml = format!("{policy}sandbox_mode = \"read-only\"\n");
-        assert_eq!(
-            initial_mode_for(&toml),
-            Some("read-only"),
-            "read-only sandbox must survive {policy:?}"
-        );
-    }
-    for policy in ["", "approval_policy = \"untrusted\"\n"] {
-        let toml = format!("{policy}sandbox_mode = \"workspace-write\"\n");
-        assert_eq!(initial_mode_for(&toml), Some("workspace-write"));
-    }
-}
-
-#[test]
-fn codex_initial_agent_mode_keeps_a_writable_config_writable_on_every_adapter() {
-    // Regression guard for a fix that looks right and is not. codex-acp
-    // 1.7.0 turned `read-only` into a workspace-write preset whose
-    // approvals are user-adjudicated, which invites mapping EVERY
-    // approval-wanting config onto it. But `supports_custom_version()` is
-    // true for npx agents, and on a user-pinned ≤1.6.2 that preset is still
-    // a genuinely READ-ONLY sandbox — the agent would silently be unable to
-    // write a single file. `INITIAL_AGENT_MODE` is chosen before launch, so
-    // the running adapter's version is not knowable here; the mapping must
-    // therefore stay keyed on the sandbox, which is the axis whose meaning
-    // did not move. See the "Why the reviewer axis is NOT used" note above.
-    //
-    // codex-acp 2.0.0 adds the preset that config actually describes —
-    // `workspace-write`, a writable workspace whose escalations go to the
-    // user — and an adapter that predates the id starts in its `agent`
-    // default instead (`getInitialAgentMode`: an unknown id falls back),
-    // which is exactly the old mapping. Writable on every version either
-    // way; never `read-only`.
-    for policy in [
-        "",
-        "approval_policy = \"on-request\"\n",
-        "approval_policy = \"on-failure\"\n",
-        "approval_policy = \"untrusted\"\n",
-    ] {
-        let toml = format!("{policy}sandbox_mode = \"workspace-write\"\n");
-        assert_eq!(
-            initial_mode_for(&toml),
-            Some("workspace-write"),
-            "a writable config must never be handed the read-only preset ({policy:?})"
-        );
-    }
-    // No approvals wanted: no preset says exactly that without widening the
-    // sandbox, and the model-screened default is the nearest.
-    assert_eq!(
-        initial_mode_for("approval_policy = \"never\"\nsandbox_mode = \"workspace-write\"\n"),
-        Some("agent")
-    );
-}
-
-#[test]
-fn codex_initial_agent_mode_only_grants_full_access_on_an_exact_match() {
-    // `agent-full-access` is the one preset with approvalPolicy `never`, so
-    // it must never be inferred — both halves have to already say so.
-    assert_eq!(
-        initial_mode_for("approval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\n"),
-        Some("agent-full-access")
-    );
-    // Sandbox says full access but approvals are still wanted: tighten the
-    // sandbox to workspace-write rather than dropping approvals.
-    for policy in [
-        "",
-        "approval_policy = \"on-request\"\n",
-        "approval_policy = \"untrusted\"\n",
-    ] {
-        let toml = format!("{policy}sandbox_mode = \"danger-full-access\"\n");
-        assert_eq!(
-            initial_mode_for(&toml),
-            Some("workspace-write"),
-            "must not remove approvals for {policy:?}"
-        );
-    }
-    // `never` alone must NOT reach for full access — that would widen the
-    // sandbox from whatever codex-acp would otherwise use.
-    assert_eq!(initial_mode_for("approval_policy = \"never\"\n"), None);
-}
-
-#[test]
-fn codex_initial_agent_mode_declines_when_default_permissions_shadows_the_root_keys() {
-    // codex resolves through the named profile and ignores the root keys, so
-    // mapping them would hand the session a policy the config never asked
-    // for. The nastiest case: a read-only profile with stale permissive root
-    // keys would be GRANTED full access + no approvals, because codex-acp
-    // re-sends the preset's policy every turn.
-    assert_eq!(
-        initial_mode_for(
-            "approval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\n\
-                 default_permissions = \":read-only\"\n"
-        ),
-        None,
-        "must not widen a shadowed config"
-    );
-    // Declining is unconditional — even when the root keys look harmless,
-    // they are not what codex is using.
-    for body in [
-        "sandbox_mode = \"read-only\"\ndefault_permissions = \":read-only\"\n",
-        "sandbox_mode = \"workspace-write\"\ndefault_permissions = \":full-access\"\n",
-    ] {
-        assert_eq!(initial_mode_for(body), None, "shadowed: {body:?}");
-    }
-}
-
-#[test]
-fn codex_initial_agent_mode_stays_out_of_the_way_without_a_sandbox() {
-    // Nothing expressed → nothing to preserve; leave codex-acp's own default
-    // alone rather than pinning a preset the user never chose.
-    assert_eq!(initial_mode_for(""), None);
-    assert_eq!(initial_mode_for("model = \"gpt-5\"\n"), None);
-    assert_eq!(initial_mode_for("approval_policy = \"untrusted\"\n"), None);
-    // Unknown/malformed sandbox values are dropped by the parser, so they
-    // behave like "unset" rather than mapping to something arbitrary.
-    assert_eq!(initial_mode_for("sandbox_mode = \"wide-open\"\n"), None);
-    assert_eq!(initial_mode_for("this is not toml\n"), None);
 }
 
 #[test]
@@ -608,7 +472,7 @@ base_url = \"https://example.test/v1\"
 
 #[test]
 fn remove_codex_catalog_key_is_format_preserving_and_no_op_when_absent() {
-    let home = Path::new("/tmp/codeg-test-codex-home");
+    let home = Path::new("/tmp/maxcode-test-codex-home");
     let base = config_with_catalog_ref("codeg-model-catalog.json");
     let next = remove_codex_catalog_key(&base, home)
         .unwrap()
@@ -624,13 +488,13 @@ fn remove_codex_catalog_key_is_format_preserving_and_no_op_when_absent() {
     assert!(remove_codex_catalog_key("", home).unwrap().is_none());
 }
 
-/// The cleanup must only ever reclaim codeg's OWN generated file. A catalog
+/// The cleanup must only ever reclaim MaxCode's OWN generated file. A catalog
 /// the user wrote by hand (or typed into the advanced config.toml editor)
 /// reaches this path on every panel save — deleting its reference would
 /// silently orphan the user's models.
 #[test]
 fn remove_codex_catalog_key_preserves_user_owned_references() {
-    let home = Path::new("/tmp/codeg-test-codex-home");
+    let home = Path::new("/tmp/maxcode-test-codex-home");
     for foreign in [
         "manual.json",
         "/abs/path/to/manual.json",
@@ -644,17 +508,20 @@ fn remove_codex_catalog_key_preserves_user_owned_references() {
             "must not touch a user-owned reference: {foreign}"
         );
     }
-    // An absolute path naming codeg's own file IS codeg-owned.
+    // An absolute path naming MaxCode's own file IS maxcode-owned.
     let abs = home
         .join(crate::acp::codex_model_catalog::CATALOG_REL)
         .to_string_lossy()
         .into_owned();
-    assert!(is_codeg_owned_catalog_ref(&abs, home));
-    assert!(is_codeg_owned_catalog_ref(
-        crate::acp::codex_model_catalog::CATALOG_REL,
-        home
-    ));
-    assert!(!is_codeg_owned_catalog_ref("manual.json", home));
+    assert_eq!(
+        managed_catalog_ref(&abs, home),
+        Some(ManagedCatalog::Current)
+    );
+    assert_eq!(
+        managed_catalog_ref(crate::acp::codex_model_catalog::CATALOG_REL, home),
+        Some(ManagedCatalog::Current)
+    );
+    assert_eq!(managed_catalog_ref("manual.json", home), None);
 }
 
 fn catalog_slugs(home: &Path) -> Vec<String> {
@@ -676,23 +543,19 @@ fn catalog_before_gpt_6_2() -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// A catalog codeg generated before an upgrade is re-expanded from its
+/// A catalog MaxCode generated before an upgrade is re-expanded from its
 /// stored intent, so the new official model shows up — in codex's own
 /// rank, behind the custom — without the user re-saving anything.
 #[test]
-fn resync_rewrites_codegs_catalog_against_the_new_official_list() {
+fn resync_rewrites_maxcodes_catalog_against_the_new_official_list() {
     let dir = tempfile::tempdir().expect("tempdir");
     let home = dir.path();
     let config = config_with_catalog_ref(crate::acp::codex_model_catalog::CATALOG_REL);
     fs::write(home.join("config.toml"), &config).unwrap();
     let intent = r#"{"customs":[{"slug":"gw/x","base":"gpt-5.6-sol"}],"default":"gw/x"}"#;
-    crate::acp::codex_model_catalog::write_catalog_files(
-        intent,
-        home,
-        &catalog_before_gpt_6_2(),
-    )
-    .unwrap()
-    .expect("customs → generated catalog");
+    crate::acp::codex_model_catalog::write_catalog_files(intent, home, &catalog_before_gpt_6_2())
+        .unwrap()
+        .expect("customs → generated catalog");
     assert!(!catalog_slugs(home).iter().any(|s| s.starts_with("gpt-6.2")));
 
     // Today's list plus one model no compiled-in snapshot has, so only
@@ -724,12 +587,12 @@ fn resync_rewrites_codegs_catalog_against_the_new_official_list() {
     );
 }
 
-/// Nothing that codeg cannot regenerate is touched: the user's own catalog,
-/// a config with no catalog at all, and a codeg catalog whose intent sidecar
+/// Nothing that MaxCode cannot regenerate is touched: the user's own catalog,
+/// a config with no catalog at all, and a MaxCode catalog whose intent sidecar
 /// is gone (re-importing it against the NEW list would read every newly
 /// shipped official as one the user removed).
 #[test]
-fn resync_leaves_catalogs_codeg_cannot_regenerate_alone() {
+fn resync_leaves_catalogs_maxcode_cannot_regenerate_alone() {
     let new = crate::acp::codex_model_catalog::bundled_snapshot_models();
     let intent = r#"{"customs":[{"slug":"gw/x","base":"gpt-5.6-sol"}]}"#;
     let catalog_path = |home: &Path| home.join(crate::acp::codex_model_catalog::CATALOG_REL);
@@ -741,7 +604,7 @@ fn resync_leaves_catalogs_codeg_cannot_regenerate_alone() {
         CodexCatalogResync::NotOwned
     );
 
-    // The user's own catalog, even with a codeg sidecar lying around.
+    // The user's own catalog, even with a MaxCode sidecar lying around.
     let dir = tempfile::tempdir().expect("tempdir");
     let home = dir.path();
     fs::write(
@@ -773,7 +636,7 @@ fn resync_leaves_catalogs_codeg_cannot_regenerate_alone() {
     );
     assert!(!catalog_path(home).exists(), "no catalog was generated");
 
-    // codeg's reference, but no sidecar: the old table stays as it is.
+    // MaxCode's reference, but no sidecar: the old table stays as it is.
     let dir = tempfile::tempdir().expect("tempdir");
     let home = dir.path();
     fs::write(
@@ -781,13 +644,9 @@ fn resync_leaves_catalogs_codeg_cannot_regenerate_alone() {
         config_with_catalog_ref(crate::acp::codex_model_catalog::CATALOG_REL),
     )
     .unwrap();
-    crate::acp::codex_model_catalog::write_catalog_files(
-        intent,
-        home,
-        &catalog_before_gpt_6_2(),
-    )
-    .unwrap()
-    .expect("seeded");
+    crate::acp::codex_model_catalog::write_catalog_files(intent, home, &catalog_before_gpt_6_2())
+        .unwrap()
+        .expect("seeded");
     fs::remove_file(home.join(crate::acp::codex_model_catalog::SOURCE_REL)).unwrap();
     let before = fs::read_to_string(catalog_path(home)).unwrap();
     assert_eq!(
@@ -947,7 +806,7 @@ fn apply_codex_sandbox_config_partial_workspace_write_patch() {
 fn apply_codex_sandbox_config_rejects_bad_input() {
     // Relative writable_roots are NOT rejected by codex — they resolve
     // against CODEX_HOME ("rel/dir" → ~/.codex/rel/dir), silently granting
-    // write access somewhere the user never meant. So codeg rejects them.
+    // write access somewhere the user never meant. So MaxCode rejects them.
     assert!(apply_codex_sandbox_config(
         "",
         &CodexSandboxStructuredConfig {
@@ -1078,7 +937,7 @@ fn parse_grok_settings_reads_custom_model_and_session() {
 #[test]
 fn parse_grok_settings_untracks_default_without_model_block() {
     // `[models].default` naming a stock model (no `[model.*]` block) is not a
-    // codeg-managed custom model — the panel must show the custom fields empty.
+    // maxcode-managed custom model — the panel must show the custom fields empty.
     let toml = "[model.foo]\nbase_url = \"x\"\n\n[models]\ndefault = \"grok-4.5\"\n";
     let s = parse_grok_settings(toml);
     assert!(s.custom_model_id.is_none());
@@ -1172,7 +1031,7 @@ fn apply_grok_custom_model_rename_moves_block() {
 
 #[test]
 fn apply_grok_custom_model_update_preserves_unmanaged_block_keys() {
-    // Editing a managed block keeps keys codeg doesn't own (e.g. temperature).
+    // Editing a managed block keeps keys MaxCode doesn't own (e.g. temperature).
     let base = "[model.foo]\nmodel = \"foo\"\ntemperature = 0.7\nbase_url = \"https://old/v1\"\n\n\
                     [models]\ndefault = \"foo\"\n";
     let merged = apply_grok_structured_config(
@@ -1202,7 +1061,7 @@ fn apply_grok_custom_model_clear_removes_managed_block_and_default() {
 #[test]
 fn apply_grok_custom_model_clear_leaves_handset_stock_default() {
     // Clearing the (empty) custom form must NOT delete a hand-set stock
-    // `[models].default` that was never codeg-managed.
+    // `[models].default` that was never maxcode-managed.
     let base = "[models]\ndefault = \"grok-4.5\"\n";
     let merged = apply_grok_structured_config(base, &GrokStructuredConfig::default()).unwrap();
     assert!(merged.contains("default = \"grok-4.5\""));
@@ -1244,7 +1103,7 @@ fn grok_config_permission_mode_maps_to_launch_flag() {
         Some("acceptEdits")
     );
     // `default` (grok's own default) and legacy `ask` keep the flag off so
-    // ACP permission requests reach codeg's UI.
+    // ACP permission requests reach MaxCode's UI.
     assert!(grok_config_permission_mode("[ui]\npermission_mode = \"default\"\n").is_none());
     assert!(grok_config_permission_mode("[ui]\npermission_mode = \"ask\"\n").is_none());
     // Unset / malformed / unknown ⇒ no flag (preserve the ability to prompt).
@@ -1345,7 +1204,7 @@ fn pi_trust_gates_a_project_mcp_config_that_runs_commands() {
     assert!(launch_block_for(&agent_dir, &tmp.path().join("codeg-home"), &ws).is_some());
 }
 
-/// A bare `.pi/` directory is not a project resource for pi, so codeg must not
+/// A bare `.pi/` directory is not a project resource for pi, so MaxCode must not
 /// prompt about it (`hasTrustRequiringProjectResources` ignores it too).
 #[test]
 fn pi_trust_resources_ignores_a_bare_pi_dir() {
@@ -1370,7 +1229,7 @@ fn pi_trust_resources_walks_ancestors_for_agents_skills() {
 }
 
 /// `~/.agents/skills` is the USER's own store, not a repo's — pi excludes it
-/// from the trust decision and so must codeg, or every workspace under $HOME
+/// from the trust decision and so must MaxCode, or every workspace under $HOME
 /// would raise a bogus prompt.
 #[test]
 fn pi_trust_resources_excludes_the_user_agents_skills_store() {
@@ -1494,7 +1353,7 @@ fn pi_set_project_trust_records_either_verdict() {
     }
 }
 
-/// Revoking removes codeg's entry so the folder falls back to any ancestor
+/// Revoking removes MaxCode's entry so the folder falls back to any ancestor
 /// decision and then to pi's default. Other users' decisions must survive.
 #[test]
 fn pi_set_project_trust_revoke_removes_only_our_entry() {
@@ -1533,12 +1392,12 @@ fn pi_set_project_trust_revoke_is_a_noop_when_nothing_is_ours() {
     assert!(!trust.exists());
 }
 
-/// Drive the launch gate with an isolated pi agent dir AND an isolated codeg
-/// home (the acknowledgement store lives there, via `CODEG_HOME`).
-fn launch_block_for(agent_dir: &Path, codeg_home: &Path, cwd: &Path) -> Option<String> {
+/// Drive the launch gate with an isolated pi agent dir AND an isolated MaxCode
+/// home (the acknowledgement store lives there, via `MAXCODE_HOME`).
+fn launch_block_for(agent_dir: &Path, maxcode_home: &Path, cwd: &Path) -> Option<String> {
     temp_env::with_var(
-        "CODEG_HOME",
-        Some(codeg_home.to_string_lossy().to_string()),
+        "MAXCODE_HOME",
+        Some(maxcode_home.to_string_lossy().to_string()),
         || pi_project_trust_launch_block(cwd, &pi_env_for(agent_dir)),
     )
 }
@@ -1598,7 +1457,7 @@ fn pi_launch_is_blocked_by_an_unacknowledged_ancestor_grant() {
 }
 
 /// Once the user answers for the folder, it launches. Acknowledging records
-/// only codeg's confirmation — pi's own grant is untouched.
+/// only MaxCode's confirmation — pi's own grant is untouched.
 #[test]
 fn pi_launch_proceeds_after_the_grant_is_acknowledged() {
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -1667,7 +1526,7 @@ fn pi_trust_acknowledgement_round_trips_and_clears() {
     assert!(!pi_trust_is_acknowledged_at(&ack, &canonical_key(&ws)));
 }
 
-/// The write is a read-modify-write, and two codeg surfaces (the approval
+/// The write is a read-modify-write, and two MaxCode surfaces (the approval
 /// banner and the settings list's revoke buttons) can fire at once. Without
 /// serialization each writer would persist the map it read, so the last one
 /// to land silently drops every entry added since it read — losing a grant
@@ -1706,7 +1565,7 @@ fn pi_trust_concurrent_writes_do_not_lose_entries() {
     }
 }
 
-/// The lock must not outlive the operation, or the next decision — from codeg
+/// The lock must not outlive the operation, or the next decision — from MaxCode
 /// or from pi, which takes the same lock — would stall until it goes stale.
 #[test]
 fn pi_trust_write_releases_the_lock() {
@@ -1724,7 +1583,7 @@ fn pi_trust_write_releases_the_lock() {
 }
 
 /// pi holds this same lock while it reads or writes its store. When it is
-/// held, codeg must back off and report it rather than write anyway — writing
+/// held, MaxCode must back off and report it rather than write anyway — writing
 /// through the lock is exactly the interleaving the lock exists to prevent.
 #[test]
 fn pi_trust_write_defers_to_a_lock_held_by_pi() {
@@ -1749,7 +1608,7 @@ fn pi_trust_write_defers_to_a_lock_held_by_pi() {
 }
 
 /// A lock orphaned by a crash must not wedge project trust forever — pi
-/// breaks the same tie by age, so codeg has to agree on when to steal it.
+/// breaks the same tie by age, so MaxCode has to agree on when to steal it.
 #[test]
 fn pi_trust_lock_missing_or_unreadable_counts_as_stale() {
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -1760,7 +1619,7 @@ fn pi_trust_lock_missing_or_unreadable_counts_as_stale() {
     assert!(!pi_trust_lock_is_stale(&fresh));
 }
 
-/// `trust.json` holds decisions the user made inside pi. If codeg can't parse
+/// `trust.json` holds decisions the user made inside pi. If MaxCode can't parse
 /// it, it must refuse loudly rather than rewrite the file from scratch.
 #[test]
 fn pi_set_project_trust_never_clobbers_an_unparseable_file() {
@@ -1777,7 +1636,7 @@ fn pi_set_project_trust_never_clobbers_an_unparseable_file() {
 }
 
 /// The settings list surfaces decisions for review/revoke — including ones an
-/// older codeg auto-seeded. `null` entries carry no decision, so they are not
+/// older MaxCode auto-seeded. `null` entries carry no decision, so they are not
 /// listed.
 #[test]
 fn pi_trust_entries_lists_decisions_sorted_and_skips_nulls() {
@@ -1903,14 +1762,14 @@ fn pi_custom_model_persists_max_without_unknown_levels() {
 
 #[test]
 fn pi_rpc_projection_keeps_only_capabilities_and_rejects_wrong_responses() {
-    let line = r#"{"id":"codeg-models","type":"response","command":"get_available_models","success":true,"data":{"models":[{"provider":"openai","id":"gpt-5.6-sol","reasoning":true,"thinkingLevelMap":{"max":"max"},"baseUrl":"https://secret.example","apiKey":"secret"}]}}"#;
+    let line = r#"{"id":"maxcode-models","type":"response","command":"get_available_models","success":true,"data":{"models":[{"provider":"openai","id":"gpt-5.6-sol","reasoning":true,"thinkingLevelMap":{"max":"max"},"baseUrl":"https://secret.example","apiKey":"secret"}]}}"#;
     let models = parse_pi_model_capabilities(line).unwrap().unwrap();
     assert_eq!(models.len(), 1);
     assert_eq!(models[0].thinking_level_map["max"], Some("max".into()));
     let projected = serde_json::to_string(&models).unwrap();
     assert!(!projected.contains("secret"));
     // Someone else's line: keep reading.
-    assert!(parse_pi_model_capabilities(&line.replace("codeg-models", "other")).is_none());
+    assert!(parse_pi_model_capabilities(&line.replace("maxcode-models", "other")).is_none());
     // Our answer, refusing or unreadable: stop, and say it failed.
     assert_eq!(
         parse_pi_model_capabilities(&line.replace(r#""success":true"#, r#""success":false"#)),
@@ -2002,7 +1861,7 @@ fn pi_agent_dir_expands_tilde_override_like_the_pi_runtime() {
 }
 
 /// `~` is the CHILD's home — a launch that relocates `HOME` relocates pi's
-/// profile with it. A key the launch leaves alone is inherited from codeg,
+/// profile with it. A key the launch leaves alone is inherited from MaxCode,
 /// while a blank one is removed from the child, so pi falls back to its
 /// default instead of inheriting anything.
 #[cfg(unix)]
@@ -2117,7 +1976,7 @@ fn launch_env_names_follow_the_platform_case_rules() {
 
 /// A relative agent dir lives inside the workspace pi runs in, so the
 /// repository itself can ship the `trust.json` pi reads there. The gate must
-/// read that same file; one under codeg's own cwd would miss the grant.
+/// read that same file; one under MaxCode's own cwd would miss the grant.
 #[test]
 fn pi_launch_gate_reads_a_relative_agent_dir_inside_the_workspace() {
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -2131,7 +1990,7 @@ fn pi_launch_gate_reads_a_relative_agent_dir_inside_the_workspace() {
 
     let env = BTreeMap::from([("PI_CODING_AGENT_DIR".to_string(), ".pi-agent".to_string())]);
     let blocked = temp_env::with_var(
-        "CODEG_HOME",
+        "MAXCODE_HOME",
         Some(tmp.path().join("codeg-home").to_string_lossy().to_string()),
         || pi_project_trust_launch_block(&ws, &env),
     );
@@ -2187,9 +2046,9 @@ async fn pi_rpc_uses_configured_executable_and_agent_dir_offline() {
         "pi",
         r#"read request
 case "$request $*" in
-  *codeg-models*--offline*--no-session*--no-extensions*)
+  *maxcode-models*--offline*--no-session*--no-extensions*)
     if [ -n "$PI_CODING_AGENT_DIR" ]; then
-      printf '%s\n' '{"id":"codeg-models","type":"response","command":"get_available_models","success":true,"data":{"models":[{"provider":"openai","id":"via-override","reasoning":true,"thinkingLevelMap":{"max":"max"}}]}}'
+      printf '%s\n' '{"id":"maxcode-models","type":"response","command":"get_available_models","success":true,"data":{"models":[{"provider":"openai","id":"via-override","reasoning":true,"thinkingLevelMap":{"max":"max"}}]}}'
     fi
     ;;
 esac
@@ -2243,7 +2102,7 @@ async fn pi_catalog_says_why_pi_gave_no_answer() {
         temp.path(),
         "refusing-pi",
         r#"read request
-printf '%s\n' '{"id":"codeg-models","type":"response","command":"get_available_models","success":false,"error":"boom"}'
+printf '%s\n' '{"id":"maxcode-models","type":"response","command":"get_available_models","success":false,"error":"boom"}'
 "#,
     );
     assert_eq!(
@@ -2278,7 +2137,7 @@ async fn pi_catalog_never_runs_a_pi_planted_in_the_shared_temp_dir() {
         &planted_dir,
         "pi",
         r#"read request
-printf '%s\n' '{"id":"codeg-models","type":"response","command":"get_available_models","success":true,"data":{"models":[]}}'
+printf '%s\n' '{"id":"maxcode-models","type":"response","command":"get_available_models","success":true,"data":{"models":[]}}'
 "#,
     );
     let agent_dir = tempfile::tempdir().unwrap();
@@ -2307,7 +2166,7 @@ async fn pi_rpc_launches_npm_cmd_from_path_with_spaces() {
             &script,
             r#"@echo off
 set /p request=
-echo {"id":"codeg-models","type":"response","command":"get_available_models","success":true,"data":{"models":[{"provider":"openai","id":"windows","reasoning":true,"thinkingLevelMap":{"max":"max"}}]}}
+echo {"id":"maxcode-models","type":"response","command":"get_available_models","success":true,"data":{"models":[{"provider":"openai","id":"windows","reasoning":true,"thinkingLevelMap":{"max":"max"}}]}}
 "#.replace('\n', "\r\n"),
         ).unwrap();
     let mut env = BTreeMap::new();
@@ -2711,7 +2570,7 @@ wire_api = "chat"
 }
 
 fn unique_test_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("codeg-acp-{name}-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("maxcode-acp-{name}-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).expect("create test directory");
     dir
 }
@@ -2799,7 +2658,7 @@ fn deepseek_skill_storage_spec_mirrors_dsh_skill_roots() {
             ];
             assert_eq!(spec.global_dirs, expected);
             // The product CLI owns `$DSH_HOME/skills/.system` (the provider
-            // sets `skipSystem` on that root), so codeg never writes there.
+            // sets `skipSystem` on that root), so MaxCode never writes there.
             assert!(is_read_only_skill_path(
                 AgentType::DeepSeek,
                 &expected[0].join(".system").join("imagegen")
@@ -2816,7 +2675,7 @@ fn deepseek_skill_storage_spec_mirrors_dsh_skill_roots() {
 fn deepseek_project_skills_hang_off_the_git_root() {
     // `dsh-skill-filesystem` resolves project roots by walking up to the
     // nearest `.git`, so opening a package subdirectory must still target
-    // the repo root — otherwise codeg writes a skill the agent never scans.
+    // the repo root — otherwise MaxCode writes a skill the agent never scans.
     let tmp = tempfile::tempdir().expect("tempdir");
     let repo = tmp.path().join("repo");
     let nested = repo.join("packages").join("app");
@@ -3171,10 +3030,10 @@ fn provider_table_of(raw: &str) -> toml::map::Map<String, toml::Value> {
         .expect("fragment must parse")
         .get("model_providers")
         .and_then(toml::Value::as_table)
-        .and_then(|providers| providers.get("codeg"))
+        .and_then(|providers| providers.get("codeg").or_else(|| providers.get("maxcode")))
         .and_then(toml::Value::as_table)
         .cloned()
-        .expect("fragment must define model_providers.codeg")
+        .expect("fragment must define a managed provider")
 }
 
 fn auth_flag_of(table: &toml::map::Map<String, toml::Value>) -> Option<bool> {
@@ -3185,7 +3044,7 @@ fn auth_flag_of(table: &toml::map::Map<String, toml::Value>) -> Option<bool> {
 
 #[test]
 fn codex_auth_default_is_supplied_only_when_absent() {
-    // codeg provisions its provider with the key in auth.json and no
+    // MaxCode provisions its provider with the key in auth.json and no
     // `env_key`, so a provider WE create needs requires_openai_auth = true.
     let mut fresh = provider_table_of("[model_providers.codeg]\nbase_url = \"https://x/v1\"\n");
     ensure_codex_provider_auth_default(&mut fresh);
@@ -3331,7 +3190,7 @@ fn codex_cascade_seeds_auth_flag_for_a_fresh_provider() {
         assert_eq!(
             auth_flag_of(&provider_table_of(&written)),
             Some(true),
-            "a provider codeg creates still gets the default"
+            "a new managed provider still gets the default"
         );
     });
 }
@@ -3809,7 +3668,7 @@ fn npm_install_attempts_lets_an_explicit_override_win() {
 // The latest channel introduces a NEW SPEC SHAPE (`<name>@latest`), and the
 // spec — not the agent type — is what every downstream step keys off.
 // `npm_package_requires_scripts` is the one that bites: hermes-agent's
-// postinstall bootstraps its runtime, and it is the only package codeg
+// postinstall bootstraps its runtime, and it is the only package MaxCode
 // force-enables lifecycle scripts for. A spec shape that hid the package
 // name from it would install a shim that only fails later, at connect,
 // with "runtime is not ready". Both attempts must be recognized, since
@@ -3908,7 +3767,7 @@ fn resolves_npx_command_from_eacces_fallback_without_path() {
         let prefix = crate::process::user_npm_prefix().expect("user npm prefix");
         let bin_dir = npm_prefix_bin_dir(&prefix);
         std::fs::create_dir_all(&bin_dir).expect("create fallback bin directory");
-        let command_path = bin_dir.join("codeg-eacces-fallback-test");
+        let command_path = bin_dir.join("maxcode-eacces-fallback-test");
         std::fs::write(&command_path, "#!/bin/sh\n").expect("write command shim");
 
         use std::os::unix::fs::PermissionsExt;
@@ -3919,7 +3778,7 @@ fn resolves_npx_command_from_eacces_fallback_without_path() {
         std::fs::set_permissions(&command_path, permissions).expect("mark command shim executable");
 
         assert_eq!(
-            resolve_npx_command_from_user_prefix("codeg-eacces-fallback-test").as_deref(),
+            resolve_npx_command_from_user_prefix("maxcode-eacces-fallback-test").as_deref(),
             Some(command_path.as_path())
         );
     });
@@ -4960,7 +4819,7 @@ fn hermes_home_for_launch_matches_hermes_resolution() {
         home_dir_or_default().join(".hermes")
     );
 
-    // No override → the child inherits the parent env (codeg's resolution).
+    // No override → the child inherits the parent env (MaxCode's resolution).
     assert_eq!(hermes_home_for_launch(&BTreeMap::new()), hermes_home_dir());
 }
 

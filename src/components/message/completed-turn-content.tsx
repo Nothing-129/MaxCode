@@ -245,9 +245,8 @@ export const CompletedTurnContent = memo(function CompletedTurnContent({
   ) : (
     <TurnStatusLabel
       active={
-        !waiting ||
-        !pendingLabel ||
-        pendingLabel === tElapsed("thinkingPending")
+        waiting &&
+        (!pendingLabel || pendingLabel === tElapsed("thinkingPending"))
       }
     >
       {label}

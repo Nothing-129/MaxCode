@@ -13,7 +13,7 @@
 | 输入历史 | `3593fcb0`、`7444874c`、`ce1dd3c5` | 普通聊天与画布按会话惰性读取已发送用户文字；仅文档整体首尾的无修饰 ↑/↓ 召回。保留未发送草稿的编辑器 JSON、徽标、附件、IME 和菜单优先级。替换前完成待执行的草稿保存。 |
 | 流式性能 | `8a25483b`、`f2f86d83`、`61e1c470`、`9bbe799a`、`a9254722`、`78101821` | 每连接独立 16–192ms 调度，按挂载的实时内容计算工作量。提前刷新取消原定时器、断连丢弃旧队列、重命名前排空。适配下游页面唤醒、保温 owner、分屏及 runtime sink；记录原始 delta 到达时间，避免延迟刷新污染 TTFT、耗时和速度。 |
 | Unix socket 路径 | `f7d36ea1`、`b744d2e6`、`0594b1d8` | 临时目录和 broker socket 按字节预留路径空间及终止符，必要时使用用户隔离的短路径。保持现有 listener 直接启动架构，不导入旧 Tauri、MCP 服务状态 UI 或整个服务重构。创建和清扫均检查目录所有者与符号链接。 |
-| 自带提问工具 | `a425e41d` | 仅自带 `codeg-mcp` 的 `ask_user_question` 精确名称、功能已开启、且存在 allow-once 时跳过重复权限框。绝不选择永久允许，不放行其他 MCP 服务的同名工具。 |
+| 自带提问工具 | `a425e41d` | 仅自带 `maxcode-mcp` 的 `ask_user_question` 精确名称、功能已开启、且存在 allow-once 时跳过重复权限框。绝不选择永久允许，不放行其他 MCP 服务的同名工具。 |
 | Grok 目录 | `232cc34c` 的 Grok 部分 | 内置安装目标改为 1.0.34，保持 Node 20 门槛、独立自动更新以及其他智能体目录不变。 |
 
 ## 队列生命周期与错误语义
@@ -43,8 +43,8 @@
 - 全量 ESLint 通过；额外修正既有侧栏测试 helper 的按钮类型，使 TypeScript 能正确识别 `.focus()`，不改变产品行为。
 - `pnpm upstream:guard`：142 文件、701 项独立契约通过。
 - TypeScript `--noEmit` 通过；`pnpm build` 默认 Turbopack 静态导出通过。隔离工作树最初借用的 node_modules 符号链接被 Turbopack 拒绝，改为本地 APFS 克隆依赖后构建通过，没有修改构建配置或依赖版本。
-- `env -u CODEG_RUNTIME cargo test --no-default-features --features native-keyring --bin codeg-server --lib`：共享库 3,777 项、服务器 2 项通过，1 项既有忽略项。
-- Electron 后端/MCP：`cargo check --no-default-features --features native-keyring --bin codeg-server --bin codeg-mcp` 通过。
-- `cargo clippy --no-default-features --bin codeg-server --bin codeg-mcp --lib -- -D warnings` 通过。
+- `env -u CODEG_RUNTIME cargo test --no-default-features --features native-keyring --bin maxcode-server --lib`：共享库 3,777 项、服务器 2 项通过，1 项既有忽略项。
+- Electron 后端/MCP：`cargo check --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp` 通过。
+- `cargo clippy --no-default-features --bin maxcode-server --bin maxcode-mcp --lib -- -D warnings` 通过。
 - Rust 独立契约 12 项通过；交叉评审另外收紧了工具名的 server/tool 边界，以及目录权限收紧失败必须拒绝的行为。
 - 没有安装或运行真实智能体升级，没有生成桌面发布安装包，没有推送远端。

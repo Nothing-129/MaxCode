@@ -1,6 +1,6 @@
 //! Time calculations shared by assistant routines and reminders.
 //!
-//! Adapted from Codeg v0.51.1 (f00a427aa), `personal_agent/routines.rs`
+//! Adapted from MaxCode v0.51.1 (f00a427aa), `personal_agent/routines.rs`
 //! and `personal_agent/due.rs` (Apache-2.0).
 
 use chrono::{

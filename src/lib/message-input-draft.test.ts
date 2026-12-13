@@ -18,8 +18,8 @@ const DOC: JSONContent = {
   content: [{ type: "paragraph", content: [{ type: "text", text: "hello" }] }],
 }
 
-const V1 = (k: string) => `codeg:message-input-draft:v1:${k}`
-const V2 = (k: string) => `codeg:message-input-draft:v2:${k}`
+const V1 = (k: string) => `maxcode:message-input-draft:v1:${k}`
+const V2 = (k: string) => `maxcode:message-input-draft:v2:${k}`
 
 beforeEach(() => {
   localStorage.clear()
@@ -90,7 +90,7 @@ describe("message-input-draft v2", () => {
     const setItem = vi
       .spyOn(localStorage, "setItem")
       .mockImplementation((key: string, value: string) => {
-        if (key.startsWith("codeg:message-input-draft:v2:")) {
+        if (key.startsWith("maxcode:message-input-draft:v2:")) {
           throw new Error("quota exceeded")
         }
         originalSetItem(key, value)

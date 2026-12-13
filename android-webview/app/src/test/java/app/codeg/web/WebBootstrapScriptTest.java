@@ -10,9 +10,10 @@ public final class WebBootstrapScriptTest {
     public void escapesTokenBeforeWritingLocalStorage() {
         String script = WebBootstrapScript.create(
                 "quote\" newline\n </script>",
-                "https://codeg.example/workspace");
+                "https://maxcode.example/workspace");
 
-        assertTrue(script.contains("localStorage.setItem"));
+        assertTrue(script.contains("localStorage.setItem(\"maxcode_token\""));
+        assertTrue(script.contains("localStorage.setItem('codeg_token'"));
         assertTrue(script.contains("quote\\\" newline\\n \\u003c/script\\u003e"));
         assertFalse(script.contains("</script>"));
     }

@@ -5,7 +5,7 @@ describe("MaxCode composer typography", () => {
   it("softens placeholder text without fading the typed message", () => {
     const css = source("src/app/globals.css")
     const placeholder = css.match(
-      /\.codeg-composer \.ProseMirror p\.is-editor-empty:first-child::before\s*\{([^}]+)\}/
+      /\.maxcode-composer \.ProseMirror p\.is-editor-empty:first-child::before\s*\{([^}]+)\}/
     )?.[1]
 
     expect(placeholder).toContain(
@@ -16,7 +16,7 @@ describe("MaxCode composer typography", () => {
   it("softens follow-up suggestion text while keeping the adoption icon legible", () => {
     const css = source("src/app/globals.css")
     expect(css).toMatch(
-      /\.codeg-composer \.codeg-composer-suggestion-preview\s*\{\s*color: color-mix\(in srgb, var\(--muted-foreground\) 65%, transparent\);/
+      /\.maxcode-composer \.maxcode-composer-suggestion-preview\s*\{\s*color: color-mix\(in srgb, var\(--muted-foreground\) 65%, transparent\);/
     )
     expect(
       source("src/components/chat/composer/accept-prompt-suggestion.tsx")
@@ -26,7 +26,7 @@ describe("MaxCode composer typography", () => {
   it("matches the reference's medium 14px text instead of thin regular text", () => {
     const css = source("src/app/globals.css")
     const editor = css.match(
-      /\.codeg-composer \.ProseMirror\s*\{([^}]+)\}/
+      /\.maxcode-composer \.ProseMirror\s*\{([^}]+)\}/
     )?.[1]
 
     expect(editor).toMatch(
@@ -40,7 +40,7 @@ describe("MaxCode composer typography", () => {
     expect(editor).toContain("line-height: 1.5;")
     expect(editor).not.toContain("--chat-font-size")
     expect(css).toMatch(
-      /\.dark \.codeg-composer \.ProseMirror\s*\{\s*color: var\(--foreground\);/
+      /\.dark \.maxcode-composer \.ProseMirror\s*\{\s*color: var\(--foreground\);/
     )
   })
 })

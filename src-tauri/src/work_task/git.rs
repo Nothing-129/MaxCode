@@ -389,7 +389,7 @@ impl ScratchIndex {
         static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let git_dir = git_dir(wt_path).await?;
-        let path = git_dir.join(format!("codeg-diff-index-{}-{seq}", std::process::id()));
+        let path = git_dir.join(format!("maxcode-diff-index-{}-{seq}", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let scratch = Self { path };
         // The copy keeps `assume-unchanged` entries as they are, deliberately.
@@ -1000,7 +1000,7 @@ mod tests {
             .expect("read .git")
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| n.starts_with("codeg-diff-index"))
+            .filter(|n| n.starts_with("maxcode-diff-index"))
             .collect();
         assert!(
             leftovers.is_empty(),

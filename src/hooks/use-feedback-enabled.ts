@@ -1,9 +1,8 @@
 "use client"
 
 /**
- * Read the global "live feedback enabled" flag (the `feedback.enabled` setting)
- * for gating the conversation feedback bar. Cached at module scope so opening
- * several conversation tabs doesn't refetch per tab.
+ * Cache both live-feedback preferences once per window. Select the flag on
+ * each render so changing agents never inherits the previous agent's switch.
  *
  * Cross-window reactive: the settings UI runs in a SEPARATE window
  * (`openSettingsWindow`), so a frontend-only cache would never see its save.
@@ -19,55 +18,43 @@
  * discarded instead of clobbering the newer value.
  */
 
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
 
 import { getFeedbackSettings } from "@/lib/api"
 import { onTransportReconnect, subscribe } from "@/lib/platform"
-import { FEEDBACK_SETTINGS_CHANGED_EVENT } from "@/lib/types"
+import { FEEDBACK_SETTINGS_CHANGED_EVENT, type AgentType } from "@/lib/types"
 import type { FeedbackSettings } from "@/lib/api"
 
-let cached: boolean | null = null
-let inflight: Promise<boolean> | null = null
+let cached: FeedbackSettings | null = null
+let inflight: Promise<void> | null = null
 let saveGeneration = 0
 let crossWindowWired = false
-const listeners = new Set<(enabled: boolean) => void>()
+const listeners = new Set<() => void>()
 
-function notify(enabled: boolean): void {
-  for (const listener of listeners) listener(enabled)
+function publish(settings: FeedbackSettings): void {
+  cached = settings
+  for (const listener of listeners) listener()
 }
 
 /** Authoritative update: bump the generation so a slower in-flight initial load
  *  can't overwrite it, set the cache, and notify all mounted hooks. Shared by
  *  the local optimistic prime and the cross-window broadcast handler. */
-function applyEnabled(enabled: boolean): void {
+export function primeFeedbackEnabled(settings: FeedbackSettings): void {
   saveGeneration += 1
-  cached = enabled
-  notify(enabled)
-}
-
-/** Seed/overwrite the cache and notify all mounted hooks (called by the
- *  settings page after a successful save). Authoritative and instant for the
- *  saving window; other windows converge via the backend broadcast below. */
-export function primeFeedbackEnabled(enabled: boolean): void {
-  applyEnabled(enabled)
+  publish(settings)
 }
 
 /** Kick off (or reuse) the one-shot initial load. Commits the fetched value to
  *  the cache only if no explicit update happened while it was in flight. */
-function ensureLoaded(): Promise<boolean> {
+function ensureLoaded(): Promise<void> {
   if (inflight) return inflight
   const startGeneration = saveGeneration
   inflight = getFeedbackSettings()
-    .then((s) => s.enabled)
-    .catch(() => false)
     .then((value) => {
       // A save/broadcast during the fetch is authoritative — don't clobber it.
-      if (saveGeneration === startGeneration) {
-        cached = value
-        notify(value)
-      }
-      return cached ?? value
+      if (saveGeneration === startGeneration) publish(value)
     })
+    .catch(() => {})
     .finally(() => {
       inflight = null
     })
@@ -81,36 +68,34 @@ function ensureLoaded(): Promise<boolean> {
 function ensureCrossWindowSync(): void {
   if (crossWindowWired) return
   crossWindowWired = true
-  void subscribe<FeedbackSettings>(FEEDBACK_SETTINGS_CHANGED_EVENT, (s) => {
-    applyEnabled(s.enabled)
-  }).catch(() => {
+  void subscribe<FeedbackSettings>(
+    FEEDBACK_SETTINGS_CHANGED_EVENT,
+    primeFeedbackEnabled
+  ).catch(() => {
     // Wiring failed (e.g. transport not ready yet) — clear the guard so a later
     // mount retries instead of silently never subscribing.
     crossWindowWired = false
   })
   // Returns null on desktop IPC (no disconnect window) → harmless no-op there.
   onTransportReconnect(() => {
-    void getFeedbackSettings()
-      .then((s) => applyEnabled(s.enabled))
-      .catch(() => {})
+    void ensureLoaded()
   })
 }
 
-export function useFeedbackEnabled(): boolean {
-  // Lazy init reads the cache at mount (covers a value cached by an earlier
-  // mount/save/broadcast). Subsequent changes — the initial load's commit, every
-  // save, and every cross-window broadcast — arrive through `notify` (via the
-  // listener registered below), so the effect never calls setState itself.
-  const [enabled, setEnabled] = useState<boolean>(() => cached ?? false)
+function subscribeSettings(listener: () => void) {
+  ensureCrossWindowSync()
+  listeners.add(listener)
+  if (cached === null) void ensureLoaded()
+  return () => listeners.delete(listener)
+}
 
-  useEffect(() => {
-    ensureCrossWindowSync()
-    listeners.add(setEnabled)
-    if (cached === null) void ensureLoaded()
-    return () => {
-      listeners.delete(setEnabled)
-    }
-  }, [])
-
-  return enabled
+export function useFeedbackEnabled(agent?: AgentType | null): boolean {
+  const settings = useSyncExternalStore(
+    subscribeSettings,
+    () => cached,
+    () => null
+  )
+  return agent === "codex"
+    ? (settings?.codex_enabled ?? true)
+    : (settings?.enabled ?? false)
 }

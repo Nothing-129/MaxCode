@@ -42,6 +42,7 @@ import {
   Clock,
   Cog,
   Copy,
+  ListPlus,
   MessageSquareText,
   Scissors,
   TextSelect,
@@ -332,11 +333,11 @@ interface MessageInputProps {
 // that uri directly (it serializes to a ResourceLink and round-trips through the
 // draft doc untouched). A path-less file (a local-desktop paste/drop carrying
 // inline bytes — an embedded resource or a `data:` link) can't live in the doc,
-// so its badge carries an inert `codeg://embedded/<uuid>` display uri
+// so its badge carries an inert `maxcode://embedded/<uuid>` display uri
 // (`buildEmbeddedReferenceUri`) while the real bytes-bearing block is held in the
 // `embeddedPayloadsRef` map keyed by that uri. `docToPromptBlocks` drops the
 // embedded badge from the prose; `buildDraft` appends the mapped block for every
-// embedded badge still in the document. The `codeg://` scheme is never a real
+// embedded badge still in the document. The `maxcode://` scheme is never a real
 // path (no collision with a genuine attachment) and survives the transcript's
 // sanitize/harden pipeline, so it renders as an inert file badge, not a blocked
 // link — see {@link buildEmbeddedReferenceUri} / {@link isEmbeddedReferenceUri}.
@@ -344,7 +345,7 @@ interface MessageInputProps {
 /** Drop embedded-attachment reference badges from a draft document before it is
  *  persisted: their bytes live only in the in-memory `embeddedPayloadsRef` map
  *  (never serialized into the draft), so a restored badge would send nothing.
- *  Identified purely by the unambiguous `codeg://embedded/…` display uri (no map
+ *  Identified purely by the unambiguous `maxcode://embedded/…` display uri (no map
  *  needed) — a real `file://` attachment is never matched. Stripping at save
  *  keeps the live badge visible this session but matches the pre-existing
  *  behavior where out-of-band pasted bytes don't survive a draft round-trip. */
@@ -480,7 +481,18 @@ export function MessageInput({
   }, [knownInvocations])
   const { shortcuts } = useShortcutSettings()
   const effectiveDraftStorageKey = draftStorageKey ?? null
-  const resolvedPlaceholder = placeholder ?? t("askAnything")
+  // Only a confirmed Codex native channel changes the primary action. Editing
+  // a queued message always saves it in place, even during an active turn.
+  const steerByDefault =
+    isPrompting &&
+    !isEditingQueueItem &&
+    agentType === "codex" &&
+    steerChannel === "native" &&
+    !!onSteer &&
+    !!onEnqueue
+  const resolvedPlaceholder = steerByDefault
+    ? t("codexSteerPlaceholder")
+    : (placeholder ?? t("askAnything"))
   // The predicted follow-up prompt, only where sending it could follow: never
   // mid-turn (Enter then queues or steers), never into a queued message being
   // edited, never into a composer that cannot send.
@@ -1469,7 +1481,7 @@ export function MessageInput({
   // Sidebar "add to session": drop a session mention badge — the very same
   // reference the `@` panel's Sessions group inserts — at the caret. Deduped by
   // uri like the file badges, so repeated menu clicks can't stack the same
-  // `codeg://session/<id>` twice; the focus still lands in the composer either
+  // `maxcode://session/<id>` twice; the focus still lands in the composer either
   // way so the user sees where the badge went.
   useEffect(() => {
     if (!attachmentTabId) return
@@ -1554,7 +1566,7 @@ export function MessageInput({
       ? serializeDocToDisplayText(editor.state.doc).trim()
       : ""
     // Append the real bytes-bearing block for every embedded-attachment badge
-    // still present in the document, looked up by its `codeg://embedded/…` uri.
+    // still present in the document, looked up by its `maxcode://embedded/…` uri.
     // Walking the live doc (rather than a swap pass over a stored draft) means a
     // deleted badge's stale map entry is simply never emitted, and an undo that
     // resurrects a badge re-emits it — no pruning, and no orphan uri can leak.
@@ -1667,6 +1679,10 @@ export function MessageInput({
   // Editor clearing is synchronous, but attachment state takes a render. Lock
   // until that render commits so rapid Enter/clicks cannot enqueue images twice.
   const submissionLockedRef = useRef(false)
+  // A steer waits for the server. Keep its lock across renders, including a
+  // turn-complete event that changes Enter back to a normal send mid-request.
+  const steeringRef = useRef(false)
+  const [steering, setSteering] = useState(false)
   useEffect(() => {
     submissionLockedRef.current = false
   })
@@ -1674,7 +1690,7 @@ export function MessageInput({
   const handleSend = useCallback(() => {
     // Draft editing stays available before the connection is ready, but plain
     // sends are blocked. Queue edits and mid-turn enqueue remain local actions.
-    if (submissionLockedRef.current) return
+    if (submissionLockedRef.current || steeringRef.current) return
     if (
       disabled &&
       !isPrompting &&
@@ -1704,7 +1720,7 @@ export function MessageInput({
 
     setRetryDraftKey(null)
 
-    // Prompting mode: enqueue instead of sending
+    // Explicit queue selection, or the default for sessions without native Codex steering.
     if ((isPrompting || (disabled && queueWhileUnavailable)) && onEnqueue) {
       onEnqueue(draft, showModeSelector ? effectiveModeId : null)
       if (effectiveDraftStorageKey) {
@@ -1751,9 +1767,8 @@ export function MessageInput({
   // so an attachment on a pull session goes to the queue whole. Unsettled
   // uploads are gated here exactly like `handleSend` (no server-side uri to
   // hydrate from yet), since the enqueue fallback below bypasses its gate.
-  const [steering, setSteering] = useState(false)
   const handleSteerClick = useCallback(async () => {
-    if (!onSteer || steering) return
+    if (!onSteer || steeringRef.current || submissionLockedRef.current) return
     if (hasUploadingImage) {
       toast.error(tAttach("attachUploadInProgress"))
       return
@@ -1770,6 +1785,9 @@ export function MessageInput({
         editorRef.current?.getEditor() === sentEditor &&
         JSON.stringify(current.buildDraft()) === JSON.stringify(draft)
       ) {
+        if (effectiveDraftStorageKey)
+          clearMessageInputDraftV2(effectiveDraftStorageKey)
+        setRetryDraftKey(null)
         resetComposer()
       }
     }
@@ -1781,6 +1799,7 @@ export function MessageInput({
     }
     const payload = buildSteerPayload(draft)
     if (!payload) return
+    steeringRef.current = true
     setSteering(true)
     try {
       await onSteer(payload.text, payload.blocks)
@@ -1796,11 +1815,11 @@ export function MessageInput({
         )
       }
     } finally {
+      steeringRef.current = false
       setSteering(false)
     }
   }, [
     onSteer,
-    steering,
     hasUploadingImage,
     tAttach,
     buildDraft,
@@ -1812,6 +1831,15 @@ export function MessageInput({
     steerChannel,
     t,
   ])
+
+  const submitDraft = steerByDefault ? handleSteerClick : handleSend
+  const secondaryActionLabel = t(
+    steerByDefault
+      ? "queueMessage"
+      : steerChannel === "pull"
+        ? "steerAsNote"
+        : "steerIntoTurn"
+  )
 
   // Navigation/confirm/escape keys for the `/` (commands) and `$` (Codex skills)
   // runtime menu, routed from inside the editor (RichComposer.onExternalMenuKeyDown)
@@ -2212,7 +2240,9 @@ export function MessageInput({
   )
 
   const sendDisabled =
-    (disabled && !(queueWhileUnavailable && onEnqueue)) || !hasSendableContent
+    steering ||
+    (disabled && !(queueWhileUnavailable && onEnqueue)) ||
+    !hasSendableContent
 
   const actionButtons = isEditingQueueItem ? (
     <div className="flex items-center gap-1">
@@ -2252,14 +2282,18 @@ export function MessageInput({
         </Button>
         <div className="flex items-center gap-0.5">
           <Button
-            onClick={handleSend}
+            onClick={submitDraft}
             disabled={steering}
             size="icon"
             variant="secondary"
             className="h-8 w-8 rounded-full"
-            title={t("queueMessage")}
+            title={t(steerByDefault ? "steerIntoTurn" : "queueMessage")}
           >
-            <ArrowUp className="size-4" strokeWidth={2.5} />
+            {steerByDefault ? (
+              <Zap className="size-4" />
+            ) : (
+              <ArrowUp className="size-4" strokeWidth={2.5} />
+            )}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -2268,27 +2302,28 @@ export function MessageInput({
                 size="icon"
                 variant="ghost"
                 className="h-8 w-8 rounded-full text-muted-foreground"
-                aria-label={t(
-                  steerChannel === "pull" ? "steerAsNote" : "steerIntoTurn"
-                )}
+                title={secondaryActionLabel}
+                aria-label={secondaryActionLabel}
               >
                 <ChevronUp className="size-3.5" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" side="top">
               <DropdownMenuItem
-                onSelect={() => void handleSteerClick()}
+                onSelect={() => {
+                  if (steerByDefault) handleSend()
+                  else void handleSteerClick()
+                }}
                 disabled={steering}
               >
-                {/* Icon carries the same promise as the label: the bolt is
-                    the instant insert, the clock is the note that waits —
-                    the very glyph the notes strip uses for `pending`. */}
-                {steerChannel === "pull" ? (
+                {steerByDefault ? (
+                  <ListPlus className="h-4 w-4" />
+                ) : steerChannel === "pull" ? (
                   <Clock className="h-4 w-4" />
                 ) : (
                   <Zap className="h-4 w-4" />
                 )}
-                {t(steerChannel === "pull" ? "steerAsNote" : "steerIntoTurn")}
+                {secondaryActionLabel}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -2423,7 +2458,7 @@ export function MessageInput({
               data-composer-input=""
               onContextMenuCapture={handleComposerContextMenu}
               className={cn(
-                // `codeg-composer-chrome` paints the text I-beam across the box's
+                // `maxcode-composer-chrome` paints the text I-beam across the box's
                 // blank areas (padding, the dead space below a short message, the
                 // action-bar gaps) so the whole input reads as clickable-to-type;
                 // interactive controls re-assert their own cursor (see globals.css).
@@ -2480,7 +2515,7 @@ export function MessageInput({
                 knownInvocations={knownInvocations}
                 onChange={handleComposerChange}
                 onReady={handleComposerReady}
-                onSubmit={handleSend}
+                onSubmit={submitDraft}
                 onFocus={onFocus}
                 onPasteFiles={attach.handlePasteFiles}
                 onDropFiles={attach.handleEditorDrop}

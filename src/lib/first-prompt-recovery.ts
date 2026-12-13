@@ -1,6 +1,6 @@
 import type { PromptDraft } from "./types"
 
-const prefix = "codeg:first-prompt-recovery:"
+const prefix = "maxcode:first-prompt-recovery:"
 const drafts = new Map<string, PromptDraft>()
 const listeners = new Set<() => void>()
 

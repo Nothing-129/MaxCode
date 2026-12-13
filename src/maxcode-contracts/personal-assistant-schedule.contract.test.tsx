@@ -19,7 +19,7 @@ vi.mock("sonner", () => ({ toast: { info: mocks.toast } }))
 
 describe("personal assistant routines and reminders", () => {
   it("exposes assistant-owned schedules separately from global Automations", () => {
-    const server = source("src-tauri/src/bin/codeg_server.rs")
+    const server = source("src-tauri/src/bin/maxcode_server.rs")
     expect(server).toContain("personal_assistant_schedule::runner::run(")
     const api = source("src/lib/personal-assistants-api.ts")
     for (const operation of ["list", "save", "act"]) {

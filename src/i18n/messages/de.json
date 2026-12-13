@@ -1195,7 +1195,7 @@
       "enableFast": "Fast aktivieren",
       "enableFastAria": "Fast-Servicestufe für Codex aktivieren",
       "sandboxGroupTitle": "Sandbox und Freigaben",
-      "sandboxGroupHint": "Wird in die globale ~/.codex/config.toml geschrieben und gilt daher auch für codex-CLI- und IDE-Sitzungen. Es sind Thread-Standardwerte: Sie gelten für Turns, die codex selbst startet (/goal, /review, /compact). Normale Eingaben nutzen die Freigabe-Voreinstellung des Eingabefelds. Änderungen greifen nach einem Neustart der Sitzung.",
+      "sandboxGroupHint": "Codex liest beim Sitzungsstart Sandbox und Genehmigungsrichtlinie aus ~/.codex/config.toml. Eine im Eingabefeld gewählte Vorgabe hat für diese Unterhaltung Vorrang. Öffne die Sitzung nach Änderungen erneut.",
       "sandboxShadowedWarning": "config.toml setzt default_permissions, daher löst codex Berechtigungen über dieses Profil auf und ignoriert sandbox_mode vollständig. Entferne default_permissions, um die Optionen unten zu nutzen.",
       "sandboxPermissionsTableWarning": "config.toml definiert [permissions]-Profile, aber kein default_permissions — damit verweigert codex den Start. Setze es im Rohtext-Editor unten.",
       "approvalPolicyLabel": "Freigaberichtlinie",
@@ -1204,7 +1204,6 @@
       "approvalPolicy_untrusted": "Nicht vertrauenswürdig – nur bekannt sichere Lesebefehle laufen ohne Nachfrage",
       "approvalPolicy_never": "Nie – keinerlei Freigabeabfragen",
       "approvalPolicy_granular": "Granular – pro Abfragetyp festlegen",
-      "approvalPolicyUntrustedAcpWarning": "Für „untrusted“ gibt es unter den drei Freigabe-Voreinstellungen des ACP-Adapters keine Entsprechung, daher fallen MaxCode-Sitzungen auf „auf Anfrage“ zurück: Das Modell entscheidet dann selbst, wann es fragt, und Befehle, die die Sandbox ohnehin erlaubt, fragen nicht mehr nach. Schränke stattdessen unten den Sandbox-Modus ein.",
       "granularHint": "Aus bedeutet, dass Anfragen dieser Art automatisch abgelehnt statt angezeigt werden.",
       "granular_sandbox_approval": "Rechteerweiterung für Shell-Befehle",
       "granular_rules": "Abfragen aus Execpolicy-Regeln",
@@ -1216,9 +1215,7 @@
       "sandboxMode_read-only": "Nur lesen",
       "sandboxMode_workspace-write": "Workspace-Schreibzugriff",
       "sandboxMode_danger-full-access": "Vollzugriff (keine Sandbox)",
-      "sandboxModeReadOnlyAcpWarning": "codex-acp 1.7–1.13 liefern keine schreibgeschützte Sandbox: Mit diesen Adapterversionen läuft eine MaxCode-Sitzung unabhängig von dieser Einstellung mit Schreibrecht im Arbeitsbereich, wobei jede Rechteausweitung weiterhin zu dir zur Freigabe kommt. codex-acp 2.0 hat sie wiederhergestellt – aktualisiere den Adapter, falls ein älterer installiert ist. codex-CLI- und IDE-Sitzungen beachten „schreibgeschützt“ immer.",
       "sandboxModeHint": "Unter Windows wird Workspace-Schreibzugriff auf Nur-Lesen herabgestuft, sofern die experimentelle Windows-Sandbox von codex nicht aktiviert ist.",
-      "sandboxModeSeedsPresetHint": "MaxCode bildet dies auch auf die Start-Freigabe-Voreinstellung der Sitzung ab, wirkt sich also – anders als die Freigaberichtlinie – auf gewöhnliche Anfragen aus. Schreibgeschützt startet in „Read-only“. Mit der Freigaberichtlinie never startet Vollzugriff in „Full access“ und Schreibrecht im Arbeitsbereich in „Auto review“, wo ein Modell die Rechteausweitungen vorsichtet und nur weiterleitet, was es für unsicher hält. Mit jeder anderen Freigaberichtlinie starten Schreibrecht im Arbeitsbereich und Vollzugriff ab codex-acp 2.0 in „Workspace access“, das dir jede Rechteausweitung vorlegt, bei älteren Adaptern in „Auto review“. Ohne Einstellung bleibt die Adaptervorgabe „Auto review“. Die Voreinstellung im Eingabefeld hat immer Vorrang.",
       "writableRootsLabel": "Zusätzliche beschreibbare Ordner",
       "writableRootsHint": "Ein absoluter Pfad pro Zeile, zusätzlich zum Arbeitsverzeichnis.",
       "sandboxRootsRelativeError": "Muss ein absoluter Pfad sein – codex löst relative Angaben unter ~/.codex auf: {path}",
@@ -1496,7 +1493,7 @@
       "authTypeHint": "Wo der API-Schlüssel innerhalb von config.toml abgelegt wird.",
       "rawEditorLabel": "config.toml direkt bearbeiten",
       "rawEditorWarning": "Speichern hier überschreibt die gesamte Datei wortwörtlich und ersetzt die strukturierten Einstellungen oben.",
-      "rawEditorPlaceholder": "[providers.codeg]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
+      "rawEditorPlaceholder": "[providers.maxcode]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
     },
     "zcode": {
       "adapterInfo": "MaxCode startet {adapterPackage} als ACP-Brücke. Installiere zuerst ZCode und melde dich an; die vorhandene Laufzeit und Konfiguration werden verwendet.",
@@ -3436,6 +3433,7 @@
         "cancel": "Abbrechen",
         "send": "Senden",
         "queueMessage": "In Warteschlange stellen",
+        "codexSteerPlaceholder": "Codex direkt anweisen oder im Sendemenü in die Warteschlange stellen",
         "steerIntoTurn": "In laufenden Turn einfügen",
         "steerAsNote": "Notiz für die nächste Prüfung senden",
         "steerQueuedInstead": "Stattdessen in die Warteschlange gestellt – wird mit dem nächsten Turn gesendet.",
@@ -3508,7 +3506,7 @@
           "shortcutsNewSearch": "<shortcut>{newConversation}</shortcut> öffnet eine neue Konversation, <shortcut>{searchConversations}</shortcut> durchsucht den Verlauf.",
           "slashAtMention": "Tippe / im Eingabefeld für Slash-Befehle oder @, um eine Datei aus dem Projekt zu referenzieren.",
           "pasteDropFiles": "Füge einen Screenshot ein oder ziehe eine Datei direkt ins Eingabefeld, um sie anzuhängen.",
-          "queueMessage": "Während der Agent antwortet, kannst du weitertippen – deine nächste Nachricht wird in die Warteschlange gestellt und automatisch gesendet.",
+          "queueMessage": "Du kannst während einer Antwort Nachrichten in die Warteschlange stellen. Danach werden sie automatisch gesendet.",
           "draftAutoSave": "Nicht gesendete Entwürfe werden pro Konversation automatisch gespeichert und beim Zurückkehren wiederhergestellt.",
           "forkFromTurn": "Jede abgeschlossene Antwort bietet Ab hier verzweigen – verzweige das Gespräch an dieser Nachricht in einen neuen Tab.",
           "exportConversation": "Klicke mit der rechten Maustaste in die Konversation, um sie als Markdown, HTML oder Bild zu exportieren.",
@@ -4131,7 +4129,7 @@
         "collapse": "Einklappen",
         "errorTitle": "Feedback-Prüfung fehlgeschlagen"
       },
-      "codegMcpTool": {
+      "maxcodeMcpTool": {
         "getSessionInfo": "Sitzung {session} wird gelesen",
         "getSessionInfoNoId": "Sitzung wird gelesen",
         "taskProgress": "Fortschritt: {message}",
@@ -4746,7 +4744,7 @@
     },
     "states": {
       "not_linked": "Nicht aktiviert",
-      "linked_to_codeg": "Aktiviert",
+      "linked_to_maxcode": "Aktiviert",
       "linked_elsewhere": "Blockiert — ein anderer Link existiert",
       "blocked_by_real_directory": "Blockiert — ein benutzerdefinierter Skill belegt diesen Namen",
       "broken": "Defekter Link"
@@ -4783,7 +4781,7 @@
     },
     "states": {
       "not_linked": "Nicht aktiviert",
-      "linked_to_codeg": "Aktiviert",
+      "linked_to_maxcode": "Aktiviert",
       "linked_elsewhere": "Blockiert — ein anderer Link existiert",
       "blocked_by_real_directory": "Blockiert — ein benutzerdefinierter Skill belegt diesen Namen",
       "broken": "Defekter Link"
@@ -4833,7 +4831,7 @@
     },
     "states": {
       "not_linked": "Nicht aktiviert",
-      "linked_to_codeg": "Aktiviert",
+      "linked_to_maxcode": "Aktiviert",
       "linked_elsewhere": "Blockiert — ein anderer Link existiert",
       "blocked_by_real_directory": "Blockiert — ein benutzerdefinierter Skill belegt diesen Namen",
       "broken": "Defekter Link"
@@ -5070,9 +5068,11 @@
   },
   "AgentToolsSettings": {
     "title": "Tools in der Unterhaltung",
-    "description": "Zusätzliche Tools, die MaxCode einem Agenten innerhalb einer Unterhaltung gibt. Sie werden beim Start des Agenten injiziert – eine Änderung gilt daher für danach gestartete Agenten.",
-    "feedbackLabel": "Live-Feedback",
-    "feedbackHint": "Sende einem Agenten Notizen und Korrekturen, während er arbeitet. Unterstützt der Agent sofortiges Einfügen, landet deine Notiz umgehend im laufenden Turn; andernfalls erhält der Agent ein Tool zum Abrufen deines Feedbacks – solche Agenten prüfen es meist nur, wenn du es im Prompt erwähnst, z. B. mit \"prüfe regelmäßig mein Live-Feedback\".",
+    "description": "Live-Feedback für Codex gilt sofort nach dem Speichern. Änderungen an anderen Tools gelten ab dem nächsten Start des Agenten.",
+    "codexFeedbackLabel": "Live-Feedback für Codex",
+    "codexFeedbackHint": "Drücke während der Antwort die Eingabetaste oder klicke auf den Blitz, um Codex direkt weitere Anweisungen zu geben. Wähle im Menü „In Warteschlange stellen“, um später zu senden. Deaktiviert werden Nachrichten standardmäßig eingereiht.",
+    "feedbackLabel": "Live-Feedback für andere Agenten",
+    "feedbackHint": "Gib anderen Agenten während der Antwort weitere Anweisungen. Manche Agenten müssen das Feedback erst abrufen.",
     "questionLabel": "Benutzer fragen",
     "questionHint": "Erlaubt Agenten, anzuhalten und dir eine Multiple-Choice-Frage zu stellen, die über dem Eingabefeld der Unterhaltung erscheint. Der Agent wartet, bis du antwortest (oder überspringst).",
     "sessionInfoLabel": "Sitzungsinformationen abrufen",
@@ -5186,9 +5186,9 @@
     "filesEmpty": "Noch keine Protokolldateien.",
     "download": "Herunterladen",
     "downloadTruncated": "Die Datei ist groß; die neuesten {size} wurden heruntergeladen. Die vollständige Datei befindet sich im Log-Verzeichnis.",
-    "captureEnvLocked": "Die Protokollebene wird durch die Umgebungsvariable RUST_LOG / CODEG_LOG gesteuert; ändere sie dort, damit es wirksam wird.",
+    "captureEnvLocked": "Die Protokollebene wird durch die Umgebungsvariable RUST_LOG / MAXCODE_LOG gesteuert; ändere sie dort, damit es wirksam wird.",
     "targetsTitle": "Modulspezifische Überschreibungen",
-    "targetsDescription": "Lege für bestimmte Module (z. B. codeg_lib::acp) eine andere Stufe fest, ohne die globale Stufe zu ändern.",
+    "targetsDescription": "Lege für bestimmte Module (z. B. maxcode_lib::acp) eine andere Stufe fest, ohne die globale Stufe zu ändern.",
     "targetsAdd": "Hinzufügen",
     "targetsRemove": "Überschreibung entfernen",
     "toggleDetails": "Details umschalten"
@@ -5576,7 +5576,7 @@
     "settingsDeleteWorktreeHint": "Aktiviert die Option im Merge-Dialog vor; dort lässt sie sich weiterhin ändern.",
     "settingsWorktreeRoot": "Worktree-Verzeichnis",
     "settingsWorktreeRootHint": "Verzeichnis, in dem neue Aufgaben-Worktrees angelegt werden – eines pro Aufgabe. Leer lassen, um sie neben dem Projektordner anzulegen; „~“ ist dein Home-Verzeichnis, ein relativer Pfad gilt relativ zum Projektordner.",
-    "settingsWorktreeRootPlaceholder": "~/codeg-worktrees",
+    "settingsWorktreeRootPlaceholder": "~/maxcode-worktrees",
     "settingsWorktreeRootBrowse": "Worktree-Verzeichnis auswählen",
     "settingsPreflight": "Preflight-Befehl",
     "settingsPreflightHint": "Läuft im Worktree, sobald eine Aufgabe das Review erreicht.",
@@ -5682,7 +5682,7 @@
     "searchPlaceholder": "Benutzerdefinierte Skills nach Name, ID oder Beschreibung suchen",
     "states": {
       "not_linked": "Nicht aktiviert",
-      "linked_to_codeg": "Aktiviert",
+      "linked_to_maxcode": "Aktiviert",
       "linked_elsewhere": "Anderweitig verknüpft",
       "blocked_by_real_directory": "Durch echten Ordner blockiert",
       "broken": "Defekter Link"
@@ -5705,7 +5705,7 @@
     "editor": {
       "createTitle": "Neuer benutzerdefinierter Skill",
       "editTitle": "Benutzerdefinierten Skill bearbeiten",
-      "description": "Benutzerdefinierte Skills liegen im gemeinsamen Speicher (~/.codeg/skills) und können für jeden Agenten aktiviert werden.",
+      "description": "Benutzerdefinierte Skills liegen im gemeinsamen Speicher (~/.maxcode/skills) und können für jeden Agenten aktiviert werden.",
       "idLabel": "Skill-ID",
       "idPlaceholder": "z. B. my-workflow",
       "contentLabel": "SKILL.md",
@@ -5848,7 +5848,7 @@
       "npm_missing": "npm wurde im PATH der App nicht gefunden.",
       "not_installed": "Dieser Agent scheint nicht installiert zu sein.",
       "installed_but_unresolved": "Als installiert vermerkt, aber die App findet die ausführbare Datei nicht.",
-      "user_prefix_not_on_path": "In das Ausweich-Prefix (~/.codeg/npm-global) installiert, das nicht im PATH der App liegt. Starte die App komplett neu und versuche es erneut.",
+      "user_prefix_not_on_path": "In das Ausweich-Prefix (~/.maxcode/npm-global) installiert, das nicht im PATH der App liegt. Starte die App komplett neu und versuche es erneut.",
       "homebrew_bin_not_on_path": "Unter dem Homebrew-bin installiert, das nicht im PATH der App liegt (Apple-Silicon-Keg-Trennung).",
       "terminal_only_path": "Der Befehl wird in deinem Terminal aufgelöst, aber nicht in der App – eine GUI-PATH-Lücke. Starte die App aus einem Terminal oder installiere sie in den Agent-Einstellungen neu.",
       "npm_prefix_timeout": "npm prefix -g war zu langsam (über 1,5 s), daher wurde die Ausweicherkennung übersprungen. Starte die App neu und versuche es erneut.",

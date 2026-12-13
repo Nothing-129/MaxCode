@@ -62,17 +62,17 @@ pnpm build                     # 静态导出构建
 
 ```bash
 # Electron 桌面后端
-cargo check --no-default-features --features native-keyring --bin codeg-server --bin codeg-mcp
-cargo test --no-default-features --features native-keyring --bin codeg-server --lib
+cargo check --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp
+cargo test --no-default-features --features native-keyring --bin maxcode-server --lib
 
 # 服务器模式
-cargo check --no-default-features --bin codeg-server
-cargo test --no-default-features --bin codeg-server --lib
-cargo clippy --no-default-features --bin codeg-server --lib -- -D warnings
+cargo check --no-default-features --bin maxcode-server
+cargo test --no-default-features --bin maxcode-server --lib
+cargo clippy --no-default-features --bin maxcode-server --lib -- -D warnings
 
-# codeg-mcp 协作伴生进程（多智能体委托）
-cargo check --no-default-features --bin codeg-mcp
-cargo clippy --no-default-features --bin codeg-mcp -- -D warnings
+# maxcode-mcp 协作伴生进程（多智能体委托）
+cargo check --no-default-features --bin maxcode-mcp
+cargo clippy --no-default-features --bin maxcode-mcp -- -D warnings
 
 # 解析器快照评审（输出变化时）
 cargo insta review
@@ -106,13 +106,13 @@ Electron 开机启动使用原生登录项 API，支持已打包的 macOS/Window
 ### 运行模式
 
 Electron 桌面入口位于 `electron/main.cjs`，由主进程管理本机
-`codeg-server` 子进程，通过 HTTP/WebSocket 复用共享业务。`electron/preload.cjs`
+`maxcode-server` 子进程，通过 HTTP/WebSocket 复用共享业务。`electron/preload.cjs`
 提供受限原生能力，打包配置为 `electron/electron-builder.cjs`。
 
 共享 Rust 包包含两个二进制，默认 feature 为空：
 
-- **`codeg-server`**（无 feature，`--no-default-features`）：独立服务器模式，仅编译 Axum HTTP API + WebSocket
-- **`codeg-mcp`**（无 feature）：per-launch stdio MCP 伴生进程，被注入到代理 CLI 的 MCP 配置中，向 LLM 暴露**异步**子智能体委托工具。
+- **`maxcode-server`**（无 feature，`--no-default-features`）：独立服务器模式，仅编译 Axum HTTP API + WebSocket
+- **`maxcode-mcp`**（无 feature）：per-launch stdio MCP 伴生进程，被注入到代理 CLI 的 MCP 配置中，向 LLM 暴露**异步**子智能体委托工具。
 
 ### 共享核心
 
@@ -164,11 +164,11 @@ Electron 桌面：前端 `fetch()` / WebSocket → 本机 Rust 服务 → 共享
 
 - **Codex 提供商与历史保护**：`model_provider` 是历史会话绑定的持久标识。调整模型、登录方式或接口地址时，不得顺手切换该标识。用户授权迁移时，先备份，再同步处理 Codex SQLite 索引、原始 `.jsonl` 及 `.jsonl.zst` 副本中的提供商标记；保留会话 ID、消息内容和字节偏移，并验证旧会话可查看、可恢复。不得用新建空会话代替恢复失败的旧会话，也不得通过切换配置目录隐藏历史。
 
-- **沿用旧版配置**：桌面继续使用 `app.codeg` 数据/缓存、`~/.codeg` 和 `codeg` 钥匙串，保留 `CODEG_*` 路径覆盖。已取消新命名空间迁移，不自动复制、重置或切换用户配置目录。
+- **升级保护**：桌面默认使用 `app.maxcode/maxcode.db`、`~/.maxcode` 和 `maxcode` 钥匙串。首次启动按[存储升级说明](docs/maintenance/maxcode-storage-upgrade.md)复制并校验旧库和配置，保留原件。不得把空目录或撤回版本的标记当作迁移成功，不得在迁移失败后新建空库。保留旧 `CODEG_*` 路径覆盖。
 
 - **仅支持静态导出**：`next.config.ts` 设置 `output: "export"`，不支持动态路由（`[param]`），必须使用查询参数替代
 - **路径别名**：`@/*` 映射到 `./src/*`，导入写法为 `@/lib/utils`、`@/components/ui/button`
-- **服务器部署**：通过环境变量配置（`CODEG_PORT`、`CODEG_HOST`、`CODEG_TOKEN`、`CODEG_DATA_DIR`、`CODEG_STATIC_DIR`）
+- **服务器部署**：通过环境变量配置（`MAXCODE_PORT`、`MAXCODE_HOST`、`MAXCODE_TOKEN`、`MAXCODE_DATA_DIR`、`MAXCODE_STATIC_DIR`）
 - **Docker 支持**：多阶段构建（Node.js + Rust），支持 `docker-compose` 一键部署
 
 ## 代码风格

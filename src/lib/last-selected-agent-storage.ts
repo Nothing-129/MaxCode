@@ -2,7 +2,7 @@
 
 import type { AgentType } from "@/lib/types"
 
-const STORAGE_PREFIX = "codeg:last-selected-agent:v2"
+const STORAGE_PREFIX = "maxcode:last-selected-agent:v2"
 
 /** Scope key for chat-mode drafts. Chat keeps a single memory of its own,
  *  fully separate from every project's per-folder memory. */

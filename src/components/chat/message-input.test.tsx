@@ -304,8 +304,8 @@ describe("MessageInput (RichComposer integration)", () => {
     const card = container.querySelector('[class~="@container"]') as HTMLElement
     expect(card).not.toBeNull()
     // The same box paints the text I-beam across its blank chrome (see the
-    // `.codeg-composer-chrome` rule in globals.css).
-    expect(card.className).toContain("codeg-composer-chrome")
+    // `.maxcode-composer-chrome` rule in globals.css).
+    expect(card.className).toContain("maxcode-composer-chrome")
     expect(firePointer(card, "pointerdown", "mouse")).toBe(false)
   })
 
@@ -598,7 +598,7 @@ describe("MessageInput session-mention attach", () => {
         conversation: summary(42, "Fix auth"),
       })
     })
-    const link = "[Fix auth](codeg://session/42)"
+    const link = "[Fix auth](maxcode://session/42)"
     await waitFor(() =>
       expect(serializeDocToText(editor.state.doc)).toContain(link)
     )
@@ -618,7 +618,7 @@ describe("MessageInput session-mention attach", () => {
     })
     await waitFor(() =>
       expect(serializeDocToText(editor.state.doc)).toContain(
-        "[#7](codeg://session/7)"
+        "[#7](maxcode://session/7)"
       )
     )
   })
@@ -632,7 +632,7 @@ describe("MessageInput session-mention attach", () => {
       })
     })
     expect(serializeDocToText(editor.state.doc)).not.toContain(
-      "codeg://session/42"
+      "maxcode://session/42"
     )
   })
 
@@ -642,7 +642,7 @@ describe("MessageInput session-mention attach", () => {
     act(() => {
       emitAttachSessionToSession({ tabId: "tab-1", conversation })
     })
-    const link = "[Fix auth](codeg://session/42)"
+    const link = "[Fix auth](maxcode://session/42)"
     await waitFor(() =>
       expect(serializeDocToText(editor.state.doc)).toContain(link)
     )
@@ -671,7 +671,7 @@ describe("MessageInput file-tree drag-and-drop", () => {
     kind: "file" | "dir"
   }) {
     const store = new Map<string, string>([
-      ["application/x-codeg-tree-entry", JSON.stringify(payload)],
+      ["application/x-maxcode-tree-entry", JSON.stringify(payload)],
       ["text/plain", payload.absPath],
     ])
     return {
@@ -2073,13 +2073,13 @@ describe("MessageInput composer box sizing (#746)", () => {
       expect(container.querySelector('[role="textbox"]')).not.toBeNull()
     )
 
-    const chrome = container.querySelector(".codeg-composer-chrome")
+    const chrome = container.querySelector(".maxcode-composer-chrome")
     expect(chrome).not.toBeNull()
     const chromeClasses = chrome!.className.split(/\s+/)
     expect(chromeClasses).toContain("flex")
     expect(chromeClasses).toContain("flex-col")
 
-    const editorRoot = chrome!.querySelector(".codeg-composer")
+    const editorRoot = chrome!.querySelector(".maxcode-composer")
     expect(editorRoot).not.toBeNull()
     const editorClasses = editorRoot!.className.split(/\s+/)
     // A zero basis (`flex-1`) only reaches its intended height by absorbing the
@@ -2100,8 +2100,8 @@ describe("MessageInput composer box sizing (#746)", () => {
         expect(container.querySelector('[role="textbox"]')).not.toBeNull()
       )
 
-      const chrome = container.querySelector(".codeg-composer-chrome")!
-      const editorRoot = chrome.querySelector(".codeg-composer")!
+      const chrome = container.querySelector(".maxcode-composer-chrome")!
+      const editorRoot = chrome.querySelector(".maxcode-composer")!
       expect(chrome.className.split(/\s+/)).toContain(
         composerBoxMinHeight(tall)
       )
@@ -2117,8 +2117,8 @@ describe("MessageInput composer box sizing (#746)", () => {
       expect(container.querySelector('[role="textbox"]')).not.toBeNull()
     )
 
-    const chrome = container.querySelector(".codeg-composer-chrome")!
-    const editorRoot = chrome.querySelector(".codeg-composer")!
+    const chrome = container.querySelector(".maxcode-composer-chrome")!
+    const editorRoot = chrome.querySelector(".maxcode-composer")!
     // The row holding the add menu / agent settings / stop button.
     const actionRow = chrome.querySelector(":scope > .shrink-0.items-center")
     expect(actionRow).not.toBeNull()
@@ -2286,7 +2286,7 @@ describe("MessageInput predicted follow-up prompt", () => {
     const label = enMessages.Folder.chat.messageInput.acceptPromptSuggestion
     const accept = screen.getByRole("button", { name: label })
     expect(composerHandle.current!.isEmpty()).toBe(true)
-    expect(accept.closest(".codeg-composer-suggestion-preview")).toBeTruthy()
+    expect(accept.closest(".maxcode-composer-suggestion-preview")).toBeTruthy()
     fireEvent.click(accept)
     expect(composerHandle.current!.getText()).toBe("Run the tests")
     expect(onSend).not.toHaveBeenCalled()

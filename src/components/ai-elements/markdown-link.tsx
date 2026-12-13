@@ -7,7 +7,7 @@ import type { Components, LinkSafetyModalProps } from "streamdown"
 
 import { ReferenceBadge } from "@/components/chat/composer/badges/reference-badge"
 import {
-  parseCodegReferenceUri,
+  parseMaxCodeReferenceUri,
   parseFilePathReferenceUri,
 } from "@/components/chat/composer/reference-uri"
 import { FileReferenceActions } from "@/components/message/file-reference-actions"
@@ -100,14 +100,14 @@ export function MarkdownLink({
     )
   }
 
-  // A codeg:// reference link renders as an inline badge, mirroring the
+  // A maxcode:// reference link renders as an inline badge, mirroring the
   // composer's reference chips for commits and agents, plus the inert
-  // `codeg://embedded/…` badge a path-less pasted attachment serializes to (its
+  // `maxcode://embedded/…` badge a path-less pasted attachment serializes to (its
   // bytes travel out of band, so it has no openable target). The same parser the
   // editor uses on draft restore recovers refType/id/meta from the uri; the link
   // text is the label.
-  if (!isIncomplete && href.toLowerCase().startsWith("codeg:")) {
-    // A path-bearing `codeg://file/…` reference — an autolinked plain-text
+  if (!isIncomplete && /^(?:maxcode|codeg):/i.test(href)) {
+    // A path-bearing `maxcode://file/…` reference — an autolinked plain-text
     // path (remark-autolink-local-paths). Same chip look as the file badges
     // below, but the click routes through FilePathLink, which resolves
     // folder-relative / `~` / `./` paths the way tool-call paths resolve; a
@@ -136,7 +136,7 @@ export function MarkdownLink({
     }
 
     const label = nodeText(children)
-    const reference = parseCodegReferenceUri(href, label)
+    const reference = parseMaxCodeReferenceUri(href, label)
     if (reference?.refType === "session") {
       return <span>{label ? children : reference.label}</span>
     }
@@ -242,7 +242,7 @@ function publicExternalHref(href: string | undefined): string | null {
  * The normal MarkdownLink deliberately reaches into WorkspaceProvider so
  * local paths can open in the editor. A public share has no workspace (and
  * must not gain one merely to render transcript prose), so only genuine
- * external links remain interactive here. Local paths, codeg references,
+ * external links remain interactive here. Local paths, MaxCode references,
  * relative URLs and incomplete streaming links stay visible but inert.
  */
 export function PublicMarkdownLink(props: MarkdownLinkProps) {

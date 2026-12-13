@@ -224,8 +224,8 @@ public final class MainActivity extends Activity {
         cookieManager.setAcceptThirdPartyCookies(webView, false);
 
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
-        webView.setWebViewClient(new CodegWebViewClient());
-        webView.setWebChromeClient(new CodegChromeClient());
+        webView.setWebViewClient(new MaxCodeWebViewClient());
+        webView.setWebChromeClient(new MaxCodeChromeClient());
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, length) ->
                 openDownloadExternally(url));
     }
@@ -892,7 +892,7 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private final class CodegWebViewClient extends WebViewClient {
+    private final class MaxCodeWebViewClient extends WebViewClient {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             if (!request.isForMainFrame()) return false;
@@ -973,7 +973,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private final class CodegChromeClient extends WebChromeClient {
+    private final class MaxCodeChromeClient extends WebChromeClient {
         @Override
         public void onProgressChanged(WebView view, int newProgress) {
             super.onProgressChanged(view, newProgress);

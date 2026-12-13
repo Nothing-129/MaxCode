@@ -1,35 +1,47 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, expect, it } from "vitest"
-import { TurnStatusLabel } from "@/components/message/turn-status"
 import { NextIntlClientProvider } from "next-intl"
+import { CompletedTurnContent } from "@/components/message/completed-turn-content"
 import { ContentPartsRenderer } from "@/components/message/content-parts-renderer"
-import enMessages from "@/i18n/messages/en.json"
+import zhMessages from "@/i18n/messages/zh-CN.json"
 import type { AdaptedContentPart } from "@/lib/adapters/ai-elements-adapter"
 import { source } from "./contract-source"
+
 afterEach(cleanup)
-it("animates enabled labels without animating settled labels", () => {
-  const view = render(<TurnStatusLabel>等待响应</TurnStatusLabel>)
-  expect(screen.getByRole("status")).not.toHaveClass(
+
+it("animates only the processing heading through the reply lifecycle", () => {
+  const turn = (
+    parts: AdaptedContentPart[],
+    pendingLabel?: string,
+    completed = false
+  ) => (
+    <NextIntlClientProvider locale="zh-CN" messages={zhMessages}>
+      <CompletedTurnContent
+        completed={completed}
+        parts={parts}
+        pendingLabel={pendingLabel}
+      />
+    </NextIntlClientProvider>
+  )
+  const view = render(turn([], "待确认"))
+  expect(screen.getByText("待确认")).not.toHaveClass(
     "maxcode-live-activity-label"
   )
-  view.rerender(<TurnStatusLabel active>正在工作中...</TurnStatusLabel>)
-  expect(screen.getByRole("status")).toHaveClass("maxcode-live-activity-label")
-  view.rerender(<TurnStatusLabel>已完成</TurnStatusLabel>)
-  expect(screen.getByRole("status")).not.toHaveClass(
+  view.rerender(turn([], "处理中..."))
+  expect(screen.getByText("处理中...")).toHaveClass(
+    "maxcode-live-activity-label"
+  )
+  const reply: AdaptedContentPart[] = [{ type: "text", text: "开始检查" }]
+  view.rerender(turn(reply, "处理中..."))
+  expect(screen.getByText("正在工作中...")).not.toHaveClass(
+    "maxcode-live-activity-label"
+  )
+  view.rerender(turn(reply, undefined, true))
+  expect(screen.getByText("工作已结束")).not.toHaveClass(
     "maxcode-live-activity-label"
   )
 })
-it("wires live headers and count summaries while keeping completed summaries static", () => {
-  expect(source("src/components/message/completed-turn-content.tsx")).toContain(
-    'pendingLabel === tElapsed("thinkingPending")'
-  )
-  const code = source("src/components/message/content-parts-renderer.tsx")
-  expect(code).toContain('active && "maxcode-live-activity-label"')
-  expect(code).toContain(
-    "isStreaming && !isResponseComplete && end === parts.length"
-  )
-  expect(code).toContain("active = false")
-})
+
 it("uses a steady CSS highlight and stops it for accessibility and hidden views", () => {
   const css = source("src/app/motion.css")
   const rules = css.slice(
@@ -48,57 +60,55 @@ it("uses a steady CSS highlight and stops it for accessibility and hidden views"
   expect(rules).toContain("color: CanvasText")
 })
 
-it("moves the sheen to the last activity interval and stops on prose or completion", () => {
+it("updates command, search and thought counts without a sweep", () => {
+  const tools: AdaptedContentPart = {
+    type: "tool-group",
+    isStreaming: true,
+    items: ["bash", "grep"].map((toolName) => ({
+      type: "tool-call" as const,
+      toolName,
+      toolCallId: toolName,
+      input: "{}",
+      state: "input-available" as const,
+    })),
+  }
   const work: AdaptedContentPart = {
     type: "reasoning",
     content: "Inspecting",
     isStreaming: false,
   }
-  const text = (value: string): AdaptedContentPart => ({
-    type: "text",
-    text: value,
-  })
-  const timeline = (
-    parts: AdaptedContentPart[],
-    streaming = true,
-    complete = false
-  ) => (
-    <NextIntlClientProvider locale="en" messages={enMessages}>
+  const timeline = (parts: AdaptedContentPart[], streaming = true) => (
+    <NextIntlClientProvider locale="zh-CN" messages={zhMessages}>
       <ContentPartsRenderer
         parts={parts}
         role="assistant"
         isStreaming={streaming}
-        isResponseComplete={complete}
+        isResponseComplete={!streaming}
       />
     </NextIntlClientProvider>
   )
-  const parts = [
-    work,
-    text("First update"),
-    work,
-    work,
-    text("Second update"),
-    work,
-    work,
-    work,
-  ]
-  const view = render(timeline(parts))
-  const active = () =>
-    view.container.querySelectorAll(".maxcode-live-activity-label")
-  expect(active()).toHaveLength(1)
-  expect(active()[0]).toHaveTextContent("Thought 3 times")
-  expect(
-    screen
-      .getByRole("button", { name: "Thought 1 time" })
-      .querySelector(".maxcode-live-activity-label")
-  ).toBeNull()
-  view.rerender(timeline([...parts, text("Next update")]))
-  expect(active()).toHaveLength(0)
-  view.rerender(timeline([...parts, text("Next update"), work, text(" ")]))
-  expect(active()).toHaveLength(1)
-  expect(active()[0]).toHaveTextContent("Thought 1 time")
+  const view = render(timeline([tools, work]))
+  const expectStatic = (name: string) => {
+    const summary = screen.getByRole("button", { name })
+    expect(
+      summary.querySelector(".maxcode-live-activity-label, .bg-clip-text")
+    ).toBeNull()
+  }
+  expectStatic("搜索 1 次 · 运行 1 个命令 · 思考 1 次")
+  const parts = [tools, work, work]
+  view.rerender(timeline(parts))
+  expectStatic("搜索 1 次 · 运行 1 个命令 · 思考 2 次")
+  view.rerender(timeline([...parts, { type: "text", text: "更新" }, work]))
+  expectStatic("搜索 1 次 · 运行 1 个命令 · 思考 2 次")
+  expectStatic("思考 1 次")
   view.rerender(timeline(parts, false))
-  expect(active()).toHaveLength(0)
-  view.rerender(timeline(parts, true, true))
-  expect(active()).toHaveLength(0)
+  expectStatic("搜索 1 次 · 运行 1 个命令 · 思考 2 次")
+
+  // Standalone tool groups render their own title outside assistant intervals.
+  view.rerender(
+    <NextIntlClientProvider locale="zh-CN" messages={zhMessages}>
+      <ContentPartsRenderer parts={[tools]} isStreaming />
+    </NextIntlClientProvider>
+  )
+  expectStatic("搜索 1 次 · 运行 1 个命令")
 })

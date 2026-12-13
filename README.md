@@ -1,6 +1,6 @@
 # MaxCode
 
-MaxCode 是一个多智能体编码工作台，支持 Claude Code、Codex、Gemini、OpenCode 等智能体，将会话管理、多智能体协作和代码操作集中在同一个界面中。可作为桌面应用、独立服务器或 Docker 容器运行。
+MaxCode 是一个多智能体编码工作台，支持 Claude Code、Codex、Grok、Pi、DeepSeek、Google Antigravity 和 ZCode 七种智能体，将会话管理、多智能体协作和代码操作集中在同一个界面中。可作为桌面应用、独立服务器或 Docker 容器运行。
 
 本项目基于 [Codeg](https://github.com/spacering-net/codeg) 二次开发，主要改进会话体验、智能体兼容性和桌面运行方式。
 
@@ -13,7 +13,7 @@ MaxCode 是一个多智能体编码工作台，支持 Claude Code、Codex、Gemi
 
 ## 安装与运行
 
-**桌面端**：从 [MaxCode Releases](https://github.com/Nothing-129/maxcode/releases) 下载对应系统的安装包。当前桌面端使用 Electron，旧 Tauri 版本需手动安装新版。
+**桌面端**：从 [MaxCode Releases](https://github.com/Nothing-129/maxcode/releases) 下载对应系统的安装包。当前桌面端使用 Electron，旧 Tauri 版本需手动安装新版。首次启动会[自动迁移旧数据库和配置](docs/maintenance/maxcode-storage-upgrade.md)，保留原件。
 
 **源码运行**：准备 Node.js 22.13+、项目指定版本的 pnpm 和 Rust 工具链后执行：
 
@@ -24,7 +24,7 @@ corepack pnpm install
 corepack pnpm desktop:dev
 ```
 
-**Docker**：在本仓库根目录执行 `docker compose up -d --build`，然后访问 `http://localhost:3080`。通过 `CODEG_TOKEN` 设置登录令牌，或在 `docker compose logs codeg` 中查看生成的令牌。项目目录挂载见 [docker-compose.yml](./docker-compose.yml)。
+**Docker**：在本仓库根目录执行 `docker compose up -d --build`，然后访问 `http://localhost:3080`。通过 `MAXCODE_TOKEN` 设置登录令牌（兼容 `CODEG_TOKEN`），或在 `docker compose logs codeg` 中查看生成的令牌。项目目录挂载见 [docker-compose.yml](./docker-compose.yml)。
 
 **独立服务器**：从 [Releases](https://github.com/Nothing-129/maxcode/releases) 获取服务器包，或使用本仓库的 [Linux / macOS 安装脚本](./install.sh)及 [Windows 安装脚本](./install.ps1)。
 
@@ -33,7 +33,7 @@ corepack pnpm desktop:dev
 - [桌面开发、打包与手机访问](./electron/README.md)
 - [桌面迁移说明](./docs/maintenance/desktop-runtime-migration.md)
 - [问题反馈](https://github.com/Nothing-129/maxcode/issues)
-- [上游 Codeg 文档](https://docs.codeg.app)：通用功能参考，MaxCode 的安装和发布信息以本仓库为准。
+- [MaxCode 升级说明](docs/maintenance/maxcode-storage-upgrade.md)介绍旧数据位置、自动迁移和异常恢复。
 
 ## 鸣谢与许可
 

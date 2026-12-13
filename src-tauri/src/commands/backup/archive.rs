@@ -19,7 +19,10 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::app_error::AppCommandError;
 
-use super::manifest::{BackupManifest, ManifestEntry, BACKUP_KIND, MANIFEST_ENTRY_NAME};
+use super::manifest::{
+    known_kind, BackupManifest, ManifestEntry, DATABASE_ENTRY, LEGACY_DATABASE_ENTRY,
+    MANIFEST_ENTRY_NAME,
+};
 use super::{cancelled_error, corrupted_error, map_disk_full, unknown_format_error};
 
 const COPY_BUF: usize = 64 * 1024;
@@ -181,7 +184,7 @@ pub fn read_manifest(zip_path: &Path) -> Result<BackupManifest, AppCommandError>
         return Err(unknown_format_error());
     }
     let manifest: BackupManifest = serde_json::from_str(&s).map_err(|_| unknown_format_error())?;
-    if manifest.kind != BACKUP_KIND {
+    if !known_kind(&manifest.kind) {
         return Err(unknown_format_error());
     }
     Ok(manifest)
@@ -189,7 +192,7 @@ pub fn read_manifest(zip_path: &Path) -> Result<BackupManifest, AppCommandError>
 
 /// Validate a manifest before trusting it to drive extraction: every entry
 /// path must be a safe relative path (no traversal, not absolute, not the
-/// manifest itself), paths must be unique, and a codeg backup must carry the
+/// manifest itself), paths must be unique, and a MaxCode backup must carry the
 /// database. Rejects crafted manifests up front.
 pub fn validate_manifest(manifest: &BackupManifest) -> Result<(), AppCommandError> {
     let mut seen = HashSet::new();
@@ -206,7 +209,14 @@ pub fn validate_manifest(manifest: &BackupManifest) -> Result<(), AppCommandErro
             return Err(corrupted_error());
         }
     }
-    if !seen.contains("db/codeg.db") {
+    // Exactly one standalone snapshot. Never let an archive supply a WAL
+    // or an ambiguous second database to the crash-resumable swap.
+    if seen.contains(DATABASE_ENTRY) == seen.contains(LEGACY_DATABASE_ENTRY)
+        || seen.iter().any(|path| {
+            Path::new(path).starts_with("db")
+                && !matches!(*path, DATABASE_ENTRY | LEGACY_DATABASE_ENTRY)
+        })
+    {
         return Err(corrupted_error());
     }
     // When the archive declares which sections it manages, its declaration and
@@ -473,6 +483,16 @@ mod tests {
             sha256: "x".into(),
         }];
         assert!(validate_manifest(&m).is_ok());
+
+        for invalid in ["db/maxcode.db", "db/codeg.db-wal", "db/maxcode.db-shm"] {
+            let mut both = m.clone();
+            both.entries.push(ManifestEntry {
+                path: invalid.into(),
+                size: 1,
+                sha256: "y".into(),
+            });
+            assert!(validate_manifest(&both).is_err());
+        }
 
         // Missing db.
         let mut m2 = sample_manifest();

@@ -6,7 +6,7 @@ let transport: WebTransport
 
 beforeEach(() => {
   vi.useFakeTimers()
-  localStorage.removeItem("codeg_token")
+  localStorage.removeItem("maxcode_token")
   transport = new WebTransport("http://localhost")
 })
 
@@ -102,7 +102,7 @@ it("delivers to later subscribers even when an earlier subscriber throws", async
     throw error
   })
   await transport.subscribe("completed", healthy)
-  localStorage.setItem("codeg_token", "test")
+  localStorage.setItem("maxcode_token", "test")
   transport.eventStream()
   sockets[0].onmessage?.({
     data: JSON.stringify({ channel: "completed", payload: { id: 7 } }),

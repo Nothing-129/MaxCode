@@ -3,7 +3,7 @@
 //!
 //! One knob survives across restarts:
 //!   * `question.enabled` — feature kill switch (**default false**). When on,
-//!     `codeg-mcp` exposes the `ask_user_question` tool so an agent can block on
+//!     `maxcode-mcp` exposes the `ask_user_question` tool so an agent can block on
 //!     a multiple-choice question rendered above the conversation input box.
 //!
 //! Disabled by default; users may enable it in settings.

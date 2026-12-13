@@ -7,22 +7,25 @@
 
 import { getElectronBridge } from "../electron"
 
-const TOKEN_KEY = "codeg_token"
+const TOKEN_KEY = "maxcode_token"
 
-export function getCodegToken(): string {
+export function getMaxCodeToken(): string {
   // A fresh token accompanies every managed backend launch. Never use a
   // persisted browser token for Electron, or write this launch secret to disk.
   const electron = getElectronBridge()
   if (electron) return electron.token
-  return localStorage.getItem(TOKEN_KEY) ?? ""
+  return (
+    localStorage.getItem(TOKEN_KEY) ?? localStorage.getItem("codeg_token") ?? ""
+  )
 }
 
-export function redirectToCodegLogin(): void {
+export function redirectToMaxCodeLogin(): void {
   // The desktop shell owns authentication and backend lifecycle. A login
   // form cannot repair a failed child process or replace its launch token.
   if (getElectronBridge()) return
   if (window.location.pathname.startsWith("/login")) return
   localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem("codeg_token")
   // Reload the document so the expired connection state cannot cover login.
   window.location.replace("/login")
 }

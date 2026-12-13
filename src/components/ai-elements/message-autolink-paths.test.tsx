@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 // End-to-end guard for plain-text local paths in assistant markdown (the
 // build-artifact table an agent writes at the end of a reply). Exercises the
 // REAL Streamdown pipeline — parse → remarkAutolinkLocalPaths → sanitize →
-// harden — so the assertions prove the minted `codeg://file/…` and
+// harden — so the assertions prove the minted `maxcode://file/…` and
 // `/C:/…` hrefs survive to MarkdownLink as file badges, and that clicks
 // route into the workspace file opener exactly like an agent-written file
 // link would.

@@ -7,7 +7,7 @@
  *   * "General" — feature kill switch + chain depth limit. Persisted as
  *     `delegation.enabled` / `delegation.depth_limit` on the Rust side.
  *   * "Agent defaults" — per-agent overrides (mode + config_values) that
- *     codeg-mcp uses when spawning a subagent for a `delegate_to_agent`
+ *     maxcode-mcp uses when spawning a subagent for a `delegate_to_agent`
  *     call. Persisted as `delegation.agent_defaults` (one JSON blob).
  *
  * Cancellation is handled out-of-band via MCP `notifications/cancelled`
@@ -105,12 +105,12 @@ export function DelegationSettingsSection() {
   // The switch above is not the only thing that decides whether an agent gets
   // `delegate_to_agent`: the per-agent "the agent handles files and commands
   // itself" switch withholds the delegation tool group too, because delegation
-  // routes the same work back through codeg's process. That override is
+  // routes the same work back through MaxCode's process. That override is
   // invisible from here, which reads as "I turned multi-agent on and the tools
   // are gone" — so name the agents it applies to.
   //
   // `host_tools_agent_mode` is the backend's RESOLVED verdict, not a re-read of
-  // `env`: the knob also resolves from codeg's own process env, and an operator
+  // `env`: the knob also resolves from MaxCode's own process env, and an operator
   // who exported it there would otherwise see no warning while every agent
   // silently lost delegation.
   useEffect(() => {

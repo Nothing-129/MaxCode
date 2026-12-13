@@ -19,7 +19,7 @@ const tree = (parts: AdaptedContentPart[]) => (
 )
 
 describe("thinking to working handoff", () => {
-  it("keeps a continuous sheen on the same label when waiting becomes working", () => {
+  it("stops the sheen on the same node even when both phases say Working", () => {
     const view = render(tree([]))
     const heading = screen.getByRole("button")
     expect(heading).toBeDisabled()
@@ -27,14 +27,13 @@ describe("thinking to working handoff", () => {
     expect(heading.querySelector("svg")).toBeNull()
     const label = screen.getByRole("status")
     const textNode = label.firstChild
-    const classes = label.className
     expect(label).toHaveTextContent("Working...")
     expect(label).toHaveClass("maxcode-live-activity-label")
     expect(view.container.querySelector("[data-waiting-elapsed]")).toBeNull()
     view.rerender(tree([{ type: "text", text: "Reply arrived" }]))
     expect(screen.getByRole("status")).toBe(label)
     expect(label.firstChild).toBe(textNode)
-    expect(label.className).toBe(classes)
+    expect(label).not.toHaveClass("maxcode-live-activity-label")
     expect(label).toHaveTextContent("Working...")
     expect(
       view.container.querySelector(".chat-message-text")
@@ -71,6 +70,7 @@ describe("thinking to working handoff", () => {
     )
     const view = render(chinese([]))
     const processing = screen.getByText("处理中...")
+    expect(processing).toHaveClass("maxcode-live-activity-label")
     const heading = processing.parentElement
     view.rerender(
       chinese([{ type: "reasoning", content: "", isStreaming: true }])
@@ -84,6 +84,7 @@ describe("thinking to working handoff", () => {
       chinese([{ type: "reasoning", content: "Inspecting", isStreaming: true }])
     )
     expect(screen.getByText("正在工作中...")).toBe(processing)
+    expect(processing).not.toHaveClass("maxcode-live-activity-label")
     expect(processing.parentElement).toBe(heading)
   })
   it("retains the actual message heading across send confirmation and the first streamed reply", () => {

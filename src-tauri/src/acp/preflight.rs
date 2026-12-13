@@ -42,7 +42,7 @@ pub struct CheckItem {
     pub fixes: Vec<FixAction>,
 }
 
-/// Everything the UI needs to explain that codeg's entry for this agent is an
+/// Everything the UI needs to explain that MaxCode's entry for this agent is an
 /// ACP *adapter*, not the vendor CLI the user already has — see
 /// [`registry::acp_adapter_relation`]. Deliberately STRUCTURED (no prose): the
 /// frontend owns the wording so it is localized, the same way
@@ -51,7 +51,7 @@ pub struct CheckItem {
 /// `None` on [`PreflightResult`] for every non-adapter agent.
 #[derive(Debug, Clone, Serialize)]
 pub struct AdapterInfo {
-    /// npm spec codeg installs, e.g. "@agentclientprotocol/claude-agent-acp@0.84.0".
+    /// npm spec MaxCode installs, e.g. "@agentclientprotocol/claude-agent-acp@0.84.0".
     pub adapter_package: String,
     /// Command the launch gate resolves, e.g. "claude-agent-acp".
     pub adapter_cmd: String,
@@ -61,7 +61,7 @@ pub struct AdapterInfo {
     pub native_cmd: String,
     /// Display name for the vendor CLI, e.g. "Claude Code CLI".
     pub native_label: String,
-    /// Where the user's own vendor CLI was found, if at all. codeg never
+    /// Where the user's own vendor CLI was found, if at all. MaxCode never
     /// launches it — it is named so the user sees we did look.
     pub native_path: Option<String>,
     /// This adapter needs the separately installed official runtime.
@@ -92,6 +92,46 @@ pub async fn run_preflight_with_env(
 ) -> PreflightResult {
     let meta = registry::get_agent_meta(agent_type);
     debug_assert_eq!(meta.agent_type, agent_type);
+    // A standalone Codex CLI does not require a JS runtime. Only check npm
+    // as an installer when a CLI has not been selected or found.
+    if agent_type == AgentType::Codex {
+        let configured = runtime_env
+            .get("CODEX_PATH")
+            .cloned()
+            .or_else(|| std::env::var("CODEX_PATH").ok());
+        let cli = crate::commands::acp::codex_cli(configured.as_deref()).await;
+        let result = match cli {
+            Some(path) => Some(
+                crate::commands::agent_auto_updates::verify_codex_app_server(&path)
+                    .await
+                    .map(|()| path.display().to_string()),
+            ),
+            None if configured.is_some_and(|v| !v.trim().is_empty()) => Some(Err(
+                "CODEX_PATH does not identify an executable Codex CLI.".to_owned(),
+            )),
+            None => None,
+        };
+        if let Some(result) = result {
+            let passed = result.is_ok();
+            return PreflightResult {
+                agent_type,
+                agent_name: meta.name.into(),
+                passed,
+                adapter: None,
+                checks: vec![CheckItem {
+                    check_id: "codex_cli".into(),
+                    label: "Codex App Server".into(),
+                    status: if passed {
+                        CheckStatus::Pass
+                    } else {
+                        CheckStatus::Fail
+                    },
+                    message: result.unwrap_or_else(|e| e),
+                    fixes: vec![],
+                }],
+            };
+        }
+    }
     let mut checks = match &meta.distribution {
         AgentDistribution::Npx { node_required, .. } => check_npm_environment(*node_required).await,
         AgentDistribution::Binary {
@@ -501,7 +541,7 @@ async fn check_uv_environment(
 
     // Fallback: the agent's own CLI is already installed on PATH (e.g. a user
     // who ran the official installer has `hermes` available). The agent is
-    // launchable as-is, but installing uv unlocks codeg's managed install /
+    // launchable as-is, but installing uv unlocks MaxCode's managed install /
     // upgrade flow, so offer it as a non-blocking action.
     if let Some((cmd, _)) = system_cmd {
         if crate::commands::acp::resolve_command_on_path(cmd).is_some() {
@@ -668,7 +708,7 @@ async fn check_binary_environment(
                     label: "Binary cache".into(),
                     status: CheckStatus::Pass,
                     message: format!(
-                        "Using the system-installed {cmd} (codeg-managed download also available)"
+                        "Using the system-installed {cmd} (MaxCode-managed download also available)"
                     ),
                     fixes: vec![],
                 }
@@ -832,17 +872,8 @@ mod adapter_tests {
     }
 
     #[test]
-    fn codex_adapter_info_uses_codex_home() {
-        let info = info_for(AgentType::Codex, None, true);
-        assert_eq!(
-            info.adapter_package,
-            "@agentclientprotocol/codex-acp@2.13.1-preview.13"
-        );
-        assert_eq!(info.adapter_cmd, "codex-acp");
-        assert!(info.adapter_installed);
-        assert_eq!(info.native_cmd, "codex");
-        assert!(info.native_path.is_none());
-        assert_eq!(info.shared_config_dir, "~/.codex");
+    fn codex_uses_the_cli_directly() {
+        assert!(registry::acp_adapter_relation(AgentType::Codex).is_none());
     }
 
     #[test]
@@ -901,7 +932,7 @@ mod adapter_tests {
         assert!(ready[1]
             .message
             .contains("credentials are checked when a session starts"));
-        // Installed, but a launcher Codeg cannot run with the validated Node.
+        // Installed, but a launcher MaxCode cannot run with the validated Node.
         let unreadable = zcode_checks(Some(launcher), None, runtime());
         assert!(matches!(unreadable[0].status, CheckStatus::Fail));
         assert!(unreadable[0]

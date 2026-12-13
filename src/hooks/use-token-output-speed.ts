@@ -30,7 +30,7 @@ function isRootOutputBlock(
 }
 
 /**
- * Map Codeg's whole-turn live message onto pi-web's per-assistant-message
+ * Map MaxCode's whole-turn live message onto pi-web's per-assistant-message
  * scope. A root output block after one or more tool calls begins a new model
  * generation. Consecutive tool calls remain in the response that generated
  * them, while sub-agent-attributed content is ignored.
@@ -108,7 +108,7 @@ export function useTokenOutputSpeed(message: LiveMessage): number | null {
       const total = counts.endPass()
 
       // Pi-web ends the streaming assistant message before tool execution. In
-      // Codeg one LiveMessage spans the whole turn, so reproduce that boundary
+      // MaxCode one LiveMessage spans the whole turn, so reproduce that boundary
       // by hiding the rate once the trailing tool leaves `pending`.
       if (!segment.active || total <= 0) {
         setTps(null)

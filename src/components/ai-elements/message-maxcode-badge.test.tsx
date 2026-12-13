@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from "vitest"
 
 // Exercise the REAL Streamdown pipeline (no streamdown mock) so the assertion
 // covers actual rehype sanitize + harden behavior — the layer that previously
-// stripped `codeg://` hrefs and rendered them as "[blocked]". The isolated
+// stripped `maxcode://` hrefs and rendered them as "[blocked]". The isolated
 // MarkdownLink unit test runs after that layer, so it could not catch the
 // regression. Only the link-safety hook is stubbed (irrelevant to badges).
 //
-// Assistant messages use MarkdownLink + rehype-allow-codeg for inline
+// Assistant messages use MarkdownLink + rehype-allow-maxcode for inline
 // references. User messages use message/plain-text-with-badges.tsx.
 vi.mock("@/components/ai-elements/link-safety", () => ({
   useStreamdownLinkSafety: () => ({ enabled: false }),
@@ -20,7 +20,7 @@ describe("MessageResponse — codeg references survive sanitization (real Stream
   it("renders an agent reference inline as a badge, not as '[blocked]'", async () => {
     const { container } = render(
       <MessageResponse>
-        {"[@Codex CLI](codeg://agent/codex) hi"}
+        {"[@Codex CLI](maxcode://agent/codex) hi"}
       </MessageResponse>
     )
     await waitFor(() => {
@@ -36,7 +36,7 @@ describe("MessageResponse — codeg references survive sanitization (real Stream
   it("renders a commit reference inline as a badge", async () => {
     const { container } = render(
       <MessageResponse>
-        {"[a1b2c3d](codeg://commit/%2Frepo@a1b2c3ddeadbeef)"}
+        {"[a1b2c3d](maxcode://commit/%2Frepo@a1b2c3ddeadbeef)"}
       </MessageResponse>
     )
     await waitFor(() => {
@@ -71,7 +71,7 @@ describe("ReasoningContent — codeg references survive sanitization (real Strea
     const { container } = render(
       <Reasoning isStreaming={false} defaultOpen>
         <ReasoningContent>
-          {"[@Codex CLI](codeg://agent/codex) hi"}
+          {"[@Codex CLI](maxcode://agent/codex) hi"}
         </ReasoningContent>
       </Reasoning>
     )

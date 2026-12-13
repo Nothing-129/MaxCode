@@ -1,5 +1,5 @@
 import { getTransport } from "./transport"
-import { getCodegToken } from "./transport/web-auth"
+import { getMaxCodeToken } from "./transport/web-auth"
 import { notifyWebUnauthorized } from "./transport/web-connection-store"
 
 export interface TodoMinioConfig {
@@ -45,7 +45,7 @@ export async function uploadTodoFile(
   form.append("file", file, file.name)
   const response = await fetch("/api/todo_attachment_upload", {
     method: "POST",
-    headers: { Authorization: `Bearer ${getCodegToken()}` },
+    headers: { Authorization: `Bearer ${getMaxCodeToken()}` },
     body: form,
   })
   if (response.status === 401) notifyWebUnauthorized()

@@ -1,6 +1,6 @@
 "use client"
 
-const UNREAD_KEY = "codeg.conversationUnread"
+const UNREAD_KEY = "maxcode.conversationUnread"
 
 export function conversationUnreadStorageKey(): string {
   return UNREAD_KEY

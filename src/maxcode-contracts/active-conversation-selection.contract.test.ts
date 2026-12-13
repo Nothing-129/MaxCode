@@ -27,7 +27,7 @@ describe("active conversation selection", () => {
   it("keeps selection independent of composer focus and task activity", () => {
     const css = source("src/app/globals.css")
     const input = source("src/components/chat/message-input.tsx")
-    expect(css).not.toContain("codeg-composer-flow")
+    expect(css).not.toContain("maxcode-composer-flow")
     expect(css).not.toContain("--codeg-flow-angle")
     expect(input).not.toContain("showActiveFlow")
     const panel = source(

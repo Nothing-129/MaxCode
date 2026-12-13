@@ -45,7 +45,7 @@ export const DEFAULT_UI_PREFERENCES: UiPreferences = {
 // are gone.
 const LEGACY_STATUS_DISPLAY_KEY = "workspace:conversation-status-display"
 const LEGACY_STATUS_ACTIONS_KEY = "workspace:conversation-status-actions"
-const LEGACY_WELCOME_KEY = "codeg-welcome-quick-actions"
+const LEGACY_WELCOME_KEY = "maxcode-welcome-quick-actions"
 
 let cached: UiPreferences | null = null
 let inflight: Promise<UiPreferences | null> | null = null

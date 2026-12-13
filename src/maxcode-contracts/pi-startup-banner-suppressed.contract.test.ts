@@ -7,7 +7,7 @@ const CONNECTION = "src-tauri/src/acp/connection.rs"
 /**
  * pi-acp announces session startup (pi version, Context files, Skills list) as
  * ONE whole `agent_message_chunk` right after `session/new`, but never writes
- * it to pi's session JSONL. When codeg rendered it as prose, the banner flashed
+ * it to pi's session JSONL. When MaxCode rendered it as prose, the banner flashed
  * on screen while the turn streamed and vanished the moment the persisted
  * transcript loaded — visible while working, gone when finished. MaxCode
  * contract: the live view must match what the transcript will actually contain,

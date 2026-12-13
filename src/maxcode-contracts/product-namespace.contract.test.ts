@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { createRequire } from "node:module"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { EventEmitter } from "node:events"
 import { runInNewContext } from "node:vm"
 import { tmpdir } from "node:os"
@@ -27,13 +27,13 @@ function fixture() {
     root,
     app,
     source: join(root, "app.codeg"),
-    target: join(root, "app.codeg"),
+    target: join(root, "app.maxcode"),
   }
 }
 
-describe("MaxCode retains the original configuration directories", () => {
-  it("initializes ordinary desktop startup and logs in the existing data directory", () => {
-    const { app, target } = fixture()
+describe("MaxCode first-launch storage upgrade", () => {
+  it("logs ordinary desktop startup in the profile without pre-creating the storage destination", () => {
+    const { app, root, target } = fixture()
     const entry = join(process.cwd(), "electron/main.cjs")
     const entryRequire = createRequire(entry)
     let quit = false
@@ -56,41 +56,75 @@ describe("MaxCode retains the original configuration directories", () => {
     runInNewContext(readFileSync(entry, "utf8"), {
       require: (id: string) => {
         if (id === "electron") return { app: desktopApp, screen: {} }
-        if (id === "./runtime.cjs")
-          return {
-            ...runtime,
-            legacyDataDir: (value: typeof app) =>
-              runtime.legacyDataDir(value, {}, "darwin"),
-          }
         return entryRequire(id)
       },
       process: desktopProcess,
       AbortController,
     })
     expect(quit).toBe(true)
+    expect(existsSync(target)).toBe(false)
     expect(
-      JSON.parse(readFileSync(join(target, "logs/desktop.log"), "utf8"))
+      JSON.parse(readFileSync(join(root, "logs/desktop.log"), "utf8"))
     ).toMatchObject({ event: "desktop-start", version: "test" })
   })
 
-  it("uses the original directories and credentials without migration", () => {
-    const { app, target } = fixture()
-    expect(runtime.legacyDataDir(app, {}, "darwin")).toBe(target)
-    const custom = join(target, "custom")
-    expect(
-      runtime.legacyDataDir(app, { CODEG_DATA_DIR: custom }, "darwin")
-    ).toBe(custom)
-    expect(runtime.legacyImportSource).toBeUndefined()
-    expect(source("src-tauri/src/paths.rs")).toContain(
-      'CODEG_DIR_NAME: &str = ".codeg"'
-    )
+  it.each(["win32", "darwin"])(
+    "selects the old sibling only for a default %s launch",
+    (platform) => {
+      const { app, root, target, source: legacy } = fixture()
+      expect(runtime.desktopPaths(app, {}, platform)).toEqual({
+        dataDir: target,
+        legacyDataDir: legacy,
+        maxcodeHome: undefined,
+      })
+      const data = join(root, "custom")
+      const home = join(root, "settings")
+      expect(
+        runtime.desktopPaths(
+          app,
+          { CODEG_DATA_DIR: data, CODEG_HOME: home },
+          platform
+        )
+      ).toEqual({
+        dataDir: data,
+        legacyDataDir: undefined,
+        maxcodeHome: home,
+      })
+      expect(
+        runtime.desktopPaths(
+          app,
+          {
+            CODEG_DATA_DIR: legacy,
+            CODEG_HOME: legacy,
+            MAXCODE_DATA_DIR: data,
+            MAXCODE_HOME: home,
+          },
+          platform
+        )
+      ).toEqual({
+        dataDir: data,
+        legacyDataDir: undefined,
+        maxcodeHome: home,
+      })
+    }
+  )
+
+  it("exercises ordinary migration before packaging releases are accepted", () => {
+    for (const job of ["test", "release"]) {
+      expect(source(`.github/workflows/${job}.yml`)).toContain(
+        "pnpm desktop:upgrade-smoke"
+      )
+    }
+    expect(source("src-tauri/src/db/mod.rs")).toContain('"maxcode.db"')
     expect(source("src-tauri/src/keyring_store.rs")).toContain(
-      'SERVICE_NAME: &str = "codeg"'
+      'SERVICE_NAME: &str = "maxcode"'
     )
-    expect(source("src-tauri/src/bin/codeg_server.rs")).not.toContain(
-      "migrate_desktop_layout"
+    expect(source("src-tauri/src/commands/backup/manifest.rs")).toContain(
+      '"db/maxcode.db"'
     )
-    expect(source("electron/main.cjs")).not.toContain("legacySource")
+    expect(source("src-tauri/src/paths.rs")).toContain(
+      'HOME_DIR_NAME: &str = ".maxcode"'
+    )
   })
 
   it("keeps the existing signed application identity distinct from upstream Codeg", () => {

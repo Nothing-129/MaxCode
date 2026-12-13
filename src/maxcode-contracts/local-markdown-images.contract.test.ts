@@ -10,9 +10,9 @@ describe("MaxCode contract: local Markdown images render inline", () => {
     expect(message).toContain("markdownLinkComponents")
     expect(message).toContain("remarkAutolinkLocalPaths")
 
-    const rehype = source("src/components/ai-elements/rehype-allow-codeg.ts")
-    expect(rehype).toContain("data-codeg-local-image")
-    expect(rehype).toContain("dataCodegLocalImage")
+    const rehype = source("src/components/ai-elements/rehype-allow-maxcode.ts")
+    expect(rehype).toContain("data-maxcode-local-image")
+    expect(rehype).toContain("dataMaxcodeLocalImage")
   })
 
   it("scopes image loading to the transcript working directory", () => {

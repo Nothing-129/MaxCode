@@ -1,4 +1,4 @@
-//! Companion-side MCP protocol — the bits that live inside the `codeg-mcp`
+//! Companion-side MCP protocol — the bits that live inside the `maxcode-mcp`
 //! binary but are factored out into the library so they can be unit-tested
 //! without spawning the binary.
 //!
@@ -64,7 +64,7 @@ use crate::models::AutomationAction;
 /// stuck UDS connect/read) and the shutdown-drain loop (so an
 /// unresponsive listener can't keep the EOF / watchdog path hung). 500 ms
 /// is generous for a same-host UDS exchange and short enough that a user
-/// won't notice the bound being hit. Misses are absorbed by the codeg
+/// won't notice the bound being hit. Misses are absorbed by the MaxCode
 /// main side's `cancel_by_parent` cascade when the parent ACP connection
 /// eventually ends.
 const BROKER_CANCEL_BUDGET: Duration = Duration::from_millis(500);
@@ -79,7 +79,7 @@ async fn send_broker_cancel(socket_path: &str, req: &BrokerCancelRequest) {
     let _ = tokio::time::timeout(BROKER_CANCEL_BUDGET, client_cancel(socket_path, req)).await;
 }
 
-/// Static MCP tool schema. Lives next to this module so codeg-mcp ships
+/// Static MCP tool schema. Lives next to this module so maxcode-mcp ships
 /// a single embedded copy — no runtime file IO, no version skew with the
 /// broker's [`super::types::DelegationRequest`].
 pub const TOOL_SCHEMA_JSON: &str = include_str!("tool_schema.json");
@@ -397,7 +397,7 @@ pub async fn dispatch_line(
             json!({
                 "protocolVersion": "2024-11-05",
                 "serverInfo": {
-                    "name": "codeg-mcp",
+                    "name": "maxcode-mcp",
                     "version": env!("CARGO_PKG_VERSION"),
                 },
                 "capabilities": { "tools": {} },
@@ -680,8 +680,8 @@ async fn build_tools_call_spawn(
             register_and_spawn(inflight, id, None, round_trip, render_ask_result).await
         }
         "get_session_info" => {
-            // `session_id` is the codeg conversation id the agent read out of a
-            // `codeg://session/<id>` reference. Accept a JSON number or a numeric
+            // `session_id` is the MaxCode conversation id the agent read out of a
+            // `maxcode://session/<id>` reference. Accept a JSON number or a numeric
             // string (some hosts stringify integer args); reject anything else
             // synchronously so the LLM can fix it.
             let session_id = match parse_session_id(&arguments) {
@@ -691,7 +691,7 @@ async fn build_tools_call_spawn(
                         id,
                         -32602,
                         "get_session_info requires an integer `session_id` \
-                         (the number in the codeg://session/<id> reference)",
+                         (the number in the maxcode://session/<id> reference)",
                     ));
                 }
             };
@@ -1077,7 +1077,7 @@ async fn handle_cancel_notification(
 /// fire) so the broker doesn't hold a `pending` row open forever waiting
 /// for a `TurnComplete` whose response we couldn't deliver anyway. Each
 /// cancel is bounded by [`BROKER_CANCEL_BUDGET`] so a hung listener
-/// can't pin shutdown — the codeg main side's `cancel_by_parent` cascade
+/// can't pin shutdown — the MaxCode main side's `cancel_by_parent` cascade
 /// is the eventual backstop for any cancel that times out here.
 pub async fn drain_and_cancel_all(
     ctx: &CompanionContext,
@@ -1203,7 +1203,7 @@ const FEEDBACK_POLL_WINDOW: Duration = Duration::from_secs(60);
 /// Process-local count of back-to-back empty feedback pulls. A delivery that
 /// carries notes resets it, and an empty pull more than [`FEEDBACK_POLL_WINDOW`]
 /// after the previous empty one starts a new run. Each agent launch is its own
-/// `codeg-mcp`, so the count does not cross agents.
+/// `maxcode-mcp`, so the count does not cross agents.
 #[derive(Default)]
 struct FeedbackPollGuard {
     state: std::sync::Mutex<FeedbackPollState>,
@@ -1808,7 +1808,7 @@ mod tests {
     fn ctx_with(features: CompanionFeatures) -> CompanionContext {
         CompanionContext {
             parent_connection_id: "p1".into(),
-            socket_path: "/tmp/codeg-mcp-companion-test-nope.sock".into(),
+            socket_path: "/tmp/maxcode-mcp-companion-test-nope.sock".into(),
             token: "tok".into(),
             features,
             custom_agents: Vec::new(),
@@ -1838,7 +1838,7 @@ mod tests {
         let resp = unwrap_respond(dispatch_for_test(line).await);
         let result = resp.result.unwrap();
         assert_eq!(result["protocolVersion"], "2024-11-05");
-        assert_eq!(result["serverInfo"]["name"], "codeg-mcp");
+        assert_eq!(result["serverInfo"]["name"], "maxcode-mcp");
     }
 
     #[tokio::test]
@@ -3533,7 +3533,7 @@ mod tests {
         use tokio::net::UnixListener;
 
         // `/tmp`, not `$TMPDIR`: a socket path has ~104 bytes of `sun_path` to
-        // live in, and codeg exports a 72-byte per-session `TMPDIR` to the
+        // live in, and MaxCode exports a 72-byte per-session `TMPDIR` to the
         // agents it launches. Under `tempdir()` this lands at 92 bytes there —
         // green, but with very little left for a deeper nesting.
         let dir = tempfile::tempdir_in("/tmp").unwrap();
@@ -3606,7 +3606,7 @@ mod tests {
         use tokio::net::UnixListener;
 
         // `/tmp`, not `$TMPDIR`: a socket path has ~104 bytes of `sun_path` to
-        // live in, and codeg exports a 72-byte per-session `TMPDIR` to the
+        // live in, and MaxCode exports a 72-byte per-session `TMPDIR` to the
         // agents it launches. Under `tempdir()` this lands at 92 bytes there —
         // green, but with very little left for a deeper nesting.
         let dir = tempfile::tempdir_in("/tmp").unwrap();

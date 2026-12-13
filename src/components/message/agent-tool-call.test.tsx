@@ -244,7 +244,7 @@ describe("AgentToolCallPart title", () => {
           prompt: "",
           description: "",
           agent_id: "01a0098a-7e8a-72d3-b7c0-2df130c84063",
-          __codegCodexSubagentLaunch: true,
+          __maxcodeCodexSubagentLaunch: true,
         }),
         "output-available"
       )
@@ -286,7 +286,7 @@ describe("AgentToolCallPart title", () => {
       basePart(
         JSON.stringify({
           subagent_type: "pnpm_build",
-          __codegCodexSubagentLaunch: true,
+          __maxcodeCodexSubagentLaunch: true,
         }),
         "input-available"
       )
@@ -310,8 +310,8 @@ describe("AgentToolCallPart title", () => {
         basePart(
           JSON.stringify({
             subagent_type: "pnpm_build",
-            __codegCodexSubagentLaunch: true,
-            __codegCodexSubagentState: state,
+            __maxcodeCodexSubagentLaunch: true,
+            __maxcodeCodexSubagentState: state,
           }),
           "output-available"
         )
@@ -335,8 +335,8 @@ describe("AgentToolCallPart title", () => {
         JSON.stringify({
           subagent_type: "pnpm_build",
           agent_id: "01a08145-db62-78b3-9762-9cb2540216c2",
-          __codegCodexSubagentLaunch: true,
-          __codegCodexSubagentState: "completed",
+          __maxcodeCodexSubagentLaunch: true,
+          __maxcodeCodexSubagentState: "completed",
         }),
         "output-available"
       )
@@ -360,8 +360,8 @@ describe("AgentToolCallPart title", () => {
         JSON.stringify({
           subagent_type: "history_limits",
           agent_id: "01a07fc2-db62-78b3-9762-9cb2540216c2",
-          __codegCodexSubagentLaunch: true,
-          __codegCodexSubagentState: "completed",
+          __maxcodeCodexSubagentLaunch: true,
+          __maxcodeCodexSubagentState: "completed",
         }),
         "output-available"
       ),
@@ -626,7 +626,7 @@ describe("Grok reloaded background progress", () => {
           "output-available"
         ),
         output:
-          '[[codeg-background-task]]{"task_id":"sub-1","status":null,"summary":null,"result":null}',
+          '[[maxcode-background-task]]{"task_id":"sub-1","status":null,"summary":null,"result":null}',
         meta: ticked
           ? { grokSubagentProgress: { toolCallCount: 4, durationMs: 9000 } }
           : null,

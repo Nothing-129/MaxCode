@@ -76,9 +76,9 @@ vi.mock("@/lib/api", () => ({
 
 afterEach(() => {
   cleanup()
-  localStorage.removeItem("codeg:enabled-acp-agents:v1")
+  localStorage.removeItem("maxcode:enabled-acp-agents:v1")
   resetAcpAgentsStore()
-  localStorage.removeItem("codeg:selectors-cache:v1")
+  localStorage.removeItem("maxcode:selectors-cache:v1")
   resetSelectorsCache()
   vi.clearAllMocks()
 })

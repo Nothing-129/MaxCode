@@ -270,7 +270,7 @@ impl CustomLoop {
 async fn zcode_bridge_failure_reaches_live_status_and_history() {
     let home = tempfile::tempdir().unwrap();
     let home_str = home.path().to_string_lossy().into_owned();
-    temp_env::async_with_vars([("CODEG_HOME", Some(home_str.as_str()))], async {
+    temp_env::async_with_vars([("MAXCODE_HOME", Some(home_str.as_str()))], async {
         let notice = "[请求被模型服务商的内容安全检查拦截：请求被拒绝，请调整内容重试，或新开会话继续。]";
         let mut lp = CustomLoop::start_for(
             AgentType::Zcode,
@@ -305,7 +305,7 @@ async fn zcode_terminal_metrics_reach_history_once_before_turn_complete() {
     use crate::parsers::AgentParser as _;
     let home = tempfile::tempdir().unwrap();
     let home_str = home.path().to_string_lossy().into_owned();
-    temp_env::async_with_vars([("CODEG_HOME", Some(home_str.as_str()))], async {
+    temp_env::async_with_vars([("MAXCODE_HOME", Some(home_str.as_str()))], async {
             let start = || ("_zcode/turnState", serde_json::json!({"sessionId":"s1","running":true}));
             let end = |input: u64, ms: u64| serde_json::json!({
                 "sessionId":"s1","running":false,"turnMs":ms,
@@ -325,7 +325,7 @@ async fn zcode_terminal_metrics_reach_history_once_before_turn_complete() {
             lp.agent_sends(vec![custom_text("startup replay must not be recorded"),start(),("_zcode/turnState",end(9999,9999)),grok_barrier()]);
             lp.until_barrier().await;
             let parser = || crate::parsers::acp_native::AcpNativeParser::new_in(
-                AgentType::Zcode, crate::paths::codeg_acp_transcripts_root(),
+                AgentType::Zcode, crate::paths::maxcode_acp_transcripts_root(),
             );
             lp.run_turn("one", "first").await;
             // TurnComplete is the refetch trigger: its footer must already be
@@ -354,7 +354,7 @@ async fn zcode_terminal_metrics_reach_history_once_before_turn_complete() {
 
 /// A local cancel lets go of the prompt without waiting for the agent, so
 /// the cancelled reply's last frames land on the idle loop. No turn end is
-/// recorded ahead of them (as for every agent whose history is codeg's
+/// recorded ahead of them (as for every agent whose history is MaxCode's
 /// transcript): the late chunk stays part of the reply it ends, and the
 /// bridge's late report for the cancelled work bills no other prompt.
 #[tokio::test]
@@ -362,7 +362,7 @@ async fn zcode_cancel_keeps_the_late_tail_in_its_reply_and_bills_no_other_prompt
     use crate::parsers::AgentParser as _;
     let home = tempfile::tempdir().unwrap();
     let home_str = home.path().to_string_lossy().into_owned();
-    temp_env::async_with_vars([("CODEG_HOME", Some(home_str.as_str()))], async {
+    temp_env::async_with_vars([("MAXCODE_HOME", Some(home_str.as_str()))], async {
             let turn_state = |body: serde_json::Value| ("_zcode/turnState", body);
             let start = || turn_state(serde_json::json!({"sessionId": "s1", "running": true}));
             let end = |input: u64| {
@@ -404,7 +404,7 @@ async fn zcode_cancel_keeps_the_late_tail_in_its_reply_and_bills_no_other_prompt
             assert_eq!(ends[1].p["usage"]["inputTokens"], 5);
             let history = crate::parsers::acp_native::AcpNativeParser::new_in(
                 AgentType::Zcode,
-                crate::paths::codeg_acp_transcripts_root(),
+                crate::paths::maxcode_acp_transcripts_root(),
             )
             .get_conversation("s1")
             .unwrap();
@@ -428,13 +428,13 @@ async fn zcode_cancel_keeps_the_late_tail_in_its_reply_and_bills_no_other_prompt
 /// One prompt can hold several busy windows: a compaction it waited
 /// behind (reported bare), then the rounds of an `/auto` loop. Each round
 /// reports its own usage, so the reply carries their total; its duration
-/// is codeg's own measurement of the prompt, not any round's clock.
+/// is MaxCode's own measurement of the prompt, not any round's clock.
 #[tokio::test]
 async fn zcode_a_prompt_held_over_several_windows_totals_them_on_codegs_clock() {
     use crate::parsers::AgentParser as _;
     let home = tempfile::tempdir().unwrap();
     let home_str = home.path().to_string_lossy().into_owned();
-    temp_env::async_with_vars([("CODEG_HOME", Some(home_str.as_str()))], async {
+    temp_env::async_with_vars([("MAXCODE_HOME", Some(home_str.as_str()))], async {
         let turn_state = |body: serde_json::Value| ("_zcode/turnState", body);
         let start = || turn_state(serde_json::json!({"sessionId": "s1", "running": true}));
         let end = |input: u64, ms: u64| {
@@ -461,7 +461,7 @@ async fn zcode_a_prompt_held_over_several_windows_totals_them_on_codegs_clock() 
 
         let history = crate::parsers::acp_native::AcpNativeParser::new_in(
             AgentType::Zcode,
-            crate::paths::codeg_acp_transcripts_root(),
+            crate::paths::maxcode_acp_transcripts_root(),
         )
         .get_conversation("s1")
         .unwrap();

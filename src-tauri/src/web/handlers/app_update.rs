@@ -282,7 +282,7 @@ mod tests {
     #[tokio::test]
     async fn perform_attaches_to_an_in_flight_download_without_busy() {
         // The test host may itself be an Electron-owned backend.
-        temp_env::async_with_vars([("CODEG_RUNTIME", Some("standalone"))], async {
+        temp_env::async_with_vars([("MAXCODE_RUNTIME", Some("standalone"))], async {
             let db = crate::db::test_helpers::fresh_in_memory_db().await;
             let dir = tempfile::tempdir().unwrap();
             let state = Arc::new(AppState::new_for_test(db, dir.path().to_path_buf()));
@@ -330,7 +330,7 @@ mod tests {
     #[tokio::test]
     async fn restart_rejected_when_no_staged_update() {
         // The test host may itself be an Electron-owned backend.
-        temp_env::async_with_vars([("CODEG_RUNTIME", Some("standalone"))], async {
+        temp_env::async_with_vars([("MAXCODE_RUNTIME", Some("standalone"))], async {
             let db = crate::db::test_helpers::fresh_in_memory_db().await;
             let dir = tempfile::tempdir().unwrap();
             let state = Arc::new(AppState::new_for_test(db, dir.path().to_path_buf()));
@@ -352,7 +352,7 @@ mod tests {
     #[tokio::test]
     async fn restart_attaches_when_another_window_already_claimed_it() {
         // The test host may itself be an Electron-owned backend.
-        temp_env::async_with_vars([("CODEG_RUNTIME", Some("standalone"))], async {
+        temp_env::async_with_vars([("MAXCODE_RUNTIME", Some("standalone"))], async {
             let db = crate::db::test_helpers::fresh_in_memory_db().await;
             let dir = tempfile::tempdir().unwrap();
             let state = Arc::new(AppState::new_for_test(db, dir.path().to_path_buf()));
@@ -379,7 +379,7 @@ mod tests {
     #[tokio::test]
     async fn rollback_rejected_when_update_staged() {
         // The test host may itself be an Electron-owned backend.
-        temp_env::async_with_vars([("CODEG_RUNTIME", Some("standalone"))], async {
+        temp_env::async_with_vars([("MAXCODE_RUNTIME", Some("standalone"))], async {
             let db = crate::db::test_helpers::fresh_in_memory_db().await;
             let dir = tempfile::tempdir().unwrap();
             let state = Arc::new(AppState::new_for_test(db, dir.path().to_path_buf()));

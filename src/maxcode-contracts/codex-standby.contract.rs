@@ -129,10 +129,93 @@ async fn invalidation_during_checkout_keeps_the_next_generation_separate() {
     assert_ne!(generation, Some(pool.0.lock().unwrap().generation));
 }
 
+// Exercise the real managed-install lookup without installing anything into
+// the user's data directory. Run the measurement in a child because HOME and
+// dirs::data_local_dir() are process-wide. The child receives no API keys.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+async fn isolated_codex_drafts(binary: std::path::PathBuf) {
+    use std::{fs, os::unix::fs::symlink};
+    assert!(binary.is_absolute() && binary.is_file());
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().canonicalize().unwrap();
+    let data = home.join("Library/Application Support");
+    let codex = home.join(".codex");
+    let root = data
+        .join(crate::namespace::APP_DIR)
+        .join("agent-updates")
+        .join(AgentType::Codex.to_string());
+    let directory = uuid::Uuid::new_v4().to_string();
+    let bin = root.join(&directory).join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    symlink(binary, bin.join("codex")).unwrap();
+    fs::write(
+        root.join("active.json"),
+        serde_json::json!({
+            "directory": directory, "version": "0.0.0-test",
+            "identity": "npm:@openai/codex:codex"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::create_dir(&codex).unwrap();
+    fs::write(
+        codex.join("config.toml"),
+        r#"
+model_provider = "fixture"
+model = "gpt-5.4"
+approval_policy = "on-request"
+sandbox_mode = "read-only"
+[model_providers.fixture]
+name = "Fixture"
+base_url = "http://127.0.0.1:9/v1"
+wire_api = "responses"
+[analytics]
+enabled = false
+[features]
+apps = false
+"#,
+    )
+    .unwrap();
+    let mut child = tokio::process::Command::new(std::env::current_exe().unwrap());
+    child
+        .args([
+            "measure_cold_warm_and_concurrent_codex_drafts",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("HOME", &home)
+        .env("XDG_DATA_HOME", &data)
+        .env("CODEX_HOME", &codex)
+        .env("MAXCODE_DATA_DIR", home.join("data"))
+        .env("MAXCODE_STANDBY_FIXTURE", &bin)
+        .current_dir(&home)
+        .kill_on_drop(true);
+    if std::env::var_os("MAXCODE_TEST_CODEX_INTERVALS").is_some() {
+        child.env("MAXCODE_TEST_CODEX_INTERVALS", "1");
+    }
+    assert!(child.status().await.unwrap().success());
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-#[ignore = "uses the locally installed managed Codex and creates empty ACP sessions"]
+#[ignore = "requires Codex CLI and waits for an idle managed process"]
 async fn measure_cold_warm_and_concurrent_codex_drafts() {
     use std::time::{Duration, Instant};
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    match std::env::var_os("MAXCODE_STANDBY_FIXTURE") {
+        None => {
+            let binary = std::env::var_os("MAXCODE_TEST_CODEX_BINARY")
+                .map(std::path::PathBuf::from)
+                .expect("set MAXCODE_TEST_CODEX_BINARY to an absolute CLI path");
+            return isolated_codex_drafts(binary).await;
+        }
+        Some(dir) => {
+            let (cli, _) = crate::commands::agent_auto_updates::active_for_agent(AgentType::Codex)
+                .expect("missing Codex fixture in the managed install directory");
+            assert_eq!(cli, Path::new(&dir).join("codex"));
+        }
+    }
     let manager = ConnectionManager::new();
     let emitter = EventEmitter::test_web_only(Arc::new(WebEventBroadcaster::new()));
     let cwd = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -219,7 +302,7 @@ async fn measure_cold_warm_and_concurrent_codex_drafts() {
             .unwrap()
             .idle
             .as_ref()
-            .unwrap()
+            .expect("no initialized spare after the foreground thread opened")
             .process
             .pid()
             .unwrap();
@@ -306,20 +389,17 @@ async fn warm_initialize_preserves_notifications_and_leaves_the_session_unopened
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
     let script = r#"read -r line
 case "$line" in *'"method":"initialize"'*) ;; *) exit 4;; esac
-printf '%s\n' '{"jsonrpc":"2.0","method":"test/before"}' '{"jsonrpc":"2.0","id":-1,"result":{"protocolVersion":1,"agentCapabilities":{},"authMethods":[]}}' '{"jsonrpc":"2.0","method":"test/after"}'
+printf '%s\n' '{"jsonrpc":"2.0","method":"test/before"}' '{"id":-1,"result":{"userAgent":"codex/test"}}' '{"jsonrpc":"2.0","method":"test/after"}'
 read -r next
 printf '%s\n' "$next""#;
     let plan = AcpAgent::from_args(["/bin/sh", "-c", script]).unwrap();
     let mut child = plan.prestart(None).unwrap();
-    let req = super::super::connection::initialize_request(
-        AgentType::Codex,
-        super::super::host_tools_policy::HostToolsPolicy::from_env(&BTreeMap::new()),
-    );
+    let req = super::super::connection::codex::initialize_params();
     child.initialize(&req).await.unwrap();
     let (response, prefix) = child.take_handshake();
-    assert!(response.is_some());
+    assert!(response);
     let (mut input, output, _, mut proc) = child.take_live().unwrap();
-    input.write_all(b"session/new from owner\n").await.unwrap();
+    input.write_all(b"initialized from owner\n").await.unwrap();
     drop(input);
     let mut lines = BufReader::new(std::io::Cursor::new(prefix).chain(output)).lines();
     assert!(lines
@@ -336,7 +416,7 @@ printf '%s\n' "$next""#;
         .contains("test/after"));
     assert_eq!(
         lines.next_line().await.unwrap().as_deref(),
-        Some("session/new from owner")
+        Some("initialized from owner")
     );
     assert!(proc.wait().await.unwrap().success());
 }

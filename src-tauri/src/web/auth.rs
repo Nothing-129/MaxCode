@@ -6,14 +6,19 @@ use axum::{
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 
-pub const WS_EVENT_PROTOCOL: &str = "codeg-events";
-const WS_TOKEN_PROTOCOL_PREFIX: &str = "codeg-token.";
+pub const WS_EVENT_PROTOCOL: &str = "maxcode-events";
+pub const LEGACY_WS_EVENT_PROTOCOL: &str = "codeg-events";
+const WS_TOKEN_PROTOCOL_PREFIX: &str = "maxcode-token.";
 
 fn token_from_ws_protocols(value: &str) -> Option<String> {
     value
         .split(',')
         .map(str::trim)
-        .find_map(|protocol| protocol.strip_prefix(WS_TOKEN_PROTOCOL_PREFIX))
+        .find_map(|protocol| {
+            protocol
+                .strip_prefix(WS_TOKEN_PROTOCOL_PREFIX)
+                .or_else(|| protocol.strip_prefix("codeg-token."))
+        })
         .and_then(|encoded| URL_SAFE_NO_PAD.decode(encoded).ok())
         .and_then(|bytes| String::from_utf8(bytes).ok())
 }
@@ -53,6 +58,10 @@ mod tests {
     fn parses_token_from_ws_protocols() {
         let token = "secret/token+value";
         let encoded = URL_SAFE_NO_PAD.encode(token);
+        assert_eq!(
+            token_from_ws_protocols(&format!("maxcode-events, maxcode-token.{encoded}")).as_deref(),
+            Some(token)
+        );
         assert_eq!(
             token_from_ws_protocols(&format!("codeg-events, codeg-token.{encoded}")).as_deref(),
             Some(token)

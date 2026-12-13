@@ -5,7 +5,7 @@ import {
 } from "@/lib/enabled-acp-agents-storage"
 import type { AcpAgentInfo } from "@/lib/types"
 
-const STORAGE_KEY = "codeg:enabled-acp-agents:v1"
+const STORAGE_KEY = "maxcode:enabled-acp-agents:v1"
 let storage = new Map<string, string>()
 
 beforeEach(() => {

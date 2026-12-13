@@ -21,8 +21,8 @@ function wrapText(parent: Pick<Element, "children">) {
         tagName === "svg" ||
         tagName === "math" ||
         tagName === "annotation" ||
-        properties.dataCodegLocalImage ||
-        properties["data-codeg-local-image"] ||
+        properties.dataMaxcodeLocalImage ||
+        properties["data-maxcode-local-image"] ||
         (tagName === "code" && String(properties.className).includes("math"))
       ) {
         continue

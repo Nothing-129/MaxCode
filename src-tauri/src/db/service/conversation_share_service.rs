@@ -97,7 +97,7 @@ mod tests {
     #[tokio::test]
     async fn revocation_burns_the_old_capability() {
         let conn = fresh_in_memory_db().await;
-        let folder = folder_service::add_folder(&conn.conn, "/tmp/codeg-share-test")
+        let folder = folder_service::add_folder(&conn.conn, "/tmp/maxcode-share-test")
             .await
             .expect("folder");
         let conversation = conversation_service::create(

@@ -1195,7 +1195,7 @@
       "enableFast": "Fast を有効化",
       "enableFastAria": "Codex の Fast サービスティアを有効化",
       "sandboxGroupTitle": "サンドボックスと承認",
-      "sandboxGroupHint": "グローバルの ~/.codex/config.toml に書き込むため、codex CLI や IDE のセッションにも反映されます。これはスレッドの既定値で、codex 自身が開始するターン（/goal、/review、/compact）にのみ適用されます。通常のプロンプトは入力欄の承認プリセットを使います。変更はセッションを再起動すると有効になります。",
+      "sandboxGroupHint": "Codex はセッション開始時に ~/.codex/config.toml のサンドボックスと承認設定を読み込みます。入力欄で選んだプリセットがその会話で優先されます。既定値を変更したらセッションを開き直してください。",
       "sandboxShadowedWarning": "config.toml に default_permissions が設定されているため、codex は権限プロファイル経由で解決し sandbox_mode を完全に無視します。以下の設定を使うには default_permissions を削除してください。",
       "sandboxPermissionsTableWarning": "config.toml に [permissions] プロファイルがありますが default_permissions が未設定のため、codex は起動を拒否します。下の生エディタで設定してください。",
       "approvalPolicyLabel": "承認ポリシー",
@@ -1204,7 +1204,6 @@
       "approvalPolicy_untrusted": "未信頼 — 安全と分かっている読み取り専用コマンドのみ自動実行",
       "approvalPolicy_never": "確認しない — 承認プロンプトを一切出さない",
       "approvalPolicy_granular": "詳細設定 — プロンプト種別ごとに指定",
-      "approvalPolicyUntrustedAcpWarning": "ACP アダプターの 3 つの承認プリセットに untrusted に相当するものはないため、MaxCode のセッションは「要求時」にフォールバックします。その場合はモデルが尋ねるタイミングを決め、サンドボックスが既に許可しているコマンドは確認されなくなります。代わりに下のサンドボックスモードで制限してください。",
       "granularHint": "オフにすると、その種類の要求は表示されずに自動で拒否されます。",
       "granular_sandbox_approval": "シェルコマンドの権限昇格",
       "granular_rules": "Execpolicy ルールのプロンプト",
@@ -1216,9 +1215,7 @@
       "sandboxMode_read-only": "読み取り専用",
       "sandboxMode_workspace-write": "ワークスペース書き込み",
       "sandboxMode_danger-full-access": "フルアクセス（サンドボックスなし）",
-      "sandboxModeReadOnlyAcpWarning": "codex-acp 1.7〜1.13 には読み取り専用のサンドボックスがありません。これらのアダプタでは、ここでの選択にかかわらず MaxCode のセッションはワークスペース書き込み可で動きます（権限昇格は引き続きすべてあなたの承認を求めます）。codex-acp 2.0 で復活したので、古いアダプタが入っている場合は更新してください。codex CLI と IDE のセッションは常に読み取り専用に従います。",
       "sandboxModeHint": "Windows では、codex の実験的 Windows サンドボックスが無効な場合、ワークスペース書き込みは読み取り専用に降格されます。",
-      "sandboxModeSeedsPresetHint": "MaxCode はこれをセッション開始時の承認プリセットにも対応づけるため、承認ポリシーとは違って通常のプロンプトにも効きます。読み取り専用は「Read-only」で始まります。承認ポリシーが never のとき、フルアクセスは「Full access」、ワークスペース書き込み可は「Auto review」で始まります（モデルが権限昇格を先に選別し、危険と判断したものだけを転送します）。それ以外の承認ポリシーでは、ワークスペース書き込み可とフルアクセスは codex-acp 2.0 以降なら「Workspace access」で始まり、権限昇格をすべてあなたの承認に回します。それより古いアダプタでは「Auto review」で始まります。未設定ならアダプタ既定の「Auto review」のままです。入力欄のプリセットが常に優先されます。",
       "writableRootsLabel": "追加の書き込み可能フォルダ",
       "writableRootsHint": "作業ディレクトリに加えて許可する絶対パスを 1 行に 1 つ。",
       "sandboxRootsRelativeError": "絶対パスである必要があります — codex は相対パスを ~/.codex 基準で解決します: {path}",
@@ -1496,7 +1493,7 @@
       "authTypeHint": "config.toml 内で API キーを書き込む場所。",
       "rawEditorLabel": "config.toml を直接編集",
       "rawEditorWarning": "ここで保存するとファイル全体がそのまま上書きされ、上の構造化設定が置き換えられます。",
-      "rawEditorPlaceholder": "[providers.codeg]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
+      "rawEditorPlaceholder": "[providers.maxcode]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
     },
     "zcode": {
       "adapterInfo": "MaxCode は {adapterPackage} を ACP ブリッジとして起動します。先に公式 ZCode をインストールしてログインしてください。既存の実行環境と設定を使用します。",
@@ -1805,7 +1802,7 @@
     "customAgentSkillsDirLabel": "専用スキルディレクトリ",
     "customAgentSkillsDirHint": "このエージェントがスキルを読み込むディレクトリの絶対パスです。共有ストアと併用も単独利用も可能です。~ はホームディレクトリに展開され、リンクしたスキルはまずここに配置されます。",
     "customAgentMcpLabel": "MCP サポート",
-    "customAgentMcpHint": "セッション開始時に MaxCode 内蔵の codeg-mcp コンパニオンをこのエージェントへ渡します。委任・リアルタイムフィードバック・タスクツールはこの経路を使います。MCP サーバーを受け付けず接続に失敗するエージェントではオフにしてください。設定は次回の接続から有効になります。",
+    "customAgentMcpHint": "セッション開始時に MaxCode 内蔵の maxcode-mcp コンパニオンをこのエージェントへ渡します。委任・リアルタイムフィードバック・タスクツールはこの経路を使います。MCP サーバーを受け付けず接続に失敗するエージェントではオフにしてください。設定は次回の接続から有効になります。",
     "customAgentIconNotAnImage": "画像ファイルを選んでください。",
     "customAgentIconTooLarge": "アイコンは {limit} KB 未満にしてください。",
     "customAgentIconReadFailed": "その画像を読み込めませんでした。",
@@ -3436,6 +3433,7 @@
         "cancel": "キャンセル",
         "send": "送信",
         "queueMessage": "キューに追加",
+        "codexSteerPlaceholder": "送信して指示を追加するか、送信メニューでキューに追加",
         "steerIntoTurn": "現在のターンに挿入",
         "steerAsNote": "次の確認用にメモを送信",
         "steerQueuedInstead": "代わりにキューに追加しました。次のターンで送信されます。",
@@ -3508,7 +3506,7 @@
           "shortcutsNewSearch": "<shortcut>{newConversation}</shortcut> で新規会話、<shortcut>{searchConversations}</shortcut> で履歴を検索できます",
           "slashAtMention": "入力欄で / を入力するとスラッシュコマンド、@ を入力するとプロジェクト内のファイルを参照できます",
           "pasteDropFiles": "スクリーンショットを貼り付けたり、ファイルを入力欄にドロップするだけで添付できます",
-          "queueMessage": "エージェントの応答中も入力を続けられ、次のメッセージはキューに入って完了後に自動送信されます",
+          "queueMessage": "返信中にメッセージをキューに追加すると、返信が終わると自動で送信されます。",
           "draftAutoSave": "未送信の下書きは会話ごとに自動保存され、戻ったときに復元されます",
           "forkFromTurn": "完了した返信には「ここから分岐」があり、そのメッセージから新しいタブに分岐できます",
           "exportConversation": "会話内容を右クリックすると Markdown / HTML / 画像としてエクスポートできます",
@@ -4131,7 +4129,7 @@
         "collapse": "折りたたむ",
         "errorTitle": "フィードバックの確認に失敗しました"
       },
-      "codegMcpTool": {
+      "maxcodeMcpTool": {
         "getSessionInfo": "セッション {session} を読み取り中",
         "getSessionInfoNoId": "セッションを読み取り中",
         "taskProgress": "進捗: {message}",
@@ -4746,7 +4744,7 @@
     },
     "states": {
       "not_linked": "未有効",
-      "linked_to_codeg": "有効",
+      "linked_to_maxcode": "有効",
       "linked_elsewhere": "ブロック — 別のリンクが存在",
       "blocked_by_real_directory": "ブロック — カスタムスキルがこの名前を占有",
       "broken": "壊れたリンク"
@@ -4783,7 +4781,7 @@
     },
     "states": {
       "not_linked": "未有効",
-      "linked_to_codeg": "有効",
+      "linked_to_maxcode": "有効",
       "linked_elsewhere": "ブロック — 別のリンクが存在",
       "blocked_by_real_directory": "ブロック — カスタムスキルがこの名前を占有",
       "broken": "壊れたリンク"
@@ -4833,7 +4831,7 @@
     },
     "states": {
       "not_linked": "無効",
-      "linked_to_codeg": "有効",
+      "linked_to_maxcode": "有効",
       "linked_elsewhere": "ブロック — 他のリンクが存在します",
       "blocked_by_real_directory": "ブロック — カスタムスキルがこの名前を使用しています",
       "broken": "リンク切れ"
@@ -5070,9 +5068,11 @@
   },
   "AgentToolsSettings": {
     "title": "会話内ツール",
-    "description": "MaxCode が会話の中でエージェントに追加で渡すツールです。エージェントの起動時に注入されるため、変更は以降に起動したエージェントに適用されます。",
-    "feedbackLabel": "ライブフィードバック",
-    "feedbackHint": "作業中のエージェントにメモや修正を送れます。即時ステアリングに対応したエージェントでは、メモは実行中のターンへ即座に挿入されます。それ以外のエージェントはフィードバック確認ツールで読み取りますが、通常はプロンプトで言及した場合にのみ確認します。例：「ライブフィードバックを定期的に確認して」とメッセージに追加してください。",
+    "description": "Codex のライブフィードバックは保存後すぐに反映されます。他のツールの変更は次回のエージェント起動時に反映されます。",
+    "codexFeedbackLabel": "Codex のライブフィードバック",
+    "codexFeedbackHint": "Codex の応答中に Enter キーまたは稲妻ボタンで現在のターンに指示を追加できます。後で送るにはメニューで「キューに追加」を選びます。オフにすると通常の送信はキューに入ります。",
+    "feedbackLabel": "他のエージェントのライブフィードバック",
+    "feedbackHint": "他のエージェントの応答中に指示を追加できます。一部のエージェントはフィードバックを確認したときにメッセージを受け取ります。",
     "questionLabel": "ユーザーに質問",
     "questionHint": "エージェントが処理を一時停止し、会話の入力欄の上に表示される選択式の質問をできるようにします。回答（またはスキップ）するまでエージェントは待機します。",
     "sessionInfoLabel": "セッション情報の取得",
@@ -5186,9 +5186,9 @@
     "filesEmpty": "ログファイルはまだありません。",
     "download": "ダウンロード",
     "downloadTruncated": "ファイルが大きいため、最新の {size} をダウンロードしました。完全なファイルはログディレクトリにあります。",
-    "captureEnvLocked": "ログレベルは RUST_LOG / CODEG_LOG 環境変数で制御されています。変更はそちらで行ってください。",
+    "captureEnvLocked": "ログレベルは RUST_LOG / MAXCODE_LOG 環境変数で制御されています。変更はそちらで行ってください。",
     "targetsTitle": "モジュール別オーバーライド",
-    "targetsDescription": "グローバルレベルを変えずに、特定モジュール（例: codeg_lib::acp）のレベルを個別に設定します。",
+    "targetsDescription": "グローバルレベルを変えずに、特定モジュール（例: maxcode_lib::acp）のレベルを個別に設定します。",
     "targetsAdd": "追加",
     "targetsRemove": "オーバーライドを削除",
     "toggleDetails": "詳細を切り替え"
@@ -5576,7 +5576,7 @@
     "settingsDeleteWorktreeHint": "マージ画面で既定でオンになります。その場で変更もできます。",
     "settingsWorktreeRoot": "Worktree の作成先",
     "settingsWorktreeRootHint": "新しいタスクの worktree をこのディレクトリ配下にタスクごとに作成します。空欄ならプロジェクトフォルダーと同じ階層に作成されます。「~」はホームディレクトリ、相対パスはプロジェクトフォルダー基準です。",
-    "settingsWorktreeRootPlaceholder": "~/codeg-worktrees",
+    "settingsWorktreeRootPlaceholder": "~/maxcode-worktrees",
     "settingsWorktreeRootBrowse": "worktree のディレクトリを選択",
     "settingsPreflight": "プリフライトコマンド",
     "settingsPreflightHint": "タスクがレビューに達したときワークツリーで実行。",
@@ -5682,7 +5682,7 @@
     "searchPlaceholder": "名前・ID・説明でカスタムスキルを検索",
     "states": {
       "not_linked": "未有効",
-      "linked_to_codeg": "有効",
+      "linked_to_maxcode": "有効",
       "linked_elsewhere": "別の場所にリンク",
       "blocked_by_real_directory": "実在フォルダにより占有",
       "broken": "リンク切れ"
@@ -5705,7 +5705,7 @@
     "editor": {
       "createTitle": "カスタムスキルを新規作成",
       "editTitle": "カスタムスキルを編集",
-      "description": "カスタムスキルは共有ストア（~/.codeg/skills）に保存され、任意のエージェントで有効化できます。",
+      "description": "カスタムスキルは共有ストア（~/.maxcode/skills）に保存され、任意のエージェントで有効化できます。",
       "idLabel": "スキル ID",
       "idPlaceholder": "例: my-workflow",
       "contentLabel": "SKILL.md",
@@ -5848,7 +5848,7 @@
       "npm_missing": "アプリの PATH に npm が見つかりませんでした。",
       "not_installed": "このエージェントはインストールされていないようです。",
       "installed_but_unresolved": "インストール済みと記録されていますが、アプリが実行ファイルを見つけられません。",
-      "user_prefix_not_on_path": "フォールバックのプレフィックス（~/.codeg/npm-global）にインストールされていますが、アプリの PATH に含まれていません。アプリを完全に再起動して再試行してください。",
+      "user_prefix_not_on_path": "フォールバックのプレフィックス（~/.maxcode/npm-global）にインストールされていますが、アプリの PATH に含まれていません。アプリを完全に再起動して再試行してください。",
       "homebrew_bin_not_on_path": "Homebrew の bin にインストールされていますが、アプリの PATH に含まれていません（Apple Silicon の keg 分割）。",
       "terminal_only_path": "このコマンドはターミナルでは解決されますが、アプリでは解決されません。GUI の PATH のずれです。ターミナルからアプリを起動するか、エージェント設定から再インストールしてください。",
       "npm_prefix_timeout": "npm prefix -g が遅すぎました（1.5 秒超）。フォールバック検出をスキップしました。アプリを再起動して再試行してください。",

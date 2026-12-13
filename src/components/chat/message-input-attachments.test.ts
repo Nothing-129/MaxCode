@@ -44,7 +44,7 @@ describe("imageAttachmentToPromptBlock", () => {
   it("emits an embedded resource blob when the agent only accepts embedded context", () => {
     // Agents that truly cannot take native image blocks (image:false +
     // embeddedContext:true) still get the bytes as an embedded resource.
-    // Grok is no longer in this bucket: codeg advertises image:true for it.
+    // Grok is no longer in this bucket: MaxCode advertises image:true for it.
     const block = imageAttachmentToPromptBlock(image(), {
       image: false,
       embedded_context: true,

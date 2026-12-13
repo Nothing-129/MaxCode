@@ -2,11 +2,14 @@
 const path = require("node:path")
 const fs = require("node:fs")
 const { version } = require("../package.json")
-const release = process.env.CODEG_ELECTRON_RELEASE === "1"
+const release =
+  (process.env.MAXCODE_ELECTRON_RELEASE ||
+    process.env.CODEG_ELECTRON_RELEASE) === "1"
 // Local updates require an explicit signing identity; the runtime also checks
 // the installed signature. Squirrel cannot replace an ad-hoc signed app.
 const localUpdates =
-  process.env.CODEG_ELECTRON_UPDATES === "1" &&
+  (process.env.MAXCODE_ELECTRON_UPDATES ||
+    process.env.CODEG_ELECTRON_UPDATES) === "1" &&
   Boolean(
     process.env.CSC_LINK ||
     (process.env.CSC_NAME && process.env.CSC_NAME !== "-")
@@ -26,7 +29,12 @@ module.exports = {
     output: path.join(__dirname, "dist"),
     buildResources: path.join(__dirname, "../src-tauri/icons"),
   },
-  files: ["*.cjs", "package.json", "!electron-builder.cjs"],
+  files: [
+    "*.cjs",
+    "legacy-preferences.json",
+    "package.json",
+    "!electron-builder.cjs",
+  ],
   extraResources: [
     { from: "out", to: "web", filter: ["**/*"] },
     { from: "electron/.staging/backend", to: "backend", filter: ["**/*"] },
@@ -41,7 +49,7 @@ module.exports = {
     const root = path.resolve(__dirname, "..")
     for (const input of [
       "out/index.html",
-      ...["codeg-server", "codeg-mcp"].map(
+      ...["maxcode-server", "maxcode-mcp"].map(
         (name) =>
           `electron/.staging/backend/${name}${process.platform === "win32" ? ".exe" : ""}`
       ),
@@ -69,8 +77,8 @@ module.exports = {
         "MaxCode checks a local update mirror when GitHub is unreachable.",
     },
     binaries: [
-      "Contents/Resources/backend/codeg-server",
-      "Contents/Resources/backend/codeg-mcp",
+      "Contents/Resources/backend/maxcode-server",
+      "Contents/Resources/backend/maxcode-mcp",
     ],
   },
   win: { icon: "src-tauri/icons/icon.ico", target: ["nsis"] },

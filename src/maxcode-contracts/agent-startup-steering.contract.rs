@@ -42,29 +42,16 @@ fn startup_refusals_preserve_sessions_and_authentication() {
 }
 
 #[test]
-fn native_codex_steering_requires_reviewed_runtime_and_keeps_legacy_copy() {
-    let plain = json!({"steering":{"supported":true}});
-    for (version, expected) in [
-        ("2.2.2", false),
-        ("2.3.0", false),
-        ("2.4.0-preview.1", false),
-        ("2.4.0", true),
-        ("2.5.0", true),
-    ] {
+fn codex_steering_uses_the_app_server_and_waits_for_approvals() {
+    let advertised = json!({"steering":{"supported":true,"maxcodePromptRequired":1}});
+    for version in ["2.2.2", "2.4.0", "2.5.0"] {
         let info = agent_client_protocol::schema::v1::Implementation::new("codex-acp", version);
-        assert_eq!(
-            synthesize_native_steering(AgentType::Codex, plain.as_object(), Some(&info)),
-            expected,
-            "{version}"
-        );
+        assert!(!synthesize_native_steering(
+            AgentType::Codex,
+            advertised.as_object(),
+            Some(&info)
+        ));
     }
-    let patched = json!({"steering":{"supported":true,"maxcodePromptRequired":1}});
-    let legacy = agent_client_protocol::schema::v1::Implementation::new("codex-acp", "2.2.2");
-    assert!(synthesize_native_steering(
-        AgentType::Codex,
-        patched.as_object(),
-        Some(&legacy)
-    ));
     assert!(registry::steering_waits_out_open_permission(
         AgentType::Codex
     ));

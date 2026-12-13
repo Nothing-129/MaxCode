@@ -766,7 +766,7 @@ fn extract_opencode_file_image(value: &serde_json::Value) -> Option<ContentBlock
     })
 }
 
-/// One OpenCode tool call rewritten into codeg's shared tool vocabulary.
+/// One OpenCode tool call rewritten into MaxCode's shared tool vocabulary.
 struct NormalizedToolCall {
     tool_name: String,
     input_preview: Option<String>,
@@ -874,7 +874,7 @@ fn unwrap_skill_content(raw: &str) -> String {
 }
 
 /// Rewrite OpenCode's tool call into the canonical names and snake_case input
-/// keys every renderer in codeg dispatches on (`file_path`, `old_string`,
+/// keys every renderer in MaxCode dispatches on (`file_path`, `old_string`,
 /// `new_string`, `pattern`, …).
 ///
 /// OpenCode names its tool arguments in camelCase (`filePath`, `oldString`),

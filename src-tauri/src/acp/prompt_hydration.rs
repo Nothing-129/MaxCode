@@ -26,7 +26,7 @@
 //! non-`file://` uri (`clipboard://…` synth ids), a non-image resource — is
 //! left untouched, so the desktop flow is byte-identical to before.
 //!
-//! Security: only files under `codeg_uploads_root()` are readable here. The
+//! Security: only files under `maxcode_uploads_root()` are readable here. The
 //! uri is percent-decoded, canonicalized, and prefix-checked against the
 //! canonicalized root, so `acp_prompt` cannot be used as an arbitrary-file
 //! read oracle (the viewer broadcast would otherwise ship the bytes to every
@@ -126,6 +126,9 @@ pub async fn hydrate_prompt_blocks(
         }
         let root = canonical_root.as_ref().expect("set above");
 
+        // Old drafts contain absolute file URIs. Resolve only the exact
+        // previous uploads prefix into the copy, then apply the same jail.
+        let path = migrated_upload(&path, uploads_root).unwrap_or(path);
         // Canonicalize the target so symlinks / `..` segments can't sneak a
         // read outside the jail.
         let canonical = tokio::fs::canonicalize(&path).await.map_err(|e| {
@@ -206,6 +209,19 @@ pub async fn hydrate_prompt_blocks(
         started.elapsed().saturating_sub(waited).as_millis()
     );
     Ok(())
+}
+
+fn migrated_upload(path: &Path, root: &Path) -> Option<PathBuf> {
+    let parent = root.parent()?;
+    let previous = match parent.file_name()?.to_str()? {
+        crate::namespace::APP_DIR => "app.codeg",
+        "maxcode" => "codeg",
+        ".maxcode" => ".codeg",
+        _ => return None,
+    };
+    let old = parent.with_file_name(previous).join("uploads");
+    let relative = path.strip_prefix(old).ok()?;
+    Some(root.join(relative))
 }
 
 /// Decode the two `file://` shapes the frontend's `buildFileUri` produces:

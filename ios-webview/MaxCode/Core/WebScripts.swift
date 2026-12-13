@@ -13,6 +13,8 @@ enum WebScripts {
         """
         (() => {
           if (window.top !== window || window.location.origin !== \(quote(connection.baseURL.absoluteString))) return;
+          localStorage.setItem('maxcode_token', \(quote(connection.token)));
+          // A saved connection can still point at a pre-rename server.
           localStorage.setItem('codeg_token', \(quote(connection.token)));
         })();
         """

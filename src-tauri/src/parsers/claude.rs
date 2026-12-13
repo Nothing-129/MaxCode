@@ -40,7 +40,7 @@ fn system_tag_regex() -> &'static Regex {
 /// (`lib/background-agent.ts`) splits on it and renders a lifecycle card;
 /// anything else renders the preview verbatim, so the prefix must never occur
 /// in organic tool output.
-pub(crate) const BACKGROUND_TASK_MARKER: &str = "[[codeg-background-task]]";
+pub(crate) const BACKGROUND_TASK_MARKER: &str = "[[maxcode-background-task]]";
 
 /// Cap for the folded `<result>` markdown carried on the lifecycle marker —
 /// generous for a sub-agent summary, bounded against a pathological one. Also
@@ -852,21 +852,21 @@ pub(crate) fn capture_title_record(
     }
 }
 
-/// A stored or published session title as codeg shows it: trimmed, without
+/// A stored or published session title as MaxCode shows it: trimmed, without
 /// JetBrains AIR's archive marker, and capped at 100 characters. `None` when
 /// nothing is left.
 ///
 /// AIR archives a Claude session by appending its title again with an
 /// `[archived] ` prefix (a `custom-title` record, plus an `agent-name` record
-/// codeg does not read). From claude-agent-acp 0.89.0 the adapter publishes
-/// such a title to an AIR client, which codeg is, with the marker removed
+/// MaxCode does not read). From claude-agent-acp 0.89.0 the adapter publishes
+/// such a title to an AIR client, which MaxCode is, with the marker removed
 /// once (`clientTitle`, AIR's `visibleTitle`), while the transcript keeps it.
-/// codeg has two producers for a Claude title, this transcript reader and the
+/// MaxCode has two producers for a Claude title, this transcript reader and the
 /// wire's `session_info_update.title`
 /// (`acp::session_title::native_title_from_session_info`), and
 /// `publish_native_title` only collapses identical strings. So both go
 /// through this one function; otherwise a session archived in AIR would flip
-/// between the two names on the sidebar while it is open in codeg.
+/// between the two names on the sidebar while it is open in maxcode.
 ///
 /// The marker follows AIR's rule: `[archived]`, a run of ASCII white space,
 /// then a title. A bare `[archived]`, or one with no white space after it, is
@@ -2169,7 +2169,7 @@ impl ClaudeRecordAccumulator {
                     //
                     // `background_watch` also keys its overlay turn ids by
                     // position, so an insert inside an open episode re-emits
-                    // everything after it. A `/compact` codeg sent is a
+                    // everything after it. A `/compact` MaxCode sent is a
                     // foreground submission, which no episode sees. One it did
                     // not send (claude-agent-acp 0.101.0 sends its own for an
                     // idle session) opens an episode AT this echo, handed the
@@ -2789,7 +2789,7 @@ impl ClaudeRecordAccumulator {
     /// `<task-notification>`:
     ///
     /// ```text
-    /// [[codeg-background-task]]{"task_id":…,"status":…,"summary":…,"result":…}
+    /// [[maxcode-background-task]]{"task_id":…,"status":…,"summary":…,"result":…}
     /// ```
     ///
     /// `status` is null while no notification was observed — the frontend
@@ -3938,7 +3938,7 @@ fn parse_subagent_tool_calls(
 /// The frame is model-directed provenance: it tells the MODEL that the text
 /// below is a subagent's words and carries no user authority. Over ACP,
 /// `claude-agent-acp` 0.81.0 strips it (`unwrapHandbackFrame`) before the
-/// report reaches a client — but codeg's history path parses the CLI's own
+/// report reaches a client — but MaxCode's history path parses the CLI's own
 /// JSONL, where the frame is still sitting on the tool_result, so without this
 /// every subagent card in history opens with the whole paragraph and shows the
 /// report indented two spaces underneath.
@@ -4829,7 +4829,7 @@ mod tests {
     }
 
     #[test]
-    /// The user typed `/compact`; the divider is what it produced. Live, codeg
+    /// The user typed `/compact`; the divider is what it produced. Live, MaxCode
     /// echoes the prompt above the divider — so history has to as well, and at
     /// the same place, which is NOT where the CLI wrote the echo.
     fn the_compact_prompt_is_emitted_above_the_divider_it_caused() {
@@ -4993,7 +4993,7 @@ mod tests {
 
         let summarize = |lines: &[String]| {
             let path = std::env::temp_dir().join(format!(
-                "codeg-claude-rewritten-{}.jsonl",
+                "maxcode-claude-rewritten-{}.jsonl",
                 uuid::Uuid::new_v4()
             ));
             fs::write(&path, lines.join("\n") + "\n").expect("write transcript");
@@ -5717,7 +5717,7 @@ mod tests {
     #[test]
     fn parse_detail_sets_claude_context_window_stats() {
         let path = std::env::temp_dir().join(format!(
-            "codeg-claude-parser-{}.jsonl",
+            "maxcode-claude-parser-{}.jsonl",
             uuid::Uuid::new_v4()
         ));
         let mut file = fs::File::create(&path).expect("create temp jsonl");
@@ -5779,7 +5779,7 @@ mod tests {
     #[test]
     fn parse_prefers_ai_title_over_first_user_message() {
         let path = std::env::temp_dir().join(format!(
-            "codeg-claude-aititle-{}.jsonl",
+            "maxcode-claude-aititle-{}.jsonl",
             uuid::Uuid::new_v4()
         ));
         let mut file = fs::File::create(&path).expect("create temp jsonl");
@@ -5837,7 +5837,7 @@ mod tests {
     #[test]
     fn parse_falls_back_to_user_message_when_ai_title_empty() {
         let path = std::env::temp_dir().join(format!(
-            "codeg-claude-aititle-empty-{}.jsonl",
+            "maxcode-claude-aititle-empty-{}.jsonl",
             uuid::Uuid::new_v4()
         ));
         let mut file = fs::File::create(&path).expect("create temp jsonl");
@@ -5889,8 +5889,10 @@ mod tests {
         tag: &str,
         lines: &[serde_json::Value],
     ) -> (Option<String>, Option<String>) {
-        let path =
-            std::env::temp_dir().join(format!("codeg-claude-{tag}-{}.jsonl", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!(
+            "maxcode-claude-{tag}-{}.jsonl",
+            uuid::Uuid::new_v4()
+        ));
         let mut file = fs::File::create(&path).expect("create temp jsonl");
         for line in lines {
             writeln!(file, "{line}").expect("write line");
@@ -5952,7 +5954,7 @@ mod tests {
     fn parse_shows_an_air_archived_title_without_its_marker() {
         // JetBrains AIR archives a session by appending the title again with
         // an `[archived] ` prefix, as this record pair. claude-agent-acp 0.89.0
-        // publishes the title to codeg without the marker, so the history
+        // publishes the title to MaxCode without the marker, so the history
         // reads it the same way rather than flipping the row between the two.
         let (detail, summary) = parse_both_titles(
             "customtitle-archived",
@@ -6035,7 +6037,7 @@ mod tests {
         // The record carries a timestamp and a sessionId, so it must stay a
         // metadata line — never a visible turn or a counted message.
         let path = std::env::temp_dir().join(format!(
-            "codeg-claude-customtitle-turn-{}.jsonl",
+            "maxcode-claude-customtitle-turn-{}.jsonl",
             uuid::Uuid::new_v4()
         ));
         let mut file = fs::File::create(&path).expect("create temp jsonl");
@@ -6077,7 +6079,7 @@ mod tests {
         // finished, i.e. the assistant event timestamp itself (or the
         // turn_duration system event's timestamp ≈ same instant).
         let path = std::env::temp_dir().join(format!(
-            "codeg-claude-completed-{}.jsonl",
+            "maxcode-claude-completed-{}.jsonl",
             uuid::Uuid::new_v4()
         ));
         let mut file = fs::File::create(&path).expect("create temp jsonl");
@@ -6211,7 +6213,7 @@ mod tests {
     #[test]
     fn synthetic_assistant_excluded_from_detail() {
         let path = std::env::temp_dir().join(format!(
-            "codeg-claude-synthetic-{}.jsonl",
+            "maxcode-claude-synthetic-{}.jsonl",
             uuid::Uuid::new_v4()
         ));
         let mut file = fs::File::create(&path).expect("create temp jsonl");
@@ -6340,8 +6342,10 @@ mod tests {
     }
 
     fn parse_lines_into_detail(lines: &[String]) -> crate::models::ConversationDetail {
-        let path =
-            std::env::temp_dir().join(format!("codeg-claude-usage-{}.jsonl", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!(
+            "maxcode-claude-usage-{}.jsonl",
+            uuid::Uuid::new_v4()
+        ));
         let mut file = fs::File::create(&path).expect("create temp jsonl");
         for line in lines {
             writeln!(file, "{line}").unwrap();
@@ -6357,7 +6361,7 @@ mod tests {
         detail
     }
 
-    /// The fork point codeg sends must be the id the ADAPTER would look up.
+    /// The fork point MaxCode sends must be the id the ADAPTER would look up.
     /// claude-agent-acp's `messageIdForGrouping` takes the API message id when
     /// the record has one, so an assistant turn must carry that — not the
     /// record uuid `MessageTurn::id`-adjacent code uses everywhere else.
@@ -6383,7 +6387,7 @@ mod tests {
     }
 
     /// `messageIdForGrouping` falls back to the record uuid when the message
-    /// carries no id, and so must codeg — otherwise those turns would silently
+    /// carries no id, and so must MaxCode — otherwise those turns would silently
     /// lose their fork point.
     #[test]
     fn assistant_turns_fall_back_to_the_record_uuid() {
@@ -6862,7 +6866,8 @@ mod tests {
         lines: &[String],
         subagents: &[(&str, Vec<String>)],
     ) -> crate::models::ConversationDetail {
-        let stem = std::env::temp_dir().join(format!("codeg-claude-sub-{}", uuid::Uuid::new_v4()));
+        let stem =
+            std::env::temp_dir().join(format!("maxcode-claude-sub-{}", uuid::Uuid::new_v4()));
         let path = stem.with_extension("jsonl");
         let mut file = fs::File::create(&path).expect("create session jsonl");
         for line in lines {
@@ -7214,8 +7219,10 @@ mod tests {
 
     #[test]
     fn slash_command_keeps_user_turn_between_assistant_turns() {
-        let path =
-            std::env::temp_dir().join(format!("codeg-claude-slash-{}.jsonl", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!(
+            "maxcode-claude-slash-{}.jsonl",
+            uuid::Uuid::new_v4()
+        ));
         let mut file = fs::File::create(&path).expect("create temp jsonl");
         // Client command /model: followed by stdout, no model turn -> stays hidden
         writeln!(
@@ -9481,7 +9488,7 @@ mod tests {
 
         let summarize = |records: &[serde_json::Value]| {
             let path = std::env::temp_dir().join(format!(
-                "codeg-claude-api-request-{}.jsonl",
+                "maxcode-claude-api-request-{}.jsonl",
                 uuid::Uuid::new_v4()
             ));
             fs::write(&path, record_lines(records).join("\n") + "\n").expect("write transcript");
@@ -9498,7 +9505,7 @@ mod tests {
     }
 
     /// #948: built with an agent's launch env, the parser reads where THAT
-    /// env puts the agent's files, not where codeg's own environment does.
+    /// env puts the agent's files, not where MaxCode's own environment does.
     #[test]
     fn for_env_reads_the_config_dir_of_the_launch_env() {
         let env = AgentEnv::with_overrides(&[("CLAUDE_CONFIG_DIR", "/relocated/claude")]);

@@ -11,7 +11,7 @@ vi.mock("next-intl", () => ({
 }))
 
 const FOLDERS: FolderSelectOption[] = [
-  { id: 1, name: "codeg", alias: "My Project", path: "/work/codeg" },
+  { id: 1, name: "maxcode", alias: "My Project", path: "/work/maxcode" },
   { id: 2, name: "other-repo", alias: null, path: "/work/other-repo" },
 ]
 
@@ -41,8 +41,8 @@ describe("FolderSelect", () => {
       .getByText("My Project")
       .closest("[data-slot=command-item]")
     expect(row?.textContent).toContain("My Project")
-    expect(row).not.toHaveTextContent("/work/codeg")
-    expect(row).toHaveAttribute("title", "/work/codeg")
+    expect(row).not.toHaveTextContent("/work/maxcode")
+    expect(row).toHaveAttribute("title", "/work/maxcode")
     // An un-aliased folder shows its bare name (no empty brackets).
     expect(screen.getByText("other-repo")).toBeTruthy()
   })
@@ -50,7 +50,7 @@ describe("FolderSelect", () => {
   it("finds an aliased folder by its real directory name", async () => {
     const { user } = open()
     await user.click(screen.getByRole("button"))
-    await user.type(screen.getByPlaceholderText("searchFolder"), "codeg")
+    await user.type(screen.getByPlaceholderText("searchFolder"), "maxcode")
 
     expect(screen.getByText("My Project")).toBeTruthy()
     expect(screen.queryByText("other-repo")).toBeNull()
@@ -105,13 +105,13 @@ describe("FolderSelect", () => {
     )
     const trigger = screen.getByRole("button")
     expect(trigger.textContent).toContain("My Project")
-    expect(trigger.textContent).not.toContain("codeg")
+    expect(trigger.textContent).not.toContain("maxcode")
     // The hover hint is a tooltip, not a native `title`, and it carries the
     // original path, while the trigger shows only the display alias.
     expect(trigger).not.toHaveAttribute("title")
     await user.hover(trigger)
     const tip = await screen.findByRole("tooltip")
-    expect(tip).toHaveTextContent("/work/codeg")
+    expect(tip).toHaveTextContent("/work/maxcode")
     expect(tip).not.toHaveTextContent("My Project")
   })
 
@@ -131,7 +131,7 @@ describe("FolderSelect", () => {
     )
     expect(screen.getByRole("button")).toHaveAttribute(
       "title",
-      "Working folder · /work/codeg"
+      "Working folder · /work/maxcode"
     )
   })
 

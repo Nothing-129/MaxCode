@@ -2976,7 +2976,7 @@ describe("out-of-turn wire guard + background activity", () => {
     resetConversationRuntimeStore()
   })
 
-  // codeg ends a turn the moment the user stops it, so the reports closing its
+  // MaxCode ends a turn the moment the user stops it, so the reports closing its
   // open calls arrive out of turn — after the panel promoted it. They settle
   // that turn's cards, for a turn the user stopped and until the next prompt.
   it("settles a stopped turn's promoted cards with the reports that close them", async () => {
@@ -3413,7 +3413,7 @@ describe("streaming flush window widens with the run it re-renders", () => {
     }
   })
 
-  // Codeg runs several agents at once by design. A window sized from what one
+  // MaxCode runs several agents at once by design. A window sized from what one
   // conversation is re-rendering must not be charged to another — least of all
   // to a background one that costs nothing to flush and gains nothing by
   // waiting.

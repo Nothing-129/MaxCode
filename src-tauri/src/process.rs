@@ -27,7 +27,7 @@ pub fn configure_std_command(command: &mut Command) -> &mut Command {
 }
 
 /// A command for `program`, with no standard input unless the caller sets
-/// one: codeg's own stdin is never meant for a child, and inheriting it is
+/// one: MaxCode's own stdin is never meant for a child, and inheriting it is
 /// not harmless — on Windows the spawn duplicates whatever handle the process
 /// was started with, and a stale one there (a GUI app launched with a handle
 /// it never really got) fails every spawn with "The handle is invalid"
@@ -159,7 +159,7 @@ fn is_exec_busy(err: &std::io::Error) -> bool {
 /// exec fails with `ETXTBSY` while *any* process holds the target file open for
 /// writing, so a multi-threaded process that writes an executable and then runs
 /// it races itself. Rust opens files `O_CLOEXEC`, but `CLOEXEC` only takes
-/// effect at exec: a `fork()` on another thread — codeg forks constantly, for
+/// effect at exec: a `fork()` on another thread — MaxCode forks constantly, for
 /// git, agents, and other terminals — copies the fd table while the write
 /// descriptor is still open, and that inherited copy keeps the file busy until
 /// the forked child reaches its own exec. An agent that writes `build.sh` and
@@ -571,12 +571,12 @@ pub(crate) fn prepend_to_path(dir: &std::path::Path) {
     std::env::set_var("PATH", new_path);
 }
 
-/// Return the user-local npm prefix directory (`~/.codeg/npm-global/`).
+/// Return the user-local npm prefix directory (`~/.maxcode/npm-global/`).
 ///
 /// Used as a fallback when `npm install -g` fails with EACCES because the
 /// system global prefix (e.g. `/usr/local/lib/node_modules/`) is not writable.
 pub(crate) fn user_npm_prefix() -> Option<PathBuf> {
-    dirs::home_dir().map(|h| h.join(".codeg").join("npm-global"))
+    Some(crate::paths::maxcode_home_dir().join("npm-global"))
 }
 
 /// Ensure the user-local npm prefix `bin/` directory is in `PATH` so that

@@ -1,6 +1,6 @@
 //! Transcript reader for Google Antigravity — both the CLI's own `agy acp`
 //! sessions (the current backend) and the standalone `agy_acp_server` archives
-//! codeg used before.
+//! MaxCode used before.
 //!
 //! LAYOUT. Everything hangs off the *Gemini home* — `$GEMINI_HOME` when set and
 //! non-empty, else `~/.gemini`. Unlike Gemini CLI's `GEMINI_CLI_HOME` (which
@@ -110,13 +110,13 @@ fn resolve_gemini_home_for_env(env: &AgentEnv) -> PathBuf {
 /// It exists because rebuilding them by hand is exactly what went wrong:
 /// `acp::connection`'s settings-file writer used a bare `PathBuf::from`, which
 /// dropped the `~` expansion above and sent every `GEMINI_HOME=~/...` user's
-/// `auth.type` into a literal `~` directory beside codeg's working directory
+/// `auth.type` into a literal `~` directory beside MaxCode's working directory
 /// while the server read `$HOME/...` and kept failing `Authentication
 /// required`.
 /// `home_dir` is the home the value's `~` is expanded against, and that the
 /// `~/.gemini` default hangs off. A caller holding a launch environment must
 /// pass the CHILD's home (`acp::file_system_runtime::child_home_dir`), not
-/// codeg's: `merge_agent_env` copies `HOME` into the child like any other
+/// MaxCode's: `merge_agent_env` copies `HOME` into the child like any other
 /// variable, so `HOME=/srv/agy GEMINI_HOME=~/profile` means `/srv/agy/profile`
 /// to the server and nothing else.
 pub(crate) fn resolve_gemini_home_from_value(
@@ -985,7 +985,7 @@ pub(crate) fn write_test_compaction_round(dir: &Path, session_id: &str, prompted
 
 pub struct AntigravityParser {
     base_dir: PathBuf,
-    /// Sessions the standalone `agy_acp_server` wrote before codeg switched to
+    /// Sessions the standalone `agy_acp_server` wrote before MaxCode switched to
     /// `agy acp`. Still listed so that history does not disappear.
     legacy_dir: Option<PathBuf>,
 }
@@ -1455,7 +1455,7 @@ fn open_trajectory(db_path: &Path) -> Option<Connection> {
     if std::fs::metadata(db_path).ok()?.len() == 0 {
         return None;
     }
-    // codeg never mutates the server's stores, so ask for a read-only handle;
+    // MaxCode never mutates the server's stores, so ask for a read-only handle;
     // fall back to read-write (no CREATE) exactly as the Cursor parser does,
     // because a live WAL whose index needs recovery cannot be recovered from a
     // read-only connection (SQLITE_READONLY_RECOVERY).
@@ -1473,7 +1473,7 @@ fn open_trajectory(db_path: &Path) -> Option<Connection> {
 
 fn try_open_trajectory(db_path: &Path, flags: OpenFlags) -> Option<Connection> {
     let conn = Connection::open_with_flags(db_path, flags).ok()?;
-    // The server may hold the trajectory open while codeg lists sessions; give
+    // The server may hold the trajectory open while MaxCode lists sessions; give
     // reads a short grace period rather than failing on a transient lock.
     let _ = conn.busy_timeout(std::time::Duration::from_millis(200));
     // Opening is lazy — probe so a handle that cannot actually read reports
@@ -1651,7 +1651,7 @@ fn load_summary_titles(conn: &Connection) -> HashMap<String, String> {
 /// The title the CLI gave the session, from `conversation_summaries.title`:
 /// the short name agy generates from the conversation (empty until it has
 /// one). agy publishes the same string live as `session_info_update.title`,
-/// which codeg writes to the row at once, so the history parser has to read
+/// which MaxCode writes to the row at once, so the history parser has to read
 /// it too: titling the session by its first prompt instead had every detail
 /// fetch write that prompt back over the generated name (issue #1375).
 fn read_summary_title(summary_db: &Path, conversation_id: &str) -> Option<String> {
@@ -2101,7 +2101,7 @@ const MCP_PROMPT_KEYS: [&str; 5] = [
 /// name `call_mcp_tool`, on BOTH the planner's announcement and the executing
 /// step. Projected verbatim, every MCP call in a session is named
 /// "call_mcp_tool" and its real identity is buried in a JSON blob, so none of
-/// codeg's MCP-aware cards (delegation, ask-question, the workbench
+/// MaxCode's MCP-aware cards (delegation, ask-question, the workbench
 /// companions) can match it.
 ///
 /// The server does not ship that shape to ACP clients either:
@@ -3450,10 +3450,10 @@ mod tests {
     fn mcp_dispatch_unwrap_names_the_tool_and_peels_the_arguments() {
         let (name, input) = unwrap_mcp_dispatch(&dispatch(
             MCP_DISPATCH_TOOL_NAME,
-            r#"{"Arguments":{"task_ids":["a"]},"ServerName":"codeg-mcp","ToolName":"get_delegation_status","toolAction":"Checking"}"#,
+            r#"{"Arguments":{"task_ids":["a"]},"ServerName":"maxcode-mcp","ToolName":"get_delegation_status","toolAction":"Checking"}"#,
         ))
         .expect("an MCP envelope");
-        assert_eq!(name, "codeg-mcp_get_delegation_status");
+        assert_eq!(name, "maxcode-mcp_get_delegation_status");
         assert_eq!(
             input,
             r#"{"arguments":{"task_ids":["a"]},"prompt":"Checking"}"#
@@ -3707,7 +3707,7 @@ mod tests {
     }
 
     /// #948: built with an agent's launch env, the parser reads where THAT
-    /// env puts the agent's files, not where codeg's own environment does.
+    /// env puts the agent's files, not where MaxCode's own environment does.
     /// The CLI's tree leads; the old standalone server's tree stays readable.
     #[test]
     fn for_env_reads_the_home_of_the_launch_env() {
@@ -3861,7 +3861,7 @@ mod tests {
         conv_dir
     }
 
-    /// agy names a session itself and publishes that name live, which codeg
+    /// agy names a session itself and publishes that name live, which MaxCode
     /// writes to the row; the history parser must read the same name, or each
     /// detail fetch writes the first prompt back over it (issue #1375). A
     /// session agy has not named yet keeps its first prompt.

@@ -36,7 +36,7 @@ type ScrollAreaProps = {
 
 const BASE_OPTIONS = {
   scrollbars: {
-    theme: "os-theme-codeg",
+    theme: "os-theme-maxcode",
     autoHide: "scroll",
     autoHideDelay: 800,
     clickScroll: true,

@@ -28,7 +28,7 @@ Tauri 壳及其尚未迁移的三个功能：透明桌宠浮窗、原生远程�
 | `@tauri-apps/cli` | 仅用 `pnpm server:sign` 签署服务器更新，保持原 minisign 密钥和 `.sig` 格式 |
 | 历史数据库结构与迁移 | 保持已有数据和备份兼容，不因源码清理删除用户数据 |
 
-Cargo 默认 feature 为空，只保留 `codeg-server` 和 `codeg-mcp` 两个二进制。
+Cargo 默认 feature 为空，只保留 `maxcode-server` 和 `maxcode-mcp` 两个二进制。
 Electron 构建显式启用 `native-keyring`；服务器/Docker 沿用原构建方式。
 
 ## 保持的用户行为
@@ -38,7 +38,7 @@ Electron 构建显式启用 `native-keyring`；服务器/Docker 沿用原构建�
   远程工作区窗口，继续正常使用。
 - Electron 更新继续使用差分下载及完整包回退，见
   [差分更新说明](electron-differential-updates.md)。服务器更新继续校验既有签名。
-- Electron 继续使用旧 `app.codeg` 数据目录和原生 keyring；源码清理不删除
+- Electron 首次启动按[存储升级说明](maxcode-storage-upgrade.md)迁移旧库、配置、渲染器偏好和原生钥匙串。源码清理不删除
   数据库和凭据，不卸载本机应用，也不清空共享 Rust 构建缓存。
 - 旧 Tauri 用户仍需手动安装 Electron；不提供旧 Tauri `latest.json` 更新清单。
   旧 WebView localStorage 不自动迁移，Electron 窗口偏好独立持久化。

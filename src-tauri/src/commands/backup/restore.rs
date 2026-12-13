@@ -1,11 +1,11 @@
 //! Restore: stage-then-swap-on-startup.
 //!
-//! The DB connection pool holds `codeg.db` open (WAL sidecars), so swapping it
+//! The DB connection pool holds `maxcode.db` open (WAL sidecars), so swapping it
 //! under a live connection risks corruption (and fails outright on Windows).
 //! Restore therefore runs in two phases:
 //!
 //! 1. **Stage** (while running) — decrypt + extract + checksum-verify the
-//!    archive into `<data_dir>/.codeg-restore-staging/<op_id>/`, then write a
+//!    archive into `<data_dir>/.maxcode-restore-staging/<op_id>/`, then write a
 //!    pending-restore marker. Live data is untouched until this fully succeeds.
 //! 2. **Swap** (next startup) — [`apply_pending_restore_on_startup`] runs as the
 //!    first step of `db::init_database`, before any connection is opened: it
@@ -30,31 +30,31 @@ use super::sections::{self, LiveRoots, SectionKind, SectionPolicy};
 use crate::web::event_bridge::{emit_event, EventEmitter};
 
 /// Marker committing a staged restore; consumed on next startup.
-pub const PENDING_MARKER: &str = ".codeg-restore-pending.json";
+pub const PENDING_MARKER: &str = ".maxcode-restore-pending.json";
 /// Root for staged (extracted, verified, not-yet-applied) restore payloads.
-pub const STAGING_DIR: &str = ".codeg-restore-staging";
+pub const STAGING_DIR: &str = ".maxcode-restore-staging";
 /// Root for pre-restore safety snapshots of the previous live data.
-pub const SAFETY_DIR: &str = ".codeg-restore-backup";
+pub const SAFETY_DIR: &str = ".maxcode-restore-backup";
+const LEGACY_SAFETY_DIR: &str = ".codeg-restore-backup";
 /// Side location external transcripts are restored to (never clobbers the
 /// live CLI dirs without explicit conflict resolution — see M7).
 pub const RESTORED_TRANSCRIPTS_DIR: &str = "restored-transcripts";
 /// Transient dir (server mode) holding export archives awaiting download.
-pub const EXPORT_TMP_DIR: &str = ".codeg-backup-tmp";
+pub const EXPORT_TMP_DIR: &str = ".maxcode-backup-tmp";
 /// Transient dir (server mode) holding uploaded archives awaiting inspect/stage.
-pub const UPLOAD_TMP_DIR: &str = ".codeg-restore-upload";
+pub const UPLOAD_TMP_DIR: &str = ".maxcode-restore-upload";
 /// Staging/archive subdirectory holding the database snapshot.
 pub const DB_STAGING_DIR: &str = "db";
-/// Fixed in-archive name of the database snapshot. The LIVE name varies
-/// (`codeg-dev.db` on debug desktop builds), so the two are mapped explicitly
-/// at swap time rather than assumed equal.
-pub const DB_STAGING_NAME: &str = "codeg.db";
+/// New snapshots use this name. Old safety snapshots and staged v1/v2
+/// archives may still contain a codeg.db and matching WAL sidecars.
+pub const DB_STAGING_NAME: &str = "maxcode.db";
 /// Per-unit swap progress, written inside the staging dir so a crashed swap
 /// can be resumed exactly once per unit.
-const SWAP_STATE_DIR: &str = ".codeg-swap-state";
+const SWAP_STATE_DIR: &str = ".maxcode-swap-state";
 /// Records what the live data looked like when a safety snapshot was taken —
 /// including what was *absent*, which is the only way a rollback can undo a
 /// restore that introduced a file.
-const SNAPSHOT_MANIFEST: &str = ".codeg-snapshot.json";
+const SNAPSHOT_MANIFEST: &str = ".maxcode-snapshot.json";
 /// How many safety snapshots to keep. Each one holds a full copy of the
 /// previous database and upload tree, and nothing used to reclaim them.
 const SAFETY_SNAPSHOT_KEEP: usize = 2;
@@ -144,7 +144,7 @@ struct PendingRestore {
     created_at: String,
     app_version: String,
     latest_migration: String,
-    /// Which codeg-owned sections this restore is allowed to replace.
+    /// Which MaxCode-owned sections this restore is allowed to replace.
     ///
     /// It has to live HERE rather than be re-derived at apply time: the swap
     /// runs in the *next* process and the manifest never reaches staging
@@ -458,7 +458,7 @@ fn snapshot_sort_key(path: &Path) -> Option<i64> {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SafetySnapshot {
-    /// Directory name under `.codeg-restore-backup/`.
+    /// Directory name under `.maxcode-restore-backup/`.
     pub id: String,
     pub path: String,
     /// RFC3339 timestamp of the restore this snapshot was taken for. `None`
@@ -472,10 +472,10 @@ pub struct SafetySnapshot {
 }
 
 pub fn list_safety_snapshots_core(data_dir: &Path) -> Vec<SafetySnapshot> {
-    let root = data_dir.join(SAFETY_DIR);
-    let Ok(rd) = std::fs::read_dir(&root) else {
-        return Vec::new();
-    };
+    let rd = [SAFETY_DIR, LEGACY_SAFETY_DIR]
+        .into_iter()
+        .filter_map(|root| std::fs::read_dir(data_dir.join(root)).ok())
+        .flatten();
     let mut out: Vec<(i64, SafetySnapshot)> = Vec::new();
     for entry in rd.flatten() {
         let path = entry.path();
@@ -499,7 +499,9 @@ pub fn list_safety_snapshots_core(data_dir: &Path) -> Vec<SafetySnapshot> {
 }
 
 fn read_snapshot_manifest(dir: &Path) -> Option<SnapshotManifest> {
-    let raw = std::fs::read_to_string(dir.join(SNAPSHOT_MANIFEST)).ok()?;
+    let raw = std::fs::read_to_string(dir.join(SNAPSHOT_MANIFEST))
+        .or_else(|_| std::fs::read_to_string(dir.join(".codeg-snapshot.json")))
+        .ok()?;
     let m: SnapshotManifest = serde_json::from_str(&raw).ok()?;
     (m.v == 1 && m.layout == "staging").then_some(m)
 }
@@ -530,7 +532,10 @@ pub fn rollback_to_snapshot_core(
     {
         return Err(AppCommandError::invalid_input("Invalid snapshot id"));
     }
-    let dir = data_dir.join(SAFETY_DIR).join(snapshot_id);
+    let mut dir = data_dir.join(SAFETY_DIR).join(snapshot_id);
+    if !dir.exists() {
+        dir = data_dir.join(LEGACY_SAFETY_DIR).join(snapshot_id);
+    }
     if !dir.is_dir() {
         return Err(AppCommandError::not_found("Safety snapshot not found"));
     }
@@ -595,7 +600,7 @@ pub fn discard_pending_restore_core(data_dir: &Path) -> Result<bool, AppCommandE
 /// Resolves the live uploads root + preferences path via the env-aware
 /// `paths::*` resolvers (production), then delegates to
 /// [`apply_pending_restore_with_paths`]. Tests call the inner fn with temp
-/// paths so they never touch the real `~/.codeg`.
+/// paths so they never touch the real `~/.maxcode`.
 pub fn apply_pending_restore_on_startup(data_dir: &Path) -> Result<RestoreApplied, std::io::Error> {
     apply_pending_restore_with_paths(data_dir, &LiveRoots::resolve(data_dir))
 }
@@ -693,9 +698,16 @@ fn swap_units(
         (format!("{DB_STAGING_DIR}-shm"), "-shm", true),
     ] {
         let file = format!("{DB_STAGING_NAME}{suffix}");
+        let legacy = staging
+            .join(DB_STAGING_DIR)
+            .join(format!("codeg.db{suffix}"));
         units.push(SwapUnit {
             id,
-            staged: staging.join(DB_STAGING_DIR).join(&file),
+            staged: if legacy.is_file() {
+                legacy
+            } else {
+                staging.join(DB_STAGING_DIR).join(&file)
+            },
             live: data_dir.join(format!("{db_name}{suffix}")),
             snapshot: backup_dir.join(DB_STAGING_DIR).join(&file),
             evict_when_absent: evict,
@@ -867,7 +879,7 @@ fn snapshot_dir_name(pending: &PendingRestore) -> String {
 }
 
 /// Rename `src` → `dst`, falling back to recursive copy + remove across
-/// filesystem boundaries (CODEG_HOME / CODEG_DATA_DIR may differ).
+/// filesystem boundaries (MAXCODE_HOME / MAXCODE_DATA_DIR may differ).
 fn move_path(src: &Path, dst: &Path) -> std::io::Result<()> {
     if let Some(parent) = dst.parent() {
         std::fs::create_dir_all(parent)?;
@@ -1155,7 +1167,6 @@ mod tests {
     /// Build a plaintext archive with exactly `files` and the given section
     /// declaration — `None` reproduces a pre-`managedSections` archive.
     fn write_archive(dest: &Path, managed: Option<Vec<String>>, files: &[(&str, &[u8])]) {
-        use super::super::manifest::{BACKUP_FORMAT_VERSION, BACKUP_KIND};
         let cancel = CancellationToken::new();
         let scratch = dest
             .parent()
@@ -1170,8 +1181,8 @@ mod tests {
             b.add_file(name, &p, &cancel, &mut prog).unwrap();
         }
         b.finish(BackupManifest {
-            format_version: BACKUP_FORMAT_VERSION,
-            kind: BACKUP_KIND.to_string(),
+            format_version: 1,
+            kind: "codeg-backup".to_owned(),
             created_at: "2026-06-06T00:00:00Z".to_string(),
             app_version: "0.15.0".to_string(),
             latest_migration: known_migration(),
@@ -1221,6 +1232,10 @@ mod tests {
         );
 
         apply_pending_restore_with_paths(&data_dir, &LiveRoots::rooted_at(&live_base)).unwrap();
+        assert_eq!(
+            std::fs::read(data_dir.join(crate::db::database_file_name())).unwrap(),
+            b"NEW-DB"
+        );
         assert_eq!(std::fs::read(&transcript).unwrap(), b"KEEP-ME");
     }
 

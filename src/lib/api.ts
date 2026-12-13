@@ -1,7 +1,7 @@
 import { filterMaintainedAgents } from "@/lib/maintained-agents"
 import { requestInAppSettings } from "./in-app-settings"
 import { getTransport } from "./transport"
-import { getCodegToken } from "./transport/web-auth"
+import { getMaxCodeToken } from "./transport/web-auth"
 import { notifyWebUnauthorized } from "./transport/web-connection-store"
 import { getCurrentEffectiveAppLocale } from "./i18n"
 import {
@@ -688,7 +688,7 @@ export async function acpUpdateHermesConfig(params: {
 
 /**
  * Persist a Kimi Code config update, keeping exactly one source authoritative.
- * `mode` "apikey" writes the codeg-managed ~/.kimi-code/config.toml provider/model
+ * `mode` "apikey" writes the MaxCode-managed ~/.kimi-code/config.toml provider/model
  * block AND seeds a synthetic gate token so the API key authenticates `kimi acp`
  * (its session gate only checks for a stored token); "login" clears the managed
  * block + removes our synthetic token so a real OAuth login governs; "raw" writes
@@ -903,7 +903,7 @@ export type PiProjectTrustState = {
   decidedAt: string | null
   trustFile: string
   /**
-   * Whether the user has confirmed this folder's grant in codeg. A trusted but
+   * Whether the user has confirmed this folder's grant in MaxCode. A trusted but
    * unacknowledged folder is one an older build auto-trusted without asking, so
    * the backend refuses to launch pi there until it is answered.
    */
@@ -947,13 +947,13 @@ export type AntigravityLoginOutcome = {
   /** The agent's own words when it refused; `null` on success. */
   message: string | null
   /**
-   * Whether the same link still works. True only when codeg rejected the paste
+   * Whether the same link still works. True only when MaxCode rejected the paste
    * itself — the agent never saw it, so the consent already given is still good
    * and only the paste needs fixing. False once the redirect went out: the
    * agent's listener answers exactly one request.
    */
   retryable: boolean
-  /** Where the credential landed, when codeg can name the file. */
+  /** Where the credential landed, when MaxCode can name the file. */
   credentialPath?: string | null
 }
 
@@ -1027,7 +1027,7 @@ export type PiTrustEntry = {
 /**
  * Record that the user reviewed an existing grant and chose to keep it, which
  * clears the launch gate for that folder. Leaves pi's `trust.json` alone — the
- * grant itself isn't changing, only codeg's record that it was confirmed.
+ * grant itself isn't changing, only MaxCode's record that it was confirmed.
  */
 export async function acpPiAcknowledgeProjectTrust(
   workspace: string
@@ -1066,7 +1066,7 @@ export async function acpReorderAgents(agentTypes: AgentType[]): Promise<void> {
 
 // ---------------------------------------------------------------------------
 // Custom ACP agents — agents the user registers from ACP registry information
-// instead of ones codeg ships hand-written support for.
+// instead of ones MaxCode ships hand-written support for.
 // ---------------------------------------------------------------------------
 
 /** One platform's binary release inside a custom agent's distribution spec. */
@@ -1127,7 +1127,7 @@ export interface CustomAgentInfo {
   versionProbe: string | null
   /**
    * User declaration that the agent accepts MCP servers on the ACP wire —
-   * for a custom agent, codeg's built-in codeg-mcp companion. Off means the
+   * for a custom agent, MaxCode's built-in maxcode-mcp companion. Off means the
    * connection is made without it, for agents that fail `session/new` when
    * any server is sent.
    */
@@ -1148,7 +1148,7 @@ export interface RegistryCatalogAgent {
   repository: string | null
   license: string | null
   distributionKinds: string[]
-  /** codeg already ships hand-written support for this agent. */
+  /** MaxCode already ships hand-written support for this agent. */
   builtin: boolean
   /** Already registered as a custom agent. */
   installed: boolean
@@ -1322,7 +1322,7 @@ export async function opencodeProviderCatalog(
 }
 
 /** The official codex model catalog (full ModelInfo entries), sourced at runtime
- *  from the codex codeg actually launches (cache + bundled fallback). Used for
+ *  from the codex MaxCode actually launches (cache + bundled fallback). Used for
  *  the official list, "quick-add official", and as the clone template for custom
  *  entries. Pass `forceRefresh` to bypass the cache and re-run codex. */
 export async function codexBundledCatalog(
@@ -3181,7 +3181,7 @@ export async function createShadcnProject(params: {
 }
 
 /**
- * Detect, per codeg-supported agent, whether the HyperFrames skills are already
+ * Detect, per MaxCode-supported agent, whether the HyperFrames skills are already
  * installed globally. Cheap filesystem check, so no long timeout is needed.
  */
 export async function detectHyperframesSkills(): Promise<
@@ -3432,7 +3432,7 @@ export async function tokenUsageStatus(): Promise<TokenUsageSyncStatus> {
 }
 
 /** `full` drops every stored fact and re-parses every transcript — the escape
- *  hatch for a session file the agent's own CLI grew behind codeg's back. */
+ *  hatch for a session file the agent's own CLI grew behind MaxCode's back. */
 export async function tokenUsageSync(
   mode: "incremental" | "full" = "incremental"
 ): Promise<TokenUsageSyncResult> {
@@ -3892,12 +3892,12 @@ export async function uploadAttachment(
 ): Promise<UploadAttachmentResult> {
   if (file.size === 0) {
     // Skip empty files before sending a zero-byte multipart part
-    // (the server records it under `~/.codeg/uploads/<bucket>/...`), and
+    // (the server records it under `<data_dir>/uploads/<bucket>/...`), and
     // we'd attach a ResourceLink to an empty file. Throw the sentinel and
     // let the pool's catch block log + continue.
     throw new EmptyAttachmentError(file.name)
   }
-  const token = getCodegToken()
+  const token = getMaxCodeToken()
   const form = new FormData()
   form.append("file", file, file.name)
   if (sessionId) form.append("session_id", sessionId)
@@ -3939,7 +3939,7 @@ async function workspaceFileFetch(
   body: BodyInit,
   isMultipart: boolean
 ): Promise<Response> {
-  const token = getCodegToken()
+  const token = getMaxCodeToken()
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
   }
@@ -3993,7 +3993,7 @@ export async function uploadWorkspaceFile(
   args: UploadWorkspaceFileArgs
 ): Promise<UploadWorkspaceFileResult> {
   return new Promise<UploadWorkspaceFileResult>((resolve, reject) => {
-    const token = getCodegToken()
+    const token = getMaxCodeToken()
     const xhr = new XMLHttpRequest()
     xhr.open("POST", `${window.location.origin}/api/upload_workspace_file`)
     xhr.setRequestHeader("Authorization", `Bearer ${token}`)
@@ -4675,7 +4675,7 @@ export interface DelegationSettings {
   /** Per-parent byte budget (in MB) for the broker's in-memory cache of
    * completed sub-agent result text. `0` = unlimited. */
   completed_cache_max_mb: number
-  /** Optional per-agent overrides applied when codeg-mcp spawns a subagent.
+  /** Optional per-agent overrides applied when maxcode-mcp spawns a subagent.
    * Keyed by `agent_type`. Missing entries mean "use agent defaults." */
   agent_defaults?: Partial<Record<AgentType, AgentDelegationDefaults>>
 }
@@ -4695,6 +4695,8 @@ export async function setDelegationSettings(
 /** Mirror of Rust `FeedbackSettings`. */
 export interface FeedbackSettings {
   enabled: boolean
+  /** Codex uses App Server directly. Older servers omit this preference. */
+  codex_enabled?: boolean
 }
 
 export async function getFeedbackSettings(): Promise<FeedbackSettings> {
@@ -4702,7 +4704,7 @@ export async function getFeedbackSettings(): Promise<FeedbackSettings> {
 }
 
 export async function setFeedbackSettings(
-  settings: FeedbackSettings
+  settings: Partial<FeedbackSettings>
 ): Promise<FeedbackSettings> {
   return getTransport().call("set_feedback_settings", { settings })
 }
@@ -4814,7 +4816,7 @@ export async function setChatAuthoringSettings(
 /** Live probe — opens a transient ACP connection to `agent_type`, reads what
  * it advertises (modes / config_options), and tears down. Used by the
  * delegation-settings UI so the option set on screen matches exactly what
- * codeg-mcp will receive when a subagent is spawned for delegation.
+ * maxcode-mcp will receive when a subagent is spawned for delegation.
  *
  * Does NOT touch chat-side `selectorsCache` or `localStorage` preferences. */
 export async function describeAgentOptions(
@@ -4868,7 +4870,7 @@ export interface BackupManifest {
   runtime: string
   includesExternalTranscripts: boolean
   includesSecrets: boolean
-  /** Which codeg-owned sections this archive claims to manage. */
+  /** Which MaxCode-owned sections this archive claims to manage. */
   managedSections?: string[] | null
   /** Stores that could not be snapshotted cleanly. */
   degradedSqlite?: DegradedSqlite[]
@@ -5007,7 +5009,7 @@ export async function uploadBackupWeb(
   onProgress?: (loaded: number, total: number) => void
 ): Promise<string> {
   return new Promise<string>((resolve, reject) => {
-    const token = getCodegToken()
+    const token = getMaxCodeToken()
     const xhr = new XMLHttpRequest()
     xhr.open("POST", `${window.location.origin}/api/backup_upload`)
     xhr.setRequestHeader("Authorization", `Bearer ${token}`)

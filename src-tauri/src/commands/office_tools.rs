@@ -3,7 +3,7 @@
 //!
 //! Skills are loaded dynamically from the OfficeCLI binary (`officecli
 //! load_skill <id>`) and placed in the same central store
-//! (`~/.codeg/skills/<id>/`) used by built-in experts. Enabling a skill for
+//! (`~/.maxcode/skills/<id>/`) used by built-in experts. Enabling a skill for
 //! an agent reuses the expert system's symlink mechanism.
 
 use std::collections::BTreeMap;
@@ -112,8 +112,8 @@ pub struct SkillSyncReport {
 // ─── Skill metadata (hardcoded — OfficeCLI has no list command) ────────
 
 struct SkillDef {
-    /// Canonical skill identity used throughout codeg: the central-store
-    /// directory name (`~/.codeg/skills/<id>/`) and the agent invocation
+    /// Canonical skill identity used throughout maxcode: the central-store
+    /// directory name (`~/.maxcode/skills/<id>/`) and the agent invocation
     /// name (`/<id>`). Matches the SKILL.md frontmatter `name:` so the
     /// directory and the skill's self-declared name agree.
     id: &'static str,
@@ -329,9 +329,9 @@ pub(crate) fn resolve_officecli() -> Option<PathBuf> {
 /// Directory to prepend to a spawned agent's `PATH` so agent-invoked
 /// `officecli …` (from an enabled office skill) resolves immediately after a
 /// fresh install — before `install.ps1`'s persistent User-PATH change reaches
-/// already-running processes (codeg and the agents it spawns). Returns `None`
+/// already-running processes (MaxCode and the agents it spawns). Returns `None`
 /// once `officecli` is on `PATH` (the injection then self-deactivates) or when
-/// it isn't installed. Also closes the latent gap where a GUI-launched codeg on
+/// it isn't installed. Also closes the latent gap where a GUI-launched MaxCode on
 /// Unix doesn't inherit `~/.local/bin` on `PATH`.
 pub(crate) fn officecli_agent_path_dir() -> Option<PathBuf> {
     if resolve_command_on_path("officecli").is_some() {
@@ -651,7 +651,7 @@ pub(crate) async fn officecli_install_core(
 
 // ─── Official installer (shell out, mirror-first) ──────────────────────
 //
-// codeg installs OfficeCLI by running the vendor's official installer script —
+// MaxCode installs OfficeCLI by running the vendor's official installer script —
 // `install.sh` on Unix, `install.ps1` on Windows — mirror-first (the
 // CN-reachable `d.officecli.ai`) with a GitHub-raw fallback. This mirrors how
 // iOfficeAI's own AionUi backend installs OfficeCLI, keeps both platforms
@@ -914,7 +914,7 @@ pub async fn officecli_uninstall() -> Result<OfficecliInfo, OfficeToolsError> {
                 }
                 let state = classify_link(&candidate, &central);
                 let should_remove = match state {
-                    ExpertLinkState::LinkedToCodeg => true,
+                    ExpertLinkState::LinkedToMaxcode => true,
                     ExpertLinkState::Broken => {
                         // Only remove broken links whose target was our
                         // central skill dir (not user-owned danglers).
@@ -1098,7 +1098,7 @@ fn link_one_locked(
         }
         Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
             match classify_link(&link_path, &central) {
-                ExpertLinkState::LinkedToCodeg => {}
+                ExpertLinkState::LinkedToMaxcode => {}
                 ExpertLinkState::BlockedByRealDirectory => {
                     return Err(OfficeToolsError::NameCollision {
                         path: link_path.to_string_lossy().to_string(),
@@ -1169,7 +1169,7 @@ fn unlink_one_locked(skill_id: &str, agent_type: AgentType) -> Result<(), Office
         }
         let state = classify_link(&candidate, &central);
         let should_remove = match state {
-            ExpertLinkState::LinkedToCodeg => true,
+            ExpertLinkState::LinkedToMaxcode => true,
             ExpertLinkState::Broken => read_link_target(&candidate)
                 .map(|t| t.starts_with(&central))
                 .unwrap_or(false),
@@ -1320,7 +1320,7 @@ pub(crate) fn is_office_path(path: &Path) -> bool {
 
 /// Render an office file (.docx/.xlsx/.pptx) to self-contained HTML via
 /// `officecli view <file> html`, for the in-app preview. Runs officecli in
-/// codeg's own process (not the agent's command sandbox), so it is unaffected
+/// MaxCode's own process (not the agent's command sandbox), so it is unaffected
 /// by the sandbox restrictions that can break officecli inside an agent turn.
 ///
 /// `path` is relative to `root_path`; the resolved target is canonicalized and

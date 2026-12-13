@@ -42,7 +42,7 @@ export async function verifyComposerSuggestion(page, evidenceDir) {
     await page.evaluate(() => {
       document
         .querySelector('button[aria-label="采纳建议"]')
-        .closest(".codeg-composer-chrome")
+        .closest(".maxcode-composer-chrome")
         .setAttribute("data-layout-e2e", "true")
     })
     await page.waitForSelector(`${root} ${offer}`, { state: "visible" })

@@ -5,9 +5,9 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use codeg_lib::app_state::AppState;
-use codeg_lib::web::event_bridge::{EventEmitter, WebEventBroadcaster};
-use codeg_lib::web::{
+use maxcode_lib::app_state::AppState;
+use maxcode_lib::web::event_bridge::{EventEmitter, WebEventBroadcaster};
+use maxcode_lib::web::{
     addresses_for_bind, advertise_host, find_static_dir_standalone, resolve_persisted_server_token,
     WebServerState,
 };
@@ -16,7 +16,7 @@ fn main() -> ExitCode {
     // Capture our own executable path before anything can rename it (an
     // in-place upgrade swaps the binary mid-run; `current_exe()` would then
     // resolve to a `" (deleted)"` path on Linux). Cheap, single-shot.
-    codeg_lib::update::runtime::prime_self_exe();
+    maxcode_lib::update::runtime::prime_self_exe();
 
     // Support --version flag
     let args: Vec<String> = std::env::args().collect();
@@ -25,11 +25,12 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let electron = if codeg_lib::update::runtime::is_electron() {
+    maxcode_lib::namespace::normalize_environment();
+    let electron = if maxcode_lib::update::runtime::is_electron() {
         match ElectronLaunch::validate(
-            std::env::var("CODEG_HOST").ok().as_deref(),
-            std::env::var("CODEG_TOKEN").ok().as_deref(),
-            std::env::var_os("CODEG_ELECTRON_READY_FILE").map(PathBuf::from),
+            std::env::var("MAXCODE_HOST").ok().as_deref(),
+            std::env::var("MAXCODE_TOKEN").ok().as_deref(),
+            std::env::var_os("MAXCODE_ELECTRON_READY_FILE").map(PathBuf::from),
         ) {
             Ok(launch) if !args.iter().any(|arg| arg == "--supervise") => Some(launch),
             Ok(_) => {
@@ -48,13 +49,13 @@ fn main() -> ExitCode {
     };
 
     // `--supervise`: run as the process supervisor that owns the worker's
-    // lifecycle (PID 1 in Docker). It spawns `codeg-server` without this
+    // lifecycle (PID 1 in Docker). It spawns `maxcode-server` without this
     // flag and relaunches it after an in-place upgrade. Never returns.
     if args.iter().any(|a| a == "--supervise") {
         // This mode never reaches init_server(); install a stderr-only
         // subscriber so the supervisor's diagnostics still reach Docker logs.
-        let _log_guard = codeg_lib::logging::init::init_stderr_only();
-        codeg_lib::supervise::run();
+        let _log_guard = maxcode_lib::logging::init::init_stderr_only();
+        maxcode_lib::supervise::run();
     }
 
     // When invoked as a git credential helper (by the script written via
@@ -66,68 +67,50 @@ fn main() -> ExitCode {
         // Subprocess mode, before init_server(): stderr-only subscriber so
         // helper diagnostics aren't dropped, while stdout stays the git
         // credential protocol channel.
-        let _log_guard = codeg_lib::logging::init::init_stderr_only();
-        codeg_lib::git_credential::run_credential_helper();
+        let _log_guard = maxcode_lib::logging::init::init_stderr_only();
+        maxcode_lib::git_credential::run_credential_helper();
         return ExitCode::SUCCESS;
     }
 
     // PATH initialisation MUST happen before the tokio runtime is created.
     // std::env::set_var is not thread-safe (unsafe in Rust edition 2024);
     // #[tokio::main] would spawn worker threads before we reach this point.
-    codeg_lib::process::ensure_node_in_path();
-    codeg_lib::process::ensure_user_npm_prefix_in_path();
+    maxcode_lib::process::ensure_node_in_path();
+    maxcode_lib::process::ensure_user_npm_prefix_in_path();
 
-    // Resolve and pin `CODEG_DATA_DIR` before any threads exist.
-    //
-    // Two things matter here, both single-shot:
-    //
-    // 1. Absolutize: child processes (notably the credential helper
-    //    subprocess invoked by git from inside the user's repo) inherit
-    //    the env var and use it via `keyring_store::tokens_file_path` to
-    //    find `tokens.json`. A relative `CODEG_DATA_DIR=data` would
-    //    otherwise resolve against git's CWD, not the server's startup
-    //    CWD, and the helper would silently miss the token file even
-    //    though we found the database.
-    //
-    // 2. Fill in the default if unset, so every downstream resolver —
-    //    `paths::codeg_uploads_root`, `paths::codeg_pets_root`,
-    //    the credential subprocess — converges on the same root the
-    //    server itself chose for the database. Without this, a default
-    //    deployment (env var unset) puts the DB under
-    //    `dirs::data_dir()/codeg` but uploads under `~/.codeg/uploads`,
-    //    splitting the persistent surface across two filesystem roots
-    //    and silently breaking single-volume backups, container mounts,
-    //    and any `file://` URI in session history that points at an
-    //    upload.
-    //
-    // `std::env::set_var` is not thread-safe (unsafe in Rust edition
-    // 2024); doing this before the tokio runtime is built guarantees we
-    // are still single-threaded.
-    let resolved_data_dir = std::env::var("CODEG_DATA_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| default_data_dir());
-    let resolved_data_dir = codeg_lib::git_credential::absolutize(&resolved_data_dir);
-    std::env::set_var("CODEG_DATA_DIR", &resolved_data_dir);
+    // Resolve before installing logging or starting any threads. Keep HOME
+    // unset by default: uploads, ACP transcripts and logs follow DATA_DIR.
+    let layout = maxcode_lib::namespace::Layout::resolve(electron.is_some());
+    let resolved_data_dir = layout.data.clone();
+    std::env::set_var("MAXCODE_DATA_DIR", &resolved_data_dir);
+    std::env::remove_var("MAXCODE_LEGACY_DATA_DIR");
+    if let Err(error) = layout.prepare_root() {
+        eprintln!(
+            "MaxCode cannot access the data directory {}. {error}",
+            resolved_data_dir.display()
+        );
+        return ExitCode::FAILURE;
+    }
 
-    // Install the logging subscriber now that CODEG_DATA_DIR is pinned (the logs
+    // Install the logging subscriber now that MAXCODE_DATA_DIR is pinned (the logs
     // dir resolves from it). Doing it here — before the first server diagnostic
-    // below — captures even the CODEG_HOME warning and the FATAL upload-quota
+    // below — captures even the MAXCODE_HOME warning and the FATAL upload-quota
     // abort. Hold the guard for the whole process so buffered file lines flush
     // on a graceful exit.
-    let _log_guard = codeg_lib::logging::init::init_server();
+    let _log_guard = maxcode_lib::logging::init::init_server();
 
-    // `CODEG_HOME` overrides `CODEG_DATA_DIR` for uploads/pets inside
-    // `paths::codeg_*_root` (legacy `~/.codeg/` layout). If both are set
+    // `MAXCODE_HOME` overrides `MAXCODE_DATA_DIR` for uploads/pets inside
+    // `paths::maxcode_*_root` (custom home override). If both are set
     // and resolve to different roots, the database and uploads land on
     // different filesystems — a silent split. Warn loudly so the
     // operator notices before relying on a backup or volume mount that
     // only covers one of them.
-    if let Some(home) = std::env::var_os("CODEG_HOME").filter(|s| !s.is_empty()) {
-        let home_path = codeg_lib::git_credential::absolutize(std::path::Path::new(&home));
+    if let Some(home) = std::env::var_os("MAXCODE_HOME").filter(|s| !s.is_empty()) {
+        let home_path = maxcode_lib::git_credential::absolutize(std::path::Path::new(&home));
         if home_path != resolved_data_dir {
             tracing::warn!(
-                "[paths][WARN] CODEG_HOME ({}) and CODEG_DATA_DIR ({}) point at different roots. \
-                 Uploads/pets follow CODEG_HOME; the database follows CODEG_DATA_DIR. \
+                "[paths][WARN] MAXCODE_HOME ({}) and MAXCODE_DATA_DIR ({}) point at different roots. \
+                 Uploads and pets follow MAXCODE_HOME. The database follows MAXCODE_DATA_DIR. \
                  Unset one or align them to avoid split state.",
                 home_path.display(),
                 resolved_data_dir.display()
@@ -139,8 +122,8 @@ fn main() -> ExitCode {
     // here means a misconfigured strict deployment never reaches the
     // tokio runtime, never binds a port, and never persists config —
     // the operator sees the FATAL line and a clean exit code 2.
-    codeg_lib::web::handlers::files::log_upload_quota_config_at_startup();
-    if let Err(err) = codeg_lib::web::handlers::files::validate_upload_quota_config() {
+    maxcode_lib::web::handlers::files::log_upload_quota_config_at_startup();
+    if let Err(err) = maxcode_lib::web::handlers::files::validate_upload_quota_config() {
         tracing::error!("[uploads][FATAL] {err}; aborting startup.");
         // Return (don't process::exit) so `_log_guard` drops on the way out and
         // flushes the non-blocking file appender before the process ends.
@@ -153,10 +136,13 @@ fn main() -> ExitCode {
         .enable_all()
         .build()
         .expect("Failed to build tokio runtime")
-        .block_on(async_main(electron))
+        .block_on(async_main(electron, layout))
 }
 
-async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
+async fn async_main(
+    electron: Option<ElectronLaunch>,
+    layout: maxcode_lib::namespace::Layout,
+) -> ExitCode {
     // Register shutdown handling during startup, before channels or ACP
     // sessions can launch children. A signal received while initializing is
     // retained until the main loop can clean up the shared managers.
@@ -167,32 +153,17 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
             _ = wait_for_electron_parent(electron_owned) => {}
         }
     });
-    // Sweep stale ACP binary cache trash (rename-aside fallback artifacts).
-    // Detached OS thread: cannot block startup, panics are caught and dropped,
-    // errors are silenced, no subprocesses spawned.
-    std::thread::spawn(|| {
-        let _ = std::panic::catch_unwind(|| {
-            codeg_lib::acp::binary_cache::migrate_legacy_root();
-            codeg_lib::sweep_acp_binary_trash();
-            codeg_lib::sweep_acp_scratch_dirs();
-        });
-    });
-
-    let port: u16 = std::env::var("CODEG_PORT")
+    let port: u16 = std::env::var("MAXCODE_PORT")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(3080);
     let host = if electron.is_some() {
         "127.0.0.1".to_string()
     } else {
-        std::env::var("CODEG_HOST").unwrap_or_else(|_| "0.0.0.0".to_string())
+        std::env::var("MAXCODE_HOST").unwrap_or_else(|_| "0.0.0.0".to_string())
     };
-    // CODEG_DATA_DIR was already resolved and absolutized in `main()` so
-    // all path resolvers across the process see the same root. Read it
-    // back rather than re-deriving the default.
-    let data_dir =
-        PathBuf::from(std::env::var("CODEG_DATA_DIR").expect("CODEG_DATA_DIR set by main()"));
-    let static_dir_env = std::env::var("CODEG_STATIC_DIR").ok();
+    let data_dir = layout.data.clone();
+    let static_dir_env = std::env::var("MAXCODE_STATIC_DIR").ok();
 
     let static_dir = find_static_dir_standalone(static_dir_env.as_deref());
     let app_version = env!("CARGO_PKG_VERSION");
@@ -205,7 +176,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     if electron.is_some() {
         // The shell owns the bundle: never inspect or clear server upgrade
         // markers next to the packaged backend executable.
-    } else if codeg_lib::update::runtime::is_supervised() {
+    } else if maxcode_lib::update::runtime::is_supervised() {
         // Supervised trial: if this launch is the trial of a freshly-swapped
         // version (marker present), keep the marker until we have stayed up
         // past the trial window — at which point the upgrade is proven and the
@@ -213,11 +184,11 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
         // only peeks at the marker to set probation; clearing is the worker's
         // job. If this version can't survive the window the supervisor rolls it
         // back first (which clears the marker), so this task never fires.
-        if codeg_lib::update::install::upgrade_staged() {
-            let trial = codeg_lib::update::runtime::upgrade_trial_secs();
+        if maxcode_lib::update::install::upgrade_staged() {
+            let trial = maxcode_lib::update::runtime::upgrade_trial_secs();
             tokio::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_secs(trial)).await;
-                let _ = codeg_lib::update::install::take_upgrade_staged();
+                let _ = maxcode_lib::update::install::take_upgrade_staged();
             });
         }
     } else {
@@ -225,26 +196,44 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
         // with no supervisor and thus no trial/rollback. Clear the marker on
         // startup so a re-exec'd upgrade doesn't leave it behind and block every
         // future update with "already staged".
-        let _ = codeg_lib::update::install::take_upgrade_staged();
+        let _ = maxcode_lib::update::install::take_upgrade_staged();
     }
 
-    tracing::info!("[SERVER] codeg-server v{}", app_version);
+    tracing::info!("[SERVER] maxcode-server v{}", app_version);
     tracing::info!("[SERVER] Data directory: {}", data_dir.display());
     tracing::info!("[SERVER] Static directory: {}", static_dir.display());
 
-    // Initialize database
-    let db = codeg_lib::db::init_database(&data_dir, app_version)
-        .await
-        .expect("Failed to initialize database");
+    // No sweeps, agents or background writers until the upgrade commits.
+    let db = match maxcode_lib::db::init_with_layout(&layout, app_version).await {
+        Ok(db) => db,
+        Err(error) => {
+            eprintln!(
+                "MaxCode could not open {}. Startup stopped to protect your data. {error}",
+                data_dir.display()
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+
+    // Sweep stale ACP binary cache trash (rename-aside fallback artifacts).
+    // Detached OS thread: cannot block startup, panics are caught and dropped,
+    // errors are silenced, no subprocesses spawned.
+    std::thread::spawn(|| {
+        let _ = std::panic::catch_unwind(|| {
+            maxcode_lib::acp::binary_cache::migrate_legacy_root();
+            maxcode_lib::sweep_acp_binary_trash();
+            maxcode_lib::sweep_acp_scratch_dirs();
+        });
+    });
 
     // Logging phase 2: override the default level from the persisted
     // `logging.level` now that the DB is open. Phase 3 (wiring the emitter)
     // happens once AppState exists, below.
-    codeg_lib::logging::init::apply_persisted_level(&db.conn).await;
+    maxcode_lib::logging::init::apply_persisted_level(&db.conn).await;
 
     // Resolve the access token *after* the DB is up so a generated token can be
     // persisted and reused across restarts (a self-update restart must not
-    // rotate it). An empty/whitespace CODEG_TOKEN is treated as unset.
+    // rotate it). An empty/whitespace MAXCODE_TOKEN is treated as unset.
     let mut token_generated = false;
     let token = if let Some(launch) = &electron {
         // The shell supplies an ephemeral launch secret. Do not persist it in
@@ -253,7 +242,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     } else {
         resolve_persisted_server_token(
             &db.conn,
-            std::env::var("CODEG_TOKEN").ok(),
+            std::env::var("MAXCODE_TOKEN").ok(),
             &mut token_generated,
         )
         .await
@@ -263,14 +252,14 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
         // bearer credential and must never enter the durable log files or the
         // in-app log viewer. `eprintln!` bypasses the tracing sinks (file +
         // ring buffer); only the local terminal / Docker stderr sees it.
-        eprintln!("[SERVER] No CODEG_TOKEN set; generated an access token (persisted): {token}");
-        eprintln!("[SERVER] Pin your own by setting the CODEG_TOKEN environment variable.");
+        eprintln!("[SERVER] No MAXCODE_TOKEN set. Generated a persistent access token: {token}");
+        eprintln!("[SERVER] Set MAXCODE_TOKEN to use your own access token.");
     }
 
     // Restore and apply saved system proxy settings before any network operation.
     // reqwest clients (including the LazyLock in check_app_update) cache the proxy
     // config at build time, so this must run before the first one is constructed.
-    codeg_lib::init_proxy_from_db(&db.conn).await;
+    maxcode_lib::init_proxy_from_db(&db.conn).await;
 
     // Reclaim orphaned chat scratch dirs (pre-send drafts that never bound to a
     // conversation, plus dirs left behind by deleted chat conversations).
@@ -279,7 +268,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
         let gc_conn = db.conn.clone();
         let gc_data_dir = data_dir.clone();
         tokio::spawn(async move {
-            match codeg_lib::commands::conversations::gc_orphan_chat_dirs_core(
+            match maxcode_lib::commands::conversations::gc_orphan_chat_dirs_core(
                 &gc_conn,
                 &gc_data_dir,
             )
@@ -296,15 +285,15 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
 
     // Create shared broadcaster + internal ACP event bus.
     let broadcaster = Arc::new(WebEventBroadcaster::new());
-    let event_bus_metrics = Arc::new(codeg_lib::acp::EventBusMetrics::default());
-    let acp_event_bus = Arc::new(codeg_lib::acp::InternalEventBus::new(
+    let event_bus_metrics = Arc::new(maxcode_lib::acp::EventBusMetrics::default());
+    let acp_event_bus = Arc::new(maxcode_lib::acp::InternalEventBus::new(
         event_bus_metrics.clone(),
     ));
     let emitter = EventEmitter::web_only(broadcaster.clone(), acp_event_bus.clone());
 
     // Build AppState
-    let pet_state_handle = codeg_lib::pet_state_mapper::new_pet_state_handle();
-    let connection_manager = codeg_lib::app_state::default_connection_manager();
+    let pet_state_handle = maxcode_lib::pet_state_mapper::new_pet_state_handle();
+    let connection_manager = maxcode_lib::app_state::default_connection_manager();
     let (
         delegation_broker,
         delegation_tokens,
@@ -313,7 +302,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
         question_config,
         session_info_config,
         chat_authoring_config,
-    ) = codeg_lib::app_state::build_delegation_stack(
+    ) = maxcode_lib::app_state::build_delegation_stack(
         &connection_manager,
         db.conn.clone(),
         data_dir.clone(),
@@ -321,15 +310,15 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     let state = Arc::new(AppState {
         db,
         connection_manager,
-        terminal_manager: codeg_lib::app_state::default_terminal_manager(),
+        terminal_manager: maxcode_lib::app_state::default_terminal_manager(),
         event_broadcaster: broadcaster,
         acp_event_bus: acp_event_bus.clone(),
         emitter,
         data_dir,
         web_server_state: WebServerState::new(),
-        chat_channel_manager: codeg_lib::app_state::default_chat_channel_manager(),
+        chat_channel_manager: maxcode_lib::app_state::default_chat_channel_manager(),
         workspace_transfer: Arc::new(
-            codeg_lib::workspace_transfer::WorkspaceTransferManager::new_from_env(),
+            maxcode_lib::workspace_transfer::WorkspaceTransferManager::new_from_env(),
         ),
         pet_state: pet_state_handle.clone(),
         delegation_broker: delegation_broker.clone(),
@@ -339,8 +328,8 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
         question_config: question_config.clone(),
         session_info_config: session_info_config.clone(),
         chat_authoring_config: chat_authoring_config.clone(),
-        system_op_lock: codeg_lib::app_state::default_system_op_lock(),
-        update_state: codeg_lib::app_state::default_update_state(),
+        system_op_lock: maxcode_lib::app_state::default_system_op_lock(),
+        update_state: maxcode_lib::app_state::default_update_state(),
     });
     state
         .connection_manager
@@ -348,7 +337,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
 
     // Logging phase 3: wire the emitter so the Logs viewer's live tail
     // (`logs://appended`) reaches WS clients.
-    if let Some(hub) = codeg_lib::logging::hub::log_hub() {
+    if let Some(hub) = maxcode_lib::logging::hub::log_hub() {
         hub.set_emitter(state.emitter.clone());
     }
 
@@ -357,30 +346,30 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     // sees the operator's configured behavior. Cancellation is handled
     // out-of-band via MCP `notifications/cancelled` — no broker-side
     // timeout to apply here.
-    codeg_lib::commands::delegation::apply_persisted_config(&state.db.conn, &delegation_broker)
+    maxcode_lib::commands::delegation::apply_persisted_config(&state.db.conn, &delegation_broker)
         .await;
     // Same for the live-feedback enable flag, so the first companion launch
     // sees the operator's configured behavior.
-    codeg_lib::commands::feedback::apply_persisted_feedback_config(
+    maxcode_lib::commands::feedback::apply_persisted_feedback_config(
         &state.db.conn,
         &feedback_config,
     )
     .await;
     // Same for the ask-user-question enable flag.
-    codeg_lib::commands::question::apply_persisted_question_config(
+    maxcode_lib::commands::question::apply_persisted_question_config(
         &state.db.conn,
         &question_config,
     )
     .await;
     // Same for the get-session-info enable flag.
-    codeg_lib::commands::session_info::apply_persisted_session_info_config(
+    maxcode_lib::commands::session_info::apply_persisted_session_info_config(
         &state.db.conn,
         &session_info_config,
     )
     .await;
     // Same for the chat-authoring flags, so the first companion launch knows
     // whether to advertise `create_automation` / `create_work_task`.
-    codeg_lib::commands::chat_authoring::apply_persisted_chat_authoring_config(
+    maxcode_lib::commands::chat_authoring::apply_persisted_chat_authoring_config(
         &state.db.conn,
         &chat_authoring_config,
     )
@@ -389,7 +378,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     // with the same default-shell preference the built-in terminal uses, and
     // seed the command-color opt-in that every launch env is built from.
     let terminal_shell_config = state.connection_manager.terminal_shell_config();
-    codeg_lib::commands::system_settings::apply_persisted_terminal_settings(
+    maxcode_lib::commands::system_settings::apply_persisted_terminal_settings(
         &state.db.conn,
         &terminal_shell_config,
     )
@@ -399,26 +388,28 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     // through the broker. Path is PID-scoped, so the listener owns it for
     // the lifetime of the process.
     {
-        let listener = codeg_lib::acp::delegation::listener::DelegationListener::new(
+        let listener = maxcode_lib::acp::delegation::listener::DelegationListener::new(
             delegation_broker,
             delegation_tokens,
-            Arc::new(codeg_lib::acp::manager::ConnectionManagerParentLookup {
+            Arc::new(maxcode_lib::acp::manager::ConnectionManagerParentLookup {
                 manager: Arc::new(state.connection_manager.clone_ref()),
             }),
-            Arc::new(codeg_lib::acp::manager::ConnectionManagerFeedbackLookup {
+            Arc::new(maxcode_lib::acp::manager::ConnectionManagerFeedbackLookup {
                 manager: Arc::new(state.connection_manager.clone_ref()),
             }),
-            Arc::new(codeg_lib::acp::manager::ConnectionManagerQuestionLookup {
+            Arc::new(maxcode_lib::acp::manager::ConnectionManagerQuestionLookup {
                 manager: Arc::new(state.connection_manager.clone_ref()),
             }),
-            Arc::new(codeg_lib::commands::session_info::DbSessionInfoLookup::new(
-                Arc::new(codeg_lib::db::AppDatabase {
-                    conn: state.db.conn.clone(),
-                }),
-            )),
-            Arc::new(codeg_lib::work_task::EngineWorkTaskTools),
-            Arc::new(codeg_lib::commands::chat_authoring::DbChatAuthoring::new(
-                Arc::new(codeg_lib::db::AppDatabase {
+            Arc::new(
+                maxcode_lib::commands::session_info::DbSessionInfoLookup::new(Arc::new(
+                    maxcode_lib::db::AppDatabase {
+                        conn: state.db.conn.clone(),
+                    },
+                )),
+            ),
+            Arc::new(maxcode_lib::work_task::EngineWorkTaskTools),
+            Arc::new(maxcode_lib::commands::chat_authoring::DbChatAuthoring::new(
+                Arc::new(maxcode_lib::db::AppDatabase {
                     conn: state.db.conn.clone(),
                 }),
                 state.emitter.clone(),
@@ -434,10 +425,10 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     }
 
     // Install bundled expert skills into the central store
-    // (`~/.codeg/skills/`). Runs in the background; failures are logged
+    // (`~/.maxcode/skills/`). Runs in the background; failures are logged
     // but non-fatal.
     tokio::spawn(async move {
-        let report = codeg_lib::commands::experts::ensure_central_experts_installed().await;
+        let report = maxcode_lib::commands::experts::ensure_central_experts_installed().await;
         if !report.errors.is_empty() {
             tracing::error!(
                 "[Experts] install finished with {} error(s): {:?}",
@@ -457,7 +448,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     // Install bundled scientific-research skills into the same central store.
     // Runs in the background; failures are logged but non-fatal.
     tokio::spawn(async move {
-        let report = codeg_lib::commands::science::ensure_central_science_installed().await;
+        let report = maxcode_lib::commands::science::ensure_central_science_installed().await;
         if !report.errors.is_empty() {
             tracing::error!(
                 "[Science] install finished with {} error(s): {:?}",
@@ -491,7 +482,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     // broker is supplied so TurnComplete on a delegation child resolves the
     // parent's pending `delegate_to_agent` tool_use_id and emits
     // `DelegationCompleted`.
-    tokio::spawn(codeg_lib::lifecycle_subscriber_task(
+    tokio::spawn(maxcode_lib::lifecycle_subscriber_task(
         state.db.conn.clone(),
         state.connection_manager.clone_ref(),
         state.acp_event_bus.clone(),
@@ -503,15 +494,15 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     // bridge, shared by Electron and browser clients. ACP events
     // come through the typed bus; folder/app side-channels stay on the
     // JSON broadcaster.
-    tokio::spawn(codeg_lib::pet_state_mapper::pet_state_subscriber_task(
+    tokio::spawn(maxcode_lib::pet_state_mapper::pet_state_subscriber_task(
         state.acp_event_bus.clone(),
         state.event_broadcaster.clone(),
         state.emitter.clone(),
         pet_state_handle,
     ));
 
-    tokio::spawn(codeg_lib::commands::agent_auto_updates::run(
-        codeg_lib::db::AppDatabase {
+    tokio::spawn(maxcode_lib::commands::agent_auto_updates::run(
+        maxcode_lib::db::AppDatabase {
             conn: state.db.conn.clone(),
         },
         state.connection_manager.clone_ref(),
@@ -520,35 +511,35 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
 
     // Spawn the idle sweep so connections abandoned without an explicit
     // disconnect (e.g. browser tab closed, panic survivors) are reaped.
-    // Override the 60-second default via `CODEG_ACP_IDLE_TIMEOUT_SECS`
+    // Override the 60-second default via `MAXCODE_ACP_IDLE_TIMEOUT_SECS`
     // (set to `0` to disable).
-    if let Some(idle_timeout) = codeg_lib::idle_timeout_from_env() {
-        tokio::spawn(codeg_lib::idle_sweep_task(
+    if let Some(idle_timeout) = maxcode_lib::idle_timeout_from_env() {
+        tokio::spawn(maxcode_lib::idle_sweep_task(
             state.connection_manager.clone_ref(),
             state.db.conn.clone(),
             idle_timeout,
-            std::time::Duration::from_secs(codeg_lib::SWEEP_INTERVAL_SECS),
+            std::time::Duration::from_secs(maxcode_lib::SWEEP_INTERVAL_SECS),
         ));
     }
 
     // Reclaim scratch directories lost track of mid-session. Deliberately NOT
     // gated on `idle_timeout_from_env` like the sweep above: setting
-    // `CODEG_ACP_IDLE_TIMEOUT_SECS=0` disables idle disconnects, not disk
+    // `MAXCODE_ACP_IDLE_TIMEOUT_SECS=0` disables idle disconnects, not disk
     // reclamation.
-    tokio::spawn(codeg_lib::scratch_sweep_task());
+    tokio::spawn(maxcode_lib::scratch_sweep_task());
 
     // Office watch preview servers: reap dead children + ref0 stragglers.
-    if let Some(idle_timeout) = codeg_lib::office_watch::idle_timeout_from_env() {
-        tokio::spawn(codeg_lib::office_watch::office_watch_idle_sweep_task(
+    if let Some(idle_timeout) = maxcode_lib::office_watch::idle_timeout_from_env() {
+        tokio::spawn(maxcode_lib::office_watch::office_watch_idle_sweep_task(
             idle_timeout,
-            std::time::Duration::from_secs(codeg_lib::office_watch::SWEEP_INTERVAL_SECS),
+            std::time::Duration::from_secs(maxcode_lib::office_watch::SWEEP_INTERVAL_SECS),
         ));
     }
 
     // Automation engine (mirrors lib.rs setup): manual + scheduled fires,
     // event-bus completion, reconcile, boot recovery. One per process.
-    if let Some(engine) = codeg_lib::automation::build_engine(
-        codeg_lib::db::AppDatabase {
+    if let Some(engine) = maxcode_lib::automation::build_engine(
+        maxcode_lib::db::AppDatabase {
             conn: state.db.conn.clone(),
         },
         state.connection_manager.clone_ref(),
@@ -556,13 +547,13 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
         state.acp_event_bus.clone(),
         state.data_dir.clone(),
     ) {
-        tokio::spawn(codeg_lib::automation::run_automation_engine(engine));
+        tokio::spawn(maxcode_lib::automation::run_automation_engine(engine));
     }
 
     // Work-task engine (mirrors lib.rs setup): manual pipeline, event-bus
     // settlement, merging git-truth recovery. One per process.
-    if let Some(engine) = codeg_lib::work_task::build_task_engine(
-        codeg_lib::db::AppDatabase {
+    if let Some(engine) = maxcode_lib::work_task::build_task_engine(
+        maxcode_lib::db::AppDatabase {
             conn: state.db.conn.clone(),
         },
         state.connection_manager.clone_ref(),
@@ -570,7 +561,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
         state.acp_event_bus.clone(),
         state.data_dir.clone(),
     ) {
-        tokio::spawn(codeg_lib::work_task::run_task_engine(engine));
+        tokio::spawn(maxcode_lib::work_task::run_task_engine(engine));
     }
 
     // Label worktree folders registered before aliases were seeded at creation
@@ -578,13 +569,13 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     // changed folders are broadcast, so a browser that already fetched its
     // folder list still picks them up.
     {
-        let db = codeg_lib::db::AppDatabase {
+        let db = maxcode_lib::db::AppDatabase {
             conn: state.db.conn.clone(),
         };
         let emitter = state.emitter.clone();
         tokio::spawn(async move {
-            let n =
-                codeg_lib::commands::folders::backfill_worktree_folder_aliases(&emitter, &db).await;
+            let n = maxcode_lib::commands::folders::backfill_worktree_folder_aliases(&emitter, &db)
+                .await;
             if n > 0 {
                 tracing::info!("[folders] labeled {n} worktree folder(s) by branch");
             }
@@ -595,16 +586,16 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
     // serving the first request. The quota log/validate ran earlier in
     // `main` so strict-mode misconfigurations abort before we touch
     // disk; no second log line here.
-    codeg_lib::web::handlers::files::purge_upload_staging().await;
+    maxcode_lib::web::handlers::files::purge_upload_staging().await;
 
     // Build router
     // Electron's private transport must survive stopping the public listener.
     let shutdown_signal = if electron.is_some() {
-        Arc::new(codeg_lib::web::shutdown::ShutdownSignal::new())
+        Arc::new(maxcode_lib::web::shutdown::ShutdownSignal::new())
     } else {
         state.web_server_state.shutdown_signal()
     };
-    let router = codeg_lib::web::router::build_router(
+    let router = maxcode_lib::web::router::build_router(
         state.clone(),
         token.clone(),
         static_dir.clone(),
@@ -622,7 +613,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
         }
     };
 
-    if let Err(e) = codeg_lib::web::socket_inherit::mark_listener_non_inheritable(&listener) {
+    if let Err(e) = maxcode_lib::web::socket_inherit::mark_listener_non_inheritable(&listener) {
         tracing::warn!(
             "[SERVER][WARN] failed to mark listener non-inheritable: {}",
             e
@@ -631,7 +622,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
 
     let local_addr = listener.local_addr().ok();
     let actual_port = local_addr.map(|a| a.port()).unwrap_or(port);
-    // `CODEG_HOST` may be `localhost` or a bracketed IPv6 (`[::1]`); advertise
+    // `MAXCODE_HOST` may be `localhost` or a bracketed IPv6 (`[::1]`); advertise
     // the concrete IP the socket bound to, not the raw config string.
     let advertised_host = advertise_host(local_addr, &host);
 
@@ -645,9 +636,9 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
             token.clone(),
         );
     } else {
-        match codeg_lib::web::load_web_service_config(&state.db.conn).await {
+        match maxcode_lib::web::load_web_service_config(&state.db.conn).await {
             Ok(config) => {
-                let hosted_team = match codeg_lib::todo::hosted_team_service_required(
+                let hosted_team = match maxcode_lib::todo::hosted_team_service_required(
                     &state.db.conn,
                     config.public_share_url.as_deref(),
                 )
@@ -660,7 +651,7 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
                     }
                 };
                 if config.auto_start || hosted_team {
-                    if let Err(error) = codeg_lib::web::do_start_web_server_with_state(
+                    if let Err(error) = maxcode_lib::web::do_start_web_server_with_state(
                         state.clone(),
                         static_dir,
                         None,
@@ -704,9 +695,11 @@ async fn async_main(electron: Option<ElectronLaunch>) -> ExitCode {
         None
     };
 
-    let mut assistant_schedules = tokio::spawn(
-        codeg_lib::personal_assistant_schedule::runner::run(state.clone(), shutdown_signal.clone()),
-    );
+    let mut assistant_schedules =
+        tokio::spawn(maxcode_lib::personal_assistant_schedule::runner::run(
+            state.clone(),
+            shutdown_signal.clone(),
+        ));
     let graceful_signal = shutdown_signal.clone();
     let mut server = Box::pin(
         axum::serve(listener, router)
@@ -755,15 +748,15 @@ impl ElectronLaunch {
         ready_file: Option<PathBuf>,
     ) -> Result<Self, &'static str> {
         if host.is_some_and(|host| host != "127.0.0.1") {
-            return Err("CODEG_HOST must be 127.0.0.1");
+            return Err("MAXCODE_HOST must be 127.0.0.1");
         }
         let token = token
             .map(str::trim)
             .filter(|token| !token.is_empty())
-            .ok_or("CODEG_TOKEN must be explicitly set and nonempty")?;
+            .ok_or("MAXCODE_TOKEN must be explicitly set and nonempty")?;
         let ready_file = ready_file
             .filter(|path| path.is_absolute() && path.file_name().is_some())
-            .ok_or("CODEG_ELECTRON_READY_FILE must be an absolute file path")?;
+            .ok_or("MAXCODE_ELECTRON_READY_FILE must be an absolute file path")?;
         Ok(Self {
             ready_file,
             token: token.to_string(),
@@ -837,8 +830,8 @@ async fn wait_for_electron_parent(electron_owned: bool) {
 }
 
 async fn cleanup_children(state: &AppState) {
-    if codeg_lib::update::runtime::is_electron() {
-        codeg_lib::web::do_stop_web_server(&state.web_server_state).await;
+    if maxcode_lib::update::runtime::is_electron() {
+        maxcode_lib::web::do_stop_web_server(&state.web_server_state).await;
     } else {
         state.web_server_state.shutdown_signal().trigger();
     }
@@ -847,11 +840,11 @@ async fn cleanup_children(state: &AppState) {
         state.chat_channel_manager.stop_all(),
     )
     .await;
-    if let Some(engine) = codeg_lib::automation::engine() {
+    if let Some(engine) = maxcode_lib::automation::engine() {
         engine.listeners.stop_all().await;
     }
     state.terminal_manager.kill_all();
-    codeg_lib::office_watch::stop_all_office_watches();
+    maxcode_lib::office_watch::stop_all_office_watches();
     // A connection being established holds a read lock while waiting for its
     // handshake. Disconnect it while requesting the write lock; waiting for
     // that lock first could stall quit until a hung agent's handshake expires.
@@ -864,12 +857,6 @@ async fn cleanup_children(state: &AppState) {
     );
     // Cover a spawn that finished registering while the lock was acquired.
     state.connection_manager.disconnect_all().await;
-}
-
-fn default_data_dir() -> PathBuf {
-    dirs::data_dir()
-        .map(|d| d.join("codeg"))
-        .unwrap_or_else(|| PathBuf::from(".codeg-data"))
 }
 
 #[cfg(test)]

@@ -63,9 +63,9 @@ describe("desktop and touch composer suggestion adoption", () => {
 
     const preview = await screen.findByText(suggestion)
     expect(preview).toHaveClass("truncate")
-    expect(container.querySelector(".codeg-composer-scroll")).toContainElement(
-      preview
-    )
+    expect(
+      container.querySelector(".maxcode-composer-scroll")
+    ).toContainElement(preview)
     expect(screen.getByRole("textbox", { name: "消息" })).toHaveTextContent("")
     expect(editorRef.current?.getText()).toBe("")
 

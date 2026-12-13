@@ -573,7 +573,7 @@ export function BackupSettings() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".codegbak,.zip,application/zip"
+                accept=".maxcodebak,.codegbak,.zip,application/zip"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0]

@@ -456,7 +456,7 @@ export function AutomationEditor({
           // prompt, the config-bar gaps) focuses the editor at the click point —
           // same affordance as the chat composer. Interactive controls, badges and
           // the editor surface exclude themselves via NON_CHROME_SELECTOR;
-          // `codeg-composer-chrome` paints the text I-beam over the dead space.
+          // `maxcode-composer-chrome` paints the text I-beam over the dead space.
           {...chromeFocus}
           className={cn(
             COMPOSER_CHROME_BOX_CLASS,

@@ -439,7 +439,7 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
           },
         },
         attributes: {
-          class: "codeg-composer-content",
+          class: "maxcode-composer-content",
           role: "textbox",
           "aria-multiline": "true",
           ...(ariaLabel ? { "aria-label": ariaLabel } : {}),
@@ -777,13 +777,13 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
     return (
       <div
         ref={rootRef}
-        className={cn("codeg-composer flex min-h-0 flex-col", className)}
+        className={cn("maxcode-composer flex min-h-0 flex-col", className)}
         style={style}
         data-disabled={disabled || undefined}
         data-all-selected={editorState?.allSelected || undefined}
       >
         <ScrollArea
-          className="codeg-composer-scroll min-h-0 flex-1"
+          className="maxcode-composer-scroll min-h-0 flex-1"
           autoHide="never"
         >
           <div data-composer-scroll-content="">
@@ -801,7 +801,7 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
                 data-composer-suggestion={suggestionPreview ? "" : undefined}
               >
                 {suggestionPreview && (
-                  <div className="codeg-composer-suggestion-preview">
+                  <div className="maxcode-composer-suggestion-preview">
                     <span className="truncate">{suggestionPreview}</span>
                     {suggestionAction}
                   </div>

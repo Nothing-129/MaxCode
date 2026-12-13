@@ -7,9 +7,9 @@ import type {
   Transport,
   UnsubscribeFn,
 } from "./types"
-import { buildCodegWebSocketProtocols } from "./ws-auth"
+import { buildMaxCodeWebSocketProtocols } from "./ws-auth"
 import { parseJsonOrThrow } from "../json-parse-error"
-import { getCodegToken } from "./web-auth"
+import { getMaxCodeToken } from "./web-auth"
 
 // 60s covers the worst-case ACP probe path: some agents (Gemini in
 // particular) burn 8–10s on the Initialize handshake before session/new
@@ -75,7 +75,7 @@ interface WebEvent {
   payload: unknown
 }
 
-const getToken = getCodegToken
+const getToken = getMaxCodeToken
 
 export class WebTransport implements Transport {
   private ws: WebSocket | null = null
@@ -403,7 +403,7 @@ export class WebTransport implements Transport {
     )
 
     const wsUrl = this.baseUrl.replace(/^http/, "ws") + "/ws/events"
-    const ws = new WebSocket(wsUrl, buildCodegWebSocketProtocols(token))
+    const ws = new WebSocket(wsUrl, buildMaxCodeWebSocketProtocols(token))
     this.ws = ws
     this.wsConnectDeadlineAt = Date.now() + WS_CONNECT_TIMEOUT_MS
     this.wsConnectTimer = setTimeout(() => {

@@ -896,7 +896,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .expect("system time ok")
             .as_nanos();
-        let base: PathBuf = env::temp_dir().join(format!("codeg-gemini-test-{nanos}"));
+        let base: PathBuf = env::temp_dir().join(format!("maxcode-gemini-test-{nanos}"));
         let chats_dir = base.join("tmp").join("codeg").join("chats");
         fs::create_dir_all(&chats_dir).expect("create chat dir");
         fs::write(
@@ -973,7 +973,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .expect("system time ok")
             .as_nanos();
-        let base: PathBuf = env::temp_dir().join(format!("codeg-gemini-topic-{nanos}"));
+        let base: PathBuf = env::temp_dir().join(format!("maxcode-gemini-topic-{nanos}"));
         let chats_dir = base.join("tmp").join("codeg").join("chats");
         fs::create_dir_all(&chats_dir).expect("create chat dir");
         fs::write(
@@ -1015,7 +1015,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .expect("system time ok")
             .as_nanos();
-        let base: PathBuf = env::temp_dir().join(format!("codeg-gemini-ctx-{nanos}"));
+        let base: PathBuf = env::temp_dir().join(format!("maxcode-gemini-ctx-{nanos}"));
         let chats_dir = base.join("tmp").join("codeg").join("chats");
         fs::create_dir_all(&chats_dir).expect("create chat dir");
         fs::write(
@@ -1052,7 +1052,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .expect("system time ok")
             .as_nanos();
-        let base: PathBuf = env::temp_dir().join(format!("codeg-gemini-jsonl-test-{nanos}"));
+        let base: PathBuf = env::temp_dir().join(format!("maxcode-gemini-jsonl-test-{nanos}"));
         let chats_dir = base.join("tmp").join("codeg-jsonl").join("chats");
         fs::create_dir_all(&chats_dir).expect("create chat dir");
         fs::write(
@@ -1124,7 +1124,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .expect("system time ok")
             .as_nanos();
-        let base: PathBuf = env::temp_dir().join(format!("codeg-gemini-completed-{nanos}"));
+        let base: PathBuf = env::temp_dir().join(format!("maxcode-gemini-completed-{nanos}"));
         let chats_dir = base.join("tmp").join("codeg").join("chats");
         fs::create_dir_all(&chats_dir).expect("create chat dir");
 

@@ -72,7 +72,7 @@ final class ShellCoreTests {
             let script = WebScripts.bootstrap(connection)
             expectTrue(script.contains("window.top !== window"))
             expectTrue(script.contains("window.location.origin !== " + WebScripts.quote(connection.baseURL.absoluteString)))
-            expectTrue(script.contains("localStorage.setItem('codeg_token', " + WebScripts.quote(connection.token)))
+            expectTrue(script.contains("localStorage.setItem('maxcode_token', " + WebScripts.quote(connection.token)))
         }
     }
 

@@ -296,7 +296,7 @@ jobs:
           sudo timeout 180 apt-get install -y libdbus-1-dev libssl-dev libgtk-3-0 libnss3 libasound2 libgbm1 xvfb rpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Verify desktop startup and original configuration directories
+      - name: Verify desktop storage upgrade contract
         run: pnpm test src/maxcode-contracts/product-namespace.contract.test.ts
       - name: Build Electron installers (macOS, signed and notarized)
         if: runner.os == 'macOS'
@@ -306,7 +306,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          CODEG_ELECTRON_RELEASE: "1"
+          MAXCODE_ELECTRON_RELEASE: "1"
         run: pnpm desktop:build
       - name: Build Electron installers (Windows / Linux)
         if: runner.os != 'macOS'
@@ -334,6 +334,8 @@ jobs:
             sleep "$((attempt * 10))"
           done
           spctl --assess --type execute --verbose=2 "${apps[0]}"
+      - name: Verify automatic storage upgrade with the staged MaxCode backend
+        run: pnpm desktop:upgrade-smoke
       - name: Smoke test packaged application (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a pnpm desktop:smoke
@@ -429,23 +431,27 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
 
-      - name: Build server + codeg-mcp companion
+      - name: Build server + maxcode-mcp companion
         working-directory: src-tauri
-        # `codeg-mcp` is the stdio MCP companion the runtime injects per
+        # `maxcode-mcp` is the stdio MCP companion the runtime injects per
         # session (see acp/delegation/companion.rs). Built with the same
         # `--no-default-features --target` flags as the server so it shares
         # the cross-compile env (Linux arm64).
         run: |
-          cargo build --release --bin codeg-server --no-default-features --target ${{ matrix.target }}
-          cargo build --release --bin codeg-mcp --no-default-features --target ${{ matrix.target }}
+          cargo build --release --bin maxcode-server --no-default-features --target ${{ matrix.target }}
+          cargo build --release --bin maxcode-mcp --no-default-features --target ${{ matrix.target }}
 
       - name: Package (Unix)
         if: runner.os != 'Windows'
         run: |
           mkdir -p dist/${{ matrix.artifact }}
-          cp src-tauri/target/${{ matrix.target }}/release/codeg-server dist/${{ matrix.artifact }}/
-          cp src-tauri/target/${{ matrix.target }}/release/codeg-mcp dist/${{ matrix.artifact }}/
-          chmod +x dist/${{ matrix.artifact }}/codeg-server dist/${{ matrix.artifact }}/codeg-mcp
+          cp src-tauri/target/${{ matrix.target }}/release/maxcode-server dist/${{ matrix.artifact }}/
+          cp src-tauri/target/${{ matrix.target }}/release/maxcode-mcp dist/${{ matrix.artifact }}/
+          chmod +x dist/${{ matrix.artifact }}/maxcode-server dist/${{ matrix.artifact }}/maxcode-mcp
+          # Older in-place updaters require both original regular filenames.
+          # The archive extractor rejects links, so use independent copies.
+          cp dist/${{ matrix.artifact }}/maxcode-server dist/${{ matrix.artifact }}/codeg-server
+          cp dist/${{ matrix.artifact }}/maxcode-mcp dist/${{ matrix.artifact }}/codeg-mcp
           cp -r out dist/${{ matrix.artifact }}/web
           cd dist && tar czf ${{ matrix.artifact }}.tar.gz ${{ matrix.artifact }}
 
@@ -454,8 +460,10 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/${{ matrix.artifact }}
-          Copy-Item src-tauri/target/${{ matrix.target }}/release/codeg-server.exe dist/${{ matrix.artifact }}/
-          Copy-Item src-tauri/target/${{ matrix.target }}/release/codeg-mcp.exe dist/${{ matrix.artifact }}/
+          Copy-Item src-tauri/target/${{ matrix.target }}/release/maxcode-server.exe dist/${{ matrix.artifact }}/
+          Copy-Item src-tauri/target/${{ matrix.target }}/release/maxcode-mcp.exe dist/${{ matrix.artifact }}/
+          Copy-Item dist/${{ matrix.artifact }}/maxcode-server.exe dist/${{ matrix.artifact }}/codeg-server.exe
+          Copy-Item dist/${{ matrix.artifact }}/maxcode-mcp.exe dist/${{ matrix.artifact }}/codeg-mcp.exe
           Copy-Item -Recurse out dist/${{ matrix.artifact }}/web
           Compress-Archive -Path dist/${{ matrix.artifact }} -DestinationPath dist/${{ matrix.artifact }}.zip
 
@@ -463,32 +471,32 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           set -euo pipefail
-          test -x "dist/${{ matrix.artifact }}/codeg-server"
-          test -x "dist/${{ matrix.artifact }}/codeg-mcp"
-          # `codeg-mcp --help` exits 0 without flags and prints the usage
+          test -x "dist/${{ matrix.artifact }}/maxcode-server"
+          test -x "dist/${{ matrix.artifact }}/maxcode-mcp"
+          # `maxcode-mcp --help` exits 0 without flags and prints the usage
           # line. Only run it for native targets; cross-compiled arm64
           # binaries on x64 runners can't execute.
           if [ "${{ matrix.target }}" = "x86_64-unknown-linux-gnu" ] || \
              [ "${{ matrix.target }}" = "x86_64-apple-darwin" ] || \
              [ "${{ matrix.target }}" = "aarch64-apple-darwin" ]; then
-            "dist/${{ matrix.artifact }}/codeg-mcp" --help | grep -F 'codeg-mcp --parent-connection-id'
+            "dist/${{ matrix.artifact }}/maxcode-mcp" --help | grep -F 'maxcode-mcp --parent-connection-id'
           else
-            echo "skipping codeg-mcp --help on cross-target ${{ matrix.target }}"
+            echo "skipping maxcode-mcp --help on cross-target ${{ matrix.target }}"
           fi
 
       - name: Smoke test packaged artifact (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          if (-not (Test-Path "dist/${{ matrix.artifact }}/codeg-server.exe")) {
-            throw "codeg-server.exe missing from packaged artifact"
+          if (-not (Test-Path "dist/${{ matrix.artifact }}/maxcode-server.exe")) {
+            throw "maxcode-server.exe missing from packaged artifact"
           }
-          if (-not (Test-Path "dist/${{ matrix.artifact }}/codeg-mcp.exe")) {
-            throw "codeg-mcp.exe missing from packaged artifact"
+          if (-not (Test-Path "dist/${{ matrix.artifact }}/maxcode-mcp.exe")) {
+            throw "maxcode-mcp.exe missing from packaged artifact"
           }
-          $help = & "dist/${{ matrix.artifact }}/codeg-mcp.exe" --help
-          if ($help -notlike "*codeg-mcp --parent-connection-id*") {
-            throw "codeg-mcp --help output unexpected: $help"
+          $help = & "dist/${{ matrix.artifact }}/maxcode-mcp.exe" --help
+          if ($help -notlike "*maxcode-mcp --parent-connection-id*") {
+            throw "maxcode-mcp --help output unexpected: $help"
           }
 
       - name: Upload artifact for Docker build (Linux only)
@@ -591,16 +599,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/amd64 dist/arm64
-          cp artifacts/linux-x64/codeg-server dist/amd64/codeg-server
-          cp artifacts/linux-x64/codeg-mcp dist/amd64/codeg-mcp
-          cp artifacts/linux-arm64/codeg-server dist/arm64/codeg-server
-          cp artifacts/linux-arm64/codeg-mcp dist/arm64/codeg-mcp
+          cp artifacts/linux-x64/maxcode-server dist/amd64/maxcode-server
+          cp artifacts/linux-x64/maxcode-mcp dist/amd64/maxcode-mcp
+          cp artifacts/linux-arm64/maxcode-server dist/arm64/maxcode-server
+          cp artifacts/linux-arm64/maxcode-mcp dist/arm64/maxcode-mcp
           cp -r artifacts/linux-x64/web dist/web
-          chmod +x dist/amd64/codeg-server dist/amd64/codeg-mcp \
-                   dist/arm64/codeg-server dist/arm64/codeg-mcp
+          chmod +x dist/amd64/maxcode-server dist/amd64/maxcode-mcp \
+                   dist/arm64/maxcode-server dist/arm64/maxcode-mcp
           # Fail fast if any companion went missing — Docker would otherwise
           # produce an image where delegation silently degrades.
-          for f in dist/amd64/codeg-mcp dist/arm64/codeg-mcp; do
+          for f in dist/amd64/maxcode-mcp dist/arm64/maxcode-mcp; do
             test -x "$f" || { echo "FATAL: $f missing or non-exec"; exit 1; }
           done
 
@@ -628,6 +636,8 @@ jobs:
           tags=$'ghcr.io/'"$image_repository"':'"$version"$'\n''ghcr.io/'"$image_repository"':latest'
           if [ -n "${DOCKERHUB_USERNAME}" ]; then
             echo "dockerhub=true" >> "$GITHUB_OUTPUT"
+            tags+=$'\n'"${DOCKERHUB_USERNAME}/maxcode:${version}"$'\n'"${DOCKERHUB_USERNAME}/maxcode:latest"
+            # Keep existing pull references working during migration.
             tags+=$'\n'"${DOCKERHUB_USERNAME}/codeg:${version}"$'\n'"${DOCKERHUB_USERNAME}/codeg:latest"
           else
             echo "dockerhub=false" >> "$GITHUB_OUTPUT"

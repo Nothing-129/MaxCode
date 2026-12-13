@@ -88,7 +88,7 @@ pub async fn todo_call(
         if creating_team && crate::web::do_get_web_server_status(&state.web_server_state).is_none()
         {
             let static_dir = crate::web::find_static_dir_standalone(
-                std::env::var("CODEG_STATIC_DIR").ok().as_deref(),
+                std::env::var("MAXCODE_STATIC_DIR").ok().as_deref(),
             );
             if let Err(error) = crate::web::do_start_web_server_with_state(
                 state.clone(),

@@ -47,17 +47,19 @@ describe("desktop Web service for phone access", () => {
   })
 
   it("keeps the private transport separate and restores saved public listener settings", () => {
-    const server = source("src-tauri/src/bin/codeg_server.rs")
+    const server = source("src-tauri/src/bin/maxcode_server.rs")
     expect(server).toContain("let shutdown_signal = if electron.is_some()")
     expect(server).toContain(
-      "Arc::new(codeg_lib::web::shutdown::ShutdownSignal::new())"
+      "Arc::new(maxcode_lib::web::shutdown::ShutdownSignal::new())"
     )
     expect(server).toContain("if config.auto_start || hosted_team")
-    expect(server).toContain("codeg_lib::todo::hosted_team_service_required(")
+    expect(server).toContain("maxcode_lib::todo::hosted_team_service_required(")
     expect(server).toContain("config.public_share_url.as_deref()")
-    expect(server).toContain("codeg_lib::web::do_start_web_server_with_state(")
     expect(server).toContain(
-      "codeg_lib::web::do_stop_web_server(&state.web_server_state).await"
+      "maxcode_lib::web::do_start_web_server_with_state("
+    )
+    expect(server).toContain(
+      "maxcode_lib::web::do_stop_web_server(&state.web_server_state).await"
     )
     const handlers = source("src-tauri/src/web/handlers/web_server.rs")
     expect(handlers).toContain("if crate::update::runtime::is_electron()")

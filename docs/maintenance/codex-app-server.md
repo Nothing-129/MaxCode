@@ -1,0 +1,55 @@
+# Codex 直连与验证
+
+MaxCode 通过标准输入输出直连官方 [Codex App Server 协议](https://developers.openai.com/codex/app-server/)。桌面端与独立服务器复用 Rust 驱动。前端沿用原有会话、审批和消息事件，其他智能体的连接流程不变。
+
+## 参考项目
+
+以下为 2026 年 12 月 13 日查询 GitHub 公开仓库时的 Star 数。链接指向查阅的提交。只比较各项目连接 Codex 的代码路径。
+
+| 项目 | Star 数 | 怎么连接 Codex |
+| --- | ---: | --- |
+| [T3 Code](https://github.com/pingdotgg/t3code) | 98,265 | [启动子进程](https://github.com/pingdotgg/t3code/blob/a5b1bffa6801d83fd1979c9d162ef2b04385a8f5/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L2049)，通过 [App Server 客户端](https://github.com/pingdotgg/t3code/blob/a5b1bffa6801d83fd1979c9d162ef2b04385a8f5/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L2284) 发送 [turn/start](https://github.com/pingdotgg/t3code/blob/a5b1bffa6801d83fd1979c9d162ef2b04385a8f5/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L8936) 和 [turn/steer](https://github.com/pingdotgg/t3code/blob/a5b1bffa6801d83fd1979c9d162ef2b04385a8f5/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L9818)。 |
+| [Zed](https://github.com/zed-industries/zed) | 96,699 | [从 ACP Registry 安装 Codex](https://github.com/zed-industries/zed/blob/07bdb60c87f89c437caf2064da241397e8ed1c3a/docs/src/ai/external-agents.md#L57)，编辑器用 ACP 和外部智能体通信。 |
+| [Vibe Kanban](https://github.com/BloopAI/vibe-kanban) | 28,985 | [执行器启动 app-server](https://github.com/BloopAI/vibe-kanban/blob/09576b3e6589abe3ee11d090fc1abd506bc39272/crates/executors/src/executors/codex.rs#L453)，[Rust 客户端调用 thread/start 和 turn/start](https://github.com/BloopAI/vibe-kanban/blob/09576b3e6589abe3ee11d090fc1abd506bc39272/crates/executors/src/executors/codex/client.rs#L140)。 |
+| [Symphony](https://github.com/openai/symphony) | 28,398 | [Elixir 客户端](https://github.com/openai/symphony/blob/be10a1b79df723d6d7612b5651c8522704dafb2e/elixir/lib/symphony_elixir/codex/app_server.ex#L321) 通过标准输入输出发送 App Server 请求，适合参考无人值守任务。 |
+| [Happy](https://github.com/slopus/happy) | 25,060 | [启动 codex app-server --listen stdio://](https://github.com/slopus/happy/blob/4e82f4f37c8e5649a19076f800af6a101988cec1/packages/happy-cli/src/codex/codexAppServerClient.ts#L609)，使用原生轮次与中断接口。 |
+| [Paradev](https://github.com/ParadevAI/Paradev) | 17,388 | 聊天运行时有独立的 [RPC 客户端](https://github.com/ParadevAI/Paradev/blob/762520514ac9a2e4c9aac3c3807913d256aa87b1/packages/chat-runtime/src/harness/codex/rpcClient/rpcClient.ts#L35) 和 [Codex 会话实现](https://github.com/ParadevAI/Paradev/blob/762520514ac9a2e4c9aac3c3807913d256aa87b1/packages/chat-runtime/src/harness/codex/codexAdapter/codexAdapter.ts#L283)。 |
+| [Claude Code UI](https://github.com/siteboon/claudecodeui) | 14,992 | 普通聊天用 [Codex SDK 的 runStreamed](https://github.com/siteboon/claudecodeui/blob/5223ff3b33912658a9a379082f6acdcdef07b33e/server/modules/providers/list/codex/codex-runtime.provider.ts#L377)，旁路提问用 [App Server 临时分叉](https://github.com/siteboon/claudecodeui/blob/5223ff3b33912658a9a379082f6acdcdef07b33e/server/modules/providers/list/codex/codex-runtime.provider.ts#L575)。 |
+
+[T3 Code 的说明](https://github.com/pingdotgg/t3code/blob/a5b1bffa6801d83fd1979c9d162ef2b04385a8f5/README.md) 还列出 Claude Code、OpenCode、Grok Build、Antigravity、Kiro、Pi、Muse Code、fx 和通用 ACP 支持。MaxCode 保持现有的智能体维护范围。
+
+## 连接流程
+
+1. 优先使用显式 `CODEX_PATH`。未指定路径时，查找托管 CLI、系统或 npm 安装和旧托管目录内的官方 CLI。手动安装和自动更新都使用 `@openai/codex`。数据库沿用既有智能体标识。安装路径切换不会改写历史会话中的 `model_provider`。
+2. 启动 `codex app-server --listen stdio://`。使用 App Server v2 的逐行 JSON-RPC 消息完成 `initialize` 和 `initialized`。MaxCode 每个连接独占进程，保留各工作目录、环境变量和协作令牌的隔离。备用进程只做第一步握手，不创建空会话。
+3. 新建用 `thread/start`。恢复先用 `thread/read` 读取原线程标识与提供商，再用该提供商调用 `thread/resume`。找不到记录、写锁冲突或身份不符时保留原会话，返回恢复错误。分叉用 `thread/fork`，确认新线程身份后释放父线程。
+4. 用户消息走 `turn/start`，追加指令走带 `expectedTurnId` 的 `turn/steer`，取消走 `turn/interrupt`。请求是否送达无法确认时保留错误，避免自动重发。后台命令由 `thread/backgroundTerminals/list` 确认，再以原生进程标识停止。
+5. [协议驱动](../../src-tauri/src/acp/connection/codex/mod.rs) 把事件留在现有会话通道中。[配置](../../src-tauri/src/acp/connection/codex/settings.rs) 以 CLI 返回的模型能力和生效权限为准。[审批](../../src-tauri/src/acp/connection/codex/requests.rs) 沿用 MaxCode 的用户确认、提问和计划审核队列。
+
+## 如何复测
+
+在已准备好 Node、pnpm 和 Rust 环境的 macOS 或 Linux 仓库根目录执行以下命令。最后三条命令调用本机安装的官方 CLI，本次验证使用 0.177.1。三项测试各自创建临时配置和会话文件。第一项由本机的 Responses 测试服务提供模型回复，第二项只读取导入的示例历史，第三项只创建空线程。均不需要真实模型账号。
+
+```sh
+pnpm upstream:guard:validate
+pnpm exec vitest run src/maxcode-contracts/codex-app-server src/components/chat/permission-dialog src/lib/permission-request
+cd src-tauri
+cargo test --no-default-features --lib acp::connection::codex::contract
+MAXCODE_TEST_CODEX_BINARY="$(command -v codex)" cargo test --no-default-features --lib real_codex_roundtrip_and_provider_change -- --ignored
+MAXCODE_TEST_CODEX_BIN="$(command -v codex)" cargo test --no-default-features --lib native_app_server_reads_imported_history -- --ignored
+MAXCODE_TEST_CODEX_BINARY="$(command -v codex)" cargo test --no-default-features --lib measure_cold_warm_and_concurrent_codex_drafts -- --ignored --nocapture
+```
+
+[真实 CLI 测试](../../src/maxcode-contracts/codex-app-server.contract.rs) 覆盖创建会话、切换模型和推理强度、变更默认提供商后的恢复、历史读取、完整分叉和定点分叉。还会在模型请求进行中追加指令和中断，取消命令审批、拒绝修改文件、执行只读命令，再验证压缩和代码审查之后仍能继续对话。
+
+[模拟进程](../../src/maxcode-contracts/fixtures/codex-app-server.cjs) 用于复现乱序消息、连接异常、并发审批、提问、计划审核、目标和后台终端。[接口测试](../../src/maxcode-contracts/codex-app-server-web.contract.rs) 使用临时数据库以及真实 HTTP 和 WebSocket 路由，连接这个模拟进程，检查模型切换、会话快照、消息顺序与断开连接。
+
+[预热与并发测试](../../src/maxcode-contracts/codex-standby.contract.rs) 在临时用户主目录下创建独立的 `CODEX_HOME` 和托管安装目录，使用符号链接指向指定的 CLI。它会等待 125 秒后核对备用进程是否被复用，再同时开启两个会话，验证更改其中一个的权限、断开该会话都不影响另一个。
+
+## 使用时需要注意
+
+- 「设置 → 常规 → 会话内工具」提供独立的「Codex 实时反馈」开关，默认开启，保存后立即生效。Codex 回复时，按发送快捷键（默认 Enter）或点闪电按钮可插入当前回合。想等回复结束后再发，展开按钮旁的菜单，选择「加入队列」。这次选择只对当前消息生效。
+- 关闭开关或会话尚未确认原生插话能力时，回复中按发送快捷键会排队。若插话时该轮已经结束，或有权限请求等待确认，完整消息和附件会转入队列。发送结果无法确认时，输入框保留草稿，方便核对。
+- `CODEX_PATH` 可指定 CLI 的绝对路径或系统可找到的命令。指定的程序无效时，设置页会提示检查路径。路径应指向支持 `app-server` 的 Codex CLI。
+- 当前会话未明确选择权限预设时，沿用 Codex 的原生配置。审批窗口只提供服务器允许且客户端支持的操作。某些命令只能取消整轮，单次拒绝文件修改后可以继续当前轮。
+- 连接相关的前端 API 仍沿用 `acp_connect`、`acp_prompt` 等名称。只有后端与 Codex 子进程之间的协议发生了变化。其他智能体仍走各自原有的连接流程。

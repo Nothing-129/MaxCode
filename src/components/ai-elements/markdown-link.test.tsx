@@ -104,7 +104,7 @@ describe("MarkdownLink", () => {
     expect(window.open).not.toHaveBeenCalled()
   })
 
-  // Streamdown's contract also allows an async check. codeg's own config never
+  // Streamdown's contract also allows an async check. MaxCode's own config never
   // returns a promise, but the fallback has to keep working — it just can't
   // preserve the user gesture (openLinkWithSafety documents why).
   it("still opens on a promise verdict, one microtask late", async () => {
@@ -160,10 +160,10 @@ describe("MarkdownLink", () => {
     expect(screen.queryByTestId("link-modal")).not.toBeInTheDocument()
   })
 
-  describe("codeg:// reference badges", () => {
+  describe("maxcode:// reference badges", () => {
     it("renders a historical session reference as text", () => {
       render(
-        <MarkdownLink href="codeg://session/codex_abc">My chat</MarkdownLink>
+        <MarkdownLink href="maxcode://session/codex_abc">My chat</MarkdownLink>
       )
       expect(screen.queryByRole("button")).toBeNull()
       expect(screen.getByText("My chat")).toBeInTheDocument()
@@ -171,13 +171,13 @@ describe("MarkdownLink", () => {
     })
 
     it("uses the session ID when the reference has no label", () => {
-      render(<MarkdownLink href="codeg://session/123" />)
+      render(<MarkdownLink href="maxcode://session/123" />)
       expect(screen.getByText("#123")).toBeInTheDocument()
     })
 
     it("renders a commit link as a commit badge", () => {
       render(
-        <MarkdownLink href="codeg://commit/%2Frepo@abc1234def">
+        <MarkdownLink href="maxcode://commit/%2Frepo@abc1234def">
           abc1234
         </MarkdownLink>
       )
@@ -186,14 +186,14 @@ describe("MarkdownLink", () => {
     })
 
     it("renders an agent link as an agent badge", () => {
-      render(<MarkdownLink href="codeg://agent/codex">@Codex</MarkdownLink>)
+      render(<MarkdownLink href="maxcode://agent/codex">@Codex</MarkdownLink>)
       const badge = screen.getByRole("img", { name: "agent: Codex" })
       expect(badge).toHaveAttribute("data-ref-type", "agent")
       expect(badge.querySelector("svg")).not.toBeNull()
     })
 
     it("leaves a non-reference codeg uri as a normal link", () => {
-      render(<MarkdownLink href="codeg://unknown/x">x</MarkdownLink>)
+      render(<MarkdownLink href="maxcode://unknown/x">x</MarkdownLink>)
       expect(screen.getByRole("button")).toBeInTheDocument()
     })
   })
@@ -244,11 +244,13 @@ describe("MarkdownLink", () => {
   })
 
   describe("embedded attachment badges", () => {
-    it("renders a codeg://embedded link as an inert file badge", () => {
+    it("renders a maxcode://embedded link as an inert file badge", () => {
       // Path-less pasted bytes serialize to this inert display uri; the badge
       // name is the link text the composer wrote.
       render(
-        <MarkdownLink href="codeg://embedded/abc-123">report.pdf</MarkdownLink>
+        <MarkdownLink href="maxcode://embedded/abc-123">
+          report.pdf
+        </MarkdownLink>
       )
       // It's a badge, not a clickable link (nothing to open — bytes are
       // appended out of band as a resource block on send).
@@ -281,7 +283,7 @@ describe("PublicMarkdownLink", () => {
 
   it.each([
     ["file:///repo/src/app.ts", "app.ts"],
-    ["codeg://file/%2Frepo%2Fsrc%2Fapp.ts", "app.ts"],
+    ["maxcode://file/%2Frepo%2Fsrc%2Fapp.ts", "app.ts"],
     ["../relative/docs", "docs"],
     ["streamdown:incomplete-link", "partial"],
   ])("renders non-public target %s as inert text", (href, label) => {

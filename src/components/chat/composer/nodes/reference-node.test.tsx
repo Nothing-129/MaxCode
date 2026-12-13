@@ -59,14 +59,14 @@ const sessionRef: ReferenceAttrs = {
   refType: "session",
   id: "123",
   label: "Login refactor",
-  uri: "codeg://session/123",
+  uri: "maxcode://session/123",
   meta: { agentType: "codex", status: "in_progress" },
 }
 const commitRef: ReferenceAttrs = {
   refType: "commit",
   id: "abc1234def",
   label: "abc1234",
-  uri: "codeg://commit/repo@abc1234def",
+  uri: "maxcode://commit/repo@abc1234def",
   meta: { message: "fix login", shortHash: "abc1234" },
 }
 const skillRef: ReferenceAttrs = {
@@ -97,8 +97,8 @@ describe("Reference node", () => {
   it.each([
     ["file", fileRef, "[app.ts](file:///repo/src/app.ts)"],
     ["agent", agentRef, "@Claude Code"],
-    ["session", sessionRef, "[Login refactor](codeg://session/123)"],
-    ["commit", commitRef, "[abc1234](codeg://commit/repo@abc1234def)"],
+    ["session", sessionRef, "[Login refactor](maxcode://session/123)"],
+    ["commit", commitRef, "[abc1234](maxcode://commit/repo@abc1234def)"],
     ["skill", skillRef, "/code-review"],
   ])(
     "serializes a %s reference to its inline token",
@@ -182,7 +182,7 @@ describe("Reference node", () => {
     expect(node?.attrs).toMatchObject({
       refType: "commit",
       id: "abc1234def",
-      uri: "codeg://commit/repo@abc1234def",
+      uri: "maxcode://commit/repo@abc1234def",
     })
     expect(node?.attrs?.meta).toMatchObject({ shortHash: "abc1234" })
   })

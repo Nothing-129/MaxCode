@@ -26,9 +26,9 @@ import type { AppUpdateInfo } from "@/lib/updater"
  * `localStorage` degrades to "nothing remembered", never an exception.
  */
 
-const LAST_CHECK_KEY = "codeg.updateCheck.last"
-const DISMISSED_VERSION_KEY = "codeg.updateCheck.dismissedVersion"
-const NOTIFIED_VERSION_KEY = "codeg.updateCheck.notifiedVersion"
+const LAST_CHECK_KEY = "maxcode.updateCheck.last"
+const DISMISSED_VERSION_KEY = "maxcode.updateCheck.dismissedVersion"
+const NOTIFIED_VERSION_KEY = "maxcode.updateCheck.notifiedVersion"
 
 export interface CachedUpdateCheck {
   /** Epoch ms when the check completed. */

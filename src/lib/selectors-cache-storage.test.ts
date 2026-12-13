@@ -7,7 +7,7 @@ import {
 } from "@/lib/selectors-cache-storage"
 import type { SessionConfigOptionInfo, SessionModeStateInfo } from "@/lib/types"
 
-const STORAGE_KEY = "codeg:selectors-cache:v1"
+const STORAGE_KEY = "maxcode:selectors-cache:v1"
 let storage = new Map<string, string>()
 
 const modes: SessionModeStateInfo = {

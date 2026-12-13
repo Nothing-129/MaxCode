@@ -176,6 +176,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build packaged desktop
         run: pnpm desktop:pack
+      - name: Verify automatic storage upgrade with the staged MaxCode backend
+        run: pnpm desktop:upgrade-smoke
       - name: Smoke test packaged desktop (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run -a pnpm desktop:smoke

@@ -75,7 +75,7 @@ export const ANTIGRAVITY_ENV_KEYS = [
 /**
  * The four `auth.type` values Antigravity's ACP server accepts, in the order it
  * advertises them at `initialize`. The pre-rebrand `vertex-ai` spelling is
- * still accepted by the server but never written by codeg — a second name for
+ * still accepted by the server but never written by MaxCode — a second name for
  * one method would render as two buttons.
  */
 export type AntigravityAuthMethod =
@@ -364,7 +364,7 @@ function HeadlessSignIn({
         // request — so the link on screen is spent whether or not the sign-in
         // worked. Leaving the paste box would invite a second attempt that
         // could only fail. `retryable` marks the one case where it is still
-        // live: codeg rejected the paste before sending anything.
+        // live: MaxCode rejected the paste before sending anything.
         pendingRef.current = null
         setPending(null)
         setRedirect("")
@@ -451,7 +451,7 @@ function HeadlessSignIn({
                   <Copy className="size-3.5" />
                 )}
               </Button>
-              {/* The one case where opening it here is useful: a DESKTOP codeg
+              {/* The one case where opening it here is useful: a DESKTOP MaxCode
                   driving a remote agent, or a user browsing the server's panel
                   from their laptop. On the headless host itself it is inert,
                   which is what the copy button beside it is for. */}
@@ -631,7 +631,7 @@ function SignOut({ disabled }: { disabled: boolean }) {
  * This panel is load-bearing, not cosmetic. Antigravity's `session/new` fails
  * outright with `Authentication required` unless
  * `<GEMINI_HOME>/antigravity-acp/settings.json` declares an `auth.type`
- * (upstream removed environment-based auth selection), and codeg does not
+ * (upstream removed environment-based auth selection), and MaxCode does not
  * implement the ACP `authenticate` request that would otherwise set it. The
  * choice made here is what the launch path writes to that file — so without it
  * the agent cannot start a single session.
@@ -660,8 +660,8 @@ function formatBytes(bytes: number): string {
  *
  * Scan-then-confirm rather than a silent sweep, and the copy says why: the
  * directories live in the system temp dir, which every PyInstaller application
- * shares. codeg cannot tell its own leftovers from another app's, so deleting
- * them is the user's call, not codeg's.
+ * shares. MaxCode cannot tell its own leftovers from another app's, so deleting
+ * them is the user's call, not MaxCode's.
  */
 function LeakedTempSection() {
   const t = useTranslations("AcpAgentSettings")
@@ -765,7 +765,7 @@ function LeakedTempSection() {
           </code>
 
           {/* Nothing is pre-ticked, and every path is shown. The hint above
-              says codeg cannot tell its own leftovers from another
+              says MaxCode cannot tell its own leftovers from another
               application's; a single button that deleted all of them would be
               asking the user to take responsibility for a list they were never
               shown. */}

@@ -25,19 +25,23 @@ const {
   externalUrl,
   isTrustedAppUrl,
   isTrustedUrl,
-  legacyDataDir,
+  desktopPaths,
   localPath,
   sanitizeStorage,
   startBackend,
 } = require("./runtime.cjs")
+
+const { loadPreferences, writeProfile } = require("./preferences.cjs")
 
 app.setName("MaxCode")
 app.setAppUserModelId("app.codeg.electron")
 app.enableSandbox()
 
 const smokeTest = process.argv.includes("--smoke-test")
+const smokeOverride =
+  process.env.MAXCODE_ELECTRON_SMOKE_DIR || process.env.CODEG_ELECTRON_SMOKE_DIR
 const smokeDir = smokeTest
-  ? process.env.CODEG_ELECTRON_SMOKE_DIR ||
+  ? smokeOverride ||
     fs.mkdtempSync(path.join(os.tmpdir(), "maxcode-electron-smoke-"))
   : null
 if (smokeDir) {
@@ -50,6 +54,7 @@ let backendStartup = null
 const startupAbort = new AbortController()
 const windows = new Set()
 let restoredStorage = false
+let preferenceRestoreFailed = false
 let starting = true
 let quitting = false
 let shutdownPromise = null
@@ -66,11 +71,7 @@ const windowState = createWindowState(
 )
 
 const desktopLog = createDesktopLog(
-  path.join(
-    smokeDir ? path.join(smokeDir, "data") : legacyDataDir(app),
-    "logs",
-    "desktop.log"
-  ),
+  path.join(app.getPath("userData"), "logs", "desktop.log"),
   { token: () => backend?.token || "", version: app.getVersion() }
 )
 desktopLog("desktop-start")
@@ -104,11 +105,9 @@ function trustedSender(event) {
 }
 
 function writePreferences(value) {
-  preferences = sanitizeStorage(value, backend.token)
-  fs.mkdirSync(path.dirname(preferencesFile), { recursive: true })
-  const temporary = `${preferencesFile}.tmp`
-  fs.writeFileSync(temporary, JSON.stringify(preferences), { mode: 0o600 })
-  fs.renameSync(temporary, preferencesFile)
+  const checked = sanitizeStorage(value, backend.token)
+  writeProfile(preferencesFile, checked)
+  preferences = checked
 }
 
 function installBridge() {
@@ -126,9 +125,19 @@ function installBridge() {
       : null
     if (trusted) restoredStorage = true
   })
+  ipcMain.on("maxcode:preference-restore-failed", (event) => {
+    if (!trustedSender(event)) return
+    preferenceRestoreFailed = true
+    fatalError(
+      new Error(
+        "MaxCode could not restore the desktop preferences. Your saved profile is unchanged."
+      )
+    )
+  })
   const save = (event, value, synchronous) => {
     try {
-      if (!trustedSender(event)) throw new Error("Untrusted preference sender")
+      if (preferenceRestoreFailed || !trustedSender(event))
+        throw new Error("Cannot save preferences")
       writePreferences(value)
       if (synchronous) event.returnValue = true
     } catch {
@@ -456,7 +465,7 @@ async function finishSmoke(code) {
   }
   // Packaged smoke tests let the parent remove the profile after Electron exits.
   // Chromium may still hold Windows profile files open while this process lives.
-  if (!process.env.CODEG_ELECTRON_SMOKE_DIR) {
+  if (!smokeOverride) {
     try {
       await fs.promises.rm(smokeDir, { recursive: true, force: true })
     } catch (error) {
@@ -528,31 +537,33 @@ function installUpdater() {
 async function startDesktop() {
   const root = path.resolve(__dirname, "..")
   const executable =
-    (!app.isPackaged && process.env.CODEG_ELECTRON_BACKEND_PATH) ||
+    (!app.isPackaged &&
+      (process.env.MAXCODE_ELECTRON_BACKEND_PATH ||
+        process.env.CODEG_ELECTRON_BACKEND_PATH)) ||
     path.join(
       app.isPackaged
         ? path.join(process.resourcesPath, "backend")
         : path.join(root, "src-tauri", "target", "debug"),
-      process.platform === "win32" ? "codeg-server.exe" : "codeg-server"
+      process.platform === "win32" ? "maxcode-server.exe" : "maxcode-server"
     )
   const staticDir = app.isPackaged
     ? path.join(process.resourcesPath, "web")
-    : process.env.CODEG_ELECTRON_STATIC_DIR || path.join(root, "out")
-  const dataDir = smokeDir ? path.join(smokeDir, "data") : legacyDataDir(app)
-  try {
-    preferences = sanitizeStorage(
-      JSON.parse(fs.readFileSync(preferencesFile, "utf8"))
-    )
-  } catch {
-    preferences = {}
-  }
+    : process.env.MAXCODE_ELECTRON_STATIC_DIR ||
+      process.env.CODEG_ELECTRON_STATIC_DIR ||
+      path.join(root, "out")
+  const paths = smokeDir
+    ? {
+        dataDir: path.join(smokeDir, "data"),
+        maxcodeHome: path.join(smokeDir, "data"),
+      }
+    : desktopPaths(app)
+  preferences = loadPreferences(preferencesFile)
   const launched = Promise.withResolvers()
   backendStartup = startBackend({
     onSpawn: launched.resolve,
     executable: path.resolve(executable),
     staticDir: path.resolve(staticDir),
-    dataDir,
-    codegHome: smokeDir ? dataDir : undefined,
+    ...paths,
     signal: startupAbort.signal,
     onExit: (error) => {
       desktopLog("backend-unexpected-exit", { message: error.message })
@@ -620,8 +631,12 @@ async function runSmoke(window) {
       update.selfUpdateSupported !== false || update.rollbackAvailable !== false) {
       throw new Error('Electron update capability contract failed')
     }
-    if (typeof window.require !== 'undefined' || localStorage.getItem('codeg_token')) {
+    if (typeof window.require !== 'undefined' || localStorage.getItem('maxcode_token') || localStorage.getItem('codeg_token')) {
       throw new Error('Renderer isolation or credential storage failed')
+    }
+    if (${process.env.MAXCODE_ELECTRON_SMOKE_PROFILE === "1"} && (localStorage.getItem('codeg:message-input-draft:v1:smoke') ||
+        JSON.parse(localStorage.getItem('maxcode:message-input-draft:v1:smoke'))?.text !== 'draft codeg://session/17')) {
+      throw new Error('Desktop draft upgrade failed')
     }
     localStorage.setItem('electron-smoke-preference', 'preserved')
     const child = window.open('', 'electron-smoke-child')
@@ -651,10 +666,10 @@ async function runSmoke(window) {
     }
     if (!child.closed) throw new Error('Child close did not target its own window')
     localStorage.removeItem('electron-smoke-preference')
-    await new Promise((resolve, reject) => {
+    for (const protocol of ['maxcode', 'codeg']) await new Promise((resolve, reject) => {
       const encoded = btoa(bridge.token).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '')
       const socket = new WebSocket(bridge.backendUrl.replace(/^http/, 'ws') + '/ws/events',
-        ['codeg-events', 'codeg-token.' + encoded])
+        [protocol + '-events', protocol + '-token.' + encoded])
       const timer = setTimeout(() => { socket.close(); reject(new Error('WebSocket timeout')) }, 5000)
       socket.onmessage = event => {
         if (JSON.parse(event.data).channel === '__ready__') {
@@ -664,7 +679,7 @@ async function runSmoke(window) {
       socket.onerror = () => { clearTimeout(timer); reject(new Error('WebSocket failed')) }
     })
     return { workspace: true, authenticatedHttp: true, authenticatedWebSocket: true,
-      electronUpdateCapabilities: true,
+      upgradedDraft: true, legacyWebSocket: true, electronUpdateCapabilities: true,
       nativeChildWindows: true, settingsAgentCatalog: true, sharedPreferences: true,
       sandbox: typeof window.require === 'undefined', platform: bridge.platform }
   })()`)
@@ -700,10 +715,13 @@ async function runSmoke(window) {
       .catch(reject)
   })
   result.nativeDownloads = true
-  if (process.env.CODEG_ELECTRON_SMOKE_SCREENSHOT) {
+  const screenshotPath =
+    process.env.MAXCODE_ELECTRON_SMOKE_SCREENSHOT ||
+    process.env.CODEG_ELECTRON_SMOKE_SCREENSHOT
+  if (screenshotPath) {
     const screenshot = await window.webContents.capturePage()
     await fs.promises.writeFile(
-      path.resolve(process.env.CODEG_ELECTRON_SMOKE_SCREENSHOT),
+      path.resolve(screenshotPath),
       screenshot.toPNG()
     )
   }

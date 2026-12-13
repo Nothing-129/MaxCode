@@ -11,8 +11,8 @@ const { replace, desktop, token, redirect } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }))
 vi.mock("@/lib/platform", () => ({ isNativeDesktop: desktop }))
 vi.mock("@/lib/transport/web-auth", () => ({
-  getCodegToken: token,
-  redirectToCodegLogin: redirect,
+  getMaxCodeToken: token,
+  redirectToMaxCodeLogin: redirect,
 }))
 
 import Page from "@/app/page"

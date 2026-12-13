@@ -364,7 +364,7 @@ mod tests {
         );
     }
 
-    /// `&` is a legal file-name character on every platform codeg ships to, and
+    /// `&` is a legal file-name character on every platform MaxCode ships to, and
     /// a cmd command separator on one of them. The teeth are on Windows, where
     /// the stub is a `.cmd`: hand-wrapping it in `cmd /C` truncates the argument
     /// at the `&` and runs the remainder as a command. Elsewhere the stub is

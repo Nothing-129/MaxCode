@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * The extra tools codeg hands an agent inside a conversation, as one panel:
+ * The extra tools MaxCode hands an agent inside a conversation, as one panel:
  * live feedback, ask-user-question, get-session-info, and automation creation.
  * The historical work-task writer flag is retained in persisted settings,
  * while its switch stays hidden with the retired AI task board.
@@ -10,7 +10,7 @@
  * and Save bar: four times the chrome for five switches, which is what made
  * `/settings/general` read as far longer than it configures.
  *
- * Persistence stays split the way the backend has it — `feedback.enabled`,
+ * Persistence stays split the way the backend has it — `feedback.*`,
  * `question.enabled`, `session_info.enabled` and `chat_authoring.*` remain four
  * endpoints. Save writes only the groups whose value actually moved, so a
  * failing endpoint can't roll back its neighbours, and a group whose *load*
@@ -26,6 +26,7 @@ import {
   MessageSquare,
   MessageSquarePlus,
   Wrench,
+  Zap,
   type LucideIcon,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -53,6 +54,7 @@ import { primeFeedbackEnabled } from "@/hooks/use-feedback-enabled"
 /** One field per switch, flattened across the four backend groups. */
 interface AgentToolValues {
   feedback: boolean
+  codexFeedback: boolean
   question: boolean
   sessionInfo: boolean
   automations: boolean
@@ -66,6 +68,7 @@ interface AgentToolValues {
  */
 const DEFAULTS: AgentToolValues = {
   feedback: false,
+  codexFeedback: true,
   question: false,
   sessionInfo: true,
   automations: true,
@@ -75,6 +78,13 @@ const DEFAULTS: AgentToolValues = {
 // Literal message keys per row — next-intl only resolves literal keys, so the
 // table keeps the rows data-driven without losing key checking.
 const TOOL_ROWS = [
+  {
+    key: "codexFeedback",
+    id: "agent-tools-codex-feedback",
+    icon: Zap,
+    label: "codexFeedbackLabel",
+    hint: "codexFeedbackHint",
+  },
   {
     key: "feedback",
     id: "agent-tools-feedback",
@@ -132,13 +142,15 @@ export function AgentToolsSettingsSection() {
       ])
       if (cancelled) return
 
-      // One endpoint being down shouldn't blank the other four switches, so
+      // One endpoint being down shouldn't blank the other switches, so
       // each group lands on its own and only the failures are reported.
       const next = { ...DEFAULTS }
       const failures: string[] = []
-      if (feedback.status === "fulfilled")
+      if (feedback.status === "fulfilled") {
         next.feedback = feedback.value.enabled
-      else failures.push(toErrorMessage(feedback.reason))
+        next.codexFeedback =
+          feedback.value.codex_enabled ?? DEFAULTS.codexFeedback
+      } else failures.push(toErrorMessage(feedback.reason))
       if (question.status === "fulfilled")
         next.question = question.value.enabled
       else failures.push(toErrorMessage(question.reason))
@@ -162,6 +174,7 @@ export function AgentToolsSettingsSection() {
 
   const dirty =
     values.feedback !== baseline.feedback ||
+    values.codexFeedback !== baseline.codexFeedback ||
     values.question !== baseline.question ||
     values.sessionInfo !== baseline.sessionInfo ||
     values.automations !== baseline.automations ||
@@ -172,13 +185,19 @@ export function AgentToolsSettingsSection() {
     try {
       const writes: Array<Promise<Partial<AgentToolValues>>> = []
 
-      if (values.feedback !== baseline.feedback) {
+      const feedbackChanged = values.feedback !== baseline.feedback
+      const codexChanged = values.codexFeedback !== baseline.codexFeedback
+      if (feedbackChanged || codexChanged) {
         writes.push(
-          setFeedbackSettings({ enabled: values.feedback }).then((applied) => {
-            // Refresh the module-cached flag so open conversations show/hide
-            // the feedback bar without a full reload.
-            primeFeedbackEnabled(applied.enabled)
-            return { feedback: applied.enabled }
+          setFeedbackSettings({
+            ...(feedbackChanged && { enabled: values.feedback }),
+            ...(codexChanged && { codex_enabled: values.codexFeedback }),
+          }).then((applied) => {
+            primeFeedbackEnabled(applied)
+            return {
+              feedback: applied.enabled,
+              codexFeedback: applied.codex_enabled ?? DEFAULTS.codexFeedback,
+            }
           })
         )
       }

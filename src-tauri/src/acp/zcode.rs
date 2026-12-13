@@ -171,7 +171,7 @@ fn js_entry(path: &Path) -> Option<PathBuf> {
     None
 }
 
-/// The bridge's JavaScript entry. Codeg runs it with the validated Node, so a
+/// The bridge's JavaScript entry. MaxCode runs it with the validated Node, so a
 /// launcher that names no entry (a native shim) cannot be used.
 pub(crate) fn bridge_entry(command: &Path) -> Option<PathBuf> {
     js_entry(command)

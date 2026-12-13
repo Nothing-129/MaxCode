@@ -36,8 +36,8 @@
 - 前端全量：606 文件、7319 项通过。
 - 独立契约：146 文件、735 项通过；只读提问卡补充防护后重新跑过全部契约。
 - TypeScript `--noEmit`、全量 ESLint、`pnpm build` 静态导出通过。
-- `env -u CODEG_RUNTIME cargo test --no-default-features --features native-keyring --bin codeg-server --lib`：共享库 3786 项通过、1 项既有忽略；服务器 2 项通过。
-- `cargo check --no-default-features --features native-keyring --bin codeg-server --bin codeg-mcp` 通过。
-- `cargo clippy --no-default-features --bin codeg-server --bin codeg-mcp --lib -- -D warnings` 通过。
+- `env -u CODEG_RUNTIME cargo test --no-default-features --features native-keyring --bin maxcode-server --lib`：共享库 3786 项通过、1 项既有忽略；服务器 2 项通过。
+- `cargo check --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp` 通过。
+- `cargo clippy --no-default-features --bin maxcode-server --bin maxcode-mcp --lib -- -D warnings` 通过。
 
 未运行真实智能体升级，未发布或生成桌面安装包，未推送。Motion、Tauri/browser、非维护智能体专属改动及工作任务入口均不在本次范围。

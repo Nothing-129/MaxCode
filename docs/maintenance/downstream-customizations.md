@@ -1,5 +1,13 @@
 # MaxCode 下游功能清单
 
+2026-12-13 [MaxCode 名称与设置升级](maxcode-storage-upgrade.md)。新进程、登录、链接和配置键统一使用 MaxCode。Electron 打开窗口前自动备份并转换偏好。浏览器和移动端沿用旧登录、草稿、未读状态和历史链接。保留自定义 CSS 原文，应用时兼容旧类名。Codex 会话绑定保持原值。热点 `platform.maxcode-brand-upgrade`，契约 `brand-upgrade.contract.test.ts`、`brand-upgrade.contract.rs`。
+
+2026-12-13 Codex 实时反馈独立设置，默认开启。回复中按回车或点闪电按钮直接插话，展开菜单可选择「加入队列」。契约 `composer-focus-draft.contract.test.tsx`，热点 `chat.codex-native-steering`。
+
+2026-12-13 [Codex 改用官方 App Server](codex-app-server.md)。默认安装官方 CLI 0.177.1，复用原提供商和会话文件。热点 `runtime.codex-app-server`，契约 `codex-app-server.contract.rs`。
+
+2026-12-13 [MaxCode 存储升级](maxcode-storage-upgrade.md)。桌面和服务器首次启动自动迁移旧数据库、配置与附件，校验会话绑定后启用新库，保留原件。兼容上次撤回的迁移、旧备份与原有环境变量。热点 `desktop.maxcode-storage-upgrade`，契约 `product-namespace.contract.test.ts`、`product-namespace.contract.rs`、`product-credentials.contract.rs`。
+
 2026-12-12 长会话只渲染可见区及附近的消息，复用未变化的行。加载更早记录时保持阅读位置。正文增量不触发会话详情刷新或外层滚动条测量。输入框旁的速度数字仍实时更新，文字宽度或周围控件变化时才重新测量布局。由热点 `chat.hidden-conversation-performance`、`composer.metric-layout` 和契约 `streaming-scroll-interaction.contract.test.tsx`、`streaming-thread-performance.contract.test.ts`、`scrollbar-visibility.contract.test.tsx`、`composer-metric-layout.contract.test.tsx` 覆盖。
 
 2026-12-08 上游会话和运行稳定性。Claude ACP 升到 0.115.0，恢复会话时显示无效设置或旧版 CLI 的具体原因。Antigravity 1.5.25 的自动标题在重开时保留，成功的 `/compact` 在实时回复和历史中显示压缩卡片。ZCode 0.105.0 支持 Windows 全局及自定义目录安装，Grok 升到 1.0.104。Windows 按进程身份收尾，无交互 Git 命令默认使用空标准输入。契约 `upstream-session-reliability.contract.test.ts`，沿用 Antigravity 和 ZCode 契约。
@@ -16,7 +24,7 @@
 
 2026-12-08 个人和团队待办中，只有「等你处理」里的待办会显示未读绿点，并计入左侧「待办」的未读数字。打开详情后，服务器按成员记录已读，连接同一服务的电脑和手机自动同步。浏览、筛选和翻页保留未读状态。工作台在前台时，每隔 15 秒刷新未选中的远程团队的未读数。尚无阅读记录的历史待办进入「等你处理」时显示为未读。契约 `todo-unread.contract.rs`、`todo-unread.contract.test.tsx`，热点 `todos.unread`。
 
-2026-12-04 动效统一使用项目默认值。桌面与移动端都忽略系统的「减少动态效果」偏好，继续分别使用各自的流式文字效果。
+2026-12-04 动效统一使用项目默认值。桌面与移动端都忽略系统的「减少动态效果」偏好，继续分别使用各自的流式文字效果。2026-12-13 会话标题栏的操作按钮过渡和侧栏运行指示器也遵循同一规则。契约 `interface-motion.contract.test.tsx`，热点 `appearance.interface-motion`。
 
 2026-12-04 手机显示当前对话，桌面按分屏各记一个对话。切换时释放旧的空闲页面，正在回复或排队的会话可继续执行。手机新启动从普通入口进入新建对话页，刷新和切回前台保留当前对话，指定会话链接优先。桌面恢复上次选择与分屏。升级时移除旧后台标签表。契约 `conversation-local-selection.contract.test.ts`，热点 `conversation.window-local-selection`。
 
@@ -273,8 +281,8 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 会话状态常驻 | 悬停和打开操作菜单时保持运行中、未读及时间提示；置顶收进独立菜单，支持键盘与触屏且不误选会话。手机双行会话的运行图标独占右侧位置，可从行菜单打开操作。 | `worktree-2026-10-11` | `conversations.persistent-sidebar-status` |
 | Codex 聊天设置 | 桌面和手机都使用新版选择器。面板上限为 480 像素（默认字号），手机端按屏幕宽度缩放。聊天框底栏的摘要显示当前会话的模型短名（如 6.2 Sol）和推理强度，沿用旧版选择器的灰色和中字重。权限从模型面板里的按钮打开浮层，只显示权限名、旧版 Full access 图标和选中勾，展开时不撑高外层面板，空间不足时仅滚动权限列表。点开摘要后，左侧搜索和选择模型，右侧选推理强度，右栏顶部仅显示当前模型名。手机或触屏端打开模型选择器时，点搜索框后才弹出键盘。两列标题分割线使用同一颜色，搜索聚焦时不加深。底部以紧凑间距排列无边框的速度和权限控件。模型、推理档位和推荐标签沿用原选择器文案；模型和推理档位的选项行无边框，选中时显示浅底和勾标。历史模型直接列出，左列滚动条默认隐藏，滚动时出现。速度保留 Standard 和 Fast 横排选择，Fast 选项带细线闪电图标，选中后底栏摘要仅用同样的闪电表示 Fast。Standard 仅在选择器内显示。Codex 提供 Ultrafast 时，聊天选择器将其放在 Fast 右边，并按适配器支持的值切换速度。Ultrafast 选项和选中后的聊天框摘要共用一个双闪电图标，左下是大闪电，右上是小闪电。旧会话恢复自己的速度，最近一次选择只作为新会话默认值。 | `worktree-2026-11-26`、`worktree-2026-12-10`、`worktree-2026-12-11` | `composer.unified-selector-menus` |
 | Codex 自动化设置 | 自动任务编辑器复用聊天的选择器，在同一个面板里搜索模型、选择推理强度、速度和权限。打开时显示任务已保存的值，未设置的选项显示智能体当前默认值。修改随任务保存。 | `worktree-2026-11-28` | `composer.unified-selector-menus` |
-| Codex 新对话预热 | 在项目目录新建对话时，前台握手成功或启动满 10 毫秒即可加载一个相同目录和配置的托管备用适配器。无文件夹聊天使用独立目录，跳过这一步并保留项目的备用进程。前台握手成功后才向备用进程发送初始化请求，当前会话成功且备用握手完成后才可领用，失败则回收。下一条新会话独占领用并沿用握手结果，最多保留一个。未领用的进程按现有空闲清理设置回收，默认空闲 3 分钟后在下一次每分钟检查时释放。关闭空闲清理时保留至领用、清空或退出。同配置的新对话最多等候正在启动的备用进程 650 毫秒，等候后复核启动配置和代次，超时或失配则独立启动。会话 ID、消息和权限请求在领用后按正常流程建立。日志 `[codex-connect]` 分段记录准备、领用、实际握手复用、创建会话和应用设置耗时。 | `worktree-2026-12-04`、`worktree-2026-12-12` | `runtime.codex-draft-standby` |
-| 连接中提交 | 欢迎页或会话中按发送，正文和附件立即出现在对话里。智能体选择栏只显示在新建会话的欢迎页。点击发送满 2 秒仍在等待时居中显示「正在连接中」和持续旋转的图标，慢连接和失败提示也在会话栏内居中，待发送气泡下方不显示操作按钮，慢连接或失败时可重连。智能体、工作目录和模型就绪后按顺序发送一次。回复期间的追加消息在输入框排队，预览标签自动固定 | `worktree-2026-10-10`、`worktree-2026-12-04` | `chat.connection-submit-queue` |
+| Codex 新对话预热 | 同一项目和启动配置最多保留一个备用官方 CLI。备用进程只执行 App Server 的 `initialize`。前台会话和备用握手都成功后才可独占领用，领用后发送 `initialized` 和创建线程请求。无文件夹聊天跳过预热，空闲清理按现有设置执行。 | `runtime.codex-draft-standby` |
+| 连接中提交 | 欢迎页或会话中按发送，正文和附件立即出现在对话里。智能体选择栏只显示在新建会话的欢迎页。点击发送满 2 秒仍在等待时居中显示「正在连接中」和持续旋转的图标，慢连接和失败提示也在会话栏内居中，待发送气泡下方不显示操作按钮，慢连接或失败时可重连。智能体、工作目录和模型就绪后按顺序发送一次。回复期间可在输入框选择排队，预览标签自动固定 | `worktree-2026-10-10`、`worktree-2026-12-04` | `chat.connection-submit-queue` |
 | 设置加载 | 七种智能体并发检查版本，卡住的 npm 元数据命令会超时终止。打开对话和设置同时检查同一 CLI 时共用一次结果。探测成功后按程序修改时间复用，失败结果在 5 秒后过期。Electron 安装包冒烟验证设置子窗口加载智能体目录。 | `worktree-2026-10-10`、`worktree-2026-12-04` | `settings.agent-probe-deadline` |
 | 文件标签 | 桌面 Word 等文件标签菜单提供“在访达中打开”，定位并选中文件；Windows/Linux 使用对应文件管理器文案，网页及无路径标签隐藏入口，失败显示提示 | `worktree-2026-10-08` | `files.tab-file-manager` |
 | 10 月 8 日八项修复 | 线性历史读取、手机聚焦、任务保存所示智能体、Grok 目录广播、Claude 0.86/Codex 2.1.1 兼容、插话保留编辑及搜索管道无匹配；保留 Electron、七智能体、Codex 插话门控和不确定投递保护 | `f0e6a520` 至 `3b29d2f4`，详见本次评审 | `runtime.selected-upstream-20261008` |
@@ -393,6 +401,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 模型选择 | Fast 开关保留在滚动区外。分隔线位于 Fast 与模型列表之间，窄栏在 Fast 下方，宽栏在 Fast 上方。长列表及多行模型说明在菜单内独立滚动。 | `worktree-2026-11-18`、`worktree-2026-11-19` | `composer.unified-selector-menus` |
 | 模型描述 | 中文模型列表翻译 Codex 内置目录及已知实时目录描述（含 GPT-6.2 系列），保留模型名称和协议值。历史模型按原规则折叠，未知自定义描述显示原文。 | `worktree-2026-11-18` | `composer.localized-model-history` |
 | 思考 | 流式思考默认单行折叠，手动展开后限高滚动，更新及完成时保留手动选择 | `worktree-2026-09-08` | `chat.compact-reasoning` |
+| 对话工作状态 | “处理中...”保留扫光。收到首条内容后，原位切换为静态的“正在工作中...”。命令、搜索、思考等计数实时更新，文字保持静态。 | `worktree-2026-12-13` | `chat.thinking-working-handoff`、`chat.live-activity-label-motion` |
 | 活动摘要 | 摘要使用文字和箭头，展开后命令、工具标题和思考文字使用较小字号。 | `worktree-2026-10-26`、`worktree-2026-11-23` | `chat.activity-summary-no-divider` |
 | 会话 | 回复运行时摘要展示、完成后折叠过程、保留最终答案及手动偏好 | `108154e4`、当前工作区 | `chat.reply-folding` |
 | 会话 | 按文件夹或聊天范围记住智能体，新会话按优先级跳过已禁用或不可用的默认项，确认当前选择可用后再连接 | `dc86bec0`、`16941c88`、`worktree-2026-11-19` | `conversations.agent-defaults` |
@@ -515,10 +524,11 @@ Electron 从 Finder 启动时恢复登录 shell 的 PATH，并兜底标准 Node 
 | 范围 | 保留的下游行为 | 保护项 |
 | --- | --- | --- |
 | Codex 限流重试可见性 | 当前 Codex prompt 内只读跟踪原生日志中本会话、本轮开始后的重试记录，弥补 app-server 等待 Retry-After 时不发事件的缺口。显示限流原因、HTTP 状态、次数与绝对截止时间倒计时；刷新可恢复，输出恢复或轮次退出清除；不因等待时间猜测重试、不重发消息、不写原生日志。来源：`worktree-2026-10-26`。 | `chat.codex-retry-status` |
-| Codex 原生插话 | 对 codex-acp 2.2.2 在每次启动的临时目录生成兼容副本，保留原安装的模块和 Codex 路径；只有副本确认支持 `promptRequired` 才开启原生通道。轮次结束或请求所属轮次改变时交回主机处理，不自动另开轮次。原安装不修改；未知版本或兼容失败保留 MCP 待读备注。来源：`worktree-2026-10-17`。 | `chat.codex-native-steering` |
+| Codex 官方 App Server | 桌面和服务器均由 Rust 后端通过标准输入输出直连官方 `codex app-server`。每个连接独占进程，使用原生模型、权限、流式消息、审批、目标和分叉协议。恢复先读取原线程的提供商，核对线程与提供商后才可继续。恢复失败保留原会话。未指定权限预设时沿用 Codex 配置。来源 `worktree-2026-12-13`。 | `runtime.codex-app-server` |
+| Codex 原生插话 | `feedback.codex_enabled` 默认开启，独立于其他智能体。回复中确认原生通道后，发送快捷键和闪电按钮使用 `turn/steer` 追加文字与附件，菜单可选择「加入队列」。回合刚结束或有权限待确认时转入队列。投递结果不明时保留草稿，不自动重发。 | `chat.codex-native-steering` |
 | 实时反馈回执 | 回执位于输入框外侧上方。状态与留言摘要靠左显示在同一行，无底色和边框。悬停摘要可查看全文。 | `composer.feedback-receipt` |
 | 排队消息恢复 | 已有会话将排队消息、附件、模式和顺序保存到工作区。刷新或手机重新进入后可继续发送。多个客户端同时就绪时，同一条消息只由一个客户端投递。发送结果待确认时保留原文，供核对和编辑。 | `conversation.queued-task-retention` |
-| 队列追加 | 回复中按回车继续加入等待队列，每条消息只提供一个「调整方向」按钮：Codex 已确认原生通道时直接追加到当前轮次；其他六种智能体均沿用停止后优先发送，Codex 未确认原生通道时也保留原逻辑。投递期间锁定队列操作。完整附件和队列持有的在途状态禁止降级为待读备注、重复发送或面板卸载丢失。 | `chat.claude-native-queued-steering` |
+| 队列追加 | 每条排队消息提供一个「调整方向」按钮。Codex 已确认原生通道时直接追加到当前轮次。其他六种智能体均沿用停止后优先发送，Codex 未确认原生通道时也保留原逻辑。投递期间锁定队列操作。完整附件和队列持有的在途状态禁止降级为待读备注、重复发送或面板卸载丢失。 | `chat.claude-native-queued-steering` |
 | 输入历史 | 文档整体首尾的 ↑/↓ 召回当前会话提示词；保留草稿徽标、附件、IME、菜单及队列编辑。 | `chat.sent-prompt-history` |
 | 流式更新 | 按连接独立自适应刷新，断连丢弃旧增量、迁移前完成刷新；保留唤醒恢复、归属、实际到达时间及费用统计。 | `runtime.connection-streaming-cadence` |
 | 运行时 | 私有短临时目录与 socket 路径限额、精确识别自带提问工具的一次授权、Grok 1.0.34。 | `runtime.upstream-socket-ask-20260919` |
@@ -571,7 +581,7 @@ Electron 从 Finder 启动时恢复登录 shell 的 PATH，并兜底标准 Node 
 
 
 
-2026-10-20 待办 MCP（`todos.mcp-operations`）：`codeg-mcp` 新增独立 `todos` 工具组，MaxCode 管理且支持 MCP 的会话默认注入，不依赖多智能体委托或执行任务创建开关。提供范围列表、分页搜索、详情、创建、部分更新、领取、释放、完成、重开、删除及关联/取消关联当前会话。创建及搜索未指定范围时沿用当前个人/团队选择，显式范围覆盖但不改变界面选中项；创建必须携带 UUID `operation_id`，重试复用同一值；编辑和状态变更使用当前 `revision` 防止覆盖他人更新。远程团队通过成员凭据和新增 `team_todo_create` 接口创建，宿主需要升级到支持该接口的版本。会话 ID 仅由启动令牌解析。“把当前对话添加到待办”使用 `create_todo_from_conversation`，复用界面分享流程生成净化快照与 `source_url`，不导出原生 Codex 会话；`link_todo_to_conversation` 仅供显式本地关联，不可替代对话分享。团队缺失、离线或分享地址未配置时报错，不回退到个人或普通待办。待办变更通知可见看板刷新，保留五秒轮询恢复机制。新增工具需重启已有智能体会话并使用更新后的后端和 `codeg-mcp` 二进制。契约：`todo-mcp.contract.rs`、`todo-mcp.contract.test.tsx`。
+2026-10-20 待办 MCP（`todos.mcp-operations`）：`maxcode-mcp` 新增独立 `todos` 工具组，MaxCode 管理且支持 MCP 的会话默认注入，不依赖多智能体委托或执行任务创建开关。提供范围列表、分页搜索、详情、创建、部分更新、领取、释放、完成、重开、删除及关联/取消关联当前会话。创建及搜索未指定范围时沿用当前个人/团队选择，显式范围覆盖但不改变界面选中项；创建必须携带 UUID `operation_id`，重试复用同一值；编辑和状态变更使用当前 `revision` 防止覆盖他人更新。远程团队通过成员凭据和新增 `team_todo_create` 接口创建，宿主需要升级到支持该接口的版本。会话 ID 仅由启动令牌解析。“把当前对话添加到待办”使用 `create_todo_from_conversation`，复用界面分享流程生成净化快照与 `source_url`，不导出原生 Codex 会话；`link_todo_to_conversation` 仅供显式本地关联，不可替代对话分享。团队缺失、离线或分享地址未配置时报错，不回退到个人或普通待办。待办变更通知可见看板刷新，保留五秒轮询恢复机制。新增工具需重启已有智能体会话并使用更新后的后端和 `maxcode-mcp` 二进制。契约：`todo-mcp.contract.rs`、`todo-mcp.contract.test.tsx`。
 
 
 ## 2026-10-26 选择性上游吸收
@@ -628,15 +638,15 @@ Codex 目标自动续跑（`chat.codex-goal-continuation`）：后台自主启�
 
 ### 首条响应等待反馈（2026-10-29）
 
-`chat.thinking-working-handoff`。首条内容到达前显示本地化“处理中...”和扫光动画。空内容阶段隐藏秒数和箭头，折叠按钮禁用，横线透明并保留占位。收到内容后，原状态节点切换为“正在工作中”，恢复横线，扫光继续播放。契约见 `thinking-working-handoff.contract.test.tsx`。
+`chat.thinking-working-handoff` 在首条内容到达前显示本地化“处理中...”和扫光动画。空内容阶段隐藏秒数和箭头，折叠按钮禁用，横线透明并保留占位。收到内容后，原状态节点切换为“正在工作中...”，停止扫光并恢复横线。即使两种状态的译文相同，扫光也会停止。契约见 `thinking-working-handoff.contract.test.tsx`。
 
-### 工作标题与工具摘要扫光（2026-10-29）
+### 等待提示扫光与静态计数摘要（2026-12-13）
 
-`chat.live-activity-label-motion`：恢复正在工作标题与生成期间工具计数摘要的 1.8s CSS 扫光；不改变透明度或布局。等待响应沿用同一扫光；完成及历史文字静态；隐藏视图暂停，强制颜色模式关闭扫光。
+`chat.live-activity-label-motion` 仅在“处理中...”上播放 1.8 秒循环扫光。扫光不改变透明度和布局，隐藏视图时暂停，强制颜色模式下关闭。待确认、正在工作、已完成和历史标题保持静态。
 
-工作标题与工具摘要扫光补充：扫光中心沿用原 Shimmer 的主题背景色，覆盖 35%–65% 的渐变范围。不得替换为前景色，以免浅色主题仅剩灰黑变化。
+扫光中心沿用原 Shimmer 的主题背景色，覆盖 35%–65% 的渐变范围。不得替换为前景色，以免浅色主题仅剩灰黑变化。
 
-活动摘要扫光仅作用于生成中回复末尾的活动区间。后续正文或新活动区间到达时，前面的摘要立即静止；回复结束后全部摘要静止。工作标题的扫光保持原有行为。
+命令、搜索、思考等计数摘要始终静态显示，包括回复末尾和正在执行的工具组。数字实时更新，点击仍可展开详情。契约见 `live-activity-label-motion.contract.test.tsx`。
 
 ### 新对话欢迎语打字机（2026-10-30）
 

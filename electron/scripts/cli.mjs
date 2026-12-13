@@ -47,9 +47,9 @@ function buildBackend(release) {
       "--features",
       "native-keyring",
       "--bin",
-      "codeg-server",
+      "maxcode-server",
       "--bin",
-      "codeg-mcp",
+      "maxcode-mcp",
       ...(release ? ["--release"] : []),
     ],
     { cwd: join(root, "src-tauri") }
@@ -58,7 +58,7 @@ function buildBackend(release) {
   const destination = join(root, "electron/.staging/backend")
   rmSync(destination, { recursive: true, force: true })
   mkdirSync(destination, { recursive: true })
-  for (const name of ["codeg-server", "codeg-mcp"]) {
+  for (const name of ["maxcode-server", "maxcode-mcp"]) {
     const filename = `${name}${process.platform === "win32" ? ".exe" : ""}`
     const targetDir = process.env.CARGO_TARGET_DIR
       ? resolve(root, "src-tauri", process.env.CARGO_TARGET_DIR)
@@ -72,13 +72,17 @@ function buildBackend(release) {
 function launch() {
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
-  if (env.CARGO_TARGET_DIR && !env.CODEG_ELECTRON_BACKEND_PATH) {
-    env.CODEG_ELECTRON_BACKEND_PATH = resolve(
+  if (
+    env.CARGO_TARGET_DIR &&
+    !env.MAXCODE_ELECTRON_BACKEND_PATH &&
+    !env.CODEG_ELECTRON_BACKEND_PATH
+  ) {
+    env.MAXCODE_ELECTRON_BACKEND_PATH = resolve(
       root,
       "src-tauri",
       env.CARGO_TARGET_DIR,
       "debug",
-      process.platform === "win32" ? "codeg-server.exe" : "codeg-server"
+      process.platform === "win32" ? "maxcode-server.exe" : "maxcode-server"
     )
   }
   run(require("electron"), [join(root, "electron"), ...args], { env })
@@ -124,7 +128,10 @@ try {
       break
     case "build":
     case "pack":
-      if (process.env.CODEG_ELECTRON_RELEASE === "1") {
+      if (
+        (process.env.MAXCODE_ELECTRON_RELEASE ||
+          process.env.CODEG_ELECTRON_RELEASE) === "1"
+      ) {
         if (process.platform !== "darwin" || command !== "build") {
           throw new Error(
             "Signed release mode requires a macOS installer build"

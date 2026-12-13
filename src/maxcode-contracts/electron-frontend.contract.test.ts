@@ -3,7 +3,10 @@ import type { ElectronBridge } from "@/lib/electron"
 import { source } from "./contract-source"
 import { detectEnvironment } from "@/lib/transport/detect"
 import { WebTransport } from "@/lib/transport/web-transport"
-import { getCodegToken, redirectToCodegLogin } from "@/lib/transport/web-auth"
+import {
+  getMaxCodeToken,
+  redirectToMaxCodeLogin,
+} from "@/lib/transport/web-auth"
 import {
   closeCurrentWindow,
   isLocalDesktop,
@@ -65,7 +68,7 @@ beforeEach(() => {
     configurable: true,
     value: bridge,
   })
-  localStorage.setItem("codeg_token", "stale-browser-token")
+  localStorage.setItem("maxcode_token", "stale-browser-token")
 })
 
 afterEach(() => {
@@ -112,10 +115,10 @@ describe("MaxCode contract: Electron uses the managed local server", () => {
           }),
         })
       )
-      expect(getCodegToken()).toBe("fresh-launch-token")
-      expect(localStorage.getItem("codeg_token")).toBe("stale-browser-token")
+      expect(getMaxCodeToken()).toBe("fresh-launch-token")
+      expect(localStorage.getItem("maxcode_token")).toBe("stale-browser-token")
       const location = window.location.href
-      redirectToCodegLogin()
+      redirectToMaxCodeLogin()
       expect(window.location.href).toBe(location)
     } finally {
       transport.destroy()
@@ -159,7 +162,10 @@ describe("MaxCode contract: Electron uses the managed local server", () => {
       transport.eventStream()
       expect(connect).toHaveBeenCalledWith(
         `${bridge.backendUrl.replace(/^http/, "ws")}/ws/events`,
-        ["codeg-events", `codeg-token.${btoa(bridge.token).replace(/=+$/, "")}`]
+        [
+          "maxcode-events",
+          `maxcode-token.${btoa(bridge.token).replace(/=+$/, "")}`,
+        ]
       )
     } finally {
       transport.destroy()

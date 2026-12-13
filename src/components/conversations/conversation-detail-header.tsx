@@ -398,7 +398,7 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
                 "hidden items-center justify-center md:flex",
                 desktopChromeButtonClassName,
                 "[@media(hover:hover)]:opacity-0 group-hover/conversation-header:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100",
-                "transition-[color,background-color,opacity] motion-reduce:transition-none"
+                "transition-[color,background-color,opacity]"
               )}
               aria-label={tConv("moreActions")}
               title={tConv("moreActions")}

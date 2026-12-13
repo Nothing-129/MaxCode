@@ -2276,7 +2276,7 @@ const ConversationTabView = memo(function ConversationTabView({
   // "connected" — which would silently drop the note. The message queue holds it
   // (visible above the composer) and auto-flushes when the turn completes, so
   // the user's note is never lost.
-  const feedbackEnabled = useFeedbackEnabled()
+  const feedbackEnabled = useFeedbackEnabled(selectedAgent)
   const resendFeedbackAsPrompt = useCallback(
     (text: string) => {
       mqEnqueue(
@@ -2289,7 +2289,7 @@ const ConversationTabView = memo(function ConversationTabView({
   const feedback = useSessionFeedback({
     connectionId: conn.connectionId,
     connStatus,
-    enabled: feedbackEnabled,
+    enabled: feedbackEnabled && !connIsForOtherAgent,
     // Notes the transcript adopted as mid-turn user turns show as messages,
     // not as strips above the composer.
     steeredMessageIds: conn.steeredMessageIds,
@@ -2497,7 +2497,7 @@ const ConversationTabView = memo(function ConversationTabView({
       steerChannel={feedback.channel}
     >
       {isWelcomeMode ? (
-        // Same overlay scrollbar as the sidebar / file lists (os-theme-codeg)
+        // Same overlay scrollbar as the sidebar / file lists (os-theme-maxcode)
         // instead of the platform's native bar. `min-h-full` on the inner column
         // keeps the original layout: content parked between two spacers, the
         // page scrolling only once it outgrows the viewport.

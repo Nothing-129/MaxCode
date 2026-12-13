@@ -70,7 +70,7 @@ import {
  *   `resource` blob for agents that take embedded context but reject images).
  * - **Everything else** → an inline file-reference badge in the editor document,
  *   exactly like an `@`-file mention. A real path uses its `file://` uri; bytes
- *   with no path (a desktop paste) get an inert `codeg://embedded/…` display uri
+ *   with no path (a desktop paste) get an inert `maxcode://embedded/…` display uri
  *   whose real block is held in `embeddedPayloadsRef` until send.
  *
  * Every entry point funnels through the same classifier, so paste, OS drop,
@@ -262,7 +262,7 @@ export function useComposerAttachments({
   // Insert one inline file reference badge per item, matching `@`-file mentions.
   // A genuine `file://` item uses its uri directly (deduped against the document);
   // an item carrying a `realBlock` (embedded bytes / `data:` link) gets an inert
-  // `codeg://embedded/…` display uri and its block is stashed in
+  // `maxcode://embedded/…` display uri and its block is stashed in
   // `embeddedPayloadsRef` for send-time reconciliation. Badges append at the doc
   // end by default; pass `atCaret` to drop them at the composer's current caret
   // (`focus()` keeps the retained selection even while the input is blurred —

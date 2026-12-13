@@ -25,7 +25,7 @@ import {
 } from "@/lib/personal-assistants-api"
 import { assistantSelectClassName } from "./assistant-editor"
 
-// Codeg 0.51.1, routines editor (Apache-2.0): presets, visual cron builder,
+// MaxCode 0.51.1, routines editor (Apache-2.0): presets, visual cron builder,
 // authoritative next-run preview and immediate trial on the first save.
 const PRESETS = [
   { key: "presetDaily", cron: "0 9 * * *" },

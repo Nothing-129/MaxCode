@@ -27,7 +27,6 @@ import {
   estimateChangedLineStats,
 } from "@/lib/line-change-stats"
 import { MessageResponse } from "@/components/ai-elements/message"
-import { Shimmer } from "@/components/ai-elements/shimmer"
 import { ACTIVITY_DISCLOSURE_CLASS } from "@/components/ai-elements/activity-disclosure"
 import {
   Collapsible,
@@ -53,7 +52,7 @@ import {
 } from "@/components/ai-elements/reasoning"
 import { AgentToolCallPart } from "./agent-tool-call"
 import { AskQuestionResultCard } from "./ask-question-result-card"
-import { CodegMcpToolCard } from "./codeg-mcp-tool-card"
+import { MaxCodeMcpToolCard } from "./maxcode-mcp-tool-card"
 import { ResumedDelegationCard } from "./resumed-delegation-card"
 import { CollabAgentCard } from "./collab-agent-card"
 import {
@@ -80,7 +79,7 @@ import {
   WAIT_TOOL_NAME,
 } from "@/lib/shell-session-tool"
 import { COLLAB_AGENT_TOOL_NAME } from "@/lib/collab-tool"
-import { isCodegMcpWorkbenchTool } from "@/lib/codeg-mcp-tool"
+import { isMaxCodeMcpWorkbenchTool } from "@/lib/maxcode-mcp-tool"
 import { fsSeparator } from "@/lib/path-utils"
 import { DelegatedSubThread } from "./delegated-sub-thread"
 import { DelegationStatusCard } from "./delegation-status-card"
@@ -2834,7 +2833,7 @@ const ToolCallPart = memo(function ToolCallPart({
     )
   }
 
-  // codeg-mcp ask_user_question: render the asked question(s) and the user's
+  // maxcode-mcp ask_user_question: render the asked question(s) and the user's
   // selection as a dedicated read-only card instead of the generic tool shell.
   // The live interactive answering is handled separately by the pinned
   // AskQuestionCard; this is the in-stream record (historical + in-flight).
@@ -2849,7 +2848,7 @@ const ToolCallPart = memo(function ToolCallPart({
     )
   }
 
-  // codeg-mcp check_user_feedback: render the received steering notes as a
+  // maxcode-mcp check_user_feedback: render the received steering notes as a
   // capsule. The no-op polls (count: 0) and in-flight checks are dropped upstream
   // by `dropHiddenFeedbackChecks`, so reaching here means there is feedback to
   // show (or, rarely, an error).
@@ -2863,7 +2862,7 @@ const ToolCallPart = memo(function ToolCallPart({
     )
   }
 
-  // codeg-mcp resume_delegation: the sub-agent that came back. Rendered as the
+  // maxcode-mcp resume_delegation: the sub-agent that came back. Rendered as the
   // delegation card itself (with a ⟳ marker) rather than a task-id row above
   // one, and tried BEFORE the generic workbench card below — which stays as the
   // fallback for a REFUSED resume (`not_resumable`, unknown task), where there
@@ -2881,7 +2880,7 @@ const ToolCallPart = memo(function ToolCallPart({
         // a hook to find out), so the fallback goes in rather than the decision
         // coming out.
         fallback={
-          <CodegMcpToolCard
+          <MaxCodeMcpToolCard
             tool="resume_delegation"
             input={part.input ?? null}
             output={part.output ?? null}
@@ -2893,13 +2892,13 @@ const ToolCallPart = memo(function ToolCallPart({
     )
   }
 
-  // The remaining codeg-mcp workbench companions (session lookup, work-task
+  // The remaining maxcode-mcp workbench companions (session lookup, work-task
   // reporting, chat authoring). One compact line stating what the call was
   // about, in the same visual language as the delegation cards, instead of the
   // generic tool shell's raw argument dump.
-  if (isCodegMcpWorkbenchTool(toolNameLower)) {
+  if (isMaxCodeMcpWorkbenchTool(toolNameLower)) {
     return (
-      <CodegMcpToolCard
+      <MaxCodeMcpToolCard
         tool={toolNameLower}
         input={part.input ?? null}
         output={part.output ?? null}
@@ -3183,13 +3182,7 @@ const ToolGroupPart = memo(function ToolGroupPart({
         className={cn(ACTIVITY_DISCLOSURE_CLASS, "hover:text-foreground")}
       >
         <span className="min-w-0 truncate">
-          {part.isStreaming ? (
-            <Shimmer as="span" duration={1} shineColor="var(--foreground)">
-              {titleText}
-            </Shimmer>
-          ) : (
-            titleText
-          )}
+          {titleText}
           {recoveredPhrase && (
             <span>
               {joiner}
@@ -3337,13 +3330,11 @@ const CompletedActivitySummary = memo(function CompletedActivitySummary({
   durationMs,
   renderPart,
   showCounts = false,
-  active = false,
 }: {
   parts: AdaptedContentPart[]
   durationMs?: number | null
   renderPart: (part: AdaptedContentPart, keyId: string) => ReactNode
   showCounts?: boolean
-  active?: boolean
 }) {
   const tGroup = useTranslations("Folder.chat.contentParts.toolGroup")
   const t = useTranslations("Folder.chat.messageList")
@@ -3391,12 +3382,7 @@ const CompletedActivitySummary = memo(function CompletedActivitySummary({
         <CollapsibleTrigger
           className={cn(ACTIVITY_DISCLOSURE_CLASS, "hover:text-foreground")}
         >
-          <span
-            className={cn(
-              "min-w-0 truncate",
-              active && "maxcode-live-activity-label"
-            )}
-          >
+          <span className="min-w-0 truncate">
             {activityLabel ||
               (durationLabel
                 ? t("processedFor", { duration: durationLabel })
@@ -3600,7 +3586,6 @@ export const ContentPartsRenderer = memo(function ContentPartsRenderer({
         <ActivityReveal key={`interval-${index}`} live={isStreaming}>
           <CompletedActivitySummary
             showCounts
-            active={isStreaming && !isResponseComplete && end === parts.length}
             parts={parts.slice(index, end)}
             renderPart={(item, key) => renderPart(item, key, true)}
           />

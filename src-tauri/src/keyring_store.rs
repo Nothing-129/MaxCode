@@ -1,5 +1,5 @@
 #[cfg(feature = "native-keyring")]
-const SERVICE_NAME: &str = "codeg";
+const SERVICE_NAME: &str = "maxcode";
 
 fn token_key(account_id: &str) -> String {
     format!("github-token:{}", account_id)
@@ -28,6 +28,7 @@ pub fn get_token(account_id: &str) -> Option<String> {
 
 #[cfg(feature = "native-keyring")]
 pub fn delete_token(account_id: &str) -> Result<(), String> {
+    cancel_import(&token_key(account_id))?;
     let entry = keyring::Entry::new(SERVICE_NAME, &token_key(account_id))
         .map_err(|e| format!("keyring init error: {e}"))?;
     match entry.delete_credential() {
@@ -41,11 +42,11 @@ pub fn delete_token(account_id: &str) -> Result<(), String> {
 
 #[cfg(not(feature = "native-keyring"))]
 fn tokens_file_path() -> std::path::PathBuf {
-    tokens_file_path_for(std::env::var("CODEG_DATA_DIR").ok().as_deref())
+    tokens_file_path_for(std::env::var("MAXCODE_DATA_DIR").ok().as_deref())
 }
 
 /// Resolve the on-disk `tokens.json` path given an explicit
-/// `CODEG_DATA_DIR` value (or `None` to fall back to the platform
+/// `MAXCODE_DATA_DIR` value (or `None` to fall back to the platform
 /// default). Always returns an absolute path so subprocess credential
 /// helpers — which inherit our env but run in git's CWD, not ours —
 /// don't end up looking for `tokens.json` in the user's repo. Factored
@@ -53,11 +54,9 @@ fn tokens_file_path() -> std::path::PathBuf {
 /// env state.
 #[cfg(not(feature = "native-keyring"))]
 fn tokens_file_path_for(env_value: Option<&str>) -> std::path::PathBuf {
-    let dir = env_value.map(std::path::PathBuf::from).unwrap_or_else(|| {
-        dirs::data_dir()
-            .map(|d| d.join("codeg"))
-            .unwrap_or_else(|| std::path::PathBuf::from(".codeg-data"))
-    });
+    let dir = env_value
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(crate::namespace::server_data_dir);
     crate::git_credential::absolutize(&dir).join("tokens.json")
 }
 
@@ -197,6 +196,7 @@ pub fn get_channel_token(channel_id: i32) -> Option<String> {
 
 #[cfg(feature = "native-keyring")]
 pub fn delete_channel_token(channel_id: i32) -> Result<(), String> {
+    cancel_import(&channel_token_key(channel_id))?;
     let entry = keyring::Entry::new(SERVICE_NAME, &channel_token_key(channel_id))
         .map_err(|e| format!("keyring init error: {e}"))?;
     match entry.delete_credential() {
@@ -231,7 +231,7 @@ mod tests {
 
     #[test]
     fn test_tokens_file_path_absolutizes_relative_env() {
-        // Regression: a relative `CODEG_DATA_DIR=data` previously made
+        // Regression: a relative `MAXCODE_DATA_DIR=data` previously made
         // `tokens.json` resolve against the helper subprocess's CWD (i.e.
         // git's repo dir), even after we'd absolutized the path used for
         // the database. The token store must always land on an absolute
@@ -336,3 +336,132 @@ mod tests {
         assert_eq!(mode_bits(&path), 0o600);
     }
 }
+
+// An old token must never reappear after sign-out. Record only the hashes
+// of keys that existed in the imported database, never credential contents.
+// A denied OS prompt leaves just that item pending for the next launch.
+#[cfg(any(feature = "native-keyring", test))]
+const PENDING: &str = ".maxcode-keyring-v2";
+
+#[cfg(any(feature = "native-keyring", test))]
+fn ticket(data: &std::path::Path, key: &str) -> std::path::PathBuf {
+    use sha2::{Digest, Sha256};
+    data.join(PENDING)
+        .join(format!("{:x}", Sha256::digest(key)))
+}
+
+#[cfg(feature = "native-keyring")]
+fn cancel_import(key: &str) -> Result<(), String> {
+    if let Some(data) = std::env::var_os("MAXCODE_DATA_DIR") {
+        match std::fs::remove_file(ticket(std::path::Path::new(&data), key)) {
+            Ok(()) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(any(feature = "native-keyring", test))]
+fn import_keys(
+    data: &std::path::Path,
+    keys: &[String],
+    mut read: impl FnMut(&str, &str) -> Result<Option<String>, ()>,
+    mut write: impl FnMut(&str, &str) -> Result<(), ()>,
+) -> std::io::Result<()> {
+    if !data.join(PENDING).try_exists()? {
+        let stage = tempfile::tempdir_in(data)?;
+        for key in keys {
+            let path = ticket(data, key);
+            std::fs::File::create(stage.path().join(path.file_name().unwrap()))?;
+        }
+        std::fs::rename(stage.path(), data.join(PENDING))?;
+    }
+    for key in keys {
+        let path = ticket(data, key);
+        if !path.try_exists()? {
+            continue;
+        }
+        let mut copy = || -> Result<(), ()> {
+            if read("maxcode", key)?.is_none() {
+                if let Some(token) = read("codeg", key)? {
+                    write(key, &token)?;
+                }
+            }
+            Ok(())
+        };
+        if copy().is_ok() {
+            std::fs::remove_file(path)?;
+        } else {
+            tracing::warn!(
+                "Keychain unavailable during MaxCode upgrade. Will retry on next launch."
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(any(feature = "native-keyring", test))]
+async fn imported_credential_keys(
+    conn: &sea_orm::DatabaseConnection,
+) -> Result<Vec<String>, crate::db::error::DbError> {
+    use sea_orm::{ConnectionTrait, DbBackend, EntityTrait, Statement};
+    let mut keys = Vec::new();
+    if let Some(accounts) = crate::git_credential::load_github_accounts(conn).await {
+        keys.extend(accounts.accounts.iter().map(|a| token_key(&a.id)));
+    }
+    for channel in crate::db::entities::chat_channel::Entity::find()
+        .all(conn)
+        .await?
+    {
+        keys.push(channel_token_key(channel.id));
+    }
+    let teams = conn
+        .query_all(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT id FROM maxcode_todo_team WHERE is_local=1",
+        ))
+        .await?;
+    for row in teams {
+        let id: String = row.try_get("", "id")?;
+        keys.push(token_key(&format!("todo-minio:{id}")));
+    }
+    Ok(keys)
+}
+
+#[cfg(feature = "native-keyring")]
+pub(crate) async fn import_legacy_credentials(
+    conn: &sea_orm::DatabaseConnection,
+    data: &std::path::Path,
+) -> Result<(), crate::db::error::DbError> {
+    if !data.join(crate::namespace::IMPORTED).try_exists()? {
+        return Ok(());
+    }
+    let pending = data.join(PENDING);
+    if pending.try_exists()? && std::fs::read_dir(pending)?.next().is_none() {
+        return Ok(());
+    }
+    let keys = imported_credential_keys(conn).await?;
+    import_keys(
+        data,
+        &keys,
+        |service, key| {
+            let entry = keyring::Entry::new(service, key).map_err(|_| ())?;
+            match entry.get_password() {
+                Ok(value) => Ok(Some(value)),
+                Err(keyring::Error::NoEntry) => Ok(None),
+                Err(_) => Err(()),
+            }
+        },
+        |key, value| {
+            keyring::Entry::new(SERVICE_NAME, key)
+                .and_then(|e| e.set_password(value))
+                .map_err(|_| ())
+        },
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "../../src/maxcode-contracts/product-credentials.contract.rs"]
+mod namespace_contract;

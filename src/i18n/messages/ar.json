@@ -1195,7 +1195,7 @@
       "enableFast": "تفعيل Fast",
       "enableFastAria": "تفعيل مستوى خدمة Fast لـ Codex",
       "sandboxGroupTitle": "بيئة العزل والموافقات",
-      "sandboxGroupHint": "تُكتب في ~/.codex/config.toml العام، لذا تراها أيضًا جلسات codex CLI وبيئة التطوير. هذه قيم افتراضية للمحادثة: تحكم الأدوار التي يبدأها codex بنفسه (‏/goal و‏/review و‏/compact). أما الرسائل العادية فتستخدم إعداد الموافقة المحدد في صندوق الإدخال. أعد تشغيل الجلسة لتطبيق التغييرات.",
+      "sandboxGroupHint": "يقرأ Codex إعدادات العزل والموافقة من ~/.codex/config.toml عند بدء الجلسة. تكون الأولوية للإعداد الذي تختاره في مربع الكتابة لهذه المحادثة. أعد فتح الجلسة بعد تغيير الإعدادات الافتراضية.",
       "sandboxShadowedWarning": "يضبط config.toml المفتاح default_permissions، لذا يحسم codex الأذونات عبر ذلك الملف الشخصي ويتجاهل sandbox_mode تمامًا. احذف default_permissions لاستخدام عناصر التحكم أدناه.",
       "sandboxPermissionsTableWarning": "يعرّف config.toml ملفات [permissions] دون default_permissions، وهو ما يمنع codex من العمل. اضبطه في المحرر الخام أدناه.",
       "approvalPolicyLabel": "سياسة الموافقة",
@@ -1204,7 +1204,6 @@
       "approvalPolicy_untrusted": "غير موثوق — تُنفَّذ تلقائيًا أوامر القراءة الآمنة المعروفة فقط",
       "approvalPolicy_never": "أبدًا — بدون أي طلبات موافقة",
       "approvalPolicy_granular": "تفصيلي — اختر حسب نوع الطلب",
-      "approvalPolicyUntrustedAcpWarning": "لا يوجد مكافئ لـ untrusted بين إعدادات الموافقة الثلاثة في محوّل ACP، لذا تعود جلسات MaxCode إلى «عند الطلب»: يقرّر النموذج حينها متى يسأل، وتتوقف الأوامر التي تسمح بها البيئة المعزولة أصلاً عن طلب التأكيد. قيّد وضع العزل أدناه بدلاً من ذلك.",
       "granularHint": "الإيقاف يعني رفض هذا النوع من الطلبات تلقائيًا بدلًا من عرضه عليك.",
       "granular_sandbox_approval": "تصعيد صلاحيات أوامر الصدفة",
       "granular_rules": "مطالبات قواعد execpolicy",
@@ -1216,9 +1215,7 @@
       "sandboxMode_read-only": "قراءة فقط",
       "sandboxMode_workspace-write": "الكتابة في مساحة العمل",
       "sandboxMode_danger-full-access": "وصول كامل (بدون عزل)",
-      "sandboxModeReadOnlyAcpWarning": "لا يوفّر codex-acp من 1.7 إلى 1.13 بيئة معزولة للقراءة فقط، لذا تعمل جلسة MaxCode على هذه الإصدارات بصلاحية الكتابة في مساحة العمل مهما كان الاختيار هنا، مع بقاء كل تصعيد للصلاحيات معروضاً عليك للموافقة. أعاد codex-acp 2.0 هذه البيئة، فحدّث المحوّل إن كان المثبّت أقدم. أما جلسات codex CLI وبيئة التطوير فتحترم وضع القراءة فقط دائماً.",
       "sandboxModeHint": "على Windows، تُخفَّض الكتابة في مساحة العمل إلى قراءة فقط ما لم تُفعَّل بيئة العزل التجريبية الخاصة بـ codex.",
-      "sandboxModeSeedsPresetHint": "يربط MaxCode هذا أيضاً بإعداد الموافقة الذي تبدأ به الجلسة، فهو — بخلاف سياسة الموافقة — يؤثر على الطلبات العادية. القراءة فقط تبدأ بإعداد «Read-only». ومع سياسة الموافقة never يبدأ الوصول الكامل بإعداد «Full access» والكتابة في مساحة العمل بإعداد «Auto review»، حيث يفرز نموذجٌ طلبات التصعيد ولا يمرّر إلا ما يراه غير آمن. ومع أي سياسة موافقة أخرى تبدأ الكتابة في مساحة العمل والوصول الكامل بإعداد «Workspace access» الذي يعرض عليك كل تصعيد للصلاحيات في codex-acp 2.0 وما بعده، وبإعداد «Auto review» في المحوّلات الأقدم. وإن لم يُضبط يبقى الإعداد الافتراضي للمحوّل «Auto review». ويظل إعداد مربع الكتابة هو الغالب دائماً.",
       "writableRootsLabel": "مجلدات إضافية قابلة للكتابة",
       "writableRootsHint": "مسار مطلق واحد في كل سطر، إضافةً إلى مجلد العمل.",
       "sandboxRootsRelativeError": "يجب أن يكون مسارًا مطلقًا — يحسم codex المسارات النسبية داخل ~/.codex: {path}",
@@ -1496,7 +1493,7 @@
       "authTypeHint": "الموضع الذي يُكتب فيه مفتاح API داخل config.toml.",
       "rawEditorLabel": "تحرير config.toml مباشرة",
       "rawEditorWarning": "الحفظ هنا يستبدل الملف بأكمله حرفيًا، ويحل محل الإعدادات المنظَّمة أعلاه.",
-      "rawEditorPlaceholder": "[providers.codeg]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
+      "rawEditorPlaceholder": "[providers.maxcode]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
     },
     "zcode": {
       "adapterInfo": "يشغّل MaxCode الحزمة {adapterPackage} كجسر ACP. ثبّت ZCode الرسمي وسجّل الدخول أولاً؛ يستخدم بيئته وإعداداته الحالية.",
@@ -3436,6 +3433,7 @@
         "cancel": "إلغاء",
         "send": "إرسال",
         "queueMessage": "إضافة إلى قائمة الانتظار",
+        "codexSteerPlaceholder": "أرسل لتوجيه Codex الآن أو أضف الرسالة إلى قائمة الانتظار من قائمة الإرسال",
         "steerIntoTurn": "إدراج في الدور الحالي",
         "steerAsNote": "إرسال ملاحظة للفحص التالي",
         "steerQueuedInstead": "أُضيفت إلى قائمة الانتظار — ستُرسل مع الدور التالي.",
@@ -3508,7 +3506,7 @@
           "shortcutsNewSearch": "<shortcut>{newConversation}</shortcut> يفتح محادثة جديدة، و<shortcut>{searchConversations}</shortcut> يبحث في السجل.",
           "slashAtMention": "اكتب / في حقل الإدخال لتشغيل أوامر السلاش، أو @ للإشارة إلى ملف من المشروع.",
           "pasteDropFiles": "ألصق لقطة شاشة أو اسحب ملفًا مباشرة إلى حقل الإدخال لإرفاقه.",
-          "queueMessage": "أثناء رد الوكيل، تابع الكتابة — ستوضع رسالتك التالية في الطابور وتُرسل تلقائيًا عند انتهائه.",
+          "queueMessage": "يمكنك إضافة رسالة إلى قائمة الانتظار أثناء الرد. ستُرسل تلقائيًا عند انتهاء الرد.",
           "draftAutoSave": "تُحفظ المسودات غير المُرسلة تلقائيًا لكل محادثة وتُستعاد عند العودة.",
           "forkFromTurn": "يوفّر كل رد مكتمل «تفريع من هنا» لإنشاء فرع من تلك الرسالة في تبويب جديد.",
           "exportConversation": "انقر بزر الفأرة الأيمن داخل المحادثة لتصديرها بصيغة Markdown أو HTML أو صورة.",
@@ -4131,7 +4129,7 @@
         "collapse": "طي",
         "errorTitle": "فشل التحقق من الملاحظات"
       },
-      "codegMcpTool": {
+      "maxcodeMcpTool": {
         "getSessionInfo": "قراءة المحادثة {session}",
         "getSessionInfoNoId": "قراءة محادثة",
         "taskProgress": "التقدم: {message}",
@@ -4746,7 +4744,7 @@
     },
     "states": {
       "not_linked": "غير مُفعَّل",
-      "linked_to_codeg": "مُفعَّل",
+      "linked_to_maxcode": "مُفعَّل",
       "linked_elsewhere": "محظور — يوجد رابط آخر",
       "blocked_by_real_directory": "محظور — مهارة مخصصة تشغل هذا الاسم",
       "broken": "رابط معطوب"
@@ -4783,7 +4781,7 @@
     },
     "states": {
       "not_linked": "غير مُفعَّل",
-      "linked_to_codeg": "مُفعَّل",
+      "linked_to_maxcode": "مُفعَّل",
       "linked_elsewhere": "محظور — يوجد رابط آخر",
       "blocked_by_real_directory": "محظور — مهارة مخصصة تشغل هذا الاسم",
       "broken": "رابط معطوب"
@@ -4833,7 +4831,7 @@
     },
     "states": {
       "not_linked": "غير مفعّل",
-      "linked_to_codeg": "مفعّل",
+      "linked_to_maxcode": "مفعّل",
       "linked_elsewhere": "محظور — يوجد رابط آخر",
       "blocked_by_real_directory": "محظور — مهارة مخصصة تشغل هذا الاسم",
       "broken": "رابط معطل"
@@ -5070,9 +5068,11 @@
   },
   "AgentToolsSettings": {
     "title": "أدوات داخل المحادثة",
-    "description": "أدوات إضافية يمنحها MaxCode للوكيل داخل المحادثة. تُحقن عند بدء تشغيل الوكيل، لذا يسري أي تغيير على الوكلاء الذين يبدأون بعده.",
-    "feedbackLabel": "ملاحظات مباشرة",
-    "feedbackHint": "أرسل ملاحظات وتصحيحات إلى الوكيل أثناء عمله. إذا كان الوكيل يدعم الإدراج الفوري، تُدرج ملاحظتك فورًا في الدور الجاري؛ وإلا يحصل الوكيل على أداة للاطلاع على ملاحظاتك — وهؤلاء الوكلاء عادةً لا يتحققون منها إلا إذا ذكرت ذلك في الموجّه، مثلًا أضف \"تحقق من ملاحظاتي المباشرة بانتظام\" إلى رسالتك.",
+    "description": "يسري تغيير الملاحظات المباشرة لـ Codex فور الحفظ. تسري تغييرات الأدوات الأخرى عند تشغيل الوكيل في المرة التالية.",
+    "codexFeedbackLabel": "ملاحظات مباشرة لـ Codex",
+    "codexFeedbackHint": "أثناء رد Codex، اضغط على Enter أو زر البرق لإضافة تعليمات إلى الجولة الحالية. للإرسال لاحقًا، اختر «إضافة إلى قائمة الانتظار» من القائمة. عند إيقاف هذا الخيار، ستُضاف الرسائل إلى قائمة الانتظار افتراضيًا.",
+    "feedbackLabel": "ملاحظات مباشرة للوكلاء الآخرين",
+    "feedbackHint": "أرسل تعليمات إلى الوكلاء الآخرين أثناء الرد. يحتاج بعض الوكلاء إلى التحقق من الملاحظات لقراءة رسالتك.",
     "questionLabel": "سؤال المستخدم",
     "questionHint": "يسمح للوكلاء بالتوقّف وطرح سؤال متعدّد الخيارات يظهر فوق مربّع إدخال المحادثة. ينتظر الوكيل حتى تجيب (أو تتخطّى).",
     "sessionInfoLabel": "الحصول على معلومات الجلسة",
@@ -5186,9 +5186,9 @@
     "filesEmpty": "لا توجد ملفات سجل بعد.",
     "download": "تنزيل",
     "downloadTruncated": "الملف كبير، تم تنزيل أحدث {size}. الملف الكامل موجود في دليل السجلات.",
-    "captureEnvLocked": "يتم التحكم في مستوى السجل عبر متغير البيئة RUST_LOG / CODEG_LOG؛ غيّره هناك ليصبح ساريًا.",
+    "captureEnvLocked": "يتم التحكم في مستوى السجل عبر متغير البيئة RUST_LOG / MAXCODE_LOG؛ غيّره هناك ليصبح ساريًا.",
     "targetsTitle": "تجاوزات حسب الوحدة",
-    "targetsDescription": "عيّن مستوى مختلفًا لوحدات محددة (مثل codeg_lib::acp) دون تغيير المستوى العام.",
+    "targetsDescription": "عيّن مستوى مختلفًا لوحدات محددة (مثل maxcode_lib::acp) دون تغيير المستوى العام.",
     "targetsAdd": "إضافة",
     "targetsRemove": "إزالة التجاوز",
     "toggleDetails": "تبديل التفاصيل"
@@ -5576,7 +5576,7 @@
     "settingsDeleteWorktreeHint": "يُفعّل الخيار مسبقًا في نافذة الدمج، ويمكنك تغييره هناك.",
     "settingsWorktreeRoot": "موقع الـ worktree",
     "settingsWorktreeRootHint": "المجلد الذي تُنشأ فيه worktrees المهام الجديدة، واحدة لكل مهمة. اتركه فارغًا لإنشائها بجوار مجلد المشروع؛ «~» هو مجلد المنزل، والمسار النسبي يُحسب انطلاقًا من مجلد المشروع.",
-    "settingsWorktreeRootPlaceholder": "~/codeg-worktrees",
+    "settingsWorktreeRootPlaceholder": "~/maxcode-worktrees",
     "settingsWorktreeRootBrowse": "اختيار مجلد الـ worktree",
     "settingsPreflight": "أمر الفحص المسبق",
     "settingsPreflightHint": "يعمل في شجرة العمل عندما تصل المهمة إلى المراجعة.",
@@ -5682,7 +5682,7 @@
     "searchPlaceholder": "ابحث عن المهارات المخصّصة بالاسم أو المعرّف أو الوصف",
     "states": {
       "not_linked": "غير مُفعّلة",
-      "linked_to_codeg": "مُفعّلة",
+      "linked_to_maxcode": "مُفعّلة",
       "linked_elsewhere": "مرتبطة في مكان آخر",
       "blocked_by_real_directory": "محجوبة بمجلد فعلي",
       "broken": "رابط معطوب"
@@ -5705,7 +5705,7 @@
     "editor": {
       "createTitle": "مهارة مخصّصة جديدة",
       "editTitle": "تعديل مهارة مخصّصة",
-      "description": "تُحفَظ المهارات المخصّصة في المخزن المشترك (~/.codeg/skills) ويمكن تفعيلها لأي وكيل.",
+      "description": "تُحفَظ المهارات المخصّصة في المخزن المشترك (~/.maxcode/skills) ويمكن تفعيلها لأي وكيل.",
       "idLabel": "معرّف المهارة",
       "idPlaceholder": "مثال: my-workflow",
       "contentLabel": "SKILL.md",
@@ -5848,7 +5848,7 @@
       "npm_missing": "لم يتم العثور على npm في مسار PATH الخاص بالتطبيق.",
       "not_installed": "يبدو أن هذا الوكيل غير مُثبَّت.",
       "installed_but_unresolved": "مُسجَّل كمُثبَّت، لكن لا يستطيع التطبيق تحديد موقع الملف التنفيذي.",
-      "user_prefix_not_on_path": "تم التثبيت في بادئة الاحتياط (~/.codeg/npm-global)، وهي ليست في مسار PATH الخاص بالتطبيق. أعد تشغيل التطبيق بالكامل وحاول مرة أخرى.",
+      "user_prefix_not_on_path": "تم التثبيت في بادئة الاحتياط (~/.maxcode/npm-global)، وهي ليست في مسار PATH الخاص بالتطبيق. أعد تشغيل التطبيق بالكامل وحاول مرة أخرى.",
       "homebrew_bin_not_on_path": "تم التثبيت ضمن مجلد bin الخاص بـ Homebrew، وهو ليس في مسار PATH الخاص بالتطبيق (فصل keg على Apple Silicon).",
       "terminal_only_path": "يُحلَّل الأمر في الطرفية لديك لكن ليس في التطبيق — وهي فجوة في مسار PATH لواجهة المستخدم الرسومية. شغّل التطبيق من الطرفية أو أعد التثبيت من إعدادات الوكلاء.",
       "npm_prefix_timeout": "كان npm prefix -g بطيئًا جدًا (أكثر من 1.5 ثانية)، لذا تم تخطّي الكشف الاحتياطي. أعد تشغيل التطبيق وحاول مرة أخرى.",

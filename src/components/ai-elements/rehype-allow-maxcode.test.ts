@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { defaultRehypePlugins } from "streamdown"
 
-import { rehypePluginsAllowingCodeg } from "./rehype-allow-codeg"
+import { rehypePluginsAllowingMaxCode } from "./rehype-allow-maxcode"
 
 /** Pull the href protocol allow-list out of a `[rehypeSanitize, schema]` tuple. */
 function hrefProtocols(plugin: unknown): string[] | undefined {
@@ -17,7 +17,7 @@ function spanAttributes(plugin: unknown): unknown[] | undefined {
   return schema?.attributes?.span
 }
 
-describe("rehypePluginsAllowingCodeg", () => {
+describe("rehypePluginsAllowingMaxCode", () => {
   it("adds `codeg` to the sanitize schema's href protocol allow-list", () => {
     // Guards against an upstream rename of the `sanitize` key — the whole fix
     // hinges on this entry existing.
@@ -25,7 +25,7 @@ describe("rehypePluginsAllowingCodeg", () => {
     expect(sanitizeIndex).toBeGreaterThanOrEqual(0)
 
     const href = hrefProtocols(
-      rehypePluginsAllowingCodeg(defaultRehypePlugins)[sanitizeIndex]
+      rehypePluginsAllowingMaxCode(defaultRehypePlugins)[sanitizeIndex]
     )
     expect(href).toContain("codeg")
     // Exactly once — no duplicate even if re-derived.
@@ -37,14 +37,14 @@ describe("rehypePluginsAllowingCodeg", () => {
   it("allows the local-image span attributes under both hast spellings", () => {
     const sanitizeIndex = Object.keys(defaultRehypePlugins).indexOf("sanitize")
     const span = spanAttributes(
-      rehypePluginsAllowingCodeg(defaultRehypePlugins)[sanitizeIndex]
+      rehypePluginsAllowingMaxCode(defaultRehypePlugins)[sanitizeIndex]
     )
     expect(span).toEqual(
       expect.arrayContaining([
-        "dataCodegLocalImage",
-        "dataCodegImageLinked",
-        "data-codeg-local-image",
-        "data-codeg-image-linked",
+        "dataMaxcodeLocalImage",
+        "dataMaxcodeImageLinked",
+        "data-maxcode-local-image",
+        "data-maxcode-image-linked",
       ])
     )
     for (const attribute of spanAttributes(defaultRehypePlugins.sanitize) ??
@@ -55,7 +55,7 @@ describe("rehypePluginsAllowingCodeg", () => {
 
   it("preserves plugin count and order, passing raw/harden through by reference", () => {
     const keys = Object.keys(defaultRehypePlugins)
-    const result = rehypePluginsAllowingCodeg(defaultRehypePlugins)
+    const result = rehypePluginsAllowingMaxCode(defaultRehypePlugins)
     expect(result).toHaveLength(keys.length)
     keys.forEach((key, i) => {
       if (key !== "sanitize") {
@@ -65,9 +65,9 @@ describe("rehypePluginsAllowingCodeg", () => {
   })
 
   it("clones rather than mutating the shipped sanitize schema", () => {
-    // The shipped default must not already contain codeg, else the fix is moot.
+    // The shipped default must not already contain MaxCode, else the fix is moot.
     expect(hrefProtocols(defaultRehypePlugins.sanitize)).not.toContain("codeg")
-    rehypePluginsAllowingCodeg(defaultRehypePlugins)
+    rehypePluginsAllowingMaxCode(defaultRehypePlugins)
     // Still absent on the original after deriving — we built a new schema.
     expect(hrefProtocols(defaultRehypePlugins.sanitize)).not.toContain("codeg")
   })

@@ -81,7 +81,7 @@ describe("composer file attachment cards", () => {
     expect(prompt).toContain("Please inspect this audio.")
     expect(prompt).not.toContain("WAV")
     expect(source("src/app/globals.css")).toContain(
-      '.codeg-reference[data-composer-reference="file"]'
+      '.maxcode-reference[data-composer-reference="file"]'
     )
   })
 })

@@ -20,11 +20,11 @@ beforeEach(() => {
 
 describe("selectable HBuilderX warm theme", () => {
   it("applies a saved choice before first paint and lets the user switch to it", () => {
-    localStorage.setItem("codeg-theme-color", "hbuilderx")
+    localStorage.setItem("maxcode-theme-color", "hbuilderx")
     ;(0, eval)(APPEARANCE_INIT_SCRIPT)
     expect(document.documentElement.dataset.theme).toBe("hbuilderx")
 
-    localStorage.setItem("codeg-theme-color", "neutral")
+    localStorage.setItem("maxcode-theme-color", "neutral")
     document.documentElement.dataset.theme = "neutral"
     render(
       <AppearanceProvider>
@@ -34,7 +34,7 @@ describe("selectable HBuilderX warm theme", () => {
     fireEvent.click(screen.getByRole("button", { name: "neutral" }))
     expect(screen.getByRole("button", { name: "hbuilderx" })).toBeTruthy()
     expect(document.documentElement.dataset.theme).toBe("hbuilderx")
-    expect(localStorage.getItem("codeg-theme-color")).toBe("hbuilderx")
+    expect(localStorage.getItem("maxcode-theme-color")).toBe("hbuilderx")
   })
 
   it("keeps the warm palette visible and applies it to the editor", () => {

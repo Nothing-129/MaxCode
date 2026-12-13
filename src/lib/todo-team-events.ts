@@ -1,4 +1,4 @@
-import { getCodegToken } from "@/lib/transport/web-auth"
+import { getMaxCodeToken } from "@/lib/transport/web-auth"
 
 const RECONNECT_DELAY_MS = 2_000
 const FALLBACK_INTERVAL_MS = 60_000
@@ -18,7 +18,7 @@ export function subscribeRemoteTodoChanges(
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${getCodegToken()}`,
+          Authorization: `Bearer ${getMaxCodeToken()}`,
         },
         body: JSON.stringify({ team_id: teamId }),
         priority: "low",

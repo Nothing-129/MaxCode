@@ -1,5 +1,11 @@
 # 智能体自动更新
 
+## ACP adapters
+
+MaxCode 通过 ACP 适配器与智能体通信。设置中显示的适配器负责在 MaxCode 和智能体之间传递消息。它可以和全局安装的命令行工具并存，继续使用原有的登录信息、配置和会话。安装失败时可在设置的智能体详情中查看实际安装路径和版本，再重试安装。
+
+## 更新规则
+
 所有已开启、已安装的内置和自定义智能体均自动更新，不提供独立开关。
 关闭智能体总开关后不自动检测或切换新版。旧的 `MAXCODE_AGENT_AUTO_UPDATE`
 配置不再读取。
@@ -25,17 +31,19 @@ Electron 的 Rust 服务和独立服务器在启动 30 秒后开始检查，
 
 ## 验证与生效
 
-安装目录位于系统本地应用数据目录下的 `app.codeg/agent-updates/<agent>/`，
+安装目录位于系统本地应用数据目录下的 `app.maxcode/agent-updates/<agent>/`，
 自定义智能体使用 `custom-<id>`，兼容 Windows 路径。每次安装使用独立 UUID
 目录；只有验证通过、对应智能体没有存活或退出中的会话时，才原子替换
 `active.json`。下载期间不阻塞新会话，已运行会话继续使用旧文件。
 
-- Codex、Claude Code、Pi 分别独立查询适配器和官方 CLI 的 `latest` 版本。
+- Codex 直接查询和安装官方 `@openai/codex`，检查 `codex --version` 和
+  `codex app-server --help`。旧托管安装中已验证的官方 CLI 仍可直接复用。
+  设置了 `CODEX_PATH` 时使用指定的程序，跳过自动更新。
+  详见 [Codex 直连与验证](codex-app-server.md)。
+- Claude Code 和 Pi 分别查询适配器和官方 CLI 的 `latest` 版本。
   CLI 单独发布时也准备新候选，安装到候选下的 `runtime/`，验证实际可执行文件
-  返回的版本后才发布。启动时通过适配器支持的 `CODEX_PATH`、
-  `CLAUDE_CODE_EXECUTABLE`、`PI_ACP_PI_COMMAND` 指向该副本。
-  用户明确配置这些路径时保留自定义路径，并报告无法自动管理官方版本。
-- Codex 仍额外验证 ACP 适配器依赖的 CLI（`cli --version`）。
+  返回的版本后才发布。启动时通过 `CLAUDE_CODE_EXECUTABLE` 或
+  `PI_ACP_PI_COMMAND` 指向该副本。用户明确配置路径时保留自定义路径。
 - npm 官方源不可达时报告失败，不能用镜像缓存版本宣称已是官方最新版。
   手动安装仍沿用既有镜像配置；自动更新不改变用户全局 CLI。
 - 二进制发布目录和手动自定义代理的发布源范围保持上述约束；

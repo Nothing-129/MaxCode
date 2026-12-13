@@ -48,7 +48,7 @@ interface Reply {
 }
 
 const empty: QueuedMessage[] = []
-const prefix = "codeg:message-queue:v1:"
+const prefix = "maxcode:message-queue:v1:"
 const stores = new Map<string, ConversationMessageQueue>()
 const isReservation = (op: Change | Claim): op is Claim =>
   op.type === "claim" || op.type === "reserveEdit"

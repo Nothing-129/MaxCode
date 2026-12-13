@@ -1,7 +1,7 @@
 //! Optional passphrase encryption for backup archives.
 //!
 //! When a passphrase is supplied, the plaintext ZIP payload is wrapped in a
-//! `.codegbak` envelope: an unencrypted header (magic + KDF params + salt +
+//! `.maxcodebak` envelope: an unencrypted header (magic + KDF params + salt +
 //! nonce prefix) followed by the ZIP encrypted with AES-256-GCM in a chunked
 //! STREAM construction. The header is plaintext because the salt/nonce must be
 //! readable before the key can be derived; the GCM tag on the first chunk is
@@ -28,7 +28,13 @@ use crate::app_error::{AppCommandError, BACKUP_I18N_KEY_BAD_PASSPHRASE};
 use super::cancelled_error;
 
 /// First 8 bytes of an encrypted backup.
-pub const ENVELOPE_MAGIC: &[u8; 8] = b"CODEGBAK";
+pub const ENVELOPE_MAGIC: &[u8; 8] = b"MAXCODE\0";
+const LEGACY_ENVELOPE_MAGIC: &[u8; 8] = b"CODEGBAK";
+
+fn encrypted_header(head: &[u8]) -> bool {
+    head == ENVELOPE_MAGIC || head == LEGACY_ENVELOPE_MAGIC
+}
+
 /// First 4 bytes of a plaintext ZIP (`PK\x03\x04`), used to disambiguate.
 pub const ZIP_MAGIC: &[u8; 4] = b"PK\x03\x04";
 pub const ENVELOPE_HEADER_VERSION: u8 = 1;
@@ -81,7 +87,7 @@ impl Default for KdfParams {
     }
 }
 
-/// Cleartext header at the front of a `.codegbak` file. Carries everything
+/// Cleartext header at the front of a `.maxcodebak` file. Carries everything
 /// needed to re-derive the key and decrypt — it is the single source of truth
 /// for crypto parameters (the in-archive manifest stays crypto-agnostic).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -100,7 +106,7 @@ pub fn is_encrypted(path: &Path) -> Result<bool, AppCommandError> {
     let mut f = File::open(path).map_err(AppCommandError::io)?;
     let mut head = [0u8; 8];
     let n = read_fill(&mut f, &mut head).map_err(AppCommandError::io)?;
-    Ok(n >= ENVELOPE_MAGIC.len() && &head[..ENVELOPE_MAGIC.len()] == ENVELOPE_MAGIC)
+    Ok(encrypted_header(&head[..n]))
 }
 
 fn derive_key(
@@ -127,7 +133,7 @@ fn derive_key(
     Ok(key)
 }
 
-/// Encrypt the plaintext ZIP at `src` into a `.codegbak` envelope at `dest`.
+/// Encrypt the plaintext ZIP at `src` into a `.maxcodebak` envelope at `dest`.
 /// Synchronous — run under `spawn_blocking`.
 pub fn encrypt_file(
     src: &Path,
@@ -199,7 +205,7 @@ pub fn encrypt_file(
     Ok(())
 }
 
-/// Decrypt a `.codegbak` envelope at `src` into a plaintext ZIP at `dest`.
+/// Decrypt a `.maxcodebak` envelope at `src` into a plaintext ZIP at `dest`.
 /// A wrong passphrase (or tampering) surfaces as an authentication error.
 pub fn decrypt_file(
     src: &Path,
@@ -285,7 +291,7 @@ fn validate_header(h: &EnvelopeHeader) -> Result<(), AppCommandError> {
 fn read_header<R: Read>(reader: &mut R) -> Result<EnvelopeHeader, AppCommandError> {
     let mut magic = [0u8; 8];
     read_fill(reader, &mut magic).map_err(AppCommandError::io)?;
-    if &magic != ENVELOPE_MAGIC {
+    if !encrypted_header(&magic) {
         return Err(corrupt_header_error());
     }
     let mut ver = [0u8; 1];
@@ -353,7 +359,7 @@ mod tests {
     fn roundtrip(plain: &[u8]) {
         let dir = tempfile::tempdir().unwrap();
         let src = write_tmp(dir.path(), "plain.zip", plain);
-        let enc = dir.path().join("out.codegbak");
+        let enc = dir.path().join("out.maxcodebak");
         let dec = dir.path().join("back.zip");
         let cancel = CancellationToken::new();
 
@@ -364,6 +370,23 @@ mod tests {
         decrypt_file(&enc, &dec, "hunter2", &cancel).unwrap();
         let got = std::fs::read(&dec).unwrap();
         assert_eq!(got, plain);
+    }
+
+    #[test]
+    fn reads_pre_rename_envelopes_without_changing_the_ciphertext() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = write_tmp(dir.path(), "input", b"retained history");
+        let encrypted = dir.path().join("new.maxcodebak");
+        let output = dir.path().join("output");
+        let cancel = CancellationToken::new();
+        encrypt_file(&input, &encrypted, "passphrase", &cancel).unwrap();
+        let mut bytes = std::fs::read(&encrypted).unwrap();
+        assert!(bytes.starts_with(ENVELOPE_MAGIC));
+        bytes[..8].copy_from_slice(LEGACY_ENVELOPE_MAGIC);
+        let legacy = write_tmp(dir.path(), "legacy.codegbak", &bytes);
+        assert!(is_encrypted(&legacy).unwrap());
+        decrypt_file(&legacy, &output, "passphrase", &cancel).unwrap();
+        assert_eq!(std::fs::read(output).unwrap(), b"retained history");
     }
 
     #[test]
@@ -412,7 +435,7 @@ mod tests {
     fn wrong_passphrase_fails_authentication() {
         let dir = tempfile::tempdir().unwrap();
         let src = write_tmp(dir.path(), "plain.zip", b"secret payload");
-        let enc = dir.path().join("out.codegbak");
+        let enc = dir.path().join("out.maxcodebak");
         let dec = dir.path().join("back.zip");
         let cancel = CancellationToken::new();
 

@@ -70,7 +70,7 @@ export type AdaptedToolCallPart = {
   /**
    * ACP extensibility metadata forwarded from `ContentBlock.tool_use.meta`.
    * Opaque pass-through, read by narrow accessors rather than interpreted here:
-   * `<DelegatedSubThread>` takes `meta["codeg.delegation"]` as a binding
+   * `<DelegatedSubThread>` takes `meta["maxcode.delegation"]` as a binding
    * fallback when the live DelegationContext entry is missing (page refresh,
    * late mount), and the command card takes
    * `meta.jetbrains.air.asyncTasks.backgrounded` (`toolCallMovedToBackground`)
@@ -1036,7 +1036,7 @@ function stripBlockedMentions(
 
 /** Apply the per-scheme rule to ONE Markdown link, mutating `resources`. Returns
  *  the text to keep in place of the link: the original `match` for an inline-kept
- *  ref (file / codeg / non-resource link), or "" for a moved-out `@mention`. */
+ *  ref (file / MaxCode / non-resource link), or "" for a moved-out `@mention`. */
 function handleMarkdownLink(
   match: string,
   label: string,
@@ -1049,18 +1049,18 @@ function handleMarkdownLink(
   // the real path, not `file:///C:\\dir`. `match` (returned for inline-kept
   // refs) keeps the original bracketed form untouched.
   const normalizedUri = unwrapReferenceDestination(uri)
-  // A `codeg://` reference (session / commit / agent) renders as an inline badge
+  // A `maxcode://` reference (session / commit / agent) renders as an inline badge
   // in the transcript (markdown-link → ReferenceBadge); never lift it to the
   // bottom resource-chip row. The guard mirrors markdown-link's interception
-  // (`href.startsWith("codeg:")`): an unrecognized codeg path is parsed back to
+  // (`href.startsWith("maxcode:")`): an unrecognized MaxCode path is parsed back to
   // null there and degrades to a plain inline link — still in-flow, never a chip.
-  // (The `@`-prefixed agent link `[@label](codeg://agent/…)` would otherwise be
+  // (The `@`-prefixed agent link `[@label](maxcode://agent/…)` would otherwise be
   // caught by `hasMentionLabel` below.)
-  if (normalizedUri.toLowerCase().startsWith("codeg:")) {
-    // A `codeg://embedded/…` ref is a path-less pasted attachment — still an
+  if (/^(?:maxcode|codeg):/i.test(normalizedUri)) {
+    // A `maxcode://embedded/…` ref is a path-less pasted attachment — still an
     // attached file, so it is COPIED to the row too (kept inline as its inert
-    // badge). Other codeg refs are not attachments: inline only.
-    if (normalizedUri.toLowerCase().startsWith("codeg://embedded/")) {
+    // badge). Other MaxCode refs are not attachments: inline only.
+    if (/^(?:maxcode|codeg):\/\/embedded\//i.test(normalizedUri)) {
       addResource(resources, {
         name: unescapeReferenceLabel(normalizedLabel) || "attachment",
         uri: normalizedUri,
@@ -2032,7 +2032,7 @@ function isGrepNoMatchResult(
  *
  * codex publishes its Plan-mode plan on two live channels at once: as an
  * ordinary `agent_message` (so it streams as normal assistant prose) and as
- * `rawInput.plan` on the plan-review permission request codeg seeds a tool call
+ * `rawInput.plan` on the plan-review permission request MaxCode seeds a tool call
  * from. Both land in one turn — the live turn splitter only cuts a new turn on
  * a content block that FOLLOWS a completed tool call — so the reader sees the
  * whole plan twice, once bare and once boxed.

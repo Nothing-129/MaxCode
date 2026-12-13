@@ -50,14 +50,14 @@ beforeEach(() => {
 
 describe("fixed desktop appearance", () => {
   it("ignores old overrides before first paint and through runtime changes", () => {
-    localStorage.setItem("codeg-workspace-bg-enabled", "1")
-    localStorage.setItem("codeg-theme-color", "rose")
-    localStorage.setItem("codeg-zoom-level", "150")
-    localStorage.setItem("codeg-ui-font", "inter")
-    localStorage.setItem("codeg-ui-font-stack", "Inter Variable")
-    localStorage.setItem("codeg-chat-font-size", "20")
-    localStorage.setItem("codeg-custom-css-enabled", "1")
-    localStorage.setItem("codeg-custom-css", "body { color:red; }")
+    localStorage.setItem("maxcode-workspace-bg-enabled", "1")
+    localStorage.setItem("maxcode-theme-color", "rose")
+    localStorage.setItem("maxcode-zoom-level", "150")
+    localStorage.setItem("maxcode-ui-font", "inter")
+    localStorage.setItem("maxcode-ui-font-stack", "Inter Variable")
+    localStorage.setItem("maxcode-chat-font-size", "20")
+    localStorage.setItem("maxcode-custom-css-enabled", "1")
+    localStorage.setItem("maxcode-custom-css", "body { color:red; }")
     ;(0, eval)(APPEARANCE_INIT_SCRIPT)
     expect(document.documentElement.dataset.workspaceBg).not.toBe("on")
     expect(document.documentElement.dataset.theme).toBe("neutral")
@@ -81,14 +81,14 @@ describe("fixed desktop appearance", () => {
     act(() =>
       window.dispatchEvent(
         new StorageEvent("storage", {
-          key: "codeg-zoom-level",
+          key: "maxcode-zoom-level",
           newValue: "150",
         })
       )
     )
     expect(button.textContent).toBe(initial)
     expect(document.documentElement.style.fontSize).toBe("16px")
-    expect(localStorage.getItem("codeg-chat-font-size")).toBe("20")
+    expect(localStorage.getItem("maxcode-chat-font-size")).toBe("20")
   })
 
   it("shows preset choice while gating advanced appearance sections", () => {

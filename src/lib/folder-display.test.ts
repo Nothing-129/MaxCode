@@ -157,25 +157,25 @@ describe("recentConversationFolderLabel", () => {
 describe("formatFolderLabelWithAlias", () => {
   it("renders only the alias when set", () => {
     expect(
-      formatFolderLabelWithAlias({ name: "codeg", alias: "My Project" })
+      formatFolderLabelWithAlias({ name: "maxcode", alias: "My Project" })
     ).toBe("My Project")
   })
 
   it("falls back to the bare name when alias is null", () => {
-    expect(formatFolderLabelWithAlias({ name: "codeg", alias: null })).toBe(
-      "codeg"
+    expect(formatFolderLabelWithAlias({ name: "maxcode", alias: null })).toBe(
+      "maxcode"
     )
   })
 
   it("treats an empty / whitespace-only alias as unset", () => {
-    expect(formatFolderLabelWithAlias({ name: "codeg", alias: "   " })).toBe(
-      "codeg"
+    expect(formatFolderLabelWithAlias({ name: "maxcode", alias: "   " })).toBe(
+      "maxcode"
     )
   })
 
   it("trims surrounding whitespace from the alias", () => {
     expect(
-      formatFolderLabelWithAlias({ name: "codeg", alias: "  Work  " })
+      formatFolderLabelWithAlias({ name: "maxcode", alias: "  Work  " })
     ).toBe("Work")
   })
 })

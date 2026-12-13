@@ -1,4 +1,4 @@
-//! Main-process side of the `codeg-mcp` round-trip: accept UDS / named-pipe
+//! Main-process side of the `maxcode-mcp` round-trip: accept UDS / named-pipe
 //! connections from companion processes, validate the per-launch token,
 //! resolve the parent's current conversation, and hand off to the broker.
 //!
@@ -100,7 +100,7 @@ pub struct DelegationListener {
     pub questions: Arc<dyn SessionQuestionAccess>,
     /// Resolves a referenced session for the `get_session_info` tool. Unlike the
     /// other arms this is NOT parent-scoped — it looks any non-deleted session up
-    /// by its codeg conversation id (still token-gated against an invalid caller).
+    /// by its MaxCode conversation id (still token-gated against an invalid caller).
     pub session_info: Arc<dyn SessionInfoAccess>,
     /// Records work-task reports (`task_progress` / `task_complete`) against the
     /// task the parent connection is executing. Same token → parent-connection
@@ -575,12 +575,12 @@ impl DelegationListener {
     /// token yields a `found:false` outcome (the LLM can't usefully distinguish it
     /// from a deleted session, and we don't leak which).
     ///
-    /// SCOPE (deliberate, user-confirmed): the lookup is by codeg conversation id
+    /// SCOPE (deliberate, user-confirmed): the lookup is by MaxCode conversation id
     /// and is intentionally NOT scoped to the caller's parent connection or to the
     /// session ids actually referenced in the prompt — any non-deleted session
-    /// resolves. This is sound in codeg's single-tenant trust model: there is no
+    /// resolves. This is sound in MaxCode's single-tenant trust model: there is no
     /// per-user isolation anywhere (desktop is one local user; server mode shares
-    /// one `CODEG_TOKEN` + one data dir across an operator's devices), the user can
+    /// one `MAXCODE_TOKEN` + one data dir across an operator's devices), the user can
     /// already open every session in the UI, and the agent already has full
     /// filesystem access to every agent's raw session files via its own tools — so
     /// reading session metadata by id is strictly less capability than the agent
@@ -929,21 +929,21 @@ fn fits_sun_path(path: &Path) -> bool {
 /// directories, whose pid-based sweeps must never remove the broker socket.
 #[cfg(unix)]
 fn short_socket_dir() -> PathBuf {
-    PathBuf::from(format!("/tmp/codeg-{}", unsafe { libc::geteuid() }))
+    PathBuf::from(format!("/tmp/maxcode-{}", unsafe { libc::geteuid() }))
 }
 
 /// Default socket path for the running process, scoped to PID so multiple
-/// codeg instances on the same machine don't collide.
+/// MaxCode instances on the same machine don't collide.
 ///
 /// Unix: a `.sock` file inside `temp_dir`, falling back to a private per-user
 /// `/tmp` directory if the ambient directory exceeds the AF_UNIX path budget
 /// or belongs to a disposable launch scratch directory.
-/// Windows: a named pipe address `\\.\pipe\codeg-delegation-<pid>`. Windows
+/// Windows: a named pipe address `\\.\pipe\maxcode-delegation-<pid>`. Windows
 /// named pipes live in their own kernel namespace and ignore `temp_dir`; the
 /// argument is kept for signature parity across platforms.
 #[cfg(unix)]
 pub fn default_socket_path(temp_dir: &Path) -> PathBuf {
-    let name = format!("codeg-delegation-{}.sock", std::process::id());
+    let name = format!("maxcode-delegation-{}.sock", std::process::id());
     let preferred = temp_dir.join(&name);
     // The guard gets the full `preferred` path rather than `temp_dir`: that is
     // strictly stronger — it also refuses the corner where `temp_dir` IS a
@@ -953,7 +953,7 @@ pub fn default_socket_path(temp_dir: &Path) -> PathBuf {
         return preferred;
     }
     // No third candidate, because there is no third case to handle: this is
-    // `/tmp/codeg-` + at most 10 digits of euid + `/codeg-delegation-` + at
+    // `/tmp/maxcode-` + at most 10 digits of euid + `/maxcode-delegation-` + at
     // most 10 digits of pid + `.sock` — 54 bytes at its absolute widest, or
     // half the smallest `sun_path` any of these platforms has. It is also
     // outside every sweep root by construction, which is the other half of
@@ -971,12 +971,12 @@ pub fn default_socket_path(temp_dir: &Path) -> PathBuf {
     }
     if in_sweep_scope {
         tracing::warn!(
-            "[delegation] TMPDIR {} sits inside codeg's per-launch scratch \
-             namespace (`<pid>-<8 hex>` directories codeg deletes wholesale when \
+            "[delegation] TMPDIR {} sits inside MaxCode's per-launch scratch \
+             namespace (`<pid>-<8 hex>` directories MaxCode deletes wholesale when \
              their launch ends or their owner dies), so the broker socket is bound \
              at {} instead — bound there it would silently disappear with that \
              directory. This usually happens when the app is launched from inside \
-             a codeg-managed session environment and inherits its scratch TMPDIR; \
+             a MaxCode-managed session environment and inherits its scratch TMPDIR; \
              if that was not intentional, restart it from a clean environment.",
             temp_dir.display(),
             short.display(),
@@ -987,7 +987,10 @@ pub fn default_socket_path(temp_dir: &Path) -> PathBuf {
 
 #[cfg(windows)]
 pub fn default_socket_path(_temp_dir: &Path) -> PathBuf {
-    PathBuf::from(format!(r"\\.\pipe\codeg-delegation-{}", std::process::id()))
+    PathBuf::from(format!(
+        r"\\.\pipe\maxcode-delegation-{}",
+        std::process::id()
+    ))
 }
 
 #[cfg(test)]
@@ -2663,7 +2666,7 @@ mod tests {
     fn a_temp_dir_inside_the_sweep_scope_falls_back_to_the_short_socket_dir() {
         let ambient = short_root().join(format!("{}-deadbeef", std::process::id()));
         assert!(is_inside_sweep_scope(&ambient));
-        let composed = ambient.join(format!("codeg-delegation-{}.sock", std::process::id()));
+        let composed = ambient.join(format!("maxcode-delegation-{}.sock", std::process::id()));
         assert!(
             fits_sun_path(&composed),
             "the length budget must NOT be what refuses this: {}",
@@ -2683,7 +2686,7 @@ mod tests {
     #[test]
     fn an_alias_into_a_launch_dir_falls_back_too() {
         let holder = tempfile::tempdir_in("/tmp").expect("tempdir");
-        let leaf = holder.path().join("codeg-acp").join("4242-deadbeef");
+        let leaf = holder.path().join("maxcode-acp").join("4242-deadbeef");
         std::fs::create_dir_all(&leaf).expect("create leaf");
         let alias = holder.path().join("session-tmp");
         std::os::unix::fs::symlink(&leaf, &alias).expect("symlink");
@@ -2698,12 +2701,14 @@ mod tests {
         for temp_dir in [
             // The ordinary short case, an over-long macOS one, a scratch
             // directory of our own, the ambient scratch root, one under
-            // another codeg's root, and TMPDIR.
+            // another MaxCode's root, and TMPDIR.
             PathBuf::from("/tmp"),
             PathBuf::from(format!("/var/folders/hl/{}/T", "z".repeat(30))),
             short_root().join(format!("{}-deadbeef", std::process::id())),
-            std::env::temp_dir().join("codeg-acp").join("4242-deadbeef"),
-            PathBuf::from("/tmp/codeg-acp/4242-deadbeef"),
+            std::env::temp_dir()
+                .join("maxcode-acp")
+                .join("4242-deadbeef"),
+            PathBuf::from("/tmp/maxcode-acp/4242-deadbeef"),
             std::env::temp_dir(),
         ] {
             let path = default_socket_path(&temp_dir);

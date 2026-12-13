@@ -29,7 +29,7 @@ pub use agent_env::{AgentEnv, AgentEnvs};
 
 /// A root of external agent-CLI transcript data, archived under
 /// `external/<agent>/` by the optional "include conversation content" toggle.
-/// These paths are owned by the respective CLIs — codeg only reads them.
+/// These paths are owned by the respective CLIs — MaxCode only reads them.
 #[derive(Clone)]
 pub struct ExternalSource {
     /// Stable directory name inside the archive (`external/<agent>/`).
@@ -365,7 +365,7 @@ pub trait AgentParser {
 ///
 /// Every caller goes through here so the internal `@agent` routing frame is
 /// stripped from every agent's history — not just the one agent whose parser
-/// happens to know about it. `codeg-mcp` is injected into every MCP-capable
+/// happens to know about it. `maxcode-mcp` is injected into every MCP-capable
 /// agent, so the frame lands in each of their native transcripts; a per-parser
 /// fix would silently miss whichever parser was written next.
 pub fn build_agent_parser(agent_type: AgentType, env: &AgentEnv) -> Box<dyn AgentParser> {
@@ -386,7 +386,7 @@ pub fn build_agent_parser(agent_type: AgentType, env: &AgentEnv) -> Box<dyn Agen
         AgentType::Qoder => Box::new(qoder::QoderParser::new()),
         AgentType::Antigravity => Box::new(antigravity::AntigravityParser::for_env(env)),
         // Custom ACP agents have no native store to reverse-engineer; their
-        // history is codeg's own ACP transcript.
+        // history is MaxCode's own ACP transcript.
         AgentType::Custom(_) | AgentType::Zcode => {
             Box::new(acp_native::AcpNativeParser::new(agent_type))
         }
@@ -394,7 +394,7 @@ pub fn build_agent_parser(agent_type: AgentType, env: &AgentEnv) -> Box<dyn Agen
     Box::new(RouteSanitized(inner))
 }
 
-/// Removes Codeg's internal `@agent` routing frame from whatever a parser read
+/// Removes MaxCode's internal `@agent` routing frame from whatever a parser read
 /// back out of an agent's own transcript.
 ///
 /// Only complete frames that re-render byte-for-byte are touched (see
@@ -516,7 +516,7 @@ fn sanitize_text(text: &mut String) -> bool {
 /// on `GEMINI_HOME` (`acp_server/paths.py`) and DeepSeek expands `DSH_HOME`
 /// (`dsh-home-paths`' `expandHomePath`), but Hermes's `get_hermes_home` is a
 /// bare `Path(val.strip())` and Codex, Claude and the rest are likewise
-/// verbatim. Expanding for one of those would point codeg at `$HOME/...` while
+/// verbatim. Expanding for one of those would point MaxCode at `$HOME/...` while
 /// the agent used a literal `~` directory — and, in the fs sandbox, would hand
 /// out `$HOME` as a writable root the user never selected.
 ///
@@ -1184,12 +1184,12 @@ pub fn merge_context_window_stats(
 /// The live reader stamps it on every call it translates from the ACP
 /// compaction lifecycle (`acp::connection::session_compaction_event`); a history
 /// parser stamps it through [`attach_compaction_summary`] on a divider whose
-/// summary its transcript still holds. Codeg-namespaced (like
-/// `codeg.delegation`) rather than nested in `contextCompaction`, whose members
+/// summary its transcript still holds. MaxCode-namespaced (like
+/// `maxcode.delegation`) rather than nested in `contextCompaction`, whose members
 /// are the adapters' reserved vocabulary. The frontend twin is
 /// `COMPACTION_SUMMARY_META_KEY` in `src/lib/context-compaction.ts`, which shows
 /// a compaction call's output as its summary only under this claim.
-pub(crate) const COMPACTION_SUMMARY_META_KEY: &str = "codeg.compactionSummary";
+pub(crate) const COMPACTION_SUMMARY_META_KEY: &str = "maxcode.compactionSummary";
 
 /// Hand a synthesized compaction divider — the `_meta.contextCompaction`
 /// ToolUse and its paired ToolResult that every parser emits for a compaction —
@@ -1892,7 +1892,7 @@ mod route_sanitizer_tests {
         // cap is 100 chars and the body alone runs past 500.
         let capped = super::title_from_user_text(&persisted);
         assert!(
-            capped.contains("codeg_internal_agent_routes"),
+            capped.contains("maxcode_internal_agent_routes"),
             "fixture must straddle the frame, or the cut proves nothing"
         );
         let detail = sanitized(Fixture {
@@ -1921,9 +1921,9 @@ mod route_sanitizer_tests {
         let persisted = format!("{prose} {}", frame.replace('\u{001e}', " "));
 
         let capped = super::title_from_user_text(&persisted);
-        let marker = "{\"kind\":\"codeg_internal_agent_routes\"";
+        let marker = "{\"kind\":\"maxcode_internal_agent_routes\"";
         assert!(
-            capped.contains("{\"kind\":\"codeg") && !capped.contains(marker),
+            capped.contains("{\"kind\":\"maxcode") && !capped.contains(marker),
             "the cap must land INSIDE the marker, or this repeats the previous \
              test — got {capped:?}"
         );
@@ -2235,7 +2235,7 @@ mod tests {
             fold_reference_links("看看 [README.md](file:///Users/x/README.md) 这是什么"),
             "看看 README.md 这是什么"
         );
-        // codeg:// links fold too; an agent mention keeps its `@`.
+        // maxcode:// links fold too; an agent mention keeps its `@`.
         assert_eq!(
             fold_reference_links("调用 [@Codex CLI](codeg://agent/codex) 执行"),
             "调用 @Codex CLI 执行"

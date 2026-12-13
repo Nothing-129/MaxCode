@@ -1195,7 +1195,7 @@
       "enableFast": "Habilitar Fast",
       "enableFastAria": "Habilitar nível de serviço Fast para Codex",
       "sandboxGroupTitle": "Sandbox e aprovações",
-      "sandboxGroupHint": "Gravado no ~/.codex/config.toml global, portanto as sessões do codex CLI e do IDE também usam. São padrões do thread: valem para os turnos que o codex inicia sozinho (/goal, /review, /compact). Mensagens comuns usam a predefinição de aprovação do compositor. Reinicie a sessão para aplicar as alterações.",
+      "sandboxGroupHint": "Ao iniciar a sessão, o Codex lê as configurações de sandbox e aprovação de ~/.codex/config.toml. A predefinição escolhida no campo de mensagem tem prioridade nessa conversa. Reabra a sessão após alterar os padrões.",
       "sandboxShadowedWarning": "O config.toml define default_permissions, então o codex resolve as permissões por esse perfil e ignora sandbox_mode por completo. Remova default_permissions para usar os controles abaixo.",
       "sandboxPermissionsTableWarning": "O config.toml define perfis [permissions] sem default_permissions, o que faz o codex recusar a iniciar. Defina um no editor bruto abaixo.",
       "approvalPolicyLabel": "Política de aprovação",
@@ -1204,7 +1204,6 @@
       "approvalPolicy_untrusted": "Não confiável — só comandos de leitura reconhecidos como seguros rodam sem confirmação",
       "approvalPolicy_never": "Nunca — nenhum pedido de aprovação",
       "approvalPolicy_granular": "Granular — escolha por tipo de solicitação",
-      "approvalPolicyUntrustedAcpWarning": "Untrusted não tem equivalente entre os três presets de aprovação do adaptador ACP, então as sessões do MaxCode voltam para \"quando solicitado\": o modelo passa a decidir quando perguntar, e comandos que o sandbox já permite deixam de pedir confirmação. Restrinja o modo de sandbox abaixo em vez disso.",
       "granularHint": "Desligado significa que esse tipo de solicitação é recusado automaticamente em vez de exibido a você.",
       "granular_sandbox_approval": "Escalonamentos de comandos de shell",
       "granular_rules": "Avisos de regras do execpolicy",
@@ -1216,9 +1215,7 @@
       "sandboxMode_read-only": "Somente leitura",
       "sandboxMode_workspace-write": "Escrita no espaço de trabalho",
       "sandboxMode_danger-full-access": "Acesso total (sem sandbox)",
-      "sandboxModeReadOnlyAcpWarning": "O codex-acp 1.7–1.13 não inclui uma sandbox só de leitura: com essas versões do adaptador, uma sessão do MaxCode corre com escrita no espaço de trabalho, diga o que disser esta opção, embora cada elevação continue a passar pela sua aprovação. O codex-acp 2.0 restaurou-a, por isso atualize o adaptador se tiver um mais antigo. As sessões do codex CLI e do IDE respeitam sempre só leitura.",
       "sandboxModeHint": "No Windows, a escrita no espaço de trabalho é rebaixada para somente leitura, a menos que o sandbox experimental do Windows do codex esteja ativado.",
-      "sandboxModeSeedsPresetHint": "O MaxCode também mapeia isto para a predefinição de aprovação inicial da sessão, pelo que — ao contrário da política de aprovação — afeta os pedidos normais. Só leitura começa em «Read-only». Com a política de aprovação never, acesso total começa em «Full access» e escrita no espaço de trabalho em «Auto review», onde um modelo filtra as elevações e reencaminha só as que considera inseguras. Com qualquer outra política, escrita no espaço de trabalho e acesso total começam em «Workspace access», que lhe passa cada elevação, com o codex-acp 2.0 ou posterior, e em «Auto review» com adaptadores anteriores. Sem definição, mantém-se a predefinição do adaptador, «Auto review». A predefinição do compositor prevalece sempre.",
       "writableRootsLabel": "Pastas graváveis extras",
       "writableRootsHint": "Um caminho absoluto por linha, além do diretório de trabalho.",
       "sandboxRootsRelativeError": "Precisa ser um caminho absoluto — o codex resolve caminhos relativos dentro de ~/.codex: {path}",
@@ -1496,7 +1493,7 @@
       "authTypeHint": "Onde a chave de API é gravada dentro do config.toml.",
       "rawEditorLabel": "Editar config.toml diretamente",
       "rawEditorWarning": "Salvar aqui sobrescreve o arquivo inteiro literalmente, substituindo as configurações estruturadas acima.",
-      "rawEditorPlaceholder": "[providers.codeg]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
+      "rawEditorPlaceholder": "[providers.maxcode]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
     },
     "zcode": {
       "adapterInfo": "O MaxCode executa {adapterPackage} como ponte ACP. Instale o ZCode e entre na sua conta primeiro; são usados o ambiente e a configuração existentes.",
@@ -3436,6 +3433,7 @@
         "cancel": "Cancelar",
         "send": "Enviar",
         "queueMessage": "Adicionar à fila",
+        "codexSteerPlaceholder": "Envie para orientar o Codex ou use o menu para adicionar à fila",
         "steerIntoTurn": "Inserir no turno atual",
         "steerAsNote": "Enviar nota para a próxima verificação",
         "steerQueuedInstead": "Adicionado à fila — será enviado no próximo turno.",
@@ -3508,7 +3506,7 @@
           "shortcutsNewSearch": "<shortcut>{newConversation}</shortcut> abre uma nova conversa, <shortcut>{searchConversations}</shortcut> pesquisa no histórico.",
           "slashAtMention": "Digite / na entrada para acionar comandos slash, ou @ para referenciar um arquivo do projeto.",
           "pasteDropFiles": "Cole uma captura de tela ou arraste um arquivo direto para a entrada para anexá-lo.",
-          "queueMessage": "Enquanto o agente responde, continue digitando — sua próxima mensagem entra na fila e é enviada automaticamente ao terminar.",
+          "queueMessage": "Você pode adicionar uma mensagem à fila durante uma resposta. Ela será enviada automaticamente quando a resposta terminar.",
           "draftAutoSave": "Rascunhos não enviados são salvos automaticamente por conversa e restaurados quando você volta.",
           "forkFromTurn": "Cada resposta concluída tem Bifurcar a partir daqui — ramifique a conversa nessa mensagem para uma nova aba.",
           "exportConversation": "Clique com o botão direito dentro da conversa para exportá-la como Markdown, HTML ou imagem.",
@@ -4131,7 +4129,7 @@
         "collapse": "Recolher",
         "errorTitle": "Falha ao verificar comentários"
       },
-      "codegMcpTool": {
+      "maxcodeMcpTool": {
         "getSessionInfo": "Lendo a sessão {session}",
         "getSessionInfoNoId": "Lendo uma sessão",
         "taskProgress": "Progresso: {message}",
@@ -4746,7 +4744,7 @@
     },
     "states": {
       "not_linked": "Não ativado",
-      "linked_to_codeg": "Ativado",
+      "linked_to_maxcode": "Ativado",
       "linked_elsewhere": "Bloqueado — outro vínculo existe",
       "blocked_by_real_directory": "Bloqueado — uma habilidade personalizada ocupa este nome",
       "broken": "Vínculo quebrado"
@@ -4783,7 +4781,7 @@
     },
     "states": {
       "not_linked": "Não ativado",
-      "linked_to_codeg": "Ativado",
+      "linked_to_maxcode": "Ativado",
       "linked_elsewhere": "Bloqueado — outro vínculo existe",
       "blocked_by_real_directory": "Bloqueado — uma habilidade personalizada ocupa este nome",
       "broken": "Vínculo quebrado"
@@ -4833,7 +4831,7 @@
     },
     "states": {
       "not_linked": "Não ativado",
-      "linked_to_codeg": "Ativado",
+      "linked_to_maxcode": "Ativado",
       "linked_elsewhere": "Bloqueado — existe outro link",
       "blocked_by_real_directory": "Bloqueado — uma habilidade personalizada ocupa este nome",
       "broken": "Link quebrado"
@@ -5070,9 +5068,11 @@
   },
   "AgentToolsSettings": {
     "title": "Ferramentas na conversa",
-    "description": "Ferramentas extras que o MaxCode dá a um agente dentro de uma conversa. Elas são injetadas quando o agente inicia, então a mudança vale para os agentes iniciados depois.",
-    "feedbackLabel": "Feedback ao vivo",
-    "feedbackHint": "Envie notas e correções a um agente enquanto ele trabalha. Se o agente oferecer inserção instantânea, sua nota entra imediatamente no turno em andamento; caso contrário, o agente recebe uma ferramenta para verificar seu feedback — esses agentes normalmente só verificam quando você menciona isso no prompt, por exemplo, adicione \"verifique meu feedback ao vivo regularmente\" à sua mensagem.",
+    "description": "O feedback ao vivo para o Codex entra em vigor ao salvar. As mudanças nas outras ferramentas valem na próxima inicialização do agente.",
+    "codexFeedbackLabel": "Feedback ao vivo para o Codex",
+    "codexFeedbackHint": "Enquanto o Codex responde, pressione Enter ou clique no raio para adicionar instruções ao turno atual. Para enviar depois, escolha “Adicionar à fila” no menu. Com esta opção desativada, as mensagens vão para a fila por padrão.",
+    "feedbackLabel": "Feedback ao vivo para outros agentes",
+    "feedbackHint": "Envie instruções a outros agentes durante a resposta. Alguns precisam consultar o feedback para ver sua mensagem.",
     "questionLabel": "Perguntar ao usuário",
     "questionHint": "Permite que os agentes pausem e façam uma pergunta de múltipla escolha que aparece acima da caixa de entrada da conversa. O agente aguarda até você responder (ou pular).",
     "sessionInfoLabel": "Obter informações da sessão",
@@ -5186,9 +5186,9 @@
     "filesEmpty": "Ainda não há arquivos de registro.",
     "download": "Baixar",
     "downloadTruncated": "O arquivo é grande; foram baixados os {size} mais recentes. O arquivo completo está no diretório de logs.",
-    "captureEnvLocked": "O nível de registro é controlado pela variável de ambiente RUST_LOG / CODEG_LOG; altere-a lá para ter efeito.",
+    "captureEnvLocked": "O nível de registro é controlado pela variável de ambiente RUST_LOG / MAXCODE_LOG; altere-a lá para ter efeito.",
     "targetsTitle": "Substituições por módulo",
-    "targetsDescription": "Defina um nível diferente para módulos específicos (ex.: codeg_lib::acp) sem alterar o nível global.",
+    "targetsDescription": "Defina um nível diferente para módulos específicos (ex.: maxcode_lib::acp) sem alterar o nível global.",
     "targetsAdd": "Adicionar",
     "targetsRemove": "Remover substituição",
     "toggleDetails": "Alternar detalhes"
@@ -5576,7 +5576,7 @@
     "settingsDeleteWorktreeHint": "Marca a opção por padrão no diálogo de merge; ainda dá para alterar lá.",
     "settingsWorktreeRoot": "Local do worktree",
     "settingsWorktreeRootHint": "Diretório onde os worktrees das novas tarefas são criados, um por tarefa. Deixe vazio para criá-los ao lado da pasta do projeto; \"~\" é a sua pasta pessoal e um caminho relativo é resolvido a partir da pasta do projeto.",
-    "settingsWorktreeRootPlaceholder": "~/codeg-worktrees",
+    "settingsWorktreeRootPlaceholder": "~/maxcode-worktrees",
     "settingsWorktreeRootBrowse": "Escolher o diretório dos worktrees",
     "settingsPreflight": "Comando de pré-verificação",
     "settingsPreflightHint": "Executa no worktree quando uma tarefa chega à revisão.",
@@ -5682,7 +5682,7 @@
     "searchPlaceholder": "Pesquisar habilidades personalizadas por nome, ID ou descrição",
     "states": {
       "not_linked": "Não ativada",
-      "linked_to_codeg": "Ativada",
+      "linked_to_maxcode": "Ativada",
       "linked_elsewhere": "Vinculada em outro lugar",
       "blocked_by_real_directory": "Bloqueada por uma pasta real",
       "broken": "Link quebrado"
@@ -5705,7 +5705,7 @@
     "editor": {
       "createTitle": "Nova habilidade personalizada",
       "editTitle": "Editar habilidade personalizada",
-      "description": "As habilidades personalizadas ficam no armazenamento compartilhado (~/.codeg/skills) e podem ser ativadas para qualquer agente.",
+      "description": "As habilidades personalizadas ficam no armazenamento compartilhado (~/.maxcode/skills) e podem ser ativadas para qualquer agente.",
       "idLabel": "ID da habilidade",
       "idPlaceholder": "ex.: my-workflow",
       "contentLabel": "SKILL.md",
@@ -5848,7 +5848,7 @@
       "npm_missing": "npm não foi encontrado no PATH do app.",
       "not_installed": "Este agente não parece estar instalado.",
       "installed_but_unresolved": "Consta como instalado, mas o app não consegue localizar o executável.",
-      "user_prefix_not_on_path": "Instalado no prefixo de fallback (~/.codeg/npm-global), que não está no PATH do app. Reinicie o app completamente e tente novamente.",
+      "user_prefix_not_on_path": "Instalado no prefixo de fallback (~/.maxcode/npm-global), que não está no PATH do app. Reinicie o app completamente e tente novamente.",
       "homebrew_bin_not_on_path": "Instalado no bin do Homebrew, que não está no PATH do app (divisão de keg no Apple Silicon).",
       "terminal_only_path": "O comando é resolvido no seu terminal, mas não no app: uma diferença de PATH da GUI. Inicie o app por um terminal ou reinstale nas Configurações de agentes.",
       "npm_prefix_timeout": "npm prefix -g foi muito lento (mais de 1,5 s), então a detecção de fallback foi ignorada. Reinicie o app e tente novamente.",

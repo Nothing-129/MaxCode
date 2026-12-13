@@ -197,11 +197,11 @@ fn apply_custom_version_to_url(url: &str, registry_version: &str, custom_version
 /// runs whatever is installed, and nothing polls npm in the background.
 ///
 /// Exactly the value `latest` opts in; absence or any other value stays on the
-/// pin. Unlike `CODEG_ACP_HOST_TOOLS` there is no process-env second layer to
+/// pin. Unlike `MAXCODE_ACP_HOST_TOOLS` there is no process-env second layer to
 /// make "absent" ambiguous, so the settings control may delete the key for the
 /// pinned default — both readers (this one and `adapterChannelFromEnvText` in
 /// acp-agent-settings.tsx) treat absent as pinned.
-pub(crate) const ADAPTER_CHANNEL_ENV: &str = "CODEG_ADAPTER_CHANNEL";
+pub(crate) const ADAPTER_CHANNEL_ENV: &str = "MAXCODE_ADAPTER_CHANNEL";
 const ADAPTER_CHANNEL_LATEST: &str = "latest";
 
 /// Whether a resolved per-agent env opts into the `latest` adapter channel.
@@ -210,6 +210,7 @@ const ADAPTER_CHANNEL_LATEST: &str = "latest";
 /// page display — a value set through the agent's local config file counts too.
 fn adapter_channel_is_latest(env: &BTreeMap<String, String>) -> bool {
     env.get(ADAPTER_CHANNEL_ENV)
+        .or_else(|| env.get("CODEG_ADAPTER_CHANNEL"))
         .is_some_and(|value| value.trim() == ADAPTER_CHANNEL_LATEST)
 }
 
@@ -241,7 +242,7 @@ fn npm_install_attempts(
 }
 
 /// Check whether an NPX agent command is spawnable.
-/// Uses PATH first, then codeg's EACCES fallback prefix, then the current npm
+/// Uses PATH first, then MaxCode's EACCES fallback prefix, then the current npm
 /// global prefix. The explicit fallback-prefix probe keeps this correct even
 /// when startup PATH initialization was skipped or later overwritten.
 pub(crate) async fn is_cmd_available(agent_type: AgentType, cmd: &str) -> bool {
@@ -297,7 +298,7 @@ pub(crate) fn resolve_launchable_binary_for(
 }
 
 /// Resolve the VENDOR CLI wrapped by an ACP adapter agent (`claude`, `codex`
-/// — see [`registry::acp_adapter_relation`]). codeg never launches this: it is
+/// — see [`registry::acp_adapter_relation`]). MaxCode never launches this: it is
 /// probed purely so preflight/diagnostics can say "we found your own CLI, but
 /// it doesn't speak ACP" instead of a bare "not installed".
 ///
@@ -326,7 +327,7 @@ pub(crate) async fn resolve_vendor_cli(cmd: &str, extra_dirs: &[&str]) -> Option
 
 /// Resolve the `uvx` (uv tool runner) executable used to launch Python ACP
 /// agents (e.g. Hermes). Checks PATH first (respecting a user's own `uv`),
-/// then codeg's managed uv cache, then the common install locations the
+/// then MaxCode's managed uv cache, then the common install locations the
 /// official `uv` installer / cargo use (`~/.local/bin`, `~/.cargo/bin`).
 pub(crate) fn resolve_uvx_command() -> Option<PathBuf> {
     if let Some(path) = resolve_command_on_path("uvx") {
@@ -350,7 +351,7 @@ pub(crate) fn resolve_uvx_command() -> Option<PathBuf> {
 }
 
 /// Whether a `Uvx` agent can actually be launched on this machine right now:
-/// the `uvx` runner is resolvable (codeg auto-provisions it on install, so this
+/// the `uvx` runner is resolvable (MaxCode auto-provisions it on install, so this
 /// holds post-prepare), or the agent's own CLI is on PATH (system fallback).
 /// The connect gate (`verify_agent_installed`) and the Settings status/list
 /// paths all use this so they agree on readiness. Note: the prepared-version
@@ -379,7 +380,7 @@ pub(crate) fn uvx_python_args(python: Option<&str>) -> Vec<String> {
 }
 
 /// The version to display for a `Uvx` agent, shared by `detect_local_version`
-/// and the status/list paths so they can't disagree: codeg's prepared marker
+/// and the status/list paths so they can't disagree: MaxCode's prepared marker
 /// first, then the package's console script on PATH, then the system-fallback
 /// command a launch would actually use (a pipx / `uv tool install` CLI).
 async fn uvx_displayed_version(
@@ -402,8 +403,8 @@ async fn uvx_displayed_version(
 }
 
 /// Packages whose stored version cannot establish that the runtime is usable.
-fn npx_requires_runtime_probe(_agent_type: AgentType, package: &str) -> bool {
-    npm_package_requires_scripts(package)
+fn npx_requires_runtime_probe(agent_type: AgentType, package: &str) -> bool {
+    agent_type == AgentType::Codex || npm_package_requires_scripts(package)
 }
 
 /// Version shown for an npx agent. Packages with load-bearing lifecycle
@@ -491,7 +492,82 @@ async fn prewarm_uvx_agent(
     Ok(())
 }
 
+/// One CLI for chat, install detection, the catalog and quota. An explicit
+/// path is authoritative even when missing. Never launch a workspace-relative
+/// executable as a fallback, nor pass App Server requests to an ACP shim.
+pub(crate) async fn codex_cli(override_path: Option<&str>) -> Option<PathBuf> {
+    let inherited = std::env::var("CODEX_PATH").ok();
+    if let Some(value) = override_path
+        .or(inherited.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let path = Path::new(value);
+        return if path.is_absolute() {
+            is_npm_command_candidate(path).then(|| path.to_owned())
+        } else if path.components().count() == 1 {
+            resolve_command_on_path(value)
+        } else {
+            None
+        };
+    }
+    if let Some((path, _)) = super::agent_auto_updates::active_for_agent(AgentType::Codex) {
+        return Some(path);
+    }
+    if let Some(path) = resolve_npx_command("codex")
+        .await
+        .or_else(|| resolve_system_agent_binary("codex"))
+    {
+        return Some(path);
+    }
+    // Old global adapter installs can carry their own official Codex binary.
+    let shim = resolve_npx_command("codex-acp").await?;
+    let dir = crate::acp::codex_catalog_source::adapter_dir_for_command(&shim)?;
+    let cmd = if cfg!(windows) { "codex.cmd" } else { "codex" };
+    // npm may hoist the bundled CLI into the adapter's containing node_modules.
+    let nested = dir.join("node_modules/.bin").join(cmd);
+    if is_npm_command_candidate(&nested) {
+        return Some(nested);
+    }
+    let modules = dir.parent()?.parent()?;
+    let hoisted = modules.join(".bin").join(cmd);
+    is_npm_command_candidate(&hoisted).then_some(hoisted)
+}
+
+/// Detection and updates only need the executable override. Avoid loading
+/// credentials and the rest of the launch environment for this check.
+pub(crate) fn codex_path_for_setting(
+    setting: Option<&crate::db::entities::agent_setting::Model>,
+) -> Option<String> {
+    let local = load_codex_config_toml_raw()
+        .and_then(|raw| raw.parse::<toml::Value>().ok())
+        .and_then(|config| {
+            config
+                .get("env")?
+                .get("CODEX_PATH")?
+                .as_str()
+                .map(str::to_owned)
+        })
+        .filter(|s| !s.trim().is_empty());
+    local.or_else(|| {
+        let env =
+            serde_json::from_str::<BTreeMap<String, String>>(setting?.env_json.as_deref()?).ok()?;
+        env.get("CODEX_PATH")
+            .filter(|s| !s.trim().is_empty())
+            .cloned()
+    })
+}
+
+async fn codex_cli_for_setting(
+    setting: Option<&crate::db::entities::agent_setting::Model>,
+) -> Option<PathBuf> {
+    codex_cli(codex_path_for_setting(setting).as_deref()).await
+}
+
 pub(crate) async fn resolve_agent_npx_command(agent: AgentType, cmd: &str) -> Option<PathBuf> {
+    if agent == AgentType::Codex {
+        return codex_cli(None).await;
+    }
     if let Some((path, _)) = super::agent_auto_updates::active_for_agent(agent) {
         return Some(path);
     }
@@ -544,7 +620,7 @@ fn npx_native_install(agent_type: AgentType, cmd: &str) -> Option<PathBuf> {
 /// `@xai-official/grok`'s npm package writes its binary to the same place, and
 /// `npm uninstall -g` leaves that copy behind. An npm-installed Grok resolves
 /// through the npm prefix like every other npx agent, and counting its copy
-/// would keep Grok installed after codeg uninstalls it, so that copy does not
+/// would keep Grok installed after MaxCode uninstalls it, so that copy does not
 /// count here. Grok records which installer owns `~/.grok/bin` as
 /// `[cli].installer` in the `config.toml` beside it: `"internal"` from its own
 /// installers, `"npm"` from the npm package's postinstall. Where npm skipped
@@ -721,7 +797,7 @@ fn npm_prefix_bin_dir(prefix: &Path) -> PathBuf {
     }
 }
 
-/// Resolve an npm command from codeg's managed EACCES fallback prefix without
+/// Resolve an npm command from MaxCode's managed EACCES fallback prefix without
 /// relying on that prefix having been injected into the process PATH.
 fn resolve_npx_command_from_user_prefix(cmd: &str) -> Option<PathBuf> {
     let prefix = crate::process::user_npm_prefix()?;
@@ -772,11 +848,23 @@ fn is_npm_command_candidate(path: &Path) -> bool {
 /// For NPX agents: checks the command is spawnable in this process environment.
 /// For Binary agents: checks platform support and that the binary is
 /// already cached locally.
-pub(crate) async fn verify_agent_installed(agent_type: AgentType) -> Result<(), AcpError> {
+#[cfg(test)]
+async fn verify_agent_installed(agent_type: AgentType) -> Result<(), AcpError> {
+    verify_agent_installed_with_env(agent_type, &BTreeMap::new()).await
+}
+
+pub(crate) async fn verify_agent_installed_with_env(
+    agent_type: AgentType,
+    env: &BTreeMap<String, String>,
+) -> Result<(), AcpError> {
     let meta = registry::get_agent_meta(agent_type);
     match meta.distribution {
         registry::AgentDistribution::Npx { cmd, package, .. } => {
-            let resolved = resolve_agent_npx_command(agent_type, cmd).await;
+            let resolved = if agent_type == AgentType::Codex {
+                codex_cli(env.get("CODEX_PATH").map(String::as_str)).await
+            } else {
+                resolve_agent_npx_command(agent_type, cmd).await
+            };
             let runtime_ready = match resolved.as_ref() {
                 Some(bin) if npx_requires_runtime_probe(agent_type, package) => {
                     system_probed_version(agent_type, bin, None).await.is_some()
@@ -822,7 +910,7 @@ pub(crate) async fn verify_agent_installed(agent_type: AgentType) -> Result<(), 
             Ok(())
         }
         registry::AgentDistribution::Uvx { system_cmd, .. } => {
-            // Launchable when uvx is resolvable (codeg auto-provisions it on
+            // Launchable when uvx is resolvable (MaxCode auto-provisions it on
             // install, so this holds post-prepare) or the agent's own CLI is on
             // PATH. Kept consistent with the Settings status/list paths via the
             // shared helper, so connect and the UI never disagree on readiness.
@@ -842,7 +930,7 @@ pub(crate) async fn verify_agent_installed(agent_type: AgentType) -> Result<(), 
 /// `npm list -g <package_name> --json` and parsing the JSON output.
 ///
 /// Checks both the system global prefix and the user-local prefix
-/// (`~/.codeg/npm-global/`) so packages installed via the EACCES fallback are
+/// (`~/.maxcode/npm-global/`) so packages installed via the EACCES fallback are
 /// found as well.
 ///
 /// `pub(crate)` so env diagnostics can report the installed version it sees
@@ -934,7 +1022,7 @@ async fn detect_local_version(agent_type: AgentType) -> Option<String> {
             if cached.is_some() {
                 return cached;
             }
-            // A user-installed CLI (no codeg cache) still reports a version
+            // A user-installed CLI (no MaxCode cache) still reports a version
             // via `<cmd> --version` (e.g. cursor-agent → "2026.07.20-8cc9c0b").
             // Mirrors the status/list paths — missing a fallback here would
             // CLEAR the persisted system version below and the next list
@@ -1050,7 +1138,7 @@ struct AgentDiag {
     resolve_npx: Option<String>,
     /// `<npm prefix -g>/bin/<cmd>` when it exists.
     system_prefix_bin: Option<String>,
-    /// `~/.codeg/npm-global/bin/<cmd>` (EACCES fallback) when it exists.
+    /// `~/.maxcode/npm-global/bin/<cmd>` (EACCES fallback) when it exists.
     user_prefix_bin: Option<String>,
     /// Homebrew global bin (`/opt/homebrew/bin/<cmd>` etc.) when it exists (macOS).
     homebrew_bin: Option<String>,
@@ -1059,13 +1147,13 @@ struct AgentDiag {
     /// `agent_setting.installed_version` recorded in the DB.
     db_version: Option<String>,
     /// Set only for ACP *adapter* agents (Claude Code, Codex): the vendor CLI
-    /// the user probably already installed, which codeg does NOT launch. See
+    /// the user probably already installed, which MaxCode does NOT launch. See
     /// [`registry::acp_adapter_relation`].
     adapter: Option<AdapterProbe>,
 }
 
 /// The vendor CLI behind an adapter agent, probed so the report can say "we
-/// found your own `claude`, but codeg launches `claude-agent-acp`" instead of a
+/// found your own `claude`, but MaxCode launches `claude-agent-acp`" instead of a
 /// bare "not installed" the user reads as plain wrong.
 #[derive(Default, Clone)]
 struct AdapterProbe {
@@ -1177,7 +1265,7 @@ async fn diag_terminal_probe(cmd: &str, app_path: &[String]) -> TerminalProbe {
     };
     // `cmd` is a static registry command name — no shell metacharacters.
     let script =
-        format!("printf 'CODEG_PATH=%s\\n' \"$PATH\"; command -v {cmd} 2>/dev/null || true");
+        format!("printf 'MAXCODE_PATH=%s\\n' \"$PATH\"; command -v {cmd} 2>/dev/null || true");
     let mut c = crate::process::tokio_command(&shell);
     c.arg("-lic").arg(&script).kill_on_drop(true);
     let out = match tokio::time::timeout(DIAG_PROBE_TIMEOUT, c.output()).await {
@@ -1191,7 +1279,7 @@ async fn diag_terminal_probe(cmd: &str, app_path: &[String]) -> TerminalProbe {
     let stdout = String::from_utf8_lossy(&out.stdout);
     let mut term_path: Option<String> = None;
     for line in stdout.lines() {
-        if let Some(p) = line.strip_prefix("CODEG_PATH=") {
+        if let Some(p) = line.strip_prefix("MAXCODE_PATH=") {
             term_path = Some(p.to_string());
         } else if line.starts_with('/') && probe.cmd_resolved.is_none() {
             probe.cmd_resolved = Some(line.trim().to_string());
@@ -1227,11 +1315,11 @@ async fn collect_agent_diag(
 ) -> AgentDiag {
     let meta = registry::get_agent_meta(agent_type);
 
-    let db_version = agent_setting_service::get_by_agent_type(&db.conn, agent_type)
+    let setting = agent_setting_service::get_by_agent_type(&db.conn, agent_type)
         .await
         .ok()
-        .flatten()
-        .and_then(|m| m.installed_version);
+        .flatten();
+    let db_version = setting.as_ref().and_then(|m| m.installed_version.clone());
 
     let mut diag = AgentDiag {
         name: meta.name.to_string(),
@@ -1253,9 +1341,15 @@ async fn collect_agent_diag(
             diag.package = Some(package.to_string());
             diag.node_required = node_required.map(str::to_string);
 
-            let resolve_npx = resolve_npx_command_for(agent_type, cmd)
-                .await
-                .map(|p| p.to_string_lossy().to_string());
+            let resolved = if agent_type == AgentType::Codex {
+                codex_cli_for_setting(setting.as_ref()).await
+            } else {
+                resolve_npx_command_for(agent_type, cmd).await
+            };
+            if agent_type == AgentType::Codex && resolved.is_some() {
+                diag.node_required = None;
+            }
+            let resolve_npx = resolved.as_ref().map(|p| p.to_string_lossy().to_string());
             diag.launchable = resolve_npx.clone();
             diag.resolve_npx = resolve_npx;
 
@@ -1279,13 +1373,20 @@ async fn collect_agent_diag(
             };
             // `npm list` can hang on a stalled global prefix; bound it (the child
             // is killed on drop via `npm_list_version`'s `kill_on_drop`).
-            diag.detected_version = tokio::time::timeout(
-                DIAG_PROBE_TIMEOUT,
-                detect_npm_global_version(&package_name_from_spec(package)),
-            )
-            .await
-            .ok()
-            .flatten();
+            diag.detected_version = if agent_type == AgentType::Codex {
+                match resolved {
+                    Some(bin) => system_probed_version(agent_type, &bin, None).await,
+                    None => None,
+                }
+            } else {
+                tokio::time::timeout(
+                    DIAG_PROBE_TIMEOUT,
+                    detect_npm_global_version(&package_name_from_spec(package)),
+                )
+                .await
+                .ok()
+                .flatten()
+            };
 
             // Adapter agents only: locate the vendor CLI the user installed
             // themselves. Unlike preflight (path-only, runs on every Settings
@@ -1512,7 +1613,7 @@ fn compute_verdict(inp: &DiagInputs) -> DiagnosticsVerdict {
     if agent.resolve_npx.is_none() {
         // An ACP adapter agent that was never installed is the single most
         // reported "bug": the user has the vendor CLI and reads "not installed"
-        // as codeg failing to see it. Answer the question they're actually
+        // as MaxCode failing to see it. Answer the question they're actually
         // asking, before the generic not-installed verdict. Node problems above
         // still win — those block the adapter install itself.
         if let Some(adapter) = &agent.adapter {
@@ -1537,7 +1638,7 @@ fn compute_verdict(inp: &DiagInputs) -> DiagnosticsVerdict {
                 return diag_verdict(
                     DiagLevel::Fail,
                     "user_prefix_not_on_path",
-                    "Installed into the EACCES fallback prefix (~/.codeg/npm-global), which is not on the app's PATH.",
+                    "Installed into the EACCES fallback prefix (~/.maxcode/npm-global), which is not on the app's PATH.",
                 );
             }
             if agent.homebrew_bin.is_some() {
@@ -1729,7 +1830,7 @@ fn build_report(
             ));
             let user_prefix_is_launch_target = a.user_prefix_bin == a.resolve_npx;
             checks.push(diag_check(
-                "~/.codeg/npm-global/bin/<cmd>",
+                "~/.maxcode/npm-global/bin/<cmd>",
                 a.user_prefix_bin.as_deref().unwrap_or("absent"),
                 if user_prefix_is_launch_target {
                     DiagLevel::Ok
@@ -2012,7 +2113,7 @@ mod diagnostics_tests {
     fn verdict_user_prefix_not_on_path() {
         let mut inp = base_inputs();
         let mut a = agent_installed_unresolved();
-        a.user_prefix_bin = Some("/home/u/.codeg/npm-global/bin/codex-acp".to_string());
+        a.user_prefix_bin = Some("/home/u/.maxcode/npm-global/bin/codex-acp".to_string());
         inp.agent = Some(a);
         let v = compute_verdict(&inp);
         assert_eq!(v.code, "user_prefix_not_on_path");
@@ -2177,7 +2278,7 @@ mod diagnostics_tests {
     }
 
     // The canonical support ticket: `codex` is on the machine, the adapter is
-    // not. The generic "not installed" verdict reads as codeg being wrong, so
+    // not. The generic "not installed" verdict reads as MaxCode being wrong, so
     // this case gets its own code.
     #[test]
     fn verdict_adapter_missing_while_vendor_cli_present() {
@@ -2398,7 +2499,7 @@ async fn probe_cli_version_token(bin: &std::path::Path, args: &[String]) -> Opti
 }
 
 /// Version of an agent's SYSTEM install (the user's own `npm -g`, bun, brew,
-/// installer script, …), for the status/list paths when codeg has no managed
+/// installer script, …), for the status/list paths when MaxCode has no managed
 /// install record. Works for built-ins and custom agents alike — a declared
 /// `version_probe` only exists on custom definitions, so built-ins always
 /// take the convention path. Cached per (binary, probe, package) (see
@@ -2506,7 +2607,7 @@ const NPM_INCLUDE_OPTIONAL: &str = "--include=optional";
 /// npm ≥7 hides lifecycle-script output by default. hermes-agent's postinstall
 /// runs a multi-minute runtime bootstrap (pinned upstream checkout + isolated
 /// venv sync); without this flag the install log goes silent for the whole
-/// bootstrap, which reads as a hang (codeg imposes no timeout on npm). Grok's
+/// bootstrap, which reads as a hang (MaxCode imposes no timeout on npm). Grok's
 /// postinstall only unpacks its binary and other agents' packages have no
 /// meaningful install scripts, so for them this adds a few lines at most.
 const NPM_FOREGROUND_SCRIPTS: &str = "--foreground-scripts";
@@ -2579,7 +2680,7 @@ fn npm_package_bootstraps_runtime(package: &str) -> bool {
 
 /// Name the proxy when a bootstrap package's install died inside the wrapper's
 /// own downloads. `NODE_ENV_PROXY_VAR` covers Node ≥24; what remains is a
-/// proxied machine on an older Node, where nothing codeg can pass makes that
+/// proxied machine on an older Node, where nothing MaxCode can pass makes that
 /// `fetch` go through — worth spelling out, because npm reports it as a bare
 /// `fetch failed` that says nothing about a proxy.
 fn annotate_npm_bootstrap_failure(package: &str, err: AcpError) -> AcpError {
@@ -2598,7 +2699,7 @@ fn annotate_npm_bootstrap_failure(package: &str, err: AcpError) -> AcpError {
     AcpError::Protocol(format!(
         "{message}\n\nThe bootstrap downloads its runtime from github.com with Node's own \
          fetch, which reads HTTP(S)_PROXY only on Node 24+. Behind a proxy on an older \
-         Node, upgrade Node or run the official installer — codeg picks up a `hermes` \
+         Node, upgrade Node or run the official installer — MaxCode picks up a `hermes` \
          on PATH."
     ))
 }
@@ -2608,7 +2709,7 @@ fn annotate_npm_bootstrap_failure(package: &str, err: AcpError) -> AcpError {
 /// npm resolves `HTTP(S)_PROXY` with WHATWG `new URL()`, where a scheme may not
 /// start with a digit, so a bare `127.0.0.1:7890` aborts the install with a
 /// context-free `ERR_INVALID_URL` before any network I/O — no mention of a
-/// proxy, no mention of which variable. codeg normalizes the address it exports
+/// proxy, no mention of which variable. MaxCode normalizes the address it exports
 /// from Settings, so what reaches here is an externally-provided value (docker
 /// `-e`, a shell export) that the startup contract leaves untouched.
 fn annotate_npm_proxy_url_failure(err: AcpError) -> AcpError {
@@ -2624,7 +2725,7 @@ fn annotate_npm_proxy_url_failure(err: AcpError) -> AcpError {
     }
     AcpError::Protocol(format!(
         "{message}\n\nnpm could not parse the proxy address in {} — it has no scheme. \
-         npm requires one (codeg's own HTTP client does not, which is why updates still \
+         npm requires one (MaxCode's own HTTP client does not, which is why updates still \
          work). Set it to a full URL, e.g. `http://127.0.0.1:7890`.",
         offenders.join(", ")
     ))
@@ -2823,7 +2924,7 @@ async fn install_npm_global_package_streaming_inner(
     Ok(())
 }
 
-/// Fallback: install an npm package into a user-local prefix (`~/.codeg/npm-global/`)
+/// Fallback: install an npm package into a user-local prefix (`~/.maxcode/npm-global/`)
 /// when the system global prefix is not writable (EACCES).
 async fn install_npm_to_user_prefix_streaming(
     package: &str,
@@ -2970,7 +3071,7 @@ async fn uninstall_npm_global_package(package: &str) -> Result<(), AcpError> {
     Ok(())
 }
 
-/// Uninstall an npm package from the user-local prefix (`~/.codeg/npm-global/`).
+/// Uninstall an npm package from the user-local prefix (`~/.maxcode/npm-global/`).
 async fn uninstall_npm_from_user_prefix(package_name: &str) -> Result<(), AcpError> {
     let prefix = match crate::process::user_npm_prefix() {
         Some(p) if p.exists() => p,
@@ -3107,10 +3208,10 @@ fn codex_provider_uses_actor_authorization(
         })
 }
 
-/// Supply codeg's `requires_openai_auth` default without clobbering the user.
+/// Supply MaxCode's `requires_openai_auth` default without clobbering the user.
 ///
 /// Codex defaults the field to `false` and only reads credentials from
-/// `auth.json` when it is `true`, so `true` is correct for a provider codeg
+/// `auth.json` when it is `true`, so `true` is correct for a provider MaxCode
 /// provisioned itself (key in auth.json, no `env_key`) — and wrong for one the
 /// user configured. Worse, codex's `uses_openai_actor_authorization()` requires
 /// `!requires_openai_auth`, so forcing `true` silently disables that auth path.
@@ -3130,11 +3231,11 @@ fn ensure_codex_provider_auth_default(provider_table: &mut toml::map::Map<String
 
 /// OpenCode reads config from `$XDG_CONFIG_HOME/opencode` (falling back to
 /// `~/.config/opencode`) and credentials from `$XDG_DATA_HOME/opencode`
-/// (falling back to `~/.local/share/opencode`) on every platform. codeg must
+/// (falling back to `~/.local/share/opencode`) on every platform. MaxCode must
 /// write where OpenCode reads, so these reuse the same XDG resolution as
 /// `opencode_plugins` (config) and `parsers::opencode` (data) — otherwise a
 /// user with XDG dirs set would get credentials written where OpenCode never
-/// looks, and codeg's own plugin/connect paths would diverge.
+/// looks, and MaxCode's own plugin/connect paths would diverge.
 fn opencode_config_dir() -> PathBuf {
     crate::acp::opencode_plugins::xdg_config_home()
         .unwrap_or_else(|| home_dir_or_default().join(".config"))
@@ -3467,12 +3568,15 @@ fn load_codex_config_toml_raw() -> Option<String> {
 /// api-key mode, where no DB provider owns it.
 fn load_codex_model_catalog_source_raw() -> Option<String> {
     let home = codex_home_dir();
-    // 1. codeg's own source sidecar → an exact, byte-stable round-trip.
-    if let Ok(raw) = fs::read_to_string(home.join(crate::acp::codex_model_catalog::SOURCE_REL)) {
-        return Some(raw);
+    // 1. MaxCode's own source sidecar → an exact, byte-stable round-trip.
+    let config = load_codex_config_toml_raw().unwrap_or_default();
+    if let Some(source) = codex_catalog_source_path(&config, &home) {
+        if let Ok(raw) = fs::read_to_string(source) {
+            return Some(raw);
+        }
     }
     // 2. No sidecar: adopt a pre-existing `model_catalog_json` the user (or an
-    //    older codeg) wrote by hand, so the editor shows those models instead of
+    //    older MaxCode) wrote by hand, so the editor shows those models instead of
     //    appearing empty — and the next save reproduces them rather than dropping
     //    the reference.
     import_existing_codex_catalog_source(&home)
@@ -3497,7 +3601,7 @@ fn resolve_codex_home_relative(value: &str, codex_home: &Path) -> PathBuf {
 }
 
 /// Read a pre-existing `model_catalog_json` catalog referenced by
-/// `~/.codex/config.toml` and project it into codeg's compact source shape.
+/// `~/.codex/config.toml` and project it into MaxCode's compact source shape.
 /// Returns `None` when there is no reference, the file is missing/oversized/not
 /// valid JSON, or it yields no usable models.
 fn import_existing_codex_catalog_source(codex_home: &Path) -> Option<String> {
@@ -3628,7 +3732,7 @@ fn codex_config_projection_from_toml(raw_toml: &str) -> serde_json::Map<String, 
     }
 
     // `[features].default_mode_request_user_input` — the flag that lets codex
-    // call `request_user_input` outside Plan mode, i.e. whether codeg's
+    // call `request_user_input` outside Plan mode, i.e. whether MaxCode's
     // question cards can appear in an ordinary turn at all
     // (openai/codex#24750). Feature flags are resolved when the thread is
     // created, so flipping this only reaches a session that starts afterwards;
@@ -3712,6 +3816,28 @@ fn load_codex_local_config_json() -> Option<String> {
     serde_json::to_string_pretty(&serde_json::Value::Object(merged)).ok()
 }
 
+// A provider ID is the join key for Codex history. Respect an existing
+// declaration even in a temporarily unbound API-key configuration.
+fn codex_provider_id(table: &toml::map::Map<String, toml::Value>) -> String {
+    table
+        .get("model_provider")
+        .and_then(toml::Value::as_str)
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .unwrap_or_else(|| {
+            if table
+                .get("model_providers")
+                .and_then(|providers| providers.get("codeg"))
+                .is_some()
+            {
+                "codeg"
+            } else {
+                "maxcode"
+            }
+        })
+        .to_string()
+}
+
 fn persist_codex_local_config(config_patch_json: Option<&str>) -> Result<(), AcpError> {
     let Some(raw_patch) = config_patch_json else {
         return Ok(());
@@ -3725,19 +3851,11 @@ fn persist_codex_local_config(config_patch_json: Option<&str>) -> Result<(), Acp
         env,
     } = runtime;
 
+    // Validate both files before persisting either half of the binding.
+    let auth_path = codex_auth_json_path();
+    let mut auth_value = read_codex_auth_for_update(&auth_path)?;
     let config_path = codex_config_toml_path();
-    let mut toml_value = if config_path.exists() {
-        match fs::read_to_string(&config_path)
-            .ok()
-            .and_then(|raw| raw.parse::<toml::Value>().ok())
-        {
-            Some(existing) if existing.is_table() => existing,
-            _ => toml::Value::Table(toml::map::Map::new()),
-        }
-    } else {
-        toml::Value::Table(toml::map::Map::new())
-    };
-
+    let mut toml_value = parse_codex_config_for_update(&read_codex_config_or_empty()?)?;
     let table = toml_value
         .as_table_mut()
         .ok_or_else(|| AcpError::protocol("codex config root must be a TOML table"))?;
@@ -3751,13 +3869,7 @@ fn persist_codex_local_config(config_patch_json: Option<&str>) -> Result<(), Acp
         }
     }
 
-    let provider_name = table
-        .get("model_provider")
-        .and_then(|value| value.as_str())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| "codeg".to_string());
+    let provider_name = codex_provider_id(table);
     table.insert(
         "model_provider".to_string(),
         toml::Value::String(provider_name.clone()),
@@ -3791,8 +3903,10 @@ fn persist_codex_local_config(config_patch_json: Option<&str>) -> Result<(), Acp
                 provider_table.remove("base_url");
             }
         }
-        if provider_name == "codeg" {
-            provider_table.insert("name".to_string(), toml::Value::String("codeg".to_string()));
+        if matches!(provider_name.as_str(), "maxcode" | "codeg") {
+            provider_table
+                .entry("name".to_string())
+                .or_insert_with(|| toml::Value::String(provider_name.clone()));
             provider_table.insert(
                 "wire_api".to_string(),
                 toml::Value::String("responses".to_string()),
@@ -3829,18 +3943,6 @@ fn persist_codex_local_config(config_patch_json: Option<&str>) -> Result<(), Acp
     fs::write(&config_path, format!("{serialized_toml}\n"))
         .map_err(|e| AcpError::protocol(format!("write codex config failed: {e}")))?;
 
-    let auth_path = codex_auth_json_path();
-    let mut auth_value = if auth_path.exists() {
-        match fs::read_to_string(&auth_path)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
-        {
-            Some(existing) if existing.is_object() => existing,
-            _ => serde_json::json!({}),
-        }
-    } else {
-        serde_json::json!({})
-    };
     let auth_obj = auth_value
         .as_object_mut()
         .ok_or_else(|| AcpError::protocol("codex auth root must be object"))?;
@@ -3915,6 +4017,31 @@ fn read_codex_config_or_empty() -> Result<String, AcpError> {
             "read codex config.toml failed: {e}"
         ))),
     }
+}
+
+fn read_codex_auth_for_update(path: &Path) -> Result<serde_json::Value, AcpError> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(serde_json::json!({}));
+        }
+        Err(error) => {
+            return Err(AcpError::protocol(format!(
+                "read codex auth.json failed: {error}"
+            )))
+        }
+    };
+    serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .filter(serde_json::Value::is_object)
+        .ok_or_else(|| AcpError::protocol("invalid codex auth.json; original file was preserved"))
+}
+
+/// A malformed file must never be treated as an empty user profile. Avoid
+/// including excerpts of a potentially sensitive configuration in the error.
+fn parse_codex_config_for_update(text: &str) -> Result<toml::Value, AcpError> {
+    text.parse::<toml::Value>()
+        .map_err(|_| AcpError::protocol("invalid codex config.toml; original file was preserved"))
 }
 
 /// The plain-string `approval_policy` values codex 0.145 accepts.
@@ -4034,28 +4161,51 @@ fn is_absolute_config_path(value: &str) -> bool {
     }
 }
 
-/// Whether a `model_catalog_json` value points at the file codeg generates.
-/// Anything else is the user's OWN catalog — hand-written, or authored in the
-/// advanced config.toml editor — and codeg must never delete it. Resolved the
-/// way codex resolves the key, so an absolute path to codeg's own file counts
-/// as codeg-owned too. Unresolvable/foreign values answer `false`, which is the
-/// safe direction (leave the key alone).
-fn is_codeg_owned_catalog_ref(value: &str, codex_home: &Path) -> bool {
-    let value = value.trim();
-    if value.is_empty() {
-        return false;
+/// Only a reference resolved at CODEX_HOME establishes ownership. A copied
+/// filename in a different directory is still a user-managed catalog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ManagedCatalog {
+    Current,
+    Legacy,
+}
+
+fn managed_catalog_ref(value: &str, home: &Path) -> Option<ManagedCatalog> {
+    use crate::acp::codex_model_catalog::{CATALOG_REL, LEGACY_CATALOG_REL};
+    let path = resolve_codex_home_relative(value.trim(), home);
+    if path == home.join(CATALOG_REL) {
+        Some(ManagedCatalog::Current)
+    } else if path == home.join(LEGACY_CATALOG_REL) {
+        Some(ManagedCatalog::Legacy)
+    } else {
+        None
     }
-    resolve_codex_home_relative(value, codex_home)
-        == codex_home.join(crate::acp::codex_model_catalog::CATALOG_REL)
+}
+
+fn managed_codex_catalog(config: &str, home: &Path) -> Option<ManagedCatalog> {
+    let config = config.parse::<toml::Value>().ok()?;
+    managed_catalog_ref(config.get("model_catalog_json")?.as_str()?, home)
+}
+
+fn legacy_codex_catalog(config: &str, home: &Path) -> bool {
+    managed_codex_catalog(config, home) == Some(ManagedCatalog::Legacy)
+}
+
+fn codex_catalog_source_path(config: &str, home: &Path) -> Option<PathBuf> {
+    use crate::acp::codex_model_catalog::{LEGACY_SOURCE_REL, SOURCE_REL};
+    let source = match managed_codex_catalog(config, home)? {
+        ManagedCatalog::Legacy => LEGACY_SOURCE_REL,
+        ManagedCatalog::Current => SOURCE_REL,
+    };
+    Some(home.join(source))
 }
 
 /// Remove the root `model_catalog_json` key from codex's config.toml, keeping
 /// comments and every other key byte-identical. Returns `None` (no write) when
-/// the key is absent **or** points at a catalog codeg does not own, so this is
+/// the key is absent **or** points at a catalog MaxCode does not own, so this is
 /// safe to call on every save.
 ///
 /// Pairs with [`crate::acp::codex_model_catalog::write_catalog_files`] returning
-/// `None`: codeg's generated files and the reference to them must appear and
+/// `None`: MaxCode's generated files and the reference to them must appear and
 /// vanish together — codex refuses to start on a dangling `model_catalog_json`.
 fn remove_codex_catalog_key(
     base_toml: &str,
@@ -4067,8 +4217,8 @@ fn remove_codex_catalog_key(
     let owned = doc
         .get("model_catalog_json")
         .and_then(|v| v.as_str())
-        .map(|v| is_codeg_owned_catalog_ref(v, codex_home))
-        .unwrap_or(false);
+        .and_then(|v| managed_catalog_ref(v, codex_home))
+        .is_some();
     if !owned {
         return Ok(None);
     }
@@ -4076,9 +4226,9 @@ fn remove_codex_catalog_key(
     Ok(Some(doc.to_string()))
 }
 
-/// Drop codeg's own `model_catalog_json` reference from the config.toml on disk,
+/// Drop MaxCode's own `model_catalog_json` reference from the config.toml on disk,
 /// if it carries one. Reads fresh so it also cleans up a key written by an
-/// earlier codeg version or by another window since the panel opened.
+/// earlier MaxCode version or by another window since the panel opened.
 fn drop_codex_catalog_reference() -> Result<(), AcpError> {
     let base = read_codex_config_or_empty()?;
     if let Some(next) = remove_codex_catalog_key(&base, &codex_home_dir())? {
@@ -4090,8 +4240,8 @@ fn drop_codex_catalog_reference() -> Result<(), AcpError> {
 /// What [`resync_codex_generated_catalog_at`] did.
 #[derive(Debug, PartialEq)]
 enum CodexCatalogResync {
-    /// No catalog codeg can regenerate: config.toml references none, references
-    /// the user's own, or codeg's intent sidecar is missing.
+    /// No catalog MaxCode can regenerate: config.toml references none, references
+    /// the user's own, or MaxCode's intent sidecar is missing.
     NotOwned,
     /// The generated catalog was re-expanded against the new official list.
     Rewritten,
@@ -4100,17 +4250,17 @@ enum CodexCatalogResync {
     Released,
 }
 
-/// Re-expand codeg's generated codex catalog (`model_catalog_json`) against
+/// Re-expand MaxCode's generated codex catalog (`model_catalog_json`) against
 /// `snapshot`, the official catalog of the codex that is now installed.
 ///
-/// The key is a whole-table replace that codeg only rewrites when the model
+/// The key is a whole-table replace that MaxCode only rewrites when the model
 /// settings are saved, so a codex upgrade that ships new official models left
 /// every user with custom models or removed officials on the OLD table: codex
 /// 0.159.1 (codex-acp 2.0.1) made GPT-6.1 Sol its default and they would not
 /// see it until they happened to re-save. Expanding the stored intent (the
 /// source sidecar) against the new catalog is exactly what that re-save writes.
 ///
-/// Only a catalog codeg owns is touched — config.toml must reference codeg's
+/// Only a catalog MaxCode owns is touched — config.toml must reference MaxCode's
 /// own file, and the sidecar must exist. A catalog without a sidecar is NOT
 /// re-imported: read against the new list, every newly shipped official would
 /// look like one the user removed. The root `model` is left alone; the user's
@@ -4131,18 +4281,10 @@ fn resync_codex_generated_catalog_at(
             )))
         }
     };
-    let owned = config_toml
-        .parse::<toml::Value>()
-        .ok()
-        .as_ref()
-        .and_then(|doc| doc.get("model_catalog_json"))
-        .and_then(toml::Value::as_str)
-        .is_some_and(|value| is_codeg_owned_catalog_ref(value, codex_home));
-    if !owned {
+    let Some(source) = codex_catalog_source_path(&config_toml, codex_home) else {
         return Ok(CodexCatalogResync::NotOwned);
-    }
-    let raw = match fs::read_to_string(codex_home.join(crate::acp::codex_model_catalog::SOURCE_REL))
-    {
+    };
+    let raw = match fs::read_to_string(source) {
         Ok(raw) => raw,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Ok(CodexCatalogResync::NotOwned)
@@ -4164,8 +4306,13 @@ fn resync_codex_generated_catalog_at(
                 .map_err(|e| AcpError::protocol(format!("write codex config.toml failed: {e}")))?;
         }
     }
-    crate::acp::codex_model_catalog::write_catalog_files(&raw, codex_home, snapshot)
-        .map_err(|e| AcpError::protocol(e.to_string()))?;
+    crate::acp::codex_model_catalog::write_catalog_pair(
+        &raw,
+        codex_home,
+        snapshot,
+        legacy_codex_catalog(&config_toml, codex_home),
+    )
+    .map_err(|e| AcpError::protocol(e.to_string()))?;
     Ok(if released {
         CodexCatalogResync::Released
     } else {
@@ -4173,13 +4320,15 @@ fn resync_codex_generated_catalog_at(
     })
 }
 
-/// After codex-acp is (re)installed: refresh the cached official catalog from
-/// the codex it now drives, then bring codeg's generated catalog in line (see
+/// After Codex CLI is (re)installed: refresh the cached official catalog from
+/// the codex it now drives, then bring MaxCode's generated catalog in line (see
 /// [`resync_codex_generated_catalog_at`]). Only a LIVE catalog is used — the
 /// stale cache or the compiled-in snapshot would just rewrite the old table.
 /// Best-effort: an install never fails over this.
-pub(crate) async fn resync_codex_generated_catalog() {
-    let Some(snapshot) = crate::acp::codex_catalog_source::refresh_live_catalog().await else {
+pub(crate) async fn resync_codex_generated_catalog(override_path: Option<&str>) {
+    let Some(snapshot) =
+        crate::acp::codex_catalog_source::refresh_live_catalog(override_path).await
+    else {
         tracing::warn!("[acp] codex installed, but its model catalog could not be read");
         return;
     };
@@ -4437,7 +4586,7 @@ fn parse_grok_settings(raw_toml: &str) -> GrokSettings {
             .as_integer()
     };
 
-    // The codeg-managed custom model = `[models].default`, but only when a
+    // The maxcode-managed custom model = `[models].default`, but only when a
     // matching `[model.<default>]` table exists — a hand-set stock default that
     // has no `[model.*]` block is left untracked (the panel shows it empty).
     let custom_model_id = get("models", "default").filter(|id| {
@@ -4522,7 +4671,7 @@ fn grok_effort_level(raw: &str) -> Option<String> {
 }
 
 /// grok's real `--permission-mode` enum (docs.x.ai / verified against the
-/// 0.2.99 binary). codeg historically wrote a codeg-invented
+/// 0.2.99 binary). MaxCode historically wrote a codeg-invented
 /// `permission_mode = "always-approve"` / `"ask"` into `~/.grok/config.toml`,
 /// neither of which grok accepts — `grok --permission-mode always-approve`
 /// errors out. `migrate_grok_permission_mode` maps those legacy markers onto the
@@ -4550,8 +4699,8 @@ fn migrate_grok_permission_mode(value: &str) -> &str {
 
 /// Pure helper: the `--permission-mode` value this Grok `config.toml` should hand
 /// the ACP launch, or `None` to pass no flag. `default` (grok's own default —
-/// ACP permission requests flow to codeg's UI) and unset/unrecognized values map
-/// to `None`, preserving the historical "ask" behaviour where codeg prompts.
+/// ACP permission requests flow to MaxCode's UI) and unset/unrecognized values map
+/// to `None`, preserving the historical "ask" behaviour where MaxCode prompts.
 fn grok_config_permission_mode(config_toml: &str) -> Option<String> {
     parse_grok_settings(config_toml)
         .permission_mode
@@ -4561,180 +4710,9 @@ fn grok_config_permission_mode(config_toml: &str) -> Option<String> {
 /// The `--permission-mode <value>` Grok's ACP launch should carry, read from the
 /// global `~/.grok/config.toml` `[ui].permission_mode` (legacy-migrated by
 /// `parse_grok_settings`). Best-effort: a missing/unreadable/`default` config
-/// yields `None`, so the default preserves codeg's ability to prompt for approvals.
+/// yields `None`, so the default preserves MaxCode's ability to prompt for approvals.
 pub(crate) fn grok_launch_permission_mode() -> Option<String> {
     load_grok_config_toml_raw().and_then(|raw| grok_config_permission_mode(&raw))
-}
-
-/// Map a `~/.codex/config.toml` sandbox/approval pair onto the `INITIAL_AGENT_MODE`
-/// preset id codex-acp accepts (`read-only` / `workspace-write` / `agent` /
-/// `agent-full-access`).
-///
-/// ## Why this mapping has to exist at all
-///
-/// codex-acp re-sends its OWN `approvalPolicy` + `sandboxPolicy` on every
-/// `runTurn`, taken from an `AgentMode` seeded once per session from
-/// `INITIAL_AGENT_MODE` (default `agent` = `on-request` + `workspace-write`).
-/// So `approval_policy` / `sandbox_mode` in `config.toml` are **dead** for any
-/// codeg session — chat and work task alike — even though codeg's Codex panel
-/// reads, writes and fingerprints them (#442). This env var is the only
-/// launch-time channel that makes the user's own config mean anything, exactly
-/// like [`grok_launch_permission_mode`] above.
-///
-/// ## What the presets mean, per adapter generation
-///
-/// | preset | ≤1.6.2 | 1.7.0–1.13.x | ≥2.0.0 |
-/// |---|---|---|---|
-/// | `read-only` | read-only | workspace-write, reviewer `user` | read-only, reviewer `user` |
-/// | `workspace-write` | — | — | workspace-write, reviewer `user` |
-/// | `agent` (DEFAULT) | workspace-write | workspace-write, reviewer `auto_review` | same |
-/// | `agent-full-access` | danger-full-access, `never` | same | same |
-///
-/// codex-acp 2.0.0 (#480, "restore read-only mode") puts the read-only sandbox
-/// back under `read-only` ("Read-only") and moves the 1.7.0 meaning of that id —
-/// a writable workspace whose every escalation goes to the user — to a NEW id,
-/// `workspace-write` ("Workspace access"). That new preset is the exact image
-/// of the codex CLI default (`sandbox_mode = "workspace-write"` with an
-/// on-request approval policy the user adjudicates), which none of 1.7.0's
-/// three presets was. An id an adapter does not know is not an error:
-/// `AgentMode.getInitialAgentMode` falls back to the DEFAULT (`agent`) on every
-/// version, so injecting `workspace-write` into a ≤1.13.x adapter yields exactly
-/// what this mapping chose before 2.0.0 existed.
-///
-/// 1.7.0 redefined these. `read-only` used to carry a genuinely read-only
-/// sandbox; it now carries `workspaceWrite` like `agent`, and the two are
-/// separated by a new `approvalsReviewer` axis instead — `user` routes every
-/// escalation to the person, `auto_review` puts codex's Guardian model in front
-/// of it and only forwards what that judges unsafe (verified in the `@openai/
-/// codex` 0.148 binary: an `ApprovalsReviewer` enum plus a `guardian_*`
-/// telemetry surface carrying `risk_level` / `user_authorization`; codex's own
-/// `AskForApproval` vocabulary lists `on_request` and `on_request_auto_review`
-/// as DISTINCT policies).
-///
-/// ## Why it keys off the sandbox
-///
-/// The sandbox is the only axis where guessing wrong ENLARGES access, so it
-/// alone selects the preset; `approval_policy` is demoted to a gate that can
-/// only PREVENT choosing full-access. Invariants:
-///
-/// 1. never widen the sandbox — the result is identical or tighter;
-/// 2. never select `never` (no approvals at all) unless the config already says
-///    exactly that.
-///
-/// ## Why the reviewer axis is NOT used to select
-///
-/// It is tempting to answer 1.7.0's redefinition by injecting `read-only` (the
-/// only user-reviewed preset) whenever the config asks to be consulted. That is
-/// wrong for two independent reasons:
-///
-/// - **It breaks older adapters.** `supports_custom_version()` is true for npx
-///   agents, so a user may pin codex-acp ≤1.6.2, where `read-only` is still a
-///   genuinely READ-ONLY sandbox. Injecting it for a `workspace-write` config
-///   would leave that agent unable to write any file — a silent, hard break.
-///   No preset injection is version-stable across the 1.6/1.7 boundary
-///   (`read-only` changed sandbox, `agent` changed reviewer), and
-///   `INITIAL_AGENT_MODE` is decided BEFORE launch, so the adapter's real
-///   version is not knowable here without an `npm list -g` spawn on the connect
-///   path.
-/// - **It could not help the majority anyway.** This mapping only fires when
-///   the user wrote a `sandbox_mode`. Everyone else gets no injection and so
-///   lands on the adapter's default `agent` — i.e. `auto_review` — regardless.
-///   Overriding the vendor's consent default for the minority who happened to
-///   write a sandbox key, while breaking their older pins, is not a coherent
-///   trade.
-///
-/// So the reviewer change is treated as what it is: an upstream default that
-/// every ACP client now inherits. codeg DISCLOSES it in the Codex panel, and the
-/// composer's approval-preset selector remains the first-class, per-session
-/// control for a user who wants to adjudicate directly.
-///
-/// 2.0.0 dissolves that dilemma for the WRITABLE case, which is why a
-/// `workspace-write` config now maps to the new `workspace-write` preset: that id
-/// means "writable workspace, user-reviewed" on the one generation that has it,
-/// and nothing at all — hence the `agent` default, the old answer — on every
-/// other. Unlike `read-only`, there is no version on which it narrows the
-/// sandbox, so the first objection above does not apply to it.
-///
-/// ## What is deliberately NOT preserved
-///
-/// `untrusted` is not in codex-acp's vocabulary and cannot be preserved, so it
-/// lands on `on-request`. That is a RELAXATION, not a tightening: `untrusted`
-/// asks for everything outside its safe-list, whereas `on-request` lets the
-/// model decide when to escalate, so a sandbox-permitted write stops asking.
-/// The loss is inherent to the three presets and is NOT introduced here —
-/// injecting nothing (the previous behavior) yields `agent`, i.e. the same
-/// `on-request` PLUS a widened sandbox. Mapping is therefore strictly better on
-/// the sandbox axis and neutral on the approval axis; the panel discloses the
-/// approval loss to the user rather than pretending it away.
-///
-/// **The read-only sandbox, on codex-acp 1.7.0–1.13.x.** No preset carries one
-/// there, and the adapter re-sends the selected preset's `sandboxPolicy` on
-/// every `runTurn`, so neither `config.toml` nor the `CODEX_CONFIG`
-/// session-config channel can put it back. `read-only` is still the right
-/// target for a read-only config — it is the tightest preset on every adapter
-/// generation, and 2.0.0 made it a real read-only sandbox again — but on
-/// 1.7.0–1.13.x the session really is workspace-writable, which the panel says
-/// out loud rather than papering over.
-fn codex_initial_agent_mode(settings: &CodexSandboxSettings) -> Option<&'static str> {
-    // `default_permissions` makes codex resolve everything through that named
-    // profile and IGNORE the root sandbox/approval keys entirely (the panel
-    // already warns about this). Those keys are therefore not the effective
-    // policy, and mapping them would be reading a source codex itself discards:
-    //
-    //     approval_policy = "never"
-    //     sandbox_mode = "danger-full-access"
-    //     default_permissions = ":read-only"
-    //
-    // codex runs that read-only, but the root keys alone say "full access, no
-    // approvals" — and because codex-acp re-sends the preset's policy on every
-    // turn, injecting `agent-full-access` here would actually GRANT it. Decline
-    // instead. codeg cannot resolve the profile, so it must not guess: this
-    // leaves codex-acp's own default preset, i.e. exactly the behavior that
-    // existed before this mapping (the residual gap between that default and a
-    // stricter profile is pre-existing and not something codeg can close without
-    // implementing codex's whole `[permissions]` resolution).
-    if settings.shadowed_by_default_permissions {
-        return None;
-    }
-    // `parse_codex_sandbox_settings` has already folded `on-failure` into
-    // `on-request` and dropped anything outside `CODEX_APPROVAL_POLICIES`.
-    let never = settings.approval_policy.as_deref() == Some("never");
-    match settings.sandbox_mode.as_deref() {
-        // The tightest preset on EVERY adapter generation: a real read-only
-        // sandbox on ≤1.6.2 and again from 2.0.0, and workspace-write with
-        // user-adjudicated approvals on 1.7.0–1.13.x (see the table above).
-        Some("read-only") => Some("read-only"),
-        // A writable workspace. With an approval policy that wants the user,
-        // 2.0.0's `workspace-write` is the exact image (user-reviewed
-        // escalations); an older adapter does not know the id and starts in
-        // `agent`, which is what this arm used to pick for everyone. A config
-        // that asks for NO approvals has no exact preset on any version:
-        // `agent` (a model screens escalations) is the nearest one that does
-        // not widen the sandbox.
-        Some("workspace-write") if never => Some("agent"),
-        Some("workspace-write") => Some("workspace-write"),
-        // Full access is the one preset that removes approvals entirely, so it
-        // requires the config to say BOTH halves. A danger-full-access sandbox
-        // paired with any approval-requiring policy tightens to a writable
-        // workspace instead — narrower sandbox, and approvals still happen,
-        // routed to the user where the adapter can (`workspace-write`, falling
-        // back to `agent` before 2.0.0).
-        Some("danger-full-access") if never => Some("agent-full-access"),
-        Some("danger-full-access") => Some("workspace-write"),
-        // No sandbox expressed → nothing to preserve, so stay out of the way and
-        // let codex-acp's own default stand. (codex-acp always sends an explicit
-        // sandboxPolicy anyway, so config.toml's sandbox DEFAULT never applies.)
-        _ => None,
-    }
-}
-
-/// The `INITIAL_AGENT_MODE` value codex-acp's launch should carry, derived from
-/// the global `~/.codex/config.toml`. Best-effort: a missing/unreadable/
-/// unmappable config yields `None`, leaving codex-acp's default preset in place.
-pub(crate) fn codex_launch_initial_agent_mode() -> Option<String> {
-    let raw = load_codex_config_toml_raw()?;
-    let settings = parse_codex_sandbox_settings(&raw);
-    codex_initial_agent_mode(&settings).map(str::to_string)
 }
 
 /// Merge the Grok panel's structured control values into the raw config.toml
@@ -4775,7 +4753,7 @@ fn apply_grok_structured_config(
     Ok(doc.to_string())
 }
 
-/// Write / rename / remove the codeg-managed custom Grok model. The managed block
+/// Write / rename / remove the maxcode-managed custom Grok model. The managed block
 /// is anchored as "the `[model.<id>]` whose id equals `[models].default`":
 ///  - a non-empty `custom_model_id` writes (or renames the previous managed block
 ///    to) `[model.<id>]` and points `[models].default` at it;
@@ -4793,7 +4771,7 @@ fn apply_grok_custom_model(
 ) -> Result<(), AcpError> {
     // Previously-managed id = current `[models].default`, but only when a matching
     // `[model.<default>]` table exists (so a hand-set stock default is never
-    // mistaken for a codeg block and removed).
+    // mistaken for a MaxCode block and removed).
     let prev_id = doc
         .get("models")
         .and_then(|m| m.as_table_like())
@@ -5165,12 +5143,12 @@ fn persist_opencode_auth_json(raw_auth: &str) -> Result<(), AcpError> {
 // required`. The only advertised ACP auth method is a terminal device-code login
 // (`kimi acp --login`), which requires a Kimi *subscription* account.
 //
-// To support plain API-key users, codeg therefore manages BOTH halves:
+// To support plain API-key users, MaxCode therefore manages BOTH halves:
 //   1. `config.toml` — a codeg-managed `[providers."codeg"]` + `[models."codeg-managed"]`
 //      + `default_model` block that ROUTES INFERENCE to the user's API key
 //      (any of the six native interface types: kimi / openai / openai_responses /
 //      anthropic / google-genai / vertexai).
-//   2. `credentials/kimi-code.json` — a synthetic gate token codeg seeds so the
+//   2. `credentials/kimi-code.json` — a synthetic gate token MaxCode seeds so the
 //      ACP session opens. It is purely local: because `default_model` points at
 //      the API-key provider, the managed/OAuth endpoint is never called and this
 //      token is never transmitted. It carries a `_codeg_synthetic` marker so we
@@ -5189,7 +5167,7 @@ const KIMI_MODEL_API_KEY_ENV: &str = "KIMI_MODEL_API_KEY";
 const KIMI_MODEL_BASE_URL_ENV: &str = "KIMI_MODEL_BASE_URL";
 const KIMI_MODEL_NAME_ENV: &str = "KIMI_MODEL_NAME";
 /// Sentinel `access_token` value (and `_codeg_synthetic` marker) identifying the
-/// gate token codeg seeds, so we never clobber a real OAuth login.
+/// gate token MaxCode seeds, so we never clobber a real OAuth login.
 const KIMI_SYNTHETIC_TOKEN_ACCESS: &str = "codeg-local-gate";
 /// Fallback context window for the managed model. Kimi's config schema **requires**
 /// `[models.<alias>].max_context_size` to be a positive integer — omitting it makes
@@ -5466,7 +5444,7 @@ fn read_kimi_token() -> Option<serde_json::Value> {
     read_kimi_token_at(&kimi_code_credentials_token_path())
 }
 
-/// Whether a token document is codeg's synthetic gate token (vs a real OAuth
+/// Whether a token document is MaxCode's synthetic gate token (vs a real OAuth
 /// login the user performed via `kimi login`). Matches either the sentinel
 /// `access_token` or the explicit `_codeg_synthetic` marker.
 fn kimi_token_is_synthetic(token: &serde_json::Value) -> bool {
@@ -5497,14 +5475,14 @@ fn kimi_credential_present() -> bool {
         .unwrap_or(false)
 }
 
-/// Whether the present credential is codeg's synthetic gate token.
+/// Whether the present credential is MaxCode's synthetic gate token.
 fn kimi_credential_is_synthetic() -> bool {
     read_kimi_token()
         .map(|t| kimi_token_is_synthetic(&t))
         .unwrap_or(false)
 }
 
-/// Seed codeg's synthetic gate token at `path` so `kimi acp` treats the session
+/// Seed MaxCode's synthetic gate token at `path` so `kimi acp` treats the session
 /// as authenticated. No-op (preserves) when a REAL OAuth login token is already
 /// present — that already satisfies the gate and must never be clobbered.
 fn seed_kimi_synthetic_credential_at(path: &Path) -> Result<(), AcpError> {
@@ -5538,7 +5516,7 @@ fn seed_kimi_synthetic_credential() -> Result<(), AcpError> {
     seed_kimi_synthetic_credential_at(&kimi_code_credentials_token_path())
 }
 
-/// Remove the gate token at `path` ONLY when it is codeg's synthetic one —
+/// Remove the gate token at `path` ONLY when it is MaxCode's synthetic one —
 /// leaving any real OAuth login the user performed untouched.
 fn remove_kimi_synthetic_credential_if_ours_at(path: &Path) -> Result<(), AcpError> {
     match read_kimi_token_at(path) {
@@ -5730,7 +5708,7 @@ fn load_kimi_code_config_json() -> Option<String> {
         }
     };
     // Surface the gate-credential state so the panel can show whether `kimi acp`
-    // is currently authenticated and whether that came from codeg's synthetic
+    // is currently authenticated and whether that came from MaxCode's synthetic
     // token or a real OAuth login.
     merged.insert(
         "credentialPresent".to_string(),
@@ -6112,12 +6090,12 @@ pub(crate) async fn acp_fetch_kimi_models_core(
 // model selection from `~/.pi/agent/settings.json` (`defaultProvider`,
 // `defaultModel`, `defaultThinkingLevel` — plain strings) and its API keys from
 // `~/.pi/agent/auth.json` (`{ "<provider>": { "type": "api_key", "key": ... } }`).
-// codeg manages both NATIVE files directly (merge-writes that preserve every
+// MaxCode manages both NATIVE files directly (merge-writes that preserve every
 // other key), mirroring how it manages Codex's `auth.json`/`config.toml`. The
 // agent dir honors `PI_CODING_AGENT_DIR` so a custom pi install can be targeted.
 // ---------------------------------------------------------------------------
 
-/// Resolve pi's coding-agent dir from codeg's own environment:
+/// Resolve pi's coding-agent dir from MaxCode's own environment:
 /// `PI_CODING_AGENT_DIR` through pi's tilde rule, else `~/.pi/agent`. The same
 /// resolver the history parser uses, so the two cannot drift.
 pub(crate) fn pi_agent_dir() -> PathBuf {
@@ -6151,13 +6129,13 @@ fn pi_child_home(runtime_env: &BTreeMap<String, String>) -> PathBuf {
     pi_child_home_from(runtime_env, std::env::var_os(CHILD_HOME_KEY))
 }
 
-/// [`pi_child_home`] with codeg's own home variable (what the child inherits
+/// [`pi_child_home`] with MaxCode's own home variable (what the child inherits
 /// when the launch leaves it alone) handed in.
 ///
 /// Node takes `HOME` (`USERPROFILE` on Windows) verbatim whenever the child HAS
 /// the variable — relative or even empty, which pi then resolves against its
 /// cwd, the workspace — and asks the OS for the account's home only when it has
-/// none: the launch removed it (a blank launch value) or codeg never had one.
+/// none: the launch removed it (a blank launch value) or MaxCode never had one.
 fn pi_child_home_from(
     runtime_env: &BTreeMap<String, String>,
     inherited: Option<std::ffi::OsString>,
@@ -6218,16 +6196,16 @@ fn account_home_dir() -> Option<PathBuf> {
 /// before a relative value is anchored (see [`pi_agent_dir_in_workspace`]).
 ///
 /// Follows the spawn chain rather than one map: a non-empty `runtime_env` value
-/// replaces codeg's, an exactly-empty one is `env_remove`d (pi then falls back
-/// to its default instead of inheriting codeg's value), and an absent key
-/// inherits codeg's own. `~` and the default expand against the child's home
+/// replaces MaxCode's, an exactly-empty one is `env_remove`d (pi then falls back
+/// to its default instead of inheriting MaxCode's value), and an absent key
+/// inherits MaxCode's own. `~` and the default expand against the child's home
 /// ([`pi_child_home`]). Never trimmed: pi reads the raw value (`normalizePath`
 /// expands `~` and nothing else).
 pub(crate) fn pi_agent_dir_for_env(runtime_env: &BTreeMap<String, String>) -> PathBuf {
     pi_agent_dir_for_child(runtime_env, std::env::var_os("PI_CODING_AGENT_DIR"))
 }
 
-/// [`pi_agent_dir_for_env`] with codeg's own `PI_CODING_AGENT_DIR` (what the
+/// [`pi_agent_dir_for_env`] with MaxCode's own `PI_CODING_AGENT_DIR` (what the
 /// child inherits when the launch leaves the key alone) handed in.
 fn pi_agent_dir_for_child(
     runtime_env: &BTreeMap<String, String>,
@@ -6244,7 +6222,7 @@ fn pi_agent_dir_for_child(
 /// [`pi_agent_dir_for_env`] anchored where pi anchors it: pi-acp starts pi with
 /// the session's workspace as its cwd, so a relative `PI_CODING_AGENT_DIR` names
 /// a directory inside THAT workspace — and the `trust.json` pi consults there
-/// is one the repository itself can ship. Reading it relative to codeg's own cwd
+/// is one the repository itself can ship. Reading it relative to MaxCode's own cwd
 /// instead would let such a grant slip past the launch gate unseen.
 pub(crate) fn pi_agent_dir_in_workspace(
     runtime_env: &BTreeMap<String, String>,
@@ -6259,7 +6237,7 @@ pub(crate) fn pi_agent_dir_in_workspace(
 }
 
 // NOTE: the per-agent `env_json` key `PI_ACP_TRUST_WORKSPACE` used to gate
-// launch-time workspace-trust seeding here. codeg no longer seeds trust at all —
+// launch-time workspace-trust seeding here. MaxCode no longer seeds trust at all —
 // project trust is an explicit per-workspace decision now — so nothing on the
 // Rust side reads that key. The frontend still lists it as a reserved pi env key
 // so a `"0"` persisted by an older build stays out of the raw env editor instead
@@ -6412,20 +6390,20 @@ pub struct PiProjectTrustState {
     pub decided_at: Option<String>,
     /// Absolute path of pi's `trust.json`, so the UI can point at the real file.
     pub trust_file: String,
-    /// Whether the user has been shown, in this codeg, that this folder is
+    /// Whether the user has been shown, in this MaxCode, that this folder is
     /// trusted. A grant with `acknowledged == false` is one nobody here has
     /// confirmed — most likely written by the build that auto-trusted every
     /// opened folder — and blocks the launch until it is answered.
     pub acknowledged: bool,
 }
 
-/// codeg's own record of which trusted workspaces the user has confirmed.
+/// MaxCode's own record of which trusted workspaces the user has confirmed.
 ///
 /// Deliberately NOT stored in pi's `trust.json`: that file is pi's, has no field
 /// for this, and its entries carry no provenance — which is the whole problem.
-/// A flat `{ "<canonical dir>": true }` map in codeg's own home.
+/// A flat `{ "<canonical dir>": true }` map in MaxCode's own home.
 fn pi_trust_ack_path() -> PathBuf {
-    crate::paths::codeg_home_dir().join("pi-project-trust-ack.json")
+    crate::paths::maxcode_home_dir().join("pi-project-trust-ack.json")
 }
 
 fn pi_trust_is_acknowledged_at(ack_file: &Path, workspace: &str) -> bool {
@@ -6463,7 +6441,7 @@ pub struct PiTrustEntry {
 
 /// The per-agent env the launch path hands pi — where a BYO
 /// `PI_CODING_AGENT_DIR` lives. The override only ever lands in the per-agent
-/// env, never codeg's own process env, so reading `std::env` alone would
+/// env, never MaxCode's own process env, so reading `std::env` alone would
 /// silently target the wrong agent dir for BYO-pi users.
 ///
 /// Fails closed: when the setting cannot be read, guessing "no override" would
@@ -6474,7 +6452,7 @@ async fn pi_runtime_env_from_db(db: &AppDatabase) -> Result<BTreeMap<String, Str
         .await
         .map_err(|error| {
             AcpError::protocol(format!(
-                "Cannot read Pi agent settings from the Codeg database: {error}. Check database access and retry; Pi profile files were not changed."
+                "Cannot read Pi agent settings from the MaxCode database: {error}. Check database access and retry; Pi profile files were not changed."
             ))
         })?;
     let local_config_json = load_agent_local_config_json(AgentType::Pi);
@@ -6488,7 +6466,7 @@ async fn pi_runtime_env_from_db(db: &AppDatabase) -> Result<BTreeMap<String, Str
 /// Settings have no workspace, and a relative agent dir names a different
 /// directory in every workspace pi runs in (see [`pi_agent_dir_in_workspace`]),
 /// so there is no single profile they could read or write. Refuse rather than
-/// resolve it against codeg's own cwd, which no pi process ever uses.
+/// resolve it against MaxCode's own cwd, which no pi process ever uses.
 fn pi_settings_dir_checked(pi_dir: PathBuf) -> Result<PathBuf, AcpError> {
     if pi_dir.is_absolute() {
         Ok(pi_dir)
@@ -6562,7 +6540,7 @@ pub(crate) fn pi_project_trust_launch_block(
     };
     Some(format!(
         "pi is allowed to load this project's own files from {}, which lets the repository run its .pi/extensions at startup.{via} \
-         An earlier version of codeg granted this automatically when a folder was opened, so you may never have been asked. \
+         An earlier version of MaxCode granted this automatically when a folder was opened, so you may never have been asked. \
          Review it in the project-trust notice above, or under Settings → Agents → Pi, then connect again.",
         state.workspace
     ))
@@ -6583,7 +6561,7 @@ async fn antigravity_runtime_env(db: &AppDatabase) -> Result<BTreeMap<String, St
 
 /// Start a browser-free Antigravity sign-in and hand back the link to open.
 ///
-/// For headless deployments (codeg on a Linux server, no desktop), where the
+/// For headless deployments (MaxCode on a Linux server, no desktop), where the
 /// agent's own loopback browser flow cannot complete: it opens a browser that
 /// does not exist and then blocks for five minutes inside `session/new`. See
 /// [`crate::acp::antigravity_login`].
@@ -6650,7 +6628,7 @@ pub(crate) async fn acp_pi_project_trust_state_core(
 }
 
 /// Record that the user has seen and kept an existing trust grant, so the launch
-/// gate stops blocking this folder. Writes only codeg's own record — pi's
+/// gate stops blocking this folder. Writes only MaxCode's own record — pi's
 /// `trust.json` is untouched, because the grant itself is not changing.
 pub(crate) async fn acp_pi_acknowledge_project_trust_core(
     workspace: String,
@@ -6664,18 +6642,18 @@ pub(crate) async fn acp_pi_acknowledge_project_trust_core(
 
 /// Record an explicit project-trust decision for `workspace` in pi's `trust.json`.
 ///
-/// This is the ONLY place codeg writes into pi's trust store, and it runs solely
-/// from a user action in the approval UI. codeg used to write `true` here on every
+/// This is the ONLY place MaxCode writes into pi's trust store, and it runs solely
+/// from a user action in the approval UI. MaxCode used to write `true` here on every
 /// pi launch, which auto-approved repo-shipped `.pi/extensions` (arbitrary code at
 /// pi startup) and — because entries are inherited by every subdirectory and are
 /// read by the user's standalone `pi` CLI too — silently widened far past the
 /// session that triggered it.
 ///
 /// `trusted`: `Some(true)`/`Some(false)` write that verdict for the exact
-/// canonical dir; `None` removes codeg's entry so the folder falls back to any
+/// canonical dir; `None` removes MaxCode's entry so the folder falls back to any
 /// ancestor decision, then to pi's own default (the revoke path).
 ///
-/// Scoped to the one directory, and never clobbers a `trust.json` codeg can't
+/// Scoped to the one directory, and never clobbers a `trust.json` MaxCode can't
 /// parse — that file holds decisions the user made inside pi.
 pub(crate) async fn acp_pi_set_project_trust_core(
     db: &AppDatabase,
@@ -6703,7 +6681,7 @@ pub(crate) async fn acp_pi_set_project_trust_core(
     .map_err(|e| AcpError::protocol(format!("trust write task failed: {e}")))?
 }
 
-/// Serializes codeg's own trust writes. Two surfaces can issue them at once —
+/// Serializes MaxCode's own trust writes. Two surfaces can issue them at once —
 /// the approval banner and the settings list's revoke buttons — and the write is
 /// a read-modify-write, so without this one call could drop the entry another
 /// just added. The cross-process lock below does not cover this: both callers
@@ -6711,7 +6689,7 @@ pub(crate) async fn acp_pi_set_project_trust_core(
 static PI_TRUST_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// How long a lock may sit untouched before it counts as abandoned by a crashed
-/// process. Mirrors `proper-lockfile`'s default `stale` window so codeg and pi
+/// process. Mirrors `proper-lockfile`'s default `stale` window so MaxCode and pi
 /// agree on when a leftover lock stops holding everyone up.
 const PI_TRUST_LOCK_STALE: Duration = Duration::from_secs(10);
 
@@ -6836,8 +6814,8 @@ fn pi_write_trust_decision_at(
 }
 
 /// Every decision recorded in pi's `trust.json`, for the settings-page review
-/// list. Entries codeg auto-seeded before this became a user decision are
-/// indistinguishable from ones the user made inside pi (codeg never recorded
+/// list. Entries MaxCode auto-seeded before this became a user decision are
+/// indistinguishable from ones the user made inside pi (MaxCode never recorded
 /// provenance), so they are listed for review rather than pruned automatically —
 /// pruning would silently revoke the user's own approvals.
 pub(crate) async fn acp_pi_list_trust_entries_core(
@@ -6912,7 +6890,7 @@ const PI_THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high"
 
 /// Read a JSON file into an owned object map, returning an empty map when the
 /// file is absent, unreadable, or does not parse to a JSON object. Pi's native
-/// files are small and codeg-owned; corruption shouldn't abort a save (we
+/// files are small and maxcode-owned; corruption shouldn't abort a save (we
 /// re-author the managed keys and preserve whatever else parses).
 fn read_json_object_or_empty(path: &Path) -> serde_json::Map<String, serde_json::Value> {
     fs::read_to_string(path)
@@ -6948,7 +6926,7 @@ fn write_json_object_pretty(
 ///
 /// Merge-preserving by design: a model the user hand-tuned in `models.json` keeps its
 /// `cost` / `contextWindow` / `headers` / `compat` / renamed `name`, because those are
-/// fields codeg's form has no opinion about. Only the reasoning keys are re-authored.
+/// fields MaxCode's form has no opinion about. Only the reasoning keys are re-authored.
 ///
 /// The upsert also fixes the older skip-if-present behaviour, under which re-saving an
 /// already-listed model wrote nothing at all — the reason a reasoning declaration could
@@ -7067,7 +7045,7 @@ impl PiModelCatalog {
 /// an answer that refuses or cannot be read, `Some(Ok(models))` otherwise.
 fn parse_pi_model_capabilities(line: &str) -> Option<Result<Vec<PiModelCapability>, ()>> {
     let response: serde_json::Value = serde_json::from_str(line).ok()?;
-    if response.get("id")?.as_str()? != "codeg-models"
+    if response.get("id")?.as_str()? != "maxcode-models"
         || response.get("type")?.as_str()? != "response"
         || response.get("command")?.as_str()? != "get_available_models"
     {
@@ -7111,12 +7089,12 @@ fn pi_command_looks_like_path(command: &str) -> bool {
 
 /// Resolve the command pi-acp will spawn the way that spawn resolves it: a path
 /// against `cwd` (the child's working directory), a bare name on the child's
-/// `PATH` — `env`'s when the launch sets one, else codeg's own, which the child
+/// `PATH` — `env`'s when the launch sets one, else MaxCode's own, which the child
 /// inherits.
 ///
 /// A relative `PATH` entry (an empty one means "the cwd") is anchored in `cwd`
 /// here, because that is where the child looks. `which` alone would test it
-/// against codeg's OWN cwd — a directory the child never searches, and on a
+/// against MaxCode's OWN cwd — a directory the child never searches, and on a
 /// server possibly one other users can write to.
 pub(crate) fn resolve_pi_command_in(
     command: &str,
@@ -7145,7 +7123,7 @@ pub(crate) fn resolve_pi_command_in(
 }
 
 /// One `PATH` entry as the child searches it with `cwd` as its working
-/// directory. `which` alone would test a relative entry against codeg's OWN
+/// directory. `which` alone would test a relative entry against MaxCode's OWN
 /// cwd. A Windows drive-relative entry (`C:tools`) is dropped instead: it
 /// follows that drive's current directory in the child, which nothing here can
 /// name, so no guess at it is safe. A rooted one (`\tools`) keeps `cwd`'s drive,
@@ -7190,7 +7168,7 @@ async fn query_pi_model_catalog(
     // cwd) cannot reach a `pi` someone planted in the shared temp dir. Kept
     // alive until the child is reaped below.
     let Ok(query_dir) = tempfile::Builder::new()
-        .prefix("codeg-pi-catalog-")
+        .prefix("maxcode-pi-catalog-")
         .tempdir()
     else {
         return PiModelCatalog::unavailable(PiCatalogStatus::Failed);
@@ -7239,7 +7217,7 @@ async fn query_pi_model_catalog(
     let query = async {
         let mut stdin = child.stdin.take()?;
         stdin
-            .write_all(b"{\"id\":\"codeg-models\",\"type\":\"get_available_models\"}\n")
+            .write_all(b"{\"id\":\"maxcode-models\",\"type\":\"get_available_models\"}\n")
             .await
             .ok()?;
         stdin.flush().await.ok()?;
@@ -7679,7 +7657,7 @@ fn probe_pi_version(resolved: &Path) -> Option<String> {
 //
 // Hermes self-manages credentials in `~/.hermes/.env` (secrets) and general
 // settings in `~/.hermes/config.yaml` (the `model:` section), reading them with
-// its own runtime resolver. codeg manages those two files directly — mirroring
+// its own runtime resolver. MaxCode manages those two files directly — mirroring
 // how it manages Codex's `auth.json` + `config.toml` — rather than injecting
 // process env. The provider choice drives the linkage: it selects which `.env`
 // var holds the API key and which `model.provider` / `model.base_url` go into
@@ -7707,14 +7685,14 @@ struct HermesProvider {
     key_env_var: &'static str,
     needs_base_url: bool,
     /// The `.env` variable Hermes reads for a user-supplied endpoint URL. When
-    /// set (only `openai-api` today), codeg mirrors the structured base URL into
+    /// set (only `openai-api` today), MaxCode mirrors the structured base URL into
     /// both this var and config.yaml `model.base_url`, because Hermes' own
     /// resolution paths disagree on which one wins — keeping them in sync makes
     /// the saved endpoint authoritative under either path.
     base_url_env_var: &'static str,
 }
 
-/// Curated subset of Hermes providers codeg edits via structured fields, keyed
+/// Curated subset of Hermes providers MaxCode edits via structured fields, keyed
 /// by the canonical `model.provider` id and `.env` key var from Hermes'
 /// `hermes_cli/auth.py` PROVIDER_REGISTRY (the single source of truth its own
 /// setup uses). The long tail and any exotic credential layout go through the
@@ -7984,7 +7962,7 @@ fn hermes_provider(id: &str) -> Option<&'static HermesProvider> {
 /// unchanged through 0.20.0, where `custom` stays deliberately outside
 /// PROVIDER_REGISTRY ("handled outside the registry", auth.py) and the new v12
 /// named `providers:` mapping is a separate `custom:<name>` namespace that
-/// codeg's raw config editor governs. `custom` has no `.env` key var, so the
+/// MaxCode's raw config editor governs. `custom` has no `.env` key var, so the
 /// key rides in the `model:` section next to `base_url`. Drives both the
 /// structured write (`plan_hermes_write`) and the panel projection
 /// (`project_hermes_key_and_base`).
@@ -8436,7 +8414,7 @@ pub(crate) struct HermesConfigUpdate {
 fn hermes_skip_chmod() -> bool {
     // Match Hermes' Python truthiness (`os.environ.get(...)` — an empty value is
     // falsy): only a NON-EMPTY opt-out enables skip, so a blank `HERMES_SKIP_CHMOD=`
-    // does not (and codeg still performs the 0644→0600 repair Hermes would).
+    // does not (and MaxCode still performs the 0644→0600 repair Hermes would).
     let truthy = |key: &str| std::env::var(key).map(|v| !v.is_empty()).unwrap_or(false);
     if truthy("HERMES_CONTAINER")
         || truthy("HERMES_SKIP_CHMOD")
@@ -8465,7 +8443,7 @@ fn parse_hermes_home_mode(raw: Option<&str>) -> u32 {
 }
 
 /// Create the Hermes home directory if needed. On Unix, tighten it to
-/// `HERMES_HOME_MODE` (or `0700`) **only when codeg just created it** and Hermes
+/// `HERMES_HOME_MODE` (or `0700`) **only when MaxCode just created it** and Hermes
 /// itself would chmod (not a container/managed deployment). An existing
 /// `HERMES_HOME` is left untouched — it may be a NixOS-managed `0750`, a
 /// UID-mapped Docker volume, or otherwise deliberately group-accessible, and
@@ -8490,7 +8468,7 @@ pub(crate) fn ensure_hermes_home_secure(home: &Path) -> Result<(), AcpError> {
 /// A brand-new secret — a path whose resolved target does not exist yet, whether
 /// `path` itself is absent or a symlink to a missing target — is created
 /// owner-only (`0600` on Unix) so it is never world-readable under the process
-/// umask, the one real exposure for a first-time codeg-driven setup. An EXISTING
+/// umask, the one real exposure for a first-time maxcode-driven setup. An EXISTING
 /// target is written through in place, which preserves everything that identifies
 /// it: its inode, mode, owner/group, POSIX ACL and xattrs, and any symlink (a
 /// dotfile-manager or secret-manager `~/.hermes/.env` keeps pointing at its real
@@ -8537,7 +8515,7 @@ pub(crate) fn write_hermes_secret_file(
     {
         use std::os::unix::fs::PermissionsExt;
         // Repair an accidentally WORLD-accessible secret (e.g. a `0644` left by an
-        // older codeg build or by the pre-fix dangling-symlink path) back to
+        // older MaxCode build or by the pre-fix dangling-symlink path) back to
         // owner-only `0600`: a world-readable API key is a leak, and tightening it
         // to `0640` would still expose it to a broad group like `staff`. A file
         // with no "other" bits — including a deliberately group-shared managed
@@ -8643,7 +8621,7 @@ fn plan_hermes_write(
         // `custom` provider IS handled (its key/endpoint live inline in
         // config.yaml — see `hermes_inlines_api_key`), but unknown ids (the
         // legacy `openai` pseudo-provider, user-defined `custom:` slugs, or
-        // anything outside the table) have no credential layout codeg can map —
+        // anything outside the table) have no credential layout MaxCode can map —
         // reject them and steer the user to the raw config.yaml editor, which
         // stays the escape hatch.
         let meta = hermes_provider(provider).ok_or_else(|| {
@@ -8754,7 +8732,7 @@ fn base_url_eq(a: &str, b: &str) -> bool {
 /// var, so auxiliary tasks (title generation, compression, …) silently fall
 /// back to the provider's registry-default host and 401 against the wrong
 /// endpoint. The settings panel already mirrors both on save; this covers
-/// configs authored outside codeg.
+/// configs authored outside maxcode.
 ///
 /// Scope is the single ACTIVE provider's own base-URL var, never another
 /// provider's. Returns `Some((env_var, value))` to write — `value` is the
@@ -8814,7 +8792,7 @@ fn plan_hermes_base_url_reconcile(
 /// used VERBATIM (`Path(val)` — Hermes does NOT expand `~`); a blank value falls
 /// back to the default `~/.hermes` (it does NOT re-inherit the parent). With no
 /// override the child inherits the parent env, so defer to `hermes_home_dir()`
-/// (codeg's existing resolution, shared with the settings panel).
+/// (MaxCode's existing resolution, shared with the settings panel).
 fn hermes_home_for_launch(runtime_env: &BTreeMap<String, String>) -> PathBuf {
     match runtime_env.get("HERMES_HOME") {
         Some(raw) => {
@@ -8903,7 +8881,7 @@ fn agent_local_config_path(agent_type: AgentType) -> Option<PathBuf> {
         // `acp_update_agent_config_core` (written verbatim) and never reaches
         // this module's generic merge-persist, which could not delete a key.
         //
-        // Note this file has other writers: codeg's own MCP settings page owns
+        // Note this file has other writers: MaxCode's own MCP settings page owns
         // its top-level `mcpServers` (see `commands::mcp::qoder_settings_path`,
         // which resolves the same path through the same helper).
         AgentType::Qoder => Some(qoder_settings_json_path()),
@@ -9170,7 +9148,7 @@ pub(crate) fn skill_storage_spec(agent_type: AgentType) -> Option<SkillStorageSp
         }),
         // pi auto-loads skills from `~/.pi/agent/skills` and the shared
         // `~/.agents/skills` store (both global), plus project-local
-        // `.pi/skills` / `.agents/skills` once the workspace is trusted (codeg
+        // `.pi/skills` / `.agents/skills` once the workspace is trusted (MaxCode
         // seeds that trust on connect). `~/.pi/agent/skills` additionally
         // accepts standalone `.md` files, so this mirrors Codex's spec shape.
         // The pi-native dir comes first so toggling pi links into its own dir
@@ -9242,7 +9220,7 @@ pub(crate) fn skill_storage_spec(agent_type: AgentType) -> Option<SkillStorageSp
         // installs to `.agents` alone (and to a bare `<cwd>/skills`, which
         // nothing scans) is why this used to install skills the agent never
         // loaded — while leaving whatever the user already had in
-        // `~/.qoder/skills` invisible to codeg. Both `.agents` roots stay in
+        // `~/.qoder/skills` invisible to MaxCode. Both `.agents` roots stay in
         // the list so a user who did turn the setting on still sees them.
         AgentType::Qoder => Some(SkillStorageSpec {
             kind: SkillStorageKind::SkillDirectoryOnly,
@@ -9280,7 +9258,7 @@ pub(crate) fn skill_storage_spec(agent_type: AgentType) -> Option<SkillStorageSp
         // or skill subfolders", which does not distinguish a bundle's
         // `<id>/SKILL.md` from a flat `<id>.md`, and the actual scan happens
         // inside the Go harness. The directory bundle is the shape every agent
-        // supports, so codeg installs that rather than guessing at the wider
+        // supports, so MaxCode installs that rather than guessing at the wider
         // one and writing skills the agent may never load.
         AgentType::Antigravity => Some(SkillStorageSpec {
             kind: SkillStorageKind::SkillDirectoryOnly,
@@ -9290,7 +9268,7 @@ pub(crate) fn skill_storage_spec(agent_type: AgentType) -> Option<SkillStorageSp
             ],
             project_rel_dirs: vec![".gemini/skills", ".agents/skills"],
         }),
-        // codeg cannot detect where an arbitrary ACP agent loads skills from,
+        // MaxCode cannot detect where an arbitrary ACP agent loads skills from,
         // so custom agents are gated on the user's own declaration: that the
         // agent reads the shared `.agents/skills` store (the cross-agent
         // convention OpenCode, Gemini, Cline, Codex, pi, and Cursor already
@@ -9403,12 +9381,12 @@ pub(crate) fn scoped_skill_dirs(
 /// to the nearest ancestor containing `.git` before joining `.dsh/skills` /
 /// `.agents/skills`, falling back to the cwd when it reaches the filesystem
 /// root. Opening a subdirectory of a repo as the workspace would otherwise
-/// make codeg create and list `<subdir>/.dsh/skills` — a directory the agent
+/// make MaxCode create and list `<subdir>/.dsh/skills` — a directory the agent
 /// never scans, so the skill would simply never load, with nothing on screen
 /// saying so.
 ///
 /// `.git` is matched as a plain path, file or directory: in a linked worktree
-/// (which codeg creates routinely) it is a FILE, and upstream's `pathExists`
+/// (which MaxCode creates routinely) it is a FILE, and upstream's `pathExists`
 /// accepts that too.
 fn project_skill_base(agent_type: AgentType, workspace: &str) -> PathBuf {
     let workspace = PathBuf::from(workspace);
@@ -9544,7 +9522,7 @@ fn is_read_only_skill_path(agent_type: AgentType, skill_path: &Path) -> bool {
     let ro_root = match agent_type {
         AgentType::Codex => codex_home_dir().join("skills").join(".system"),
         // Cursor's bundled builtin skills; the CLI restores them on update,
-        // so editing/deleting through codeg would silently be undone.
+        // so editing/deleting through MaxCode would silently be undone.
         AgentType::Cursor => home_dir_or_default().join(".cursor").join("skills-cursor"),
         // `dsh-skill-filesystem` sets `skipSystem` on the `$DSH_HOME/skills`
         // root, so anything under `.system/` there belongs to the DeepSeek
@@ -9569,7 +9547,7 @@ fn skill_content_path(layout: AgentSkillLayout, skill_path: &Path) -> PathBuf {
 /// recursively and files are unlinked. This prevents `remove_dir_all` from
 /// accidentally wiping the contents of a symlink target — which is critical
 /// for the Experts feature where agent skill dirs may contain symlinks into
-/// the central `~/.codeg/skills/` store.
+/// the central `~/.maxcode/skills/` store.
 pub(crate) fn remove_skill_entry(path: &Path) -> std::io::Result<()> {
     let meta = fs::symlink_metadata(path)?;
     let file_type = meta.file_type();
@@ -9900,10 +9878,10 @@ fn persist_cursor_cli_config(text: &str) -> Result<(), AcpError> {
 /// Validate + write settings.json, whole-document.
 ///
 /// The text is whatever the panel's advanced editor holds, which is the file as
-/// codeg last read it plus the user's edits — writing it verbatim is what lets
+/// MaxCode last read it plus the user's edits — writing it verbatim is what lets
 /// a key be DELETED, which the generic merge-persist path cannot do.
 ///
-/// Note this file has other writers (the Qoder CLI itself, and codeg's MCP
+/// Note this file has other writers (the Qoder CLI itself, and MaxCode's MCP
 /// settings page, which owns the top-level `mcpServers`). A verbatim write
 /// therefore reverts anything they wrote since the editor last loaded — the
 /// same last-writer-wins contract every raw editor in this module has.
@@ -9924,7 +9902,7 @@ fn persist_qoder_settings(text: &str) -> Result<(), AcpError> {
         .map_err(|e| AcpError::protocol(format!("write qoder settings failed: {e}")))
 }
 
-/// The `qoder` binary codeg would launch: managed cache first, then the user's
+/// The `qoder` binary MaxCode would launch: managed cache first, then the user's
 /// own install (PATH / ~/.local/bin) — the same order as `build_agent`.
 fn resolve_qoder_binary() -> Option<PathBuf> {
     if let Ok(Some((path, _))) =
@@ -10080,7 +10058,7 @@ pub(crate) async fn acp_qoder_auth_status_core(
     }
 }
 
-/// The cursor-agent binary codeg would launch: managed cache first, then the
+/// The cursor-agent binary MaxCode would launch: managed cache first, then the
 /// user's own install (PATH / ~/.local/bin) — the same order as `build_agent`.
 fn resolve_cursor_binary() -> Option<PathBuf> {
     if let Ok(Some((path, _))) =
@@ -10371,7 +10349,7 @@ fn agent_env_keys(agent_type: AgentType) -> (&'static str, &'static str, &'stati
         // The real endpoint knob is `DEEPSEEK_BASE_URL`, read by the
         // `llm-deepseek` adapter through the launch-environment snapshot —
         // which, when the host installs none (deepseek-acp does not), falls
-        // back to `process.env`, so codeg's launch env reaches it. It resolves
+        // back to `process.env`, so MaxCode's launch env reaches it. It resolves
         // per request (`config.baseURL ?? env ?? https://api.deepseek.com`),
         // NOT at load. `DEEPSEEK_ACP_PROVIDER` is a different thing entirely —
         // the provider ROUTE id (`deepseek-official`), a registry key rather
@@ -10664,7 +10642,7 @@ fn cascade_update_agent_config(
         }
         AgentType::Hermes => {
             // Hermes self-manages credentials in ~/.hermes/.env via
-            // `hermes model` / `hermes setup`; codeg writes no provider creds.
+            // `hermes model` / `hermes setup`; MaxCode writes no provider creds.
         }
         AgentType::Cursor => {
             // Cursor authenticates via `cursor-agent login` or CURSOR_API_KEY
@@ -10674,47 +10652,30 @@ fn cascade_update_agent_config(
         AgentType::Zcode => {
             // ZCode manages providers in its own personal provider config
             // (~/.zcode/v2/provider_config.json, normally edited in the ZCode
-            // app); codeg writes no provider creds.
+            // app); MaxCode writes no provider creds.
         }
         AgentType::Codex => {
             let auth_path = codex_auth_json_path();
-            let mut auth_obj = if auth_path.exists() {
-                fs::read_to_string(&auth_path)
-                    .ok()
-                    .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
-                    .filter(|v| v.is_object())
-                    .unwrap_or_else(|| serde_json::json!({}))
-            } else {
-                serde_json::json!({})
-            };
+            let mut auth_obj = read_codex_auth_for_update(&auth_path)?;
             if !api_key.trim().is_empty() {
                 auth_obj[key_key] = serde_json::Value::String(api_key.to_string());
             }
             let auth_str = serde_json::to_string_pretty(&auth_obj)
                 .map_err(|e| AcpError::protocol(e.to_string()))?;
 
-            let config_path = codex_config_toml_path();
-            let mut toml_value = if config_path.exists() {
-                fs::read_to_string(&config_path)
-                    .ok()
-                    .and_then(|raw| raw.parse::<toml::Value>().ok())
-                    .filter(|v| v.is_table())
-                    .unwrap_or_else(|| toml::Value::Table(toml::map::Map::new()))
-            } else {
-                toml::Value::Table(toml::map::Map::new())
-            };
+            let original = read_codex_config_or_empty()?;
+            let mut toml_value = parse_codex_config_for_update(&original)?;
             let table = toml_value
                 .as_table_mut()
                 .ok_or_else(|| AcpError::protocol("codex config root must be a TOML table"))?;
             table.remove("api_base_url");
 
-            let provider_name = table
-                .get("model_provider")
-                .and_then(|value| value.as_str())
-                .map(str::trim)
-                .filter(|value| !value.is_empty() && *value != "gcp")
-                .map(str::to_string)
-                .unwrap_or_else(|| "codeg".to_string());
+            // GCP is a built-in, not a configurable API endpoint. Preserve
+            // the existing rule for an explicit switch to a gateway.
+            let mut provider_name = codex_provider_id(table);
+            if provider_name == "gcp" {
+                provider_name = "maxcode".to_string();
+            }
             table.insert(
                 "model_provider".to_string(),
                 toml::Value::String(provider_name.clone()),
@@ -10746,8 +10707,10 @@ fn cascade_update_agent_config(
                     toml::Value::String(api_url.to_string()),
                 );
             }
-            if provider_name == "codeg" {
-                provider_table.insert("name".to_string(), toml::Value::String("codeg".to_string()));
+            if matches!(provider_name.as_str(), "maxcode" | "codeg") {
+                provider_table
+                    .entry("name".to_string())
+                    .or_insert_with(|| toml::Value::String(provider_name.clone()));
                 provider_table.insert(
                     "wire_api".to_string(),
                     toml::Value::String("responses".to_string()),
@@ -10767,10 +10730,12 @@ fn cascade_update_agent_config(
             // structured model config and reference it (relative to CODEX_HOME).
             // REPLACE semantics require rewriting the whole catalog every time.
             let snapshot = crate::acp::codex_catalog_source::cached_or_bundled_snapshot();
-            match crate::acp::codex_model_catalog::write_catalog_files(
+            let home = codex_home_dir();
+            match crate::acp::codex_model_catalog::write_catalog_pair(
                 codex_model_raw.unwrap_or_default(),
-                &codex_home_dir(),
+                &home,
                 &snapshot,
+                legacy_codex_catalog(&original, &home),
             ) {
                 Ok(Some(inj)) => {
                     table.insert(
@@ -10841,9 +10806,9 @@ fn cascade_update_agent_config(
         }
         AgentType::DeepSeek => {
             // deepseek-acp authenticates via `DEEPSEEK_API_KEY` (or
-            // `~/.dsh/.credentials.yaml`, which codeg never writes), injected
+            // `~/.dsh/.credentials.yaml`, which MaxCode never writes), injected
             // as a runtime env var through the generic agent settings panel;
-            // it has no codeg-managed config file and does not participate in
+            // it has no maxcode-managed config file and does not participate in
             // the model-provider credential cascade.
         }
         AgentType::Qoder => {
@@ -10851,7 +10816,7 @@ fn cascade_update_agent_config(
             // and no BYO-provider key — so it stays off the model-provider
             // credential cascade even though its env slots are real. The PAT
             // (`QODER_PERSONAL_ACCESS_TOKEN`) is set directly in the agent's
-            // env, and while codeg DOES manage a Qoder config file
+            // env, and while MaxCode DOES manage a Qoder config file
             // (`settings.json`, via the Qoder settings panel), that file holds
             // no credentials for the cascade to reconcile.
         }
@@ -10868,7 +10833,7 @@ fn cascade_update_agent_config(
             // reconcile either.
         }
         AgentType::Custom(_) => {
-            // Custom agents are deliberately configuration-free: codeg writes
+            // Custom agents are deliberately configuration-free: MaxCode writes
             // no config file for them and they are excluded from the
             // model-provider surface, so there is nothing to cascade. Whatever
             // credentials they need go through the generic launch-env panel.
@@ -10961,7 +10926,7 @@ pub async fn acp_preflight_core(
     if force_refresh.unwrap_or(false) {
         preflight::clear_npm_env_cache();
     }
-    let runtime_env = if agent_type == AgentType::Zcode {
+    let runtime_env = if matches!(agent_type, AgentType::Zcode | AgentType::Codex) {
         agent_setting_service::get_by_agent_type(&db.conn, agent_type)
             .await
             .map_err(|error| AcpError::protocol(error.to_string()))?
@@ -11031,13 +10996,8 @@ async fn build_runtime_env_for_agent(
         build_runtime_env_from_setting(agent_type, setting.as_ref(), local_config_json.as_deref());
     apply_model_provider_env(agent_type, setting.as_ref(), &mut runtime_env, &db.conn).await;
 
-    // codex resume no longer needs a `MODEL_PROVIDER` pin: codex-acp 1.0.1
-    // (#224) resolves the resumed provider from `~/.codex/config.toml` via
-    // `config/read`, matching new sessions (which pass `null` so codex reads the
-    // config's own `model_provider`). The 1.0.0 workaround that injected
-    // `MODEL_PROVIDER` to stop resumed sessions falling back to "openai" is now
-    // redundant and was removed.
-
+    // On resume the native driver reads the thread's saved modelProvider
+    // and supplies it to thread/resume, even if the default has changed.
     if let Some(cred_env) = crate::commands::terminal::prepare_credential_env(data_dir) {
         for (key, value) in cred_env {
             runtime_env.insert(key, value);
@@ -11226,7 +11186,7 @@ pub(crate) async fn acp_update_agent_preferences_and_refresh(
 /// read whatever `SessionConfigOptions` / `SessionModes` the agent advertises,
 /// and tear it down. The returned snapshot drives the delegation-settings UI
 /// so the user picks from the exact option set the agent will accept when
-/// codeg-mcp later spawns a subagent.
+/// maxcode-mcp later spawns a subagent.
 ///
 /// Does NOT touch the chat-side `selectorsCache`, `localStorage` preferences,
 /// or any active connection state — see `ConnectionManager::probe_agent_options`
@@ -11238,13 +11198,13 @@ pub async fn acp_describe_agent_options_core(
     agent_type: AgentType,
     working_dir: Option<String>,
 ) -> Result<crate::acp::types::AgentOptionsSnapshot, AcpError> {
-    verify_agent_installed(agent_type).await?;
     // Build the same runtime env delegation/acp_connect would build so
     // probe sees exactly what `delegate_to_agent` will see at runtime.
     // Without this, the settings UI could show options that the agent
     // never advertises in production (settings override an API URL,
     // model_provider injects a different model list, etc.).
     let runtime_env = build_session_runtime_env(db, agent_type, None, data_dir).await?;
+    verify_agent_installed_with_env(agent_type, &runtime_env).await?;
     manager
         .probe_agent_options(agent_type, working_dir, runtime_env)
         .await
@@ -11354,7 +11314,11 @@ pub(crate) async fn acp_get_agent_status_core(
 
     let (available, installed_version) = match &meta.distribution {
         registry::AgentDistribution::Npx { cmd, package, .. } => {
-            let resolved = resolve_agent_npx_command(agent_type, cmd).await;
+            let resolved = if agent_type == AgentType::Codex {
+                codex_cli_for_setting(setting.as_ref()).await
+            } else {
+                resolve_agent_npx_command(agent_type, cmd).await
+            };
             let version = npx_displayed_version(
                 agent_type,
                 resolved.as_ref(),
@@ -11526,7 +11490,11 @@ async fn acp_list_agents_with_disabled(
         }
         let resolved = match registry::get_agent_meta(agent_type).distribution {
             registry::AgentDistribution::Npx { cmd, .. } => {
-                npx_resolver.resolve_for_list(agent_type, cmd).await
+                if agent_type == AgentType::Codex {
+                    codex_cli_for_setting(setting).await
+                } else {
+                    npx_resolver.resolve_for_list(agent_type, cmd).await
+                }
             }
             _ => None,
         };
@@ -11627,7 +11595,7 @@ async fn acp_list_agents_with_disabled(
         // Hermes is self-managed: project its own ~/.hermes/.env + config.yaml
         // into config_json (read-only) and attach the raw config.yaml for the
         // advanced editor. The env-merge block above is skipped because
-        // `load_agent_local_config_json` returns None for Hermes (no codeg
+        // `load_agent_local_config_json` returns None for Hermes (no MaxCode
         // local config path), so no Hermes credential leaks into process env.
         let (config_json, hermes_config_yaml) = if agent_type == AgentType::Hermes {
             (
@@ -11989,16 +11957,7 @@ fn apply_codex_root_model_action(action: &CodexModelAction) -> Result<(), AcpErr
     if matches!(action, CodexModelAction::NoOp) {
         return Ok(());
     }
-    let config_path = codex_config_toml_path();
-    let mut toml_value = if config_path.exists() {
-        fs::read_to_string(&config_path)
-            .ok()
-            .and_then(|raw| raw.parse::<toml::Value>().ok())
-            .filter(|v| v.is_table())
-            .unwrap_or_else(|| toml::Value::Table(toml::map::Map::new()))
-    } else {
-        toml::Value::Table(toml::map::Map::new())
-    };
+    let mut toml_value = parse_codex_config_for_update(&read_codex_config_or_empty()?)?;
     let table = toml_value
         .as_table_mut()
         .ok_or_else(|| AcpError::protocol("codex config root must be a TOML table"))?;
@@ -12028,24 +11987,17 @@ fn apply_codex_root_model_action(action: &CodexModelAction) -> Result<(), AcpErr
 /// asks the backend to (re)write the catalog *files* (see
 /// `acp_update_agent_config_core`).
 fn apply_codex_catalog_and_model(raw: Option<&str>) -> Result<(), AcpError> {
+    let original = read_codex_config_or_empty()?;
+    let mut toml_value = parse_codex_config_for_update(&original)?;
+    let home = codex_home_dir();
     let snapshot = crate::acp::codex_catalog_source::cached_or_bundled_snapshot();
-    let injection = crate::acp::codex_model_catalog::write_catalog_files(
+    let injection = crate::acp::codex_model_catalog::write_catalog_pair(
         raw.unwrap_or_default(),
-        &codex_home_dir(),
+        &home,
         &snapshot,
+        legacy_codex_catalog(&original, &home),
     )
     .map_err(|e| AcpError::protocol(e.to_string()))?;
-
-    let config_path = codex_config_toml_path();
-    let mut toml_value = if config_path.exists() {
-        fs::read_to_string(&config_path)
-            .ok()
-            .and_then(|raw| raw.parse::<toml::Value>().ok())
-            .filter(|v| v.is_table())
-            .unwrap_or_else(|| toml::Value::Table(toml::map::Map::new()))
-    } else {
-        toml::Value::Table(toml::map::Map::new())
-    };
     let table = toml_value
         .as_table_mut()
         .ok_or_else(|| AcpError::protocol("codex config root must be a TOML table"))?;
@@ -12141,6 +12093,16 @@ pub(crate) async fn acp_update_agent_config_core(
     }
 
     if agent_type == AgentType::Codex {
+        // Clearing the editor can remove the reference before file cleanup.
+        // Remember which pair was active so a clear never deletes the other one.
+        let previous_catalog = if codex_model_catalog
+            .as_deref()
+            .is_some_and(|raw| raw.trim().is_empty())
+        {
+            managed_codex_catalog(&read_codex_config_or_empty()?, &codex_home_dir())
+        } else {
+            None
+        };
         // Mirrors the Grok/Cursor flow. The advanced raw editor sends the whole
         // file (`codex_config_toml = Some(text)`), so that text is the verbatim
         // base; the sandbox/approval controls send only a patch, merged onto the
@@ -12165,22 +12127,22 @@ pub(crate) async fn acp_update_agent_config_core(
         // the backend only (re)writes the generated catalog *files* here.
         if let Some(raw) = codex_model_catalog.as_deref() {
             let snapshot = crate::acp::codex_catalog_source::cached_or_bundled_snapshot();
-            match crate::acp::codex_model_catalog::write_catalog_files(
-                raw,
-                &codex_home_dir(),
-                &snapshot,
-            ) {
-                // Catalog files gone (nothing deviates from codex's own list any
-                // more) — the reference must go with them, or codex fails to
-                // start on a `model_catalog_json` pointing at a missing file.
-                // The frontend only patches that key when the user *edits* the
-                // model editor, so a save that merely lets a stale removal
-                // dissolve would otherwise leave the two out of sync.
-                Ok(None) => drop_codex_catalog_reference()?,
-                Ok(Some(_)) => {}
-                Err(e) => {
-                    tracing::error!("[acp_update_agent_config] write codex catalog failed: {e}")
+            let home = codex_home_dir();
+            let active = read_codex_config_or_empty()?;
+            if let Some(kind) = managed_codex_catalog(&active, &home).or(previous_catalog) {
+                // Drop the reference before removing a stale pair. Codex cannot
+                // start with a reference to a missing catalog.
+                let config = crate::acp::codex_model_catalog::parse_model_config(Some(raw));
+                if crate::acp::codex_model_catalog::is_effectively_empty(&config, &snapshot) {
+                    drop_codex_catalog_reference()?;
                 }
+                crate::acp::codex_model_catalog::write_catalog_pair(
+                    raw,
+                    &home,
+                    &snapshot,
+                    kind == ManagedCatalog::Legacy,
+                )
+                .map_err(|e| AcpError::protocol(e.to_string()))?;
             }
         }
         emit_acp_agents_updated(emitter, "config_updated", Some(agent_type));
@@ -12456,7 +12418,7 @@ pub(crate) async fn acp_download_agent_binary_core(
     result
 }
 
-/// Provision ONLY the uv toolchain (uvx) into codeg's cache — independent of
+/// Provision ONLY the uv toolchain (uvx) into MaxCode's cache — independent of
 /// installing any `Uvx` agent's package. Streams progress over the shared
 /// agent-install event stream so the Settings page shows a live log. Backs the
 /// uv preflight check's "Install uv" fix. After this succeeds,
@@ -12514,13 +12476,20 @@ pub(crate) async fn acp_detect_agent_local_version_core(
     // detection actually moves it. The settings page re-runs this for every
     // agent on each open; emitting unconditionally would fan a reload storm out
     // to every `useAcpAgents()` consumer, so we only notify on a real change.
-    let previous = agent_setting_service::get_by_agent_type(conn, agent_type)
+    let setting = agent_setting_service::get_by_agent_type(conn, agent_type)
         .await
         .ok()
-        .flatten()
-        .and_then(|m| m.installed_version);
+        .flatten();
+    let previous = setting.as_ref().and_then(|m| m.installed_version.clone());
 
-    let detected = detect_local_version(agent_type).await;
+    let detected = if agent_type == AgentType::Codex {
+        match codex_cli_for_setting(setting.as_ref()).await {
+            Some(bin) => system_probed_version(agent_type, &bin, None).await,
+            None => None,
+        }
+    } else {
+        detect_local_version(agent_type).await
+    };
     if let Some(version) = detected.clone() {
         let _ =
             agent_setting_service::set_installed_version(conn, agent_type, Some(version.clone()))
@@ -12529,7 +12498,7 @@ pub(crate) async fn acp_detect_agent_local_version_core(
         // `installed_version` straight from this row and shows "not installed"
         // while it's null (`acp_list_agents_core` never probes npm for it). When
         // a live probe discovers a version the DB never recorded — an agent
-        // installed outside codeg, or by a build predating version tracking —
+        // installed outside MaxCode, or by a build predating version tracking —
         // wake `useAcpAgents()` so the composer stops claiming it's missing.
         if previous.as_deref() != Some(version.as_str()) {
             emit_acp_agents_updated(emitter, "local_version_detected", Some(agent_type));
@@ -12693,6 +12662,7 @@ pub(crate) async fn acp_prepare_npx_agent_core(
             // legitimately satisfies the check. Without this, a broken
             // install is recorded as installed and only fails at connect
             // time with an opaque error.
+            let mut codex_version = None;
             if npx_requires_runtime_probe(agent_type, &install_spec) {
                 emit_agent_install_event(
                     emitter,
@@ -12700,11 +12670,23 @@ pub(crate) async fn acp_prepare_npx_agent_core(
                     AgentInstallEventKind::Log,
                     format!("Verifying the {} runtime...", meta.name),
                 );
-                let runtime_ok = match resolve_agent_npx_command(agent_type, cmd).await {
-                    Some(bin) => system_probed_version(agent_type, &bin, None)
+                let runtime_ok = if agent_type == AgentType::Codex {
+                    let bin = codex_cli_for_setting(setting.as_ref())
                         .await
-                        .is_some(),
-                    None => false,
+                        .ok_or_else(|| {
+                            AcpError::protocol("Codex CLI missing after install. Check CODEX_PATH.")
+                        })?;
+                    super::agent_auto_updates::verify_codex_app_server(&bin)
+                        .await
+                        .map_err(AcpError::protocol)?;
+                    codex_version = system_probed_version(agent_type, &bin, None).await;
+                    codex_version.is_some()
+                } else if let Some(bin) = resolve_agent_npx_command(agent_type, cmd).await {
+                    system_probed_version(agent_type, &bin, None)
+                        .await
+                        .is_some()
+                } else {
+                    false
                 };
                 if !runtime_ok {
                     return Err(AcpError::protocol(format!(
@@ -12723,8 +12705,12 @@ pub(crate) async fn acp_prepare_npx_agent_core(
                 AgentInstallEventKind::Log,
                 "Detecting installed version...",
             );
-            let resolved = detect_local_version(agent_type)
-                .await
+            let detected = if codex_version.is_some() {
+                codex_version
+            } else {
+                detect_local_version(agent_type).await
+            };
+            let resolved = detected
                 .or_else(|| version_from_package_spec(&install_spec))
                 .or_else(|| {
                     registry_version
@@ -12746,8 +12732,7 @@ pub(crate) async fn acp_prepare_npx_agent_core(
             .await
             .map_err(|e| AcpError::protocol(e.to_string()))?;
 
-            // A new codex-acp can drive a codex with a different official
-            // model list; codeg's generated catalog must follow it.
+            // Refresh the generated catalog after installing the official CLI.
             if agent_type == AgentType::Codex {
                 emit_agent_install_event(
                     emitter,
@@ -12755,7 +12740,8 @@ pub(crate) async fn acp_prepare_npx_agent_core(
                     AgentInstallEventKind::Log,
                     "Refreshing the Codex model catalog...",
                 );
-                resync_codex_generated_catalog().await;
+                resync_codex_generated_catalog(codex_path_for_setting(setting.as_ref()).as_deref())
+                    .await;
             }
             emit_acp_agents_updated(emitter, "npx_prepared", Some(agent_type));
             Ok(resolved)
@@ -13201,11 +13187,19 @@ pub(crate) async fn opencode_provider_catalog_core(
 }
 
 /// The official codex model catalog (full `ModelInfo` entries), sourced at
-/// runtime from the codex codeg actually launches (cache + bundled fallback),
+/// runtime from the codex MaxCode actually launches (cache + bundled fallback),
 /// used by the settings editor for the official list, "quick-add official", and
 /// as the clone template for custom entries' heavy required fields.
-pub(crate) async fn codex_bundled_catalog_core(force_refresh: bool) -> Vec<serde_json::Value> {
-    crate::acp::codex_catalog_source::runtime_catalog(force_refresh).await
+pub(crate) async fn codex_bundled_catalog_core(
+    db: &AppDatabase,
+    force_refresh: bool,
+) -> Vec<serde_json::Value> {
+    let setting = agent_setting_service::get_by_agent_type(&db.conn, AgentType::Codex)
+        .await
+        .ok()
+        .flatten();
+    let override_path = codex_path_for_setting(setting.as_ref());
+    crate::acp::codex_catalog_source::runtime_catalog(force_refresh, override_path.as_deref()).await
 }
 
 pub(crate) async fn opencode_install_plugins_core(
@@ -13476,3 +13470,7 @@ mod maxcode_codex_gcp_provider;
 #[cfg(test)]
 #[path = "../../../src/maxcode-contracts/upstream-november-install.contract.rs"]
 mod maxcode_november_install;
+
+#[cfg(test)]
+#[path = "../../../src/maxcode-contracts/brand-upgrade.contract.rs"]
+mod brand_upgrade_contract;

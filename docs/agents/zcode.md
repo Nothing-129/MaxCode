@@ -27,7 +27,7 @@ The bridge writes a disabled sandbox template to `.zcode/acp/sandbox.json` in ea
 
 MaxCode records its own ACP transcripts for ZCode, including messages, thoughts, tools and usage. These transcripts support history and reconnecting to sessions created in MaxCode. When the bridge reports a prompt failure, MaxCode records the failed turn and retains the bridge’s explanation in the conversation. Existing custom ZCode entries keep their registration, launch configuration and history; the built-in option records its history separately. This integration does not scan ZCode's native SQLite sessions.
 
-Manage stdio MCP servers through MaxCode's MCP settings and assign them to ZCode. The configuration is stored in MaxCode's data directory and forwarded when creating or restoring a session; it is not written into official ZCode's provider or credential files. When multi-agent delegation is enabled, MaxCode injects its per-launch `codeg-mcp` companion using the same path.
+Manage stdio MCP servers through MaxCode's MCP settings and assign them to ZCode. The configuration is stored in MaxCode's data directory and forwarded when creating or restoring a session; it is not written into official ZCode's provider or credential files. When multi-agent delegation is enabled, MaxCode injects its per-launch `maxcode-mcp` companion using the same path.
 
 ## Current scope
 

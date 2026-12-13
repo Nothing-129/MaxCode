@@ -15,7 +15,7 @@ corepack pnpm install
 corepack pnpm desktop:dev
 ```
 
-`desktop:dev` 会构建前端、编译调试版 `codeg-server` 与 `codeg-mcp`，然后启动
+`desktop:dev` 会构建前端、编译调试版 `maxcode-server` 与 `maxcode-mcp`，然后启动
 Electron。本机未安装全局 pnpm 时可直接使用 `corepack pnpm`。
 
 ```bash
@@ -31,11 +31,11 @@ corepack pnpm electron:start --smoke-test
 ```
 
 开发入口使用静态导出，与安装包的资源加载方式一致，目前没有热更新。
-普通开发启动与安装版使用同一份 `codeg.db`；需要独立数据时设置
-`CODEG_DATA_DIR` 和 `CODEG_HOME` 为测试目录。`--smoke-test` 自动隔离数据。
+普通开发启动与安装版使用同一份 `maxcode.db`；需要独立数据时设置
+`MAXCODE_DATA_DIR` 和 `MAXCODE_HOME` 为测试目录。`--smoke-test` 自动隔离数据。
 
-开发时可通过 `CODEG_ELECTRON_BACKEND_PATH` 指定后端可执行文件，或通过
-`CODEG_ELECTRON_STATIC_DIR` 指定前端导出目录；安装版固定使用包内资源。
+开发时可通过 `MAXCODE_ELECTRON_BACKEND_PATH` 指定后端可执行文件，或通过
+`MAXCODE_ELECTRON_STATIC_DIR` 指定前端导出目录。兼容对应的旧 `CODEG_*` 变量。安装版固定使用包内资源。
 
 ## 异常恢复与日志
 
@@ -44,16 +44,16 @@ corepack pnpm electron:start --smoke-test
 重新加载可能丢失尚未持久化的界面状态（例如未保存的输入）。后台服务退出等
 无法继续运行的故障仍会显示错误并退出，但会先记录原因。
 
-桌面主进程日志位于数据目录的 `logs/desktop.log`，macOS 默认路径：
+桌面主进程日志位于 Electron 用户配置目录的 `logs/desktop.log`，macOS 默认路径：
 
 ```text
-~/Library/Application Support/app.codeg/logs/desktop.log
+~/Library/Application Support/MaxCode/logs/desktop.log
 ```
 
 记录渲染进程退出原因与退出码、窗口加载失败、后台异常退出、主进程异常和
 退出流程。日志隐藏当前桌面认证 Token，不记录完整页面 URL；超过 2 MiB 时
 轮换为 `desktop.log.1`，仅保留一份历史。日志写入失败不会使应用退出。
-Rust 后端日志仍位于同目录的 `codeg-server.YYYY-MM-DD.log`。
+Rust 后端日志默认写入 `app.maxcode/logs/maxcode-server.YYYY-MM-DD.log`。
 
 ## 手机访问
 
@@ -85,7 +85,7 @@ DMG 和 ZIP，Windows 生成 NSIS 安装包，Linux 生成 AppImage 和 DEB。
 缓存，不额外传入 `--target`。打包不会上传或发布任何文件。
 
 安装包包含 `resources/web/` 静态前端，以及 `resources/backend/` 下并列的
-`codeg-server` 和 `codeg-mcp`。Electron 应用代码放入 ASAR，Rust 可执行文件
+`maxcode-server` 和 `maxcode-mcp`。Electron 应用代码放入 ASAR，Rust 可执行文件
 保留在 ASAR 外，以便启动和智能体委托。签名、公证需要在构建环境配置自己的
 Electron Builder 凭据（如 `CSC_LINK` / `CSC_NAME`）；未显式配置时 macOS 使用
 ad-hoc 临时签名，仅用于本地开发验证，不会自动使用机器上发现的发布证书。
@@ -124,7 +124,9 @@ Electron 主进程启动仅绑定 `127.0.0.1` 的 Rust 服务，由操作系统�
 页面地址或浏览器持久存储。原生文件选择、通知、文件保存和系统打开操作通过
 受限 IPC 桥接；渲染器不开启 Node.js 集成。
 
-数据库默认沿用旧桌面端的 `app.codeg` 数据目录，`CODEG_HOME` 保持其独立含义。
+更新后第一次正常启动会从 `app.codeg/codeg.db` 自动迁移到 `app.maxcode/maxcode.db`，
+并迁移配置、技能、附件和会话记录。打开窗口前会备份旧偏好并转换设置和草稿的键名。旧库保留，详见[存储升级说明](../docs/maintenance/maxcode-storage-upgrade.md)。
+`pnpm desktop:pack` 后执行 `pnpm desktop:upgrade-smoke` 验证隔离旧数据升级，再运行 `pnpm desktop:smoke` 验证打包应用。
 Electron 自己的窗口偏好通过私有配置文件跨端口保存；旧 Tauri WebView 的
 localStorage 不会自动导入。备份恢复完成后通过 Electron 重启整个应用。
 

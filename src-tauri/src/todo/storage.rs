@@ -177,7 +177,7 @@ pub async fn validate_content_size(
     Ok(())
 }
 pub fn local_root() -> PathBuf {
-    crate::paths::codeg_uploads_root().join("todo-attachments")
+    crate::paths::maxcode_uploads_root().join("todo-attachments")
 }
 fn hex(data: impl AsRef<[u8]>) -> String {
     data.as_ref()

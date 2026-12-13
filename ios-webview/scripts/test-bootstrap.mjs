@@ -12,7 +12,7 @@ const fixture = JSON.parse(
 )
 
 for (const [origin, isTop, expectedWrites] of [
-  ["https://example.com", true, 1],
+  ["https://example.com", true, 2],
   ["https://example.com", false, 0],
   ["https://example.com.evil.test", true, 0],
   ["http://example.com", true, 0],
@@ -26,8 +26,10 @@ for (const [origin, isTop, expectedWrites] of [
     localStorage: { setItem: (...args) => writes.push(args) },
   })
   assert.equal(writes.length, expectedWrites)
-  if (expectedWrites)
-    assert.deepEqual(writes[0], ["codeg_token", fixture.token])
+  if (expectedWrites) {
+    assert.deepEqual(writes[0], ["maxcode_token", fixture.token])
+    assert.deepEqual(writes[1], ["codeg_token", fixture.token])
+  }
   assert.equal(window.pwned, undefined)
 }
 

@@ -68,7 +68,7 @@ describe("MaxCode contract: Codex-matched workspace surfaces", () => {
     })
     const scope = ":root:not(.dark)"
     // Neutral light mode must use the same softened outline and shadow.
-    expect(rules[`${scope} .codeg-composer-chrome`]).toEqual({
+    expect(rules[`${scope} .maxcode-composer-chrome`]).toEqual({
       "border-color": "rgb(0 0 0 / 10%)",
     })
     expect(rules[`${scope} .maxcode-composer-shadow`]).toEqual({

@@ -68,7 +68,7 @@ it("ignores a saved value that is no longer in the catalog", () => {
   expect(applySavedConfigPreferences("claude_code", options)).toBe(options)
 })
 
-const STORAGE_KEY = "codeg:selector-prefs"
+const STORAGE_KEY = "maxcode:selector-prefs"
 
 function seed(prefs: Record<string, unknown>) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs))

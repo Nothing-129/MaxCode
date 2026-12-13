@@ -19,7 +19,7 @@ import {
   reconnectWebNow,
   subscribeWebConnection,
 } from "@/lib/transport/web-connection-store"
-import { redirectToCodegLogin } from "@/lib/transport/web-auth"
+import { redirectToMaxCodeLogin } from "@/lib/transport/web-auth"
 import { isElectron } from "@/lib/electron"
 
 // Debounce before the "reconnecting" dialog is shown. Server restarts, brief
@@ -101,7 +101,7 @@ export function WebConnectionGuard() {
         </AlertDialogHeader>
         <AlertDialogFooter>
           {showUnauthorized ? (
-            <Button onClick={() => redirectToCodegLogin()}>
+            <Button onClick={() => redirectToMaxCodeLogin()}>
               {t("goToLogin")}
             </Button>
           ) : (

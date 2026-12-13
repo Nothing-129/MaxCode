@@ -20,7 +20,8 @@ fn local_path(destination: &str) -> Option<PathBuf> {
         return url::Url::parse(destination).ok()?.to_file_path().ok();
     }
     let path = destination
-        .strip_prefix("codeg://file/")
+        .strip_prefix("maxcode://file/")
+        .or_else(|| destination.strip_prefix("codeg://file/"))
         .unwrap_or_else(|| destination.split(['#', '?']).next().unwrap_or_default());
     if path.is_empty()
         || path.starts_with(['#', '?'])
@@ -153,7 +154,7 @@ fn file_link(label: &str, index: usize) -> String {
 pub(super) async fn collect(turns: &mut [MessageTurn], workspace: &Path) -> Vec<SharedFile> {
     let mut collector = FileCollector {
         workspace,
-        uploads: crate::paths::codeg_uploads_root(),
+        uploads: crate::paths::maxcode_uploads_root(),
         codex_attachments: crate::parsers::codex::resolve_codex_home_dir().join("attachments"),
         indices: HashMap::new(),
         files: Vec::new(),

@@ -60,7 +60,7 @@ describe("composer images participate in select-all deletion", () => {
     async (key) => {
       const { container, editor } = await mount()
       fireEvent.keyDown(editor.view.dom, { key: "a", ctrlKey: true })
-      expect(container.querySelector(".codeg-composer")).toHaveAttribute(
+      expect(container.querySelector(".maxcode-composer")).toHaveAttribute(
         "data-all-selected",
         "true"
       )
@@ -88,7 +88,7 @@ describe("composer images participate in select-all deletion", () => {
       editor.commands.selectAll()
       editor.commands.setTextSelection({ from: 3, to: 6 })
     })
-    expect(container.querySelector(".codeg-composer")).not.toHaveAttribute(
+    expect(container.querySelector(".maxcode-composer")).not.toHaveAttribute(
       "data-all-selected"
     )
     fireEvent.keyDown(editor.view.dom, { key: "Backspace" })
@@ -140,7 +140,7 @@ describe("composer images participate in select-all deletion", () => {
       expect(source(path)).toContain("onDeleteSelectedAttachments=")
     }
     expect(source("src/app/globals.css").replace(/\s+/g, " ")).toContain(
-      '.codeg-composer[data-all-selected="true"] [data-attachment-tile] [data-image-actions]'
+      '.maxcode-composer[data-all-selected="true"] [data-attachment-tile] [data-image-actions]'
     )
   })
 })

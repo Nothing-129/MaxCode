@@ -33,7 +33,7 @@ use crate::acp::types::{
 };
 use crate::acp::work_task_tools::{TaskReportAck, WorkTaskToolAccess};
 use crate::acp::InternalEventBus;
-use crate::commands::acp::{build_session_runtime_env, verify_agent_installed};
+use crate::commands::acp::{build_session_runtime_env, verify_agent_installed_with_env};
 use crate::commands::conversations::{
     create_conversation_core, emit_conversation_upsert, get_folder_conversation_core,
 };
@@ -279,7 +279,7 @@ pub fn build_task_engine(
         Ownership::Exclusive(file) => file,
         Ownership::Taken => {
             tracing::info!(
-                "[work_task] another codeg process owns the task engine for {}; \
+                "[work_task] another MaxCode process owns the task engine for {}; \
                  this process will not drive tasks",
                 data_dir.display()
             );
@@ -1223,7 +1223,7 @@ impl TaskEngine {
         )
         .await
         .map_err(|e| e.to_string())?;
-        verify_agent_installed(agent_type)
+        verify_agent_installed_with_env(agent_type, &runtime_env)
             .await
             .map_err(|e| e.to_string())?;
 
@@ -1625,8 +1625,8 @@ impl TaskEngine {
 
         // Per-task ref names: these fetches run in the shared project folder,
         // where `FETCH_HEAD` belongs to whoever wrote it last.
-        let base_ref_local = format!("refs/codeg/task-{}/pr-base", task.id);
-        let head_ref_local = format!("refs/codeg/task-{}/pr-head", task.id);
+        let base_ref_local = format!("refs/maxcode/task-{}/pr-base", task.id);
+        let head_ref_local = format!("refs/maxcode/task-{}/pr-head", task.id);
         // Fetched with the account the task was triggered by, over an explicit
         // URL — NOT through the folder's `origin`. This is the engine's only
         // setup step that touches the network, and a private repository's
@@ -1715,8 +1715,11 @@ impl TaskEngine {
             return;
         }
         for suffix in ["pr-base", "pr-head"] {
-            task_git::delete_ref(&root.path, &format!("refs/codeg/task-{}/{suffix}", task.id))
-                .await;
+            task_git::delete_ref(
+                &root.path,
+                &format!("refs/maxcode/task-{}/{suffix}", task.id),
+            )
+            .await;
         }
     }
 
@@ -2967,7 +2970,7 @@ impl TaskEngine {
         }
     }
 
-    // ── codeg-mcp task reporting tools ──────────────────────────────────────
+    // ── maxcode-mcp task reporting tools ──────────────────────────────────────
 
     /// `task_progress`: attribute the report through the connection index and
     /// append an `agent_progress` event (the card/timeline milestone).
@@ -3922,7 +3925,7 @@ impl TaskEngine {
                 })?;
             // The push lands in the recorded HEAD repository — the fork, when
             // the pull request comes from one. Resolvability is re-checked
-            // here, before the CAS, so a row whose fork codeg cannot name
+            // here, before the CAS, so a row whose fork MaxCode cannot name
             // (written by an older build, or hydrated while the fork was
             // already gone) is refused with the task left exactly as it was.
             pull_push_repo(&meta)?;
@@ -4540,7 +4543,7 @@ impl TaskEngine {
         // and two of them may legitimately be about the same item or even the
         // same commit — a shared name would let one force-update or delete the
         // ref between another's fetch and its ancestry check.
-        let probe = format!("refs/codeg/task-{task_id}/merged-probe");
+        let probe = format!("refs/maxcode/task-{task_id}/merged-probe");
         let fetched = self
             .forge
             .fetch_ref(
@@ -6026,7 +6029,7 @@ fn classify_push_refusal(error: &str) -> PushRefusal {
 /// repository recorded at trigger time — the fork, when the pull request comes
 /// from one. A row that recorded none falls back to the source repository:
 /// builds that predate the field refused forks at trigger, so their rows are
-/// same-repo by construction. `Err` is the one head codeg cannot push to ever —
+/// same-repo by construction. `Err` is the one head MaxCode cannot push to ever —
 /// a fork it cannot name (GitLab's unresolved `project-{id}` placeholder, or a
 /// fork deleted since GitHub hydrated the row).
 fn pull_push_repo(meta: &ForgeSourceMeta) -> Result<String, String> {
@@ -6038,7 +6041,7 @@ fn pull_push_repo(meta: &ForgeSourceMeta) -> Result<String, String> {
         .unwrap_or(&meta.owner_repo);
     crate::forge::normalize_repo(recorded).ok_or_else(|| {
         format!(
-            "{} #{} comes from a fork whose repository codeg cannot see (it may be private or \
+            "{} #{} comes from a fork whose repository MaxCode cannot see (it may be private or \
              deleted), so there is nowhere to push the work back to — its commits stay on the \
              task's local branch",
             meta.provider.change_noun(),
@@ -6773,11 +6776,13 @@ fn round1(percent: f64) -> f64 {
 /// Marker file (in the worktree's PRIVATE git dir, so it can never show up in
 /// `git status` or be committed) recording that the folder's init command
 /// completed successfully in this worktree.
-const SETUP_MARKER: &str = "codeg-task-init-ok";
+const SETUP_MARKER: &str = "maxcode-task-init-ok";
 
 async fn setup_marker_present(wt_path: &str) -> bool {
     match task_git::git_dir(wt_path).await {
-        Ok(dir) => dir.join(SETUP_MARKER).exists(),
+        // Existing worktrees keep their completion flag. Running an already
+        // completed user command again on the first launch can have side effects.
+        Ok(dir) => dir.join(SETUP_MARKER).is_file() || dir.join("codeg-task-init-ok").is_file(),
         // Can't resolve the git dir → assume not initialized. Re-running an
         // init command is wasteful at worst; skipping one is a broken tree.
         Err(_) => false,
@@ -6985,7 +6990,7 @@ fn expand_home(path: &str, home: Option<&Path>) -> PathBuf {
     }
 }
 
-/// codeg-mcp `task_progress` / `task_complete` access handed to the delegation
+/// maxcode-mcp `task_progress` / `task_complete` access handed to the delegation
 /// listener at boot. Resolves the process-global engine at CALL time — the
 /// listener is constructed before the engine, and a process that never wins the
 /// engine lock cleanly rejects every report.
@@ -9143,7 +9148,7 @@ mod tests {
         comment_error: Option<String>,
         get_pull_error: Option<String>,
         /// What the pull request looks like once the push has happened — how
-        /// a test says "someone closed / retargeted / merged it while codeg
+        /// a test says "someone closed / retargeted / merged it while MaxCode
         /// was pushing", which is the whole window the settle check guards.
         after_push: Mutex<Option<ForgePr>>,
         /// A file dropped into the worktree the moment the push runs. Opens
@@ -10927,6 +10932,24 @@ mod tests {
     /// still inside boot work when the event goes out; and the queued row
     /// flipping to `failed` is the boot pass announcing it got that far.
     #[tokio::test]
+    async fn completed_worktree_setup_survives_the_product_rename() {
+        let dir = tempfile::tempdir().unwrap();
+        git_run(dir.path(), &["init", "-q", "-b", "main"]);
+        let worktree = dir.path().to_str().unwrap();
+        let git = task_git::git_dir(worktree).await.unwrap();
+        let previous = git.join("codeg-task-init-ok");
+        assert!(!setup_marker_present(worktree).await);
+        std::fs::write(&previous, b"ok").unwrap();
+        assert!(setup_marker_present(worktree).await);
+        assert_eq!(std::fs::read(&previous).unwrap(), b"ok");
+        std::fs::remove_file(&previous).unwrap();
+        write_setup_marker(worktree).await;
+        assert!(setup_marker_present(worktree).await);
+        assert!(git.join("maxcode-task-init-ok").is_file());
+        assert!(!previous.exists());
+    }
+
+    #[tokio::test]
     async fn boot_work_does_not_swallow_the_events_published_under_it() {
         use crate::db::test_helpers::{fresh_in_memory_db, seed_folder};
         use sea_orm::{ActiveModelTrait, Set};
@@ -11685,11 +11708,11 @@ mod tests {
         );
     }
 
-    /// Every `refs/codeg/*` ref left in a repository — the engine's scratch
+    /// Every `refs/maxcode/*` ref left in a repository — the engine's scratch
     /// namespace, which nothing outside it may ever find.
     async fn probe_refs(root: &std::path::Path) -> Vec<String> {
         let out = crate::process::tokio_command("git")
-            .args(["for-each-ref", "--format=%(refname)", "refs/codeg/"])
+            .args(["for-each-ref", "--format=%(refname)", "refs/maxcode/"])
             .current_dir(root)
             .output()
             .await
@@ -11910,7 +11933,7 @@ mod tests {
             WorkTaskStatus::Review
         );
 
-        // A fork codeg cannot NAME — GitLab's unresolved `project-{id}`
+        // A fork MaxCode cannot NAME — GitLab's unresolved `project-{id}`
         // placeholder — has no push URL, ever. Refused before the CAS.
         let fork = delivery_fixture(FakeForge::default()).await;
         as_pull_request_task(&fork, open_pull("x", "feature", "project-4711")).await;
@@ -12250,7 +12273,7 @@ mod tests {
     }
 
     /// The explicit setting is what gets sent, verbatim — it exists precisely
-    /// for the agents codeg has no default for.
+    /// for the agents MaxCode has no default for.
     #[tokio::test]
     async fn the_configured_command_is_sent_verbatim() {
         let mut f = compact_fixture(Some((90_000, 100_000))).await;

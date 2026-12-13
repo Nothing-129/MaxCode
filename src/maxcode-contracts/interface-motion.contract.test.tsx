@@ -77,6 +77,15 @@ describe("MaxCode contract: consistent interface motion", () => {
     expect(source("src/app/globals.css")).toContain('@import "./motion.css"')
   })
 
+  it("keeps the conversation actions transition and activity spinner", () => {
+    expect(
+      source("src/components/conversations/conversation-detail-header.tsx")
+    ).toContain("transition-[color,background-color,opacity]")
+    expect(
+      source("src/components/conversations/conversation-lab-row.tsx")
+    ).toContain("animate-spin")
+  })
+
   it("animates navigation and tabs, keeping streaming collapsibles opt-in", () => {
     expect(source("src/components/settings/settings-shell.tsx")).toContain(
       "useSurfaceTransition(contentRef, normalizedPathname)"

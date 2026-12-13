@@ -140,6 +140,15 @@ describe("canvas card footprint", () => {
   })
 })
 
+function boardScale(): string {
+  // The shared control rules also target the board, but only the board's
+  // scale rule declares --spacing. Check both metrics against that rule.
+  const css = code(readSource("src/app/globals.css"))
+  const block = css.match(/\.canvas-board-units\s*\{([^}]*--spacing:[^}]*)\}/)
+  expect(block, "missing .canvas-board-units scale rule").not.toBeNull()
+  return block![1]
+}
+
 describe("board units", () => {
   it.each(BOARD_NODES)("%s opts its subtree out of the app zoom", (name) => {
     // One class per board element, on the root the node wrapper sizes. Miss one
@@ -157,10 +166,7 @@ describe("board units", () => {
   })
 
   it("the scope actually redefines the variables Tailwind sizes through", () => {
-    const css = readSource("src/app/globals.css")
-    const block = css.match(/\.canvas-board-units\s*\{([^}]*)\}/)
-    expect(block, "no .canvas-board-units rule in globals.css").not.toBeNull()
-    const body = block![1]
+    const body = boardScale()
     // `--spacing` alone covers every padding, gap, margin and `size-*`;
     // `--text-*` covers the type scale; `--radius` covers `rounded-*`.
     expect(body).toMatch(/--spacing:\s*\d+px/)
@@ -180,8 +186,7 @@ describe("board units", () => {
     // font sizes still inherits the root's 36px line box at 150% zoom, which is
     // enough to burst a region's fixed 40px header. Unitless is the whole fix,
     // and it is invisible until someone changes the zoom.
-    const css = readSource("src/app/globals.css")
-    const body = css.match(/\.canvas-board-units\s*\{([^}]*)\}/)![1]
+    const body = boardScale()
     expect(body).not.toMatch(/line-height:[^;]*e?m\s*;/)
   })
 

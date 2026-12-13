@@ -75,10 +75,10 @@ fn matches_date(
 }
 
 fn cache_root() -> PathBuf {
-    std::env::var_os("CODEG_DATA_DIR")
+    std::env::var_os("MAXCODE_DATA_DIR")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(crate::paths::codeg_home_dir)
+        .unwrap_or_else(crate::paths::maxcode_home_dir)
         .join("holiday-cn")
 }
 

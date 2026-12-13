@@ -71,13 +71,13 @@ impl WebServerState {
     }
 
     /// Handle to the shutdown coordinator. Exposed so binaries / external
-    /// callers (e.g. `codeg-server`) can pass it to `build_router`.
+    /// callers (e.g. `maxcode-server`) can pass it to `build_router`.
     pub fn shutdown_signal(&self) -> Arc<ShutdownSignal> {
         self.shutdown_signal.clone()
     }
 
     /// Mark the server as running from its externally owned main loop.
-    /// `codeg-server` calls `axum::serve` directly without going through
+    /// `maxcode-server` calls `axum::serve` directly without going through
     /// `start_web_server`, so without this the `running` flag stays
     /// `false` and `get_web_server_status` lies to web-mode browsers.
     /// Note: handle/shutdown_tx are intentionally left `None` — the bin
@@ -90,7 +90,7 @@ impl WebServerState {
         self.running.store(true, Ordering::Release);
     }
 
-    /// True when the serve task is owned externally (e.g. by `codeg-server`
+    /// True when the serve task is owned externally (e.g. by `maxcode-server`
     /// `axum::serve` in standalone mode), in which case stop/start through
     /// this state must be a no-op.
     pub fn is_externally_managed(&self) -> bool {
@@ -140,7 +140,7 @@ async fn resolve_web_service_token(
 /// upgrade restarts the process, and if the token rotated, the already
 /// authenticated frontend would start getting 401s and could no longer tell a
 /// successful upgrade from an auto-rollback. Resolution mirrors the desktop web
-/// service — a non-empty `CODEG_TOKEN` override wins; otherwise reuse the value
+/// service — a non-empty `MAXCODE_TOKEN` override wins; otherwise reuse the value
 /// persisted in `AppMetadata`; otherwise generate one and persist it. An empty
 /// or whitespace override is treated as unset (never accepted as a real token).
 /// `*generated` is set when a fresh token was created, so the caller can show
@@ -170,7 +170,7 @@ pub async fn resolve_persisted_server_token(
     if let Err(e) = app_metadata_service::upsert_value(conn, WEB_SERVICE_TOKEN_KEY, &token).await {
         tracing::warn!(
             "[SERVER][WARN] could not persist the generated access token ({e}); it will rotate on \
-             restart and self-update success detection may be unreliable — set CODEG_TOKEN to pin it"
+             restart and self-update success detection may be unreliable — set MAXCODE_TOKEN to pin it"
         );
     }
     token
@@ -290,7 +290,7 @@ pub async fn load_web_service_config(
     // Deployment configuration is authoritative for standalone/Docker mode;
     // desktop normally has no env override and uses the persisted setting.
     let public_share_url = normalize_public_share_url(
-        std::env::var("CODEG_PUBLIC_URL")
+        std::env::var("MAXCODE_PUBLIC_URL")
             .ok()
             .filter(|value| !value.trim().is_empty())
             .or(stored_public_share_url),
@@ -413,7 +413,7 @@ pub fn find_static_dir_standalone(explicit: Option<&str>) -> PathBuf {
         let p = PathBuf::from(dir);
         if p.join("index.html").exists() {
             tracing::info!(
-                "[WEB] Serving static files from CODEG_STATIC_DIR: {}",
+                "[WEB] Serving static files from MAXCODE_STATIC_DIR: {}",
                 p.display()
             );
             return p;
@@ -514,7 +514,7 @@ pub fn get_local_addresses(port: u16) -> Vec<String> {
 /// Normalize the host to advertise / store for a freshly bound listener.
 ///
 /// Depending on the runtime, the configured host may not be a bare IP
-/// literal: the standalone `codeg-server` binds via `ToSocketAddrs`, so it
+/// literal: the standalone `maxcode-server` binds via `ToSocketAddrs`, so it
 /// also accepts `localhost` (DNS-resolved) and bracketed IPv6 (`[::1]`),
 /// whereas the desktop/web cores parse a `SocketAddr` and accept only IP
 /// literals (bare or bracketed IPv6, never a hostname). [`addresses_for_bind`]

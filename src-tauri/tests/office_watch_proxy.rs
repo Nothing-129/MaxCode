@@ -12,10 +12,10 @@ use std::sync::{Arc, Mutex};
 use axum::extract::RawQuery;
 use axum::http::header;
 use axum_test::TestServer;
-use codeg_lib::app_state::AppState;
-use codeg_lib::db::test_helpers::fresh_in_memory_db;
-use codeg_lib::web::router::build_router;
-use codeg_lib::web::shutdown::ShutdownSignal;
+use maxcode_lib::app_state::AppState;
+use maxcode_lib::db::test_helpers::fresh_in_memory_db;
+use maxcode_lib::web::router::build_router;
+use maxcode_lib::web::shutdown::ShutdownSignal;
 
 const TEST_TOKEN: &str = "ow-proxy-test-token";
 const TEST_CAP: &str = "cap-deadbeefcafef00d";
@@ -93,11 +93,11 @@ async fn proxy_rejects_missing_cap() {
 async fn proxy_rejects_wrong_cap() {
     let (server, _data, _static) = build_proxy_server().await;
     let (port, _leaked, _q) = spawn_fake_upstream().await;
-    codeg_lib::office_watch::insert_known_port_for_test(port, TEST_CAP);
+    maxcode_lib::office_watch::insert_known_port_for_test(port, TEST_CAP);
     let resp = server
         .get(&format!("/api/office-watch-proxy/{port}?cap=wrong"))
         .await;
-    codeg_lib::office_watch::remove_known_port_for_test(port);
+    maxcode_lib::office_watch::remove_known_port_for_test(port);
     assert_eq!(resp.status_code(), 401);
 }
 
@@ -115,7 +115,7 @@ async fn proxy_rejects_unknown_port() {
 async fn proxy_forwards_with_valid_cap_without_leaking_cap() {
     let (server, _data, _static) = build_proxy_server().await;
     let (port, leaked, last_query) = spawn_fake_upstream().await;
-    codeg_lib::office_watch::insert_known_port_for_test(port, TEST_CAP);
+    maxcode_lib::office_watch::insert_known_port_for_test(port, TEST_CAP);
 
     let resp = server
         .get(&format!(
@@ -123,7 +123,7 @@ async fn proxy_forwards_with_valid_cap_without_leaking_cap() {
         ))
         .await;
 
-    codeg_lib::office_watch::remove_known_port_for_test(port);
+    maxcode_lib::office_watch::remove_known_port_for_test(port);
 
     assert_eq!(resp.status_code(), 200);
     assert_eq!(resp.text(), "upstream-body");
@@ -148,7 +148,7 @@ async fn sse_stream_is_never_compressed() {
     // response would be buffered by the encoder and stall live previews.
     let (server, _data, _static) = build_proxy_server().await;
     let (port, _leaked, _q) = spawn_fake_upstream().await;
-    codeg_lib::office_watch::insert_known_port_for_test(port, TEST_CAP);
+    maxcode_lib::office_watch::insert_known_port_for_test(port, TEST_CAP);
 
     let resp = server
         .get(&format!(
@@ -157,7 +157,7 @@ async fn sse_stream_is_never_compressed() {
         .add_header("accept-encoding", "gzip, br")
         .await;
 
-    codeg_lib::office_watch::remove_known_port_for_test(port);
+    maxcode_lib::office_watch::remove_known_port_for_test(port);
 
     assert_eq!(resp.status_code(), 200);
     assert!(
@@ -170,7 +170,7 @@ async fn sse_stream_is_never_compressed() {
 async fn proxy_injects_path_rewriting_shim_into_html() {
     let (server, _data, _static) = build_proxy_server().await;
     let (port, _leaked, _q) = spawn_fake_upstream().await;
-    codeg_lib::office_watch::insert_known_port_for_test(port, TEST_CAP);
+    maxcode_lib::office_watch::insert_known_port_for_test(port, TEST_CAP);
 
     let resp = server
         .get(&format!(
@@ -178,7 +178,7 @@ async fn proxy_injects_path_rewriting_shim_into_html() {
         ))
         .await;
 
-    codeg_lib::office_watch::remove_known_port_for_test(port);
+    maxcode_lib::office_watch::remove_known_port_for_test(port);
 
     assert_eq!(resp.status_code(), 200);
     let body = resp.text();
@@ -245,13 +245,13 @@ async fn proxy_reads_the_document_version_before_the_page() {
     tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
-    codeg_lib::office_watch::insert_known_port_for_test(port, TEST_CAP);
+    maxcode_lib::office_watch::insert_known_port_for_test(port, TEST_CAP);
 
     let resp = server
         .get(&format!("/api/office-watch-proxy/{port}/?cap={TEST_CAP}"))
         .await;
 
-    codeg_lib::office_watch::remove_known_port_for_test(port);
+    maxcode_lib::office_watch::remove_known_port_for_test(port);
     assert_eq!(resp.status_code(), 200);
     assert!(
         resp.text().contains(r#"Number("7")"#),

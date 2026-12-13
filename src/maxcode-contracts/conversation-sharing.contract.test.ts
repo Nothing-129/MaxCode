@@ -68,7 +68,7 @@ describe("MaxCode contract: read-only conversation sharing", () => {
     expect(listenerFallback).toBeGreaterThan(runtimeBranch)
 
     const web = source("src-tauri/src/web/mod.rs")
-    expect(web).toContain('std::env::var("CODEG_PUBLIC_URL")')
+    expect(web).toContain('std::env::var("MAXCODE_PUBLIC_URL")')
     expect(web).toContain("web_service_public_share_url")
   })
 

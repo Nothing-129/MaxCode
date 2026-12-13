@@ -3,7 +3,7 @@
 import type { GenerationStats } from "@/lib/types"
 
 // Old estimates mixed buffered tool payloads into text decode intervals.
-const KEY_PREFIX = "codeg.generationStats.v2"
+const KEY_PREFIX = "maxcode.generationStats.v2"
 
 function storageKey(conversationId: number): string {
   return `${KEY_PREFIX}:local:${conversationId}`

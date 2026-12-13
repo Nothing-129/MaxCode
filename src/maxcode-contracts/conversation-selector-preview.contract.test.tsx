@@ -7,7 +7,7 @@ import {
 } from "@/hooks/use-conversation-selector-preview"
 import type { SessionConfigOptionInfo } from "@/lib/types"
 
-const storageKey = "codeg:conversation-selector-previews:v2"
+const storageKey = "maxcode:conversation-selector-previews:v2"
 const options = (model: string, effort: string): SessionConfigOptionInfo[] =>
   [
     ["model", model],
@@ -190,7 +190,7 @@ it("preserves a grouped selected label and boolean while compacting", () => {
 })
 
 it("skips the legacy aggregate on cold open and falls back to saved database values", () => {
-  const legacyKey = "codeg:conversation-selector-previews:v1"
+  const legacyKey = "maxcode:conversation-selector-previews:v1"
   localStorage.setItem(legacyKey, "obsolete full catalogs")
   const read = vi.spyOn(Storage.prototype, "getItem")
   const hook = renderHook(useConversationSelectorPreview, {

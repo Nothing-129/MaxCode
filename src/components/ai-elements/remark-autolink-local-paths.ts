@@ -1,5 +1,5 @@
 // Agents constantly mention local files as PLAIN TEXT — a build-artifact table
-// row like `src-tauri/target/release/bundle/dmg/Codeg_0.26.1_aarch64.dmg`, a
+// row like `src-tauri/target/release/bundle/dmg/MaxCode_0.26.1_aarch64.dmg`, a
 // `~/notes.md`, a `/var/log/x.log` — none of which markdown links. Those paths
 // had no affordance at all: nothing to click, nothing to right-click, so the
 // file couldn't be opened or revealed from the conversation.
@@ -23,7 +23,7 @@
 //     the webview origin (`./src/a.ts` → `/src/a.ts` — now a wrong absolute
 //     path), and a `~/…` href fails harden's `new URL` parse ("[blocked]").
 //     Those are wrapped in the app's own reference grammar instead —
-//     `codeg://file/<encoded path>` — which rehype-allow-codeg already lets
+//     `maxcode://file/<encoded path>` — which rehype-allow-maxcode already lets
 //     through sanitize and which MarkdownLink renders as an openable file
 //     badge (same transport the composer's reference chips use);
 //   - UNC (`\\server\share\…`) is NOT linkified — no href form for it
@@ -128,7 +128,7 @@ function pathUrlFor(token: string): string | null {
 
   // Home-relative and explicitly-relative forms state path intent on their
   // own — one non-empty segment after the prefix is enough, no extension.
-  // They travel inside a codeg://file reference uri (see the header comment).
+  // They travel inside a maxcode://file reference uri (see the header comment).
   if (token.startsWith("~/")) {
     return restAfter("~/") ? buildFilePathReferenceUri(token) : null
   }
@@ -233,7 +233,7 @@ function parseCodexFileCitation(
     return null
   }
   // A drive letter is a path, not a URI scheme. Everything else with a scheme
-  // is not a local file and must not enter the trusted codeg://file route.
+  // is not a local file and must not enter the trusted maxcode://file route.
   if (URL_SCHEME.test(path) && !DRIVE_PREFIX.test(path)) return null
   const label = [citationLabel(path), attrs.get("sheet"), attrs.get("range")]
     .filter(Boolean)

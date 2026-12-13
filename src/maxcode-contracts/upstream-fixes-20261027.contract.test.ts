@@ -25,7 +25,7 @@ const group = (id: string, compact = false): ResolvedMessageGroup => ({
           output: "retained summary",
           meta: {
             contextCompaction: { version: 1 },
-            "codeg.compactionSummary": true,
+            "maxcode.compactionSummary": true,
           },
         },
       ]

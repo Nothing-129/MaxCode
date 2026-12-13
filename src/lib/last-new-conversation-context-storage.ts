@@ -1,6 +1,6 @@
 "use client"
 
-const STORAGE_KEY = "codeg:last-new-conversation-context:v1"
+const STORAGE_KEY = "maxcode:last-new-conversation-context:v1"
 
 /** Remember explicit draft creation and folder selection, independently of
  *  which history tab happens to be active. Resolve paths and agents from the

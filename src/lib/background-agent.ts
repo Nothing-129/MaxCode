@@ -17,7 +17,7 @@
  * construction only exists inside a live session.
  */
 
-export const BACKGROUND_TASK_MARKER = "[[codeg-background-task]]"
+export const BACKGROUND_TASK_MARKER = "[[maxcode-background-task]]"
 
 export interface BackgroundTaskLifecycle {
   taskId: string
@@ -40,11 +40,15 @@ export function parseBackgroundTaskMarker(
 ): BackgroundTaskLifecycle | null {
   if (!output) return null
   const trimmed = output.trimStart()
-  if (!trimmed.startsWith(BACKGROUND_TASK_MARKER)) return null
+  const marker = [BACKGROUND_TASK_MARKER, "[[codeg-background-task]]"].find(
+    (prefix) => trimmed.startsWith(prefix)
+  )
+  if (!marker) return null
   try {
-    const payload = JSON.parse(
-      trimmed.slice(BACKGROUND_TASK_MARKER.length)
-    ) as Record<string, unknown>
+    const payload = JSON.parse(trimmed.slice(marker.length)) as Record<
+      string,
+      unknown
+    >
     const taskId = typeof payload.task_id === "string" ? payload.task_id : null
     if (!taskId) return null
     return {

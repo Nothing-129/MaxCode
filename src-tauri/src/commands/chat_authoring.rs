@@ -4,7 +4,7 @@
 //! Two surfaces live here, mirroring `crate::commands::session_info`:
 //!
 //!   * [`DbChatAuthoring`] — the production [`ChatAuthoringAccess`] impl the
-//!     delegation listener calls when a chat agent asks codeg to save an
+//!     delegation listener calls when a chat agent asks MaxCode to save an
 //!     automation or queue a board task. It resolves the target project, builds
 //!     the same drafts the editors build, and writes through
 //!     `automation_create_core` / `work_task_create_core` so the lists get their
@@ -84,7 +84,7 @@ impl DbChatAuthoring {
             match match_folder_by_path(&folders, raw) {
                 Some(f) => f,
                 None => {
-                    // "known to codeg" — the lookup spans every non-deleted
+                    // "known to MaxCode" — the lookup spans every non-deleted
                     // folder row, which includes projects the user has opened
                     // before but currently has closed.
                     return Err(format!(

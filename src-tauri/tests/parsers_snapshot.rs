@@ -13,12 +13,12 @@
 use std::fs;
 use std::path::Path;
 
-use codeg_lib::parsers::{
+use insta::assert_json_snapshot;
+use maxcode_lib::parsers::{
     claude::ClaudeParser, cline::ClineParser, codex::CodexParser, gemini::GeminiParser,
     hermes::HermesParser, kimi_code::KimiCodeParser, openclaw::OpenClawParser,
     opencode::OpenCodeParser, AgentParser,
 };
-use insta::assert_json_snapshot;
 use serde_json::{json, Value};
 
 fn write(path: &Path, contents: &str) {
@@ -537,7 +537,7 @@ fn opencode_minimal_session_snapshot() {
 /// spells its arguments in camelCase (`filePath`, `oldString`), keeps a failed
 /// call's message in `state.error` rather than `state.output`, wraps `read`
 /// results in an XML envelope with `N: ` line prefixes, and returns the whole
-/// SKILL.md inside `<skill_content>`. This pins the rewrite onto codeg's shared
+/// SKILL.md inside `<skill_content>`. This pins the rewrite onto MaxCode's shared
 /// tool vocabulary, plus the sub-agent session nesting via `session.parent_id`.
 #[test]
 fn opencode_tool_call_session_snapshot() {

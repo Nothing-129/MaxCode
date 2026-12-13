@@ -1,8 +1,12 @@
 services:
   codeg:
     build: .
-    # Or use a pre-built image:
-    # image: xintaofei/codeg:latest
+    # Keep the service and volume IDs so Compose replaces the running app
+    # and opens the existing database instead of starting a second writer.
+    # image: ghcr.io/nothing-129/maxcode:latest
+    networks:
+      default:
+        aliases: [maxcode]
     ports:
       - "3080:3080"
     volumes:
@@ -10,11 +14,11 @@ services:
       # Mount your project directories (optional):
       # - /path/to/projects:/projects
     environment:
-      - CODEG_TOKEN=${CODEG_TOKEN:-}
-      - CODEG_PORT=3080
-      - CODEG_HOST=0.0.0.0
+      - MAXCODE_TOKEN=${MAXCODE_TOKEN:-${CODEG_TOKEN:-}}
+      - MAXCODE_PORT=3080
+      - MAXCODE_HOST=0.0.0.0
       # Public root origin used only when building read-only share links.
-      - CODEG_PUBLIC_URL=${CODEG_PUBLIC_URL:-}
+      - MAXCODE_PUBLIC_URL=${MAXCODE_PUBLIC_URL:-${CODEG_PUBLIC_URL:-}}
     # In-place upgrades (Settings → Software Update) rewrite the binaries and
     # web assets inside this container's writable layer, not the image. The
     # codeg-data volume persists, but an upgrade lives only in the running

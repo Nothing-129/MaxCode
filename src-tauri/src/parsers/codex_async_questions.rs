@@ -14,7 +14,7 @@
 //! </send_user_message_question_reply>
 //! ```
 //!
-//! Live, codeg asks these questions on the same card as Plan mode's blocking
+//! Live, MaxCode asks these questions on the same card as Plan mode's blocking
 //! `request_user_input` and, once answered, shows the same answered card in the
 //! stream. History renders the call as that card too: the tool is named
 //! `request_user_input`, its input takes codex's `request_user_input` shape,
@@ -134,7 +134,7 @@ impl AsyncQuestionCall {
     /// The card's output: codex's `request_user_input` answers, keyed by
     /// question id. Empty until the envelope answers something, which is what
     /// an unanswered Plan-mode question records too. A form dismissed without
-    /// an answer is the declined card codeg draws live for it,
+    /// an answer is the declined card MaxCode draws live for it,
     /// `{"answers": [], "declined": true}`
     /// (`acp::question::grok_result_card_output`).
     pub(crate) fn card_output(&self) -> String {
@@ -306,7 +306,7 @@ mod tests {
         .expect("questions")
     }
 
-    /// The envelope codex-acp 2.6.0 steered for codeg's form, recorded live:
+    /// The envelope codex-acp 2.6.0 steered for MaxCode's form, recorded live:
     /// "Staging" picked with a note on the first question, free text on the
     /// second.
     const LIVE_REPLY: &str = "<send_user_message_question_reply>\n[{\"answer\":\"Staging\\n\\nprobe note\",\"question\":\"Which environment should I deploy to?\",\"questionItemId\":\"[\\\"request_user_input_async\\\",\\\"call_1\\\",0]\"},{\"answer\":\"probe note\",\"question\":\"Anything else I should know?\",\"questionItemId\":\"[\\\"request_user_input_async\\\",\\\"call_1\\\",1]\"}]\n</send_user_message_question_reply>";
@@ -352,12 +352,12 @@ mod tests {
         );
     }
 
-    /// The envelope codex-acp 2.13.0 steered after codeg declined the form,
+    /// The envelope codex-acp 2.13.0 steered after MaxCode declined the form,
     /// recorded live (#806).
     const LIVE_DECLINE: &str = "<send_user_message_question_reply>\n[{\"answer\":\"The user declined to answer this question.\",\"question\":\"Which environment should I deploy to?\",\"questionItemId\":\"[\\\"request_user_input_async\\\",\\\"call_1\\\",0]\"},{\"answer\":\"The user declined to answer this question.\",\"question\":\"Anything else I should know?\",\"questionItemId\":\"[\\\"request_user_input_async\\\",\\\"call_1\\\",1]\"}]\n</send_user_message_question_reply>";
 
     #[test]
-    fn a_dismissal_folds_in_as_the_declined_card_codeg_draws_live() {
+    fn a_dismissal_folds_in_as_the_declined_card_maxcode_draws_live() {
         let cancel = LIVE_DECLINE.replace(
             "The user declined to answer this question.",
             "The user cancelled the question form without answering.",

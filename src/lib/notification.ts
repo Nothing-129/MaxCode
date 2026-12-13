@@ -22,7 +22,7 @@ import { getElectronBridge, isElectron } from "./electron"
  * a test notification instead of claiming delivery is granted.
  *
  * `unsupported` covers the browser case that bites real deployments: a
- * `codeg-server` reached over plain `http://` on a LAN address is not a secure
+ * `maxcode-server` reached over plain `http://` on a LAN address is not a secure
  * context, so `Notification` is simply absent.
  */
 export type NotificationPermissionState =

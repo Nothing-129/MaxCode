@@ -89,7 +89,7 @@ describe("MaxCode model display labels", () => {
     expect(getModelLabels("codex")).toBe(codexSnapshot)
     expect(codexSnapshot.get(ids[0])).toBe("Codex Workspace Model")
     expect(
-      JSON.parse(localStorage.getItem("codeg:model-labels")!).pi[ids[0]]
+      JSON.parse(localStorage.getItem("maxcode:model-labels")!).pi[ids[0]]
     ).toBe("Pi Workspace Model")
   })
 

@@ -1,3 +1,5 @@
+pub(super) mod codex;
+
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -90,15 +92,15 @@ use crate::web::event_bridge::{
 ///   toggle used to do nothing for the build command most people run first.
 /// - `TERM` — not a color flag, a precondition for the others. BSD `ls` resolves
 ///   its palette through `tgetent(getenv("TERM"))` and stays monochrome when
-///   TERM names nothing, which is the normal case for a codeg launched from
+///   TERM names nothing, which is the normal case for a MaxCode launched from
 ///   Finder rather than from a shell. `supports-color` reads it too, and answers
 ///   256 colors for a `-256color` suffix where `FORCE_COLOR=1` alone caps at 16.
 ///
 /// `TERM` is the one entry here that OVERRIDES an inherited value rather than
 /// filling in a missing one (`merge_agent_env` lists what a launch sets;
 /// everything else is inherited). That is deliberate: the agent's stdout is a
-/// pipe to codeg and never a terminal, so an inherited `TERM` describes the
-/// shell that happened to start codeg — `screen-256color` under tmux, nothing
+/// pipe to MaxCode and never a terminal, so an inherited `TERM` describes the
+/// shell that happened to start MaxCode — `screen-256color` under tmux, nothing
 /// at all under Finder — not anything the agent is attached to. Pinning one
 /// known-good entry is what makes the toggle behave the same in a packaged app
 /// as in `pnpm tauri dev`. A per-agent env row still outranks all four.
@@ -124,14 +126,14 @@ static FORCE_COMMAND_COLOR: AtomicBool = AtomicBool::new(false);
 /// environment.
 ///
 /// **Off by default**, which is a behavior change: launches used to force
-/// `CLICOLOR_FORCE` unconditionally. The feature it buys is real — codeg
+/// `CLICOLOR_FORCE` unconditionally. The feature it buys is real — MaxCode
 /// preserves ANSI through tool-call output streaming ([`trim_partial_ansi_tail`])
 /// so the transcript's `<Terminal>` card renders command output in color — but
 /// the cost was paid by everything else in the process tree.
 ///
-/// codeg cannot scope the force to the output it renders. Agents like Claude
+/// MaxCode cannot scope the force to the output it renders. Agents like Claude
 /// Code run their bash tool IN-PROCESS, so the commands whose color shows up in
-/// the card are not spawned by codeg at all; the only reachable lever is the
+/// the card are not spawned by MaxCode at all; the only reachable lever is the
 /// agent's own environment, which every descendant inherits. So the same
 /// variables that color the terminal card also color the output the agent pipes
 /// into `jq` — and neither force flag can be vetoed downstream: `CLICOLOR_FORCE`
@@ -212,7 +214,7 @@ fn merge_agent_env_with_color(
     proxy::add_no_proxy_to_launch_env(&mut merged, &proxy::current_no_proxy_env_vars());
 
     // Ensure agent-invoked `officecli …` (from an enabled office skill) resolves
-    // even when codeg installed the binary outside the user's shell PATH — the
+    // even when MaxCode installed the binary outside the user's shell PATH — the
     // Windows self-managed dir, or `~/.local/bin` under a GUI launch.
     prepend_officecli_path(&mut merged);
 
@@ -220,10 +222,10 @@ fn merge_agent_env_with_color(
     // a style choice. A self-extracting agent binary resolves its unpack
     // location from `TMP` before `TEMP` (Windows `GetTempPathW`), so leaving a
     // per-agent `env_json` `TMP` in place would send a 1.17 GB extraction
-    // wherever that points while codeg cheerfully deleted an empty scratch
+    // wherever that points while MaxCode cheerfully deleted an empty scratch
     // directory and reported the leak fixed. Users who want the churn on
-    // another volume set `CODEG_ACP_TMP_ROOT`; users who want the old
-    // pass-through wholesale set `CODEG_ACP_TMP_ISOLATION=0`.
+    // another volume set `MAXCODE_ACP_TMP_ROOT`; users who want the old
+    // pass-through wholesale set `MAXCODE_ACP_TMP_ISOLATION=0`.
     if let Some(dir) = scratch {
         crate::acp::scratch_dir::apply_to_env(&mut merged, dir);
     }
@@ -309,7 +311,7 @@ const ANTIGRAVITY_AUTH_METHOD_ENV: &str = "AGY_AUTH_METHOD";
 
 /// The four `auth.type` values Antigravity's ACP server accepts, canonical
 /// spellings only. `vertex-ai` is the pre-rebrand alias for `agent-platform`;
-/// the server still accepts it, but codeg never writes it.
+/// the server still accepts it, but MaxCode never writes it.
 const ANTIGRAVITY_AUTH_METHODS: &[&str] = &[
     "oauth-personal",
     "oauth-business",
@@ -504,74 +506,11 @@ fn antigravity_startup_auth(
     }
 }
 
-/// Codex-only launch policy: force codex-acp's MCP name-conflict de-duplication
-/// OFF. codeg injects its companion server (`codeg-mcp`) over ACP
-/// `session/new.mcpServers`; codex-acp otherwise drops any ACP-passed server
-/// whose name collides with a `config.toml` entry — global *or* project layer
-/// (the check was widened to project `.codex/config.toml` in codex-acp #322) —
-/// silently stripping codeg-mcp and with it ask_user_question / delegation /
-/// feedback / session_info. The late `retain` + `push` makes the override win
-/// over any user `runtime_env` twin, so the injection is guaranteed to survive.
-/// Codex launch env policy. `initial_agent_mode` is the preset resolved from
-/// `~/.codex/config.toml` by `codex_launch_initial_agent_mode` — passed in rather
-/// than read here so this stays pure (and so its tests don't depend on whatever
-/// `~/.codex/config.toml` the developer happens to have).
-fn apply_codex_env_policy(
-    agent_type: AgentType,
-    merged: &mut Vec<(String, String)>,
-    initial_agent_mode: Option<&str>,
-) {
-    if agent_type != AgentType::Codex {
-        return;
-    }
-    let key = "DISABLE_MCP_CONFIG_FILTERING";
-    merged.retain(|(k, _)| k != key);
-    merged.push((key.to_string(), "true".to_string()));
-
-    // Make `~/.codex/config.toml`'s sandbox/approval choice mean something.
-    // codex-acp re-sends its own approvalPolicy + sandboxPolicy every turn from
-    // an `AgentMode` seeded once per session, so without this the user's config
-    // is silently overridden by the adapter's default `agent` preset (#442).
-    // Same shape as Grok's `--permission-mode` launch flag.
-    //
-    // A pre-existing value in the runtime env WINS: that is an explicit
-    // user-set key, a stronger signal than a config-file inference. A
-    // `preferred_mode_id` / `config_values["mode"]` still overrides this after
-    // connect via `set_config_option` — explicit choice > config inference.
-    let mode_key = "INITIAL_AGENT_MODE";
-    if merged
-        .iter()
-        .any(|(k, v)| k == mode_key && !v.trim().is_empty())
-    {
-        return;
-    }
-    if let Some(mode) = initial_agent_mode {
-        merged.retain(|(k, _)| k != mode_key);
-        merged.push((mode_key.to_string(), mode.to_string()));
-    }
-}
-
-/// codex-acp's switch for its predicted follow-up prompt (2.5.0, #703): the
-/// adapter predicts unless it reads `false` here.
+/// Preserve the opt-out already saved by existing MaxCode installations.
 const CODEX_PROMPT_SUGGESTIONS_ENV: &str = "CODEX_ACP_PROMPT_SUGGESTIONS";
 
-/// Codex-only: turn codex-acp's predicted follow-up prompt off for a
-/// connection nobody types into. `prompt_suggestions` is
-/// `SessionState.wants_prompt_suggestions`.
-///
-/// codex-acp 2.5.0 (#703) predicts the user's next prompt after every turn
-/// that ends normally, for AIR clients such as codeg. Each prediction is one
-/// more model call: an ephemeral thread on the title model (`gpt-5.6-luna`)
-/// that reads the turn's prompt and final answer. codeg offers it in the empty
-/// composer (`AcpEvent::PromptSuggestion`). An automation run, a chat-channel
-/// bot, a `codeg-cli` run and a one-shot generation have no composer, so a
-/// Claude session of theirs asks for no prediction
-/// ([`claude_raw_sdk_session_meta`]). codex-acp has no per-session switch,
-/// only this variable, so it is set for their whole process. It is forced
-/// after the user's environment, like `DISABLE_MCP_CONFIG_FILTERING`, so a
-/// user's `true` cannot bring back a call whose answer nothing shows. A
-/// connection that composes leaves the variable as the user set it, and a
-/// user's `false` keeps the prediction off everywhere.
+/// Also suppress suggestions on unattended launches, even if the inherited
+/// environment opts in. The native driver checks the owning window as well.
 fn apply_codex_prompt_suggestion_policy(
     agent_type: AgentType,
     merged: &mut Vec<(String, String)>,
@@ -637,7 +576,7 @@ fn prepend_dir_to_path_env(
     env.insert(key, new_path);
 }
 
-/// Prepend codeg's known OfficeCLI install dir to `env`'s PATH when officecli is
+/// Prepend MaxCode's known OfficeCLI install dir to `env`'s PATH when officecli is
 /// installed there but not yet on the live PATH (see
 /// `office_tools::officecli_agent_path_dir`). Applied to both the agent process
 /// env (`merge_agent_env`) and the ACP terminal runtime's base env, so an
@@ -765,13 +704,13 @@ pub enum ConnectionCommand {
 /// Sentinel string embedded in a `agent_client_protocol::Error` when the Initialize
 /// handshake times out. Converted back to `AcpError::InitializeTimeout`
 /// by the outer `.map_err(...)` in `run_connection`.
-const INIT_TIMEOUT_SENTINEL: &str = "__codeg_init_timeout__";
+const INIT_TIMEOUT_SENTINEL: &str = "__maxcode_init_timeout__";
 
 /// Sentinel a step of the handshake fails with once the manager has cancelled
 /// it ([`AgentConnection::handshake`]), so the outer match in `run_connection`
 /// can end the connection quietly: the connection was let go, it did not fail.
 /// Same trick as [`INIT_TIMEOUT_SENTINEL`].
-const HANDSHAKE_CANCELLED_SENTINEL: &str = "__codeg_handshake_cancelled__";
+const HANDSHAKE_CANCELLED_SENTINEL: &str = "__maxcode_handshake_cancelled__";
 
 /// Wait on the agent for `step` of the session's establishment, unless the
 /// handshake is cancelled first. Then the step is dropped and this fails with
@@ -786,18 +725,18 @@ async fn unless_cancelled<T>(
         .ok_or_else(|| agent_client_protocol::util::internal_error(HANDSHAKE_CANCELLED_SENTINEL))
 }
 
-/// Sentinel appended to a `session/new` failure when codeg had just forwarded
+/// Sentinel appended to a `session/new` failure when MaxCode had just forwarded
 /// MCP servers to a *custom* agent, so the outer `.map_err(...)` can raise
 /// `AcpError::McpRejectedByAgent` and point the user at the `supports_mcp`
 /// switch. Same trick as [`INIT_TIMEOUT_SENTINEL`] — the inner future is typed
-/// to `agent_client_protocol::Error`, which has nowhere to carry a codeg error kind.
-const MCP_SUSPECT_SENTINEL: &str = "__codeg_mcp_suspect__";
+/// to `agent_client_protocol::Error`, which has nowhere to carry a MaxCode error kind.
+const MCP_SUSPECT_SENTINEL: &str = "__maxcode_mcp_suspect__";
 
 /// Sentinel appended to a `session/new` or `session/load` failure that is pi-acp
 /// reporting a pi too old for it ([`pi_runtime_is_outdated`]), so the outer
 /// `.map_err(...)` can raise `AcpError::AgentRuntimeOutdated`. Same trick as
 /// [`INIT_TIMEOUT_SENTINEL`].
-const PI_RUNTIME_OUTDATED_SENTINEL: &str = "__codeg_pi_runtime_outdated__";
+const PI_RUNTIME_OUTDATED_SENTINEL: &str = "__maxcode_pi_runtime_outdated__";
 
 /// [`pi_runtime_is_outdated`]'s verdict, carried out of the typed inner future
 /// on [`PI_RUNTIME_OUTDATED_SENTINEL`].
@@ -829,13 +768,13 @@ fn tag_new_session_failure(
     tag_mcp_suspect(err, agent_type, mcp_servers)
 }
 
-/// Mark a `session/new` failure as possibly caused by the MCP servers codeg put
+/// Mark a `session/new` failure as possibly caused by the MCP servers MaxCode put
 /// on the wire.
 ///
 /// Restricted to custom agents on purpose. A built-in's `supports_mcp` is a
 /// repository constant already verified against the real agent, so blaming MCP
 /// there would send the user chasing a switch that isn't wrong (and that they
-/// cannot flip). A custom agent's is a user declaration about a binary codeg
+/// cannot flip). A custom agent's is a user declaration about a binary MaxCode
 /// knows nothing about — the case this hint is for. An empty list rules MCP out
 /// entirely, since then nothing was forwarded to reject.
 fn tag_mcp_suspect(
@@ -949,23 +888,6 @@ pub struct AgentConnection {
     pub child_pid: Arc<std::sync::atomic::AtomicU32>,
 }
 
-/// Build an AcpAgent from registry metadata.
-/// Directory handed to codex-acp via `APP_SERVER_LOGS` so its adapter-side
-/// (ACP ↔ Codex app-server translation) logs land on disk for support.
-///
-/// Roots under the same `<cache>/app.codeg` tree as
-/// [`binary_cache::cache_dir`] for consistency. Returns `None` — and the
-/// caller injects nothing — when the system cache dir is unknown or the
-/// directory can't be created: diagnostics must never block a connection.
-fn codex_app_server_log_dir() -> Option<String> {
-    let dir = dirs::cache_dir()?
-        .join("app.codeg")
-        .join("acp-logs")
-        .join("codex-acp");
-    std::fs::create_dir_all(&dir).ok()?;
-    Some(dir.to_string_lossy().into_owned())
-}
-
 /// Pi runs through pi-acp, which spawns the actual `pi` binary at runtime. If
 /// `pi` (or the BYO-pi `PI_ACP_PI_COMMAND` override) isn't resolvable, pi-acp
 /// dies mid-connection with a raw ENOENT. This preflight resolves the command
@@ -1034,10 +956,10 @@ fn pi_runtime_outdated_message() -> String {
     )
 }
 
-/// Transcript directory for an agent that codeg must record itself, or `None`
+/// Transcript directory for an agent that MaxCode must record itself, or `None`
 /// for agents with their own store parser.
 ///
-/// Custom ACP agents and ZCode use Codeg-owned transcripts. Agents with
+/// Custom ACP agents and ZCode use MaxCode-owned transcripts. Agents with
 /// native store parsers are excluded to avoid duplicate history.
 fn transcript_dir_for(agent_type: AgentType) -> Option<&'static str> {
     agent_type
@@ -1045,7 +967,7 @@ fn transcript_dir_for(agent_type: AgentType) -> Option<&'static str> {
         .then(|| registry::registry_id_for(agent_type))
 }
 
-/// Ensure a Codeg-owned transcript exists with its header. No-op for agents
+/// Ensure a MaxCode-owned transcript exists with its header. No-op for agents
 /// with native stores, and idempotent per session (a reconnect keeps the original
 /// header, so the session's original cwd/start time survive).
 fn record_transcript_header(agent_type: AgentType, session_id: &str, cwd: &str) {
@@ -1055,7 +977,7 @@ fn record_transcript_header(agent_type: AgentType, session_id: &str, cwd: &str) 
 /// [`record_transcript_header`] for a session that carries an existing
 /// conversation forward.
 ///
-/// `continues_from` is set when `session/load` failed and codeg opened a fresh
+/// `continues_from` is set when `session/load` failed and MaxCode opened a fresh
 /// agent session for the same conversation: the earlier turns stay where they
 /// are and this header links back to them, so the reader still sees one
 /// history. See [`crate::acp_transcript::TranscriptHeader::continues_from`].
@@ -1123,7 +1045,7 @@ fn queue_transcript_header(
 ///
 /// The window is small but reachable (the writer can be behind on a slow disk,
 /// and a conversation can be torn down between its first prompt and its turn
-/// end, which is the other place codeg waits). A prompt happens once per turn,
+/// end, which is the other place MaxCode waits). A prompt happens once per turn,
 /// so closing it costs one disk write per turn — nothing the user can perceive,
 /// against a failure that is permanent and silent.
 async fn record_prompt(agent_type: AgentType, session_id: &str, blocks: &[ContentBlock]) {
@@ -1508,7 +1430,7 @@ pub(super) async fn build_agent(
                 if let Some(message) = pi_launch_preflight(&launch_env, cwd) {
                     return Err(AcpError::SdkNotInstalled(message));
                 }
-                // NOTE: codeg deliberately does NOT touch pi's `trust.json` here.
+                // NOTE: MaxCode deliberately does NOT touch pi's `trust.json` here.
                 // It used to mark this workspace trusted on every launch, which
                 // made pi load the repo's own `.pi/*` — including `.pi/extensions`,
                 // JS/TS modules whose top level executes at pi startup with the
@@ -1532,56 +1454,28 @@ pub(super) async fn build_agent(
                     return Err(AcpError::PiProjectTrustRequired(message));
                 }
             }
-            // Resolve the config-derived preset HERE (like Grok's
-            // `grok_launch_permission_mode` below) so the policy helper stays a
-            // pure function over the env list.
-            let codex_initial_mode = if agent_type == AgentType::Codex {
-                crate::commands::acp::codex_launch_initial_agent_mode()
-            } else {
-                None
-            };
+            // Keep the existing env override semantics for the native driver.
             if let Some(mode) = codex_resume_mode {
-                // Override the global preset for this adapter process only.
                 merged_env.retain(|(key, _)| key != "INITIAL_AGENT_MODE");
                 merged_env.push(("INITIAL_AGENT_MODE".into(), mode.to_owned()));
             }
-            apply_codex_env_policy(agent_type, &mut merged_env, codex_initial_mode.as_deref());
             apply_codex_prompt_suggestion_policy(agent_type, &mut merged_env, prompt_suggestions);
-            // codex-acp 1.0.0 honors APP_SERVER_LOGS as a directory for its
-            // adapter-side logs. Surface it only under CODEG_ACP_DEBUG so
-            // default runs are unchanged; a directory-creation failure silently
-            // skips injection (diagnostics must never block a connect).
-            let want_codex_logs = agent_type == AgentType::Codex
-                && std::env::var("CODEG_ACP_DEBUG")
-                    .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                    .unwrap_or(false);
-            if want_codex_logs {
-                if let Some(dir) = codex_app_server_log_dir() {
-                    merged_env.push(("APP_SERVER_LOGS".to_string(), dir));
-                }
-            }
             let mut parts: Vec<String> = Vec::new();
             for (k, v) in &merged_env {
                 parts.push(format!("{k}={v}"));
             }
-            let resolved_command =
-                crate::commands::acp::resolve_agent_npx_command(agent_type, cmd).await;
+            let resolved_command = if agent_type == AgentType::Codex {
+                let cli = crate::commands::acp::codex_cli(runtime_env.get("CODEX_PATH").map(String::as_str)).await
+                    .ok_or_else(|| AcpError::SdkNotInstalled("Codex CLI is not installed. Check CODEX_PATH or install Codex in Agent Settings.".into()))?;
+                Some(cli)
+            } else {
+                crate::commands::acp::resolve_agent_npx_command(agent_type, cmd).await
+            };
             if agent_type == AgentType::Pi {
                 if let Some(path) = resolved_command.as_deref() {
                     ensure_pi_acp_max_support(path)?;
                 }
             }
-            let codex_launch = if agent_type == AgentType::Codex {
-                resolved_command
-                    .as_deref()
-                    .and_then(|path| super::codex_steering::prepare(path, scratch))
-            } else {
-                None
-            };
-            let resolved_command = codex_launch
-                .as_ref()
-                .map(|(node, _)| node.clone())
-                .or(resolved_command);
             let bridge_command = resolved_command
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_else(|| {
@@ -1602,19 +1496,16 @@ pub(super) async fn build_agent(
             } else {
                 parts.push(bridge_command);
             }
-            if let Some((_, script)) = codex_launch {
-                parts.push(script.to_string_lossy().into_owned());
-            }
             // Grok's root-level launch flags go BEFORE its `agent stdio`
             // subcommand (which rejects them):
-            //  - `--no-auto-update`: codeg owns the pinned version, so suppress the
+            //  - `--no-auto-update`: MaxCode owns the pinned version, so suppress the
             //    CLI's background self-update (it would drift off the pin and can
             //    break the ACP contract). Config twin: `[cli].auto_update = false`.
             //  - `--permission-mode <value>`: grok's real permission enum
             //    (default/acceptEdits/auto/dontAsk/bypassPermissions/plan), read
             //    from the Grok panel's `[ui].permission_mode`. Only passed for a
             //    non-`default` mode; `default`/unset leaves it off so ACP
-            //    permission requests still reach codeg's UI. (Grok exposes no ACP
+            //    permission requests still reach MaxCode's UI. (Grok exposes no ACP
             //    `modes` channel for permission — verified against 0.2.99 — so this
             //    launch flag, not a live `session/set_mode`, is the control point.)
             if agent_type == AgentType::Grok {
@@ -1660,7 +1551,7 @@ pub(super) async fn build_agent(
                 .map(|a| {
                     // `false`: this branch never logged stdin/stdout, and the
                     // shared callback must not quietly widen that. Only the
-                    // Binary branch opts into the CODEG_ACP_DEBUG stdio dump.
+                    // Binary branch opts into the MAXCODE_ACP_DEBUG stdio dump.
                     a.with_debug(agent_debug_callback(agent_name, tail, false))
                 })
                 .map_err(|e| AcpError::SpawnFailed(e.to_string()))
@@ -1741,7 +1632,7 @@ pub(super) async fn build_agent(
             // Cursor's ROOT-level `--model <id>` flag precedes the `acp`
             // subcommand and sets the session's default model. Sourced from
             // the Cursor panel's default-model control (env_json key
-            // CURSOR_MODEL — a codeg-side launch knob; the CLI itself reads
+            // CURSOR_MODEL — a maxcode-side launch knob; the CLI itself reads
             // no model env var).
             if agent_type == AgentType::Cursor {
                 if let Some(model) = runtime_env
@@ -1757,7 +1648,7 @@ pub(super) async fn build_agent(
                 // never reach session/request_permission (deny rules still
                 // apply, and an org policy can downgrade it to rule-based
                 // approval). Sourced from the panel's permission-mode
-                // control (env_json key CURSOR_FORCE — codeg-side knob; the
+                // control (env_json key CURSOR_FORCE — maxcode-side knob; the
                 // CLI reads no such env var). Unset means Ask; see
                 // `cursor_force_enabled`.
                 if cursor_force_enabled(runtime_env.get("CURSOR_FORCE").map(String::as_str)) {
@@ -1811,13 +1702,13 @@ pub(super) async fn build_agent(
             //   contents, and permission-response payloads — all of
             //   which may contain API keys pasted by users or file
             //   contents the agent is editing. They are gated behind
-            //   the `CODEG_ACP_DEBUG=1` env var so production builds
+            //   the `MAXCODE_ACP_DEBUG=1` env var so production builds
             //   don't persist user content into OS-level log files
             //   (Console.app on macOS, journald on Linux).
             // - Max line length is kept short so what does get logged
             //   captures the JSON-RPC envelope (method, id) rather
             //   than large payload bodies.
-            let stdio_debug_enabled = std::env::var("CODEG_ACP_DEBUG")
+            let stdio_debug_enabled = std::env::var("MAXCODE_ACP_DEBUG")
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false);
             let agent_name = meta.name.to_string();
@@ -1899,7 +1790,7 @@ pub(super) async fn build_agent(
     }?;
 
     // Run the agent subprocess in the session's working directory rather than
-    // codeg's own process cwd (a desktop app launched from the Dock often
+    // MaxCode's own process cwd (a desktop app launched from the Dock often
     // inherits "/"). A coding agent belongs in its project root. This is
     // required for Hermes, whose local terminal backend force-exports
     // TERMINAL_CWD = os.getcwd() at import (clobbering any inherited value)
@@ -2107,7 +1998,6 @@ pub(super) async fn spawn_agent_connection(
             agent.standby.is_some()
         );
     }
-    let warmed_handshake = agent.standby_handshake();
     let agent = agent
         .on_spawn({
             let child_pid = Arc::clone(&child_pid);
@@ -2152,7 +2042,7 @@ pub(super) async fn spawn_agent_connection(
     // agent's state. Uses the same `launch_cwd` the process and ACP session get.
     let fs_policy = FsAccessPolicy::from_env(&launch_cwd, agent_type, &runtime_env);
 
-    // Whether codeg hosts the `fs/*` + `terminal/*` channels at all, or hands
+    // Whether MaxCode hosts the `fs/*` + `terminal/*` channels at all, or hands
     // them back to the agent so the agent's OWN sandbox covers them (#436).
     // Resolved here for the same reason as `fs_policy`: it reads the full
     // per-agent `runtime_env`, which does not survive into `run_connection`.
@@ -2166,7 +2056,7 @@ pub(super) async fn spawn_agent_connection(
         &crate::parsers::AgentEnv::from_overrides(runtime_env.clone()),
     );
 
-    // Forward only the codeg git credential helper keys into the terminal
+    // Forward only the MaxCode git credential helper keys into the terminal
     // runtime — not the agent's API tokens or model provider credentials.
     // This makes `git fetch`/`git push` issued through the ACP
     // `terminal/create` tool authenticate via the same helper path the
@@ -2177,7 +2067,7 @@ pub(super) async fn spawn_agent_connection(
         .filter(|(k, _)| k.starts_with("GIT_CONFIG_"))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    // Also surface a codeg-installed OfficeCLI on the terminal's PATH: agents run
+    // Also surface a maxcode-installed OfficeCLI on the terminal's PATH: agents run
     // office skills' `officecli …` through this `terminal/create` tool, not as a
     // child of the agent process, so the agent-env injection alone wouldn't reach
     // them right after install (before install.ps1's User-PATH change lands).
@@ -2243,29 +2133,47 @@ pub(super) async fn spawn_agent_connection(
             let _cleanup = cleanup_guard;
             connection_rt.block_on(async move {
                 let delegation_for_cleanup = delegation_injection.clone();
-                let result = run_connection(
-                    agent,
-                    warmed_handshake,
-                    refill_after_init,
-                    conn_id.clone(),
-                    agent_type,
-                    working_dir,
-                    session_id,
-                    cmd_rx,
-                    handshake,
-                    emitter_clone.clone(),
-                    Arc::clone(&state_clone),
-                    terminal_base_env,
-                    terminal_shell_config,
-                    preferred_mode_id,
-                    preferred_config_values,
-                    delegation_injection,
-                    fs_policy,
-                    host_tools,
-                    claude_projects_dir,
-                    stderr_tail,
-                )
-                .await;
+                let result = if agent_type == AgentType::Codex {
+                    codex::run(
+                        agent,
+                        refill_after_init,
+                        conn_id.clone(),
+                        launch_cwd,
+                        session_id,
+                        cmd_rx,
+                        handshake,
+                        emitter_clone.clone(),
+                        Arc::clone(&state_clone),
+                        preferred_mode_id,
+                        preferred_config_values,
+                        delegation_injection,
+                        host_tools,
+                        &runtime_env,
+                    )
+                    .await
+                } else {
+                    run_connection(
+                        agent,
+                        conn_id.clone(),
+                        agent_type,
+                        working_dir,
+                        session_id,
+                        cmd_rx,
+                        handshake,
+                        emitter_clone.clone(),
+                        Arc::clone(&state_clone),
+                        terminal_base_env,
+                        terminal_shell_config,
+                        preferred_mode_id,
+                        preferred_config_values,
+                        delegation_injection,
+                        fs_policy,
+                        host_tools,
+                        claude_projects_dir,
+                        stderr_tail,
+                    )
+                    .await
+                };
 
                 // Revoke the per-launch token + cascade cancel any still-pending
                 // delegations AND questions owned by this parent connection. All are
@@ -2354,7 +2262,7 @@ pub(super) async fn spawn_agent_connection(
 /// `session/request_permission`; `CodexElicitation` is a codex approval-style
 /// `elicitation/create` (MCP tool-call approval / message-only confirm) routed
 /// through the SAME permission card so approvals look exactly like they did
-/// before codeg advertised `elicitation.form` — its chosen option answers the
+/// before MaxCode advertised `elicitation.form` — its chosen option answers the
 /// blocked elicitation request instead (see `handle_elicitation_request`).
 enum PermissionReply {
     Acp(Responder<RequestPermissionResponse>),
@@ -2686,7 +2594,7 @@ impl<R: PermissionResponder> PermissionQueue<R> {
 }
 
 /// Shared per-connection permission state (responders + display queue).
-type PendingPermissions = Arc<tokio::sync::Mutex<PermissionQueue>>;
+type PendingPermissions<R = PendingPermission> = Arc<tokio::sync::Mutex<PermissionQueue<R>>>;
 
 /// `conn=<id> conv=<id>` for the permission log lines.
 ///
@@ -2749,11 +2657,11 @@ async fn admit_permission(
 
 /// The queue half of [`admit_permission`]: admit, then publish the card or the
 /// new queue depth while still holding the lock.
-async fn admit_card(
-    perms: &PendingPermissions,
+async fn admit_card<R: PermissionResponder>(
+    perms: &PendingPermissions<R>,
     state: &Arc<RwLock<SessionState>>,
     emitter: &EventEmitter,
-    responder: PendingPermission,
+    responder: R,
     card: QueuedPermission,
 ) {
     let mut queue = perms.lock().await;
@@ -2809,8 +2717,8 @@ async fn admit_card(
 /// it. It also keeps a work task's outstanding-request set from transiently
 /// emptying, which would otherwise flip the row `awaiting_input → running →
 /// awaiting_input` on every single approval.
-async fn resolve_permission(
-    perms: &PendingPermissions,
+async fn resolve_permission<R: PermissionResponder>(
+    perms: &PendingPermissions<R>,
     state: &Arc<RwLock<SessionState>>,
     emitter: &EventEmitter,
     request_id: String,
@@ -2870,8 +2778,8 @@ async fn publish_promoted(
 /// first, then `PermissionResolved` (the order [`resolve_permission`] explains)
 /// — or, for a card that was still queued, only the new queue depth. A no-op
 /// when the card already settled some other way.
-async fn withdraw_permission(
-    perms: &PendingPermissions,
+async fn withdraw_permission<R: PermissionResponder>(
+    perms: &PendingPermissions<R>,
     state: &Arc<RwLock<SessionState>>,
     emitter: &EventEmitter,
     request_id: String,
@@ -2906,7 +2814,7 @@ async fn withdraw_permission(
 /// Retire a permission card the moment the agent takes its request back.
 ///
 /// The ACP runtime marks a parked request cancelled when the agent sends
-/// `$/cancel_request` for it, and the two adapters codeg follows most closely
+/// `$/cancel_request` for it, and the two adapters MaxCode follows most closely
 /// both do: claude-agent-acp (0.81) wires each tool call's abort signal into its
 /// `session/request_permission`, so a stopped sub-agent or an interrupted tool
 /// withdraws its approval; codex-acp (1.13) wires its prompt's signal into every
@@ -2971,8 +2879,8 @@ async fn withdrawn_while_parked(
 ///
 /// Mirrors `ConnectionManager::compensate_if_question_drained`, which solves the
 /// same "broadcast card outlives its backend waiter" problem for questions.
-async fn drain_permissions(
-    perms: &PendingPermissions,
+async fn drain_permissions<R: PermissionResponder>(
+    perms: &PendingPermissions<R>,
     state: &Arc<RwLock<SessionState>>,
     emitter: &EventEmitter,
 ) {
@@ -2995,8 +2903,8 @@ async fn drain_permissions(
 /// Holding the lock across both makes an in-flight admit wait until the turn has
 /// ended; its card then lands on an empty queue and displays normally as the
 /// out-of-turn request it now is.
-async fn drain_permissions_then_emit(
-    perms: &PendingPermissions,
+async fn drain_permissions_then_emit<R: PermissionResponder>(
+    perms: &PendingPermissions<R>,
     state: &Arc<RwLock<SessionState>>,
     emitter: &EventEmitter,
     follow_up: AcpEvent,
@@ -3009,8 +2917,8 @@ async fn drain_permissions_then_emit(
 /// Shared body of the two drains above. Emits the compensating
 /// `PermissionResolved` for whatever was on screen; queued cards were never
 /// published, so they need none.
-async fn drain_permissions_locked(
-    queue: &mut PermissionQueue,
+async fn drain_permissions_locked<R: PermissionResponder>(
+    queue: &mut PermissionQueue<R>,
     state: &Arc<RwLock<SessionState>>,
     emitter: &EventEmitter,
 ) {
@@ -3090,7 +2998,7 @@ fn map_session_config_select_group(
 /// `_meta.jetbrains.air` envelope.
 ///
 /// Envelope validation mirrors [`air_session_failure`] (integer `version >= 1`,
-/// the same check the adapters run on codeg's own advertisement), so a
+/// the same check the adapters run on MaxCode's own advertisement), so a
 /// future-incompatible envelope yields `None` rather than a half-understood
 /// hint. The payload must be a non-blank string: codex-acp only ever writes a
 /// model id or a reasoning-effort id there, and anything else is not something
@@ -3382,7 +3290,7 @@ async fn emit_selectors_ready(state: &Arc<RwLock<SessionState>>, emitter: &Event
 }
 
 /// The conventional id of a model selector. ACP reserves none — `category:
-/// "model"` is the spec-level signal — but every agent codeg drives spells the
+/// "model"` is the spec-level signal — but every agent MaxCode drives spells the
 /// id this way, and the frontend's `isModelConfigOption` accepts either.
 const MODEL_CONFIG_OPTION_ID: &str = "model";
 
@@ -3773,7 +3681,7 @@ fn kept_select_row(
 }
 
 /// Grok does not emit the standard ACP `config_options` / `modes` channels that
-/// codeg's generic composer-selector pipeline reads (which is why the composer
+/// MaxCode's generic composer-selector pipeline reads (which is why the composer
 /// showed no selectors for Grok). Instead it ships its selectors in a
 /// non-standard `_meta["x.ai/sessionConfig"].options` list — a flat array of
 /// `{id, category, label, description?, selected}` covering both model choices
@@ -3971,7 +3879,7 @@ fn build_grok_set_model_params(
 /// Send `_session/steering` (the ACP steering extension) to inject a message
 /// into the RUNNING turn. Untyped because it is an extension method the schema
 /// has no typed request for. Always opts into the 0.64.0
-/// `promptRequired` idle contract; codeg only enables native steering for
+/// `promptRequired` idle contract; MaxCode only enables native steering for
 /// adapters proven to honor it AND to keep the owning prompt in flight across
 /// the steered work (claude-agent-acp 0.65.0 / #958, codex-acp 2.4.0 / #593 —
 /// see [`synthesize_native_steering`] and
@@ -4543,7 +4451,7 @@ async fn apply_and_emit_session_config_options(
 /// advertises `image: false`, accepts a native `image` block anyway, and answers
 /// correctly about the pixels — while the same bytes as a resource blob make the
 /// model invent an answer. The advertisement has simply been wrong for as long
-/// as codeg has supported grok, across every version tested, so this is
+/// as MaxCode has supported grok, across every version tested, so this is
 /// deliberately NOT version-gated (and stays correct if grok ever starts
 /// advertising the truth: `image` is already true then). Deliberately no pinned
 /// version named here either — `registry.rs` moves on its own schedule, and a
@@ -4647,7 +4555,7 @@ pub(crate) fn claude_raw_sdk_session_meta(
     Some(meta)
 }
 
-/// The client capabilities codeg advertises on Initialize, with per-agent
+/// The client capabilities MaxCode advertises on Initialize, with per-agent
 /// gates. Extracted for testability — each gate is a documented product
 /// decision:
 ///
@@ -4665,15 +4573,15 @@ pub(crate) fn claude_raw_sdk_session_meta(
 ///   tool-call approvals and MCP-server forms included — so the handler must
 ///   cover every shape (`classify_elicitation`). URL elicitation is
 ///   deliberately NOT advertised: codex-acp then falls back to
-///   `session/request_permission`, which codeg already handles. Scoped to
+///   `session/request_permission`, which MaxCode already handles. Scoped to
 ///   Codex to keep the blast radius off other agents (e.g. Claude's native
 ///   AskUserQuestion, which would otherwise un-gate and duplicate the
-///   codeg-mcp ask tool).
+///   maxcode-mcp ask tool).
 /// - Claude Code only: `_meta["subagent-transcript"] = true` — opt into
 ///   claude-agent-acp ≥0.63's subagent transcript forwarding (#881, SDK
 ///   `forwardSubagentText`). Subagent text/thought chunks then stream with
 ///   update-level `_meta.claudeCode.parentToolUseId` instead of being
-///   filtered; codeg routes them into the live Agent capsule (see
+///   filtered; MaxCode routes them into the live Agent capsule (see
 ///   `claude_chunk_parent_tool_use_id`). The adapter checks strictly
 ///   `=== true`, and a pre-0.63 binary ignores the unknown key, so this is
 ///   inert everywhere it isn't understood.
@@ -4714,7 +4622,7 @@ fn build_client_capabilities(
         client_capabilities = client_capabilities
             .elicitation(ElicitationCapabilities::new().form(ElicitationFormCapabilities::new()));
     }
-    // Client `_meta` extensions, per agent. `jetbrains.air` opts codeg into
+    // Client `_meta` extensions, per agent. `jetbrains.air` opts MaxCode into
     // JetBrains AIR typed session-failure records (claude-agent-acp 0.67+,
     // codex-acp 1.2+) — both adapters gate publication on EXACTLY this
     // advertisement (integer version >= 1 and "sessionFailure" in the
@@ -4735,7 +4643,7 @@ fn build_client_capabilities(
     // it, so BOTH are advertised. It publishes the lifecycle of an agent's
     // NON-AGENT background work as `async_task_spawned` / `_progress` /
     // `_state_update`, all on the parent session id. Unlike the two capabilities
-    // below, this one adds something codeg cannot get anywhere else: the
+    // below, this one adds something MaxCode cannot get anywhere else: the
     // transcript watcher (`background_watch`) can see that a task was launched
     // but explicitly CANNOT tell a still-running task from one whose CLI died,
     // it never sees workflow/monitor tasks at all (they produce no tool call),
@@ -4826,7 +4734,7 @@ fn build_client_capabilities(
     // practice every prompt — the turn's completion now waits on the checkpoint
     // read, up to 2s, including on turns that changed no file at all.
     //
-    // The report exists for clients with no filesystem watcher; codeg is not
+    // The report exists for clients with no filesystem watcher; MaxCode is not
     // one. Nothing else in either release depends on it, and both adapters no-op
     // without the advertisement, so staying out costs us nothing.
     //
@@ -4836,14 +4744,14 @@ fn build_client_capabilities(
     // fallback for SDKs that strip it). It stays out — and the reason is no
     // longer "the schema crate can't deserialize it". `air_async_task_delta`
     // proves a raw pre-dispatch reader gets around that for any variant. The
-    // reason is that advertising DELETES the frame codeg renders subagents
+    // reason is that advertising DELETES the frame MaxCode renders subagents
     // from, and replaces it with strictly less:
     //
     // * The adapter suppresses the `Agent`/`Task` tool call outright once the
     //   capability is on — `NativeSubagentRuntime.route()` returns null for it,
     //   commented "Native Agent/Task control calls are intentionally not
     //   transcript tools". codex does the same to its `subAgentActivity` item.
-    // * That tool call is codeg's whole anchor. `conversation-runtime-store`
+    // * That tool call is MaxCode's whole anchor. `conversation-runtime-store`
     //   registers its id as an "agent" capsule, nests the child's tool calls
     //   under it by `meta.claudeCode.parentToolUseId`, and attaches the child's
     //   prose to it as `agent_transcript`.
@@ -4852,9 +4760,9 @@ fn build_client_capabilities(
     //   The child's own updates keep theirs, but it names the tool call that
     //   was just suppressed, so every one of them would arrive as an orphan.
     // * The child's output is not new information either. `route()` rewrites
-    //   only `sessionId`; the `_meta.claudeCode.parentToolUseId` codeg already
+    //   only `sessionId`; the `_meta.claudeCode.parentToolUseId` MaxCode already
     //   routes on rides through untouched. So opting in would move the same
-    //   content onto a session id codeg would then have to map back — to a
+    //   content onto a session id MaxCode would then have to map back — to a
     //   capsule it no longer receives.
     //
     // Net: the advertisement trades a precise rendering for a poorer one plus a
@@ -4863,7 +4771,7 @@ fn build_client_capabilities(
     // itself "Temporary typed surface … replaced by SDK exports when the draft
     // ships". Revisit when the draft lands and the announcement carries enough
     // to rebuild the capsule — a parent tool-use id, or the child tool calls
-    // arriving with one codeg has seen.
+    // arriving with one MaxCode has seen.
     //
     // Both maintained adapters support AIR recommendations. Preserve concrete
     // model ids and show the running agent's own recommendation.
@@ -4884,7 +4792,7 @@ fn build_client_capabilities(
     }
     // codex-acp 1.13.0 (#528): with `terminal_output_delta` advertised, a
     // command's completion frame stops repeating its whole aggregated output
-    // as `rawOutput`. codeg already takes that output from the deltas it
+    // as `rawOutput`. MaxCode already takes that output from the deltas it
     // streams (the `hosted_terminal_*` bridge, for EVERY command — codex
     // forwards `outputDelta` for search/listFiles/read too), so the repeat was
     // parsed only to be thrown away. The key it streams under does not change:
@@ -4904,7 +4812,7 @@ fn build_client_capabilities(
     //
     // claude-agent-acp 0.81.0 honours the same key (#1150), but there it is the
     // gate for claude's whole terminal `_meta` presentation, which moves shell
-    // output off `content` onto a channel codeg does not bridge for claude
+    // output off `content` onto a channel MaxCode does not bridge for claude
     // (see `hosted_terminal_output_key`) — so it stays codex-only.
     if agent_type == AgentType::Codex {
         meta.insert(
@@ -4932,7 +4840,7 @@ fn build_client_capabilities(
     // "object"`; codex's `clientSupportsCompaction`: `session.compaction !=
     // null`), which is exactly what the empty capability structs serialize to.
     //
-    // ⚠️ Both members REPLACE a surface codeg already consumes, so neither may
+    // ⚠️ Both members REPLACE a surface MaxCode already consumes, so neither may
     // be advertised without its consumer:
     // * `notices` outranks the AIR advisory lane (claude publishes its model
     //   fallback advisory only `if (!supportsNotices &&
@@ -4960,7 +4868,7 @@ fn build_client_capabilities(
         );
     }
     // Two more client capabilities are deliberately NOT advertised, because each
-    // would change a surface codeg reads today with nothing ready to take it
+    // would change a surface MaxCode reads today with nothing ready to take it
     // over:
     // * `session.configOptions.boolean`. Both adapters answer it by turning
     //   their "Fast mode" option from an On/Off `select` into a `boolean`. The
@@ -5099,11 +5007,11 @@ async fn send_new_session_capturing_models(
 /// actually reach the agent's model. Almost all adapters deliver them; pi-acp
 /// (0.0.31) accepts the `mcpServers` field but DROPS it — it never forwards MCP
 /// to the inner `pi --mode rpc` process, and pi has no native MCP. So forwarding
-/// either user servers or the built-in codeg-mcp companion to pi is futile, and
-/// injecting codeg-mcp would falsely mark delegation/feedback/ask as available
+/// either user servers or the built-in maxcode-mcp companion to pi is futile, and
+/// injecting maxcode-mcp would falsely mark delegation/feedback/ask as available
 /// (`feedback_tool_available`, a registered delegation token pi can never use).
 /// `supports_mcp` stays `true` for pi (session/new tolerates the field), so this
-/// is a separate, narrower gate. Gate codeg-mcp injection on it.
+/// is a separate, narrower gate. Gate maxcode-mcp injection on it.
 fn agent_delivers_wire_mcp(agent_type: AgentType) -> bool {
     !matches!(agent_type, AgentType::Pi)
 }
@@ -5117,27 +5025,27 @@ fn load_mcp_servers_for_agent(agent_type: AgentType) -> Vec<McpServer> {
     // registered as `mcp-<name>` toolsets), Kimi Code from
     // `~/.kimi-code/mcp.json` (`mcpServers`), Grok from `~/.grok/config.toml`
     // (`[mcp_servers.<name>]`), Cursor from `~/.cursor/mcp.json`
-    // (`mcpServers`, shared with the IDE). codeg manages those files directly
+    // (`mcpServers`, shared with the IDE). MaxCode manages those files directly
     // via the MCP settings UI, so forwarding the same servers over the ACP
     // wire here would double-register them — skip it. (The built-in
-    // `codeg-mcp` companion is injected separately by `inject_codeg_mcp`, so
+    // `maxcode-mcp` companion is injected separately by `inject_maxcode_mcp`, so
     // it still reaches them.)
     //
     // DeepSeek is deliberately NOT in this set: deepseek-acp reads no MCP file
-    // at all, so `$DSH_HOME/mcp.json` (codeg's own store) reaches it ONLY
+    // at all, so `$DSH_HOME/mcp.json` (MaxCode's own store) reaches it ONLY
     // through the wire — skipping it would silently drop every user server.
     //
     // Qoder joins the skip set: the CLI reads `mcpServers` out of its own
     // `~/.qoder/settings.json` (gemini-schema settings file) at startup, which
-    // codeg's MCP settings UI manages directly — forwarding the same servers
+    // MaxCode's MCP settings UI manages directly — forwarding the same servers
     // over the wire would double-mount them.
     //
     // Antigravity joins it too, for the same reason with one nuance: its ACP
-    // server reads `<GEMINI_HOME>/config/mcp_config.json` (which codeg's MCP
+    // server reads `<GEMINI_HOME>/config/mcp_config.json` (which MaxCode's MCP
     // settings UI manages) and MERGES it with the wire list BY NAME, wire
     // winning — so forwarding would not actually double-mount. It is skipped
     // anyway because defining one server through two channels is noise, and
-    // because the `codeg-mcp` companion is injected separately regardless.
+    // because the `maxcode-mcp` companion is injected separately regardless.
     if matches!(
         agent_type,
         AgentType::Hermes
@@ -5175,7 +5083,7 @@ fn load_mcp_servers_for_agent(agent_type: AgentType) -> Vec<McpServer> {
     out
 }
 
-/// Context the connection layer needs to inject the built-in `codeg-mcp`
+/// Context the connection layer needs to inject the built-in `maxcode-mcp`
 /// MCP entry. Built once per `run_connection` from the live AppState pieces
 /// (broker config, token registry, UDS path) and passed through.
 ///
@@ -5234,17 +5142,17 @@ pub struct DelegationInjection {
     /// time so `delegate_to_agent` only advertises launchable targets.
     pub agent_availability: Arc<dyn AgentAvailabilityLookup>,
     /// Hot-swappable "is live-feedback enabled?" flag. Read at injection time
-    /// alongside the broker's delegation flag so `codeg-mcp` is injected when
+    /// alongside the broker's delegation flag so `maxcode-mcp` is injected when
     /// EITHER feature is on, and the companion is told which tool groups to
     /// expose. Shares the same `tokens` registry and UDS socket as delegation.
     pub feedback: crate::acp::feedback::FeedbackRuntimeConfig,
     /// Hot-swappable "is ask-user-question enabled?" flag. Read at injection
-    /// time alongside delegation + feedback so `codeg-mcp` is injected when ANY
+    /// time alongside delegation + feedback so `maxcode-mcp` is injected when ANY
     /// of the three is on, and the companion's `--features` lists `ask` to expose
     /// the `ask_user_question` tool.
     pub ask: crate::acp::question::QuestionRuntimeConfig,
     /// Hot-swappable "is get-session-info enabled?" flag. Read at injection time
-    /// alongside the other three so `codeg-mcp` is injected when ANY of the four
+    /// alongside the other three so `maxcode-mcp` is injected when ANY of the four
     /// is on, and the companion's `--features` lists `sessions` to expose the
     /// `get_session_info` tool. No teardown handle (the lookup is stateless).
     pub sessions: crate::acp::session_info::SessionInfoRuntimeConfig,
@@ -5261,7 +5169,7 @@ pub struct DelegationInjection {
     /// `ConnectionManager` as the listener's question lookup.
     pub questions: Arc<dyn crate::acp::question::SessionQuestionAccess>,
     /// Plan-approval registry handle for Grok's `exit_plan_mode` ext bridge.
-    /// Unlike delegation / ask / feedback this is NOT a codeg-mcp feature — it is
+    /// Unlike delegation / ask / feedback this is NOT a maxcode-mcp feature — it is
     /// Grok's native plan mode — so it has no runtime on/off flag and is always
     /// wired. Shares the same backing `ConnectionManager` as the question lookup.
     /// The `run_connection` handler registers approvals + parks on the reply
@@ -5270,19 +5178,19 @@ pub struct DelegationInjection {
     pub plan_approvals: Arc<dyn crate::acp::plan_approval::SessionPlanApprovalAccess>,
 }
 
-/// Locate the `codeg-mcp` companion binary across the supported deployment
+/// Locate the `maxcode-mcp` companion binary across the supported deployment
 /// shapes:
 ///
-/// 1. `CODEG_MCP_BIN` env override — explicit absolute path. Lets dev shells,
+/// 1. `MAXCODE_MCP_BIN` env override — explicit absolute path. Lets dev shells,
 ///    custom installs, and integration tests point at a freshly compiled
 ///    binary without touching the install layout.
 /// 2. Sibling of the running executable — the production layout for every
-///    shipping target. Tauri sidecar (`Contents/MacOS/codeg-mcp` on macOS,
-///    next to `codeg.exe` on Windows, next to the unix binary on Linux
-///    deb/rpm), `install.sh`/`install.ps1` (drops `codeg-mcp` next to
-///    `codeg-server`), Docker image (`/usr/local/bin/codeg-mcp` next to
-///    `codeg-server`), and `cargo build` dev output
-///    (`target/<profile>/codeg-mcp`).
+///    shipping target. Tauri sidecar (`Contents/MacOS/maxcode-mcp` on macOS,
+///    next to `maxcode.exe` on Windows, next to the unix binary on Linux
+///    deb/rpm), `install.sh`/`install.ps1` (drops `maxcode-mcp` next to
+///    `maxcode-server`), Docker image (`/usr/local/bin/maxcode-mcp` next to
+///    `maxcode-server`), and `cargo build` dev output
+///    (`target/<profile>/maxcode-mcp`).
 /// 3. `PATH` lookup — last-resort for atypical layouts where ops moved the
 ///    two binaries apart but kept both reachable on `PATH`.
 ///
@@ -5291,14 +5199,14 @@ pub struct DelegationInjection {
 /// injection — never paper over with a phantom path, because that fails
 /// inside the agent's MCP spawn loop and may take the entire ACP session
 /// down on stricter agents.
-fn locate_codeg_mcp_binary() -> Option<PathBuf> {
+fn locate_maxcode_mcp_binary() -> Option<PathBuf> {
     let filename = if cfg!(windows) {
-        "codeg-mcp.exe"
+        "maxcode-mcp.exe"
     } else {
-        "codeg-mcp"
+        "maxcode-mcp"
     };
 
-    if let Some(raw) = std::env::var_os("CODEG_MCP_BIN") {
+    if let Some(raw) = std::env::var_os("MAXCODE_MCP_BIN") {
         let candidate = PathBuf::from(raw);
         if is_executable_file(&candidate) {
             return Some(candidate);
@@ -5309,6 +5217,17 @@ fn locate_codeg_mcp_binary() -> Option<PathBuf> {
         .ok()
         .and_then(|p| p.parent().map(Path::to_path_buf))
     {
+        // Older server updaters installed the new companion under its old
+        // filename. Only accept the legacy sibling for that installation.
+        if crate::update::runtime::self_exe()
+            .file_stem()
+            .is_some_and(|s| s == "codeg-server")
+        {
+            let legacy = dir.join(format!("codeg-mcp{}", std::env::consts::EXE_SUFFIX));
+            if is_executable_file(&legacy) {
+                return Some(legacy);
+            }
+        }
         let candidate = dir.join(filename);
         if is_executable_file(&candidate) {
             return Some(candidate);
@@ -5392,7 +5311,7 @@ fn companion_features_arg(flags: CompanionFeatureFlags) -> Option<String> {
     Some(features.join(","))
 }
 
-/// Outcome of injecting the `codeg-mcp` companion: the per-launch token to
+/// Outcome of injecting the `maxcode-mcp` companion: the per-launch token to
 /// stash for revocation, plus whether the `check_user_feedback` tool was exposed
 /// to this agent (so the session can gate submit + UI on its real capability).
 struct CompanionInjection {
@@ -5402,7 +5321,7 @@ struct CompanionInjection {
     delegation_enabled: bool,
 }
 
-async fn inject_codeg_mcp(
+async fn inject_maxcode_mcp(
     servers: &mut Vec<McpServer>,
     injection: &DelegationInjection,
     parent_connection_id: &str,
@@ -5410,19 +5329,19 @@ async fn inject_codeg_mcp(
     tasks_enabled: bool,
     host_tools: HostToolsPolicy,
 ) -> Option<CompanionInjection> {
-    inject_codeg_mcp_with_binary_locator(
+    inject_maxcode_mcp_with_binary_locator(
         servers,
         injection,
         parent_connection_id,
         working_dir,
         tasks_enabled,
         host_tools,
-        locate_codeg_mcp_binary,
+        locate_maxcode_mcp_binary,
     )
     .await
 }
 
-async fn inject_codeg_mcp_with_binary_locator<F>(
+async fn inject_maxcode_mcp_with_binary_locator<F>(
     servers: &mut Vec<McpServer>,
     injection: &DelegationInjection,
     parent_connection_id: &str,
@@ -5434,7 +5353,7 @@ async fn inject_codeg_mcp_with_binary_locator<F>(
 where
     F: FnOnce() -> Option<PathBuf>,
 {
-    // codeg-mcp carries BOTH the delegation tools and the live-feedback tool.
+    // maxcode-mcp carries BOTH the delegation tools and the live-feedback tool.
     // Inject it when EITHER feature is enabled; the `--features` arg tells the
     // companion which tool groups to expose so a disabled feature's tools never
     // surface to the LLM. (Historically this was gated on delegation alone.)
@@ -5443,12 +5362,12 @@ where
     let feedback_enabled = injection.feedback.is_enabled().await;
     let authoring = injection.authoring.snapshot().await;
     // Delegation is a THIRD door into the same room as `fs/*` and `terminal/*`:
-    // `delegate_to_agent` has codeg spawn a second agent — in codeg's process
+    // `delegate_to_agent` has MaxCode spawn a second agent — in MaxCode's process
     // tree, under ITS own (by default `Default`) policy — and hand its output
     // back. A sandboxed agent that cannot read `.env` itself would just ask a
     // sibling to read it. That defeats the boundary this switch advertises, for
     // the same reason withholding only one of fs/terminal would, so `agent`
-    // withholds this group too. The other groups stay: they surface codeg's own
+    // withholds this group too. The other groups stay: they surface MaxCode's own
     // state (feedback, ask, session info, task reporting), not arbitrary file
     // or command execution on the user's machine.
     let delegation_configured = injection.broker.config_snapshot().await.enabled;
@@ -5461,7 +5380,7 @@ where
         tracing::info!(
             "[delegation] multi-agent delegation is enabled in settings but withheld from \
              connection {parent_connection_id}: {HOST_TOOLS_ENV}=agent hands fs/terminal back \
-             to this agent, and delegate_to_agent would route the same work through codeg \
+             to this agent, and delegate_to_agent would route the same work through MaxCode \
              anyway. Turn that per-agent switch off to restore the delegation tools."
         );
     }
@@ -5494,10 +5413,10 @@ where
     let features_arg = companion_features_arg(flags)?;
     let Some(binary_path) = locate_binary() else {
         tracing::warn!(
-            "[delegation][WARN] codeg-mcp companion binary not found (checked CODEG_MCP_BIN, \
+            "[delegation][WARN] maxcode-mcp companion binary not found (checked MAXCODE_MCP_BIN, \
              exe sibling, and PATH); skipping delegate_to_agent / check_user_feedback / \
              ask_user_question / get_session_info tool injection for connection \
-             {parent_connection_id}. Reinstall codeg or set CODEG_MCP_BIN to fix."
+             {parent_connection_id}. Reinstall MaxCode or set MAXCODE_MCP_BIN to fix."
         );
         return None;
     };
@@ -5505,7 +5424,7 @@ where
     // targets; disabled BUILT-INS are subtracted companion-side
     // (`--disabled-agents`) so the embedded schema stays the single source of
     // truth for the builtin list and its order. Either flag is omitted when
-    // empty, which also keeps an older codeg-mcp binary — one that rejects
+    // empty, which also keeps an older maxcode-mcp binary — one that rejects
     // unknown flags at startup — working for installations needing neither.
     let (custom_slugs, disabled_builtins) = delegate_target_args(&disabled);
     let token = uuid::Uuid::new_v4().to_string();
@@ -5519,7 +5438,7 @@ where
             },
         )
         .await;
-    let mut server = McpServerStdio::new("codeg-mcp", binary_path.clone());
+    let mut server = McpServerStdio::new("maxcode-mcp", binary_path.clone());
     let mut args = vec![
         "--parent-connection-id".to_string(),
         parent_connection_id.to_string(),
@@ -5527,7 +5446,7 @@ where
         injection.socket_path.to_string_lossy().to_string(),
         "--token".to_string(),
         token.clone(),
-        // Self-cleanup watchdog: codeg-mcp exits when this PID is gone so
+        // Self-cleanup watchdog: maxcode-mcp exits when this PID is gone so
         // orphaned companions can't keep the binary file locked across an
         // installer upgrade (Windows) or hold a stale broker connection
         // (any platform).
@@ -5691,10 +5610,6 @@ fn canonical_spec_to_mcp_server(name: &str, spec: &serde_json::Value) -> Result<
 async fn run_connection(
     // The launched agent process; any transport to an agent in tests.
     agent: impl ConnectTo<Client>,
-    warmed_handshake: Option<
-        tokio::sync::oneshot::Receiver<agent_client_protocol::schema::v1::InitializeResponse>,
-    >,
-    refill_after_init: Option<tokio::sync::oneshot::Sender<()>>,
     connection_id: String,
     agent_type: AgentType,
     working_dir: Option<String>,
@@ -5727,7 +5642,7 @@ async fn run_connection(
     let cwd = resolve_working_dir(working_dir.as_deref());
     // Default terminals to the session working directory so an agent that calls
     // `terminal/create` without a `cwd` (e.g. CodeBuddy) runs in the folder the
-    // conversation runs in rather than codeg's own process cwd.
+    // conversation runs in rather than MaxCode's own process cwd.
     let terminal_runtime = Arc::new(
         TerminalRuntime::with_base_env(terminal_base_env)
             .with_default_cwd(Some(cwd.clone()))
@@ -5741,13 +5656,13 @@ async fn run_connection(
         fs_policy.describe(),
         host_tools.describe()
     );
-    // `strict` reads as a containment boundary and is not one while codeg also
+    // `strict` reads as a containment boundary and is not one while MaxCode also
     // advertises `terminal`: an agent refused a read just `cat`s the file
-    // through the shell codeg runs for it (empirically what grok does). Say so
+    // through the shell MaxCode runs for it (empirically what grok does). Say so
     // rather than letting the knob's name do the promising.
     if fs_policy.confines_reads() && host_tools.hosts_channels() {
         tracing::warn!(
-            "[ACP] {FS_POLICY_ENV} confines the fs channel but codeg still advertises \
+            "[ACP] {FS_POLICY_ENV} confines the fs channel but MaxCode still advertises \
              `terminal`, so an agent reaches the same paths through a shell — this is \
              not a containment boundary. Set {HOST_TOOLS_ENV}=agent to hand file access \
              and commands back to the agent, where its own sandbox applies."
@@ -5762,7 +5677,7 @@ async fn run_connection(
 
     // Shared question access + feature toggle (both live on the delegation
     // injection) for the agents that ask NATIVELY, over a blocking request of
-    // their own rather than the codeg-mcp tool: grok's `_x.ai/ask_user_question`
+    // their own rather than the maxcode-mcp tool: grok's `_x.ai/ask_user_question`
     // ext request (verified against 0.2.101) and pi's extension-UI `select`,
     // which pi-acp folds into `session/request_permission`. Both handlers
     // register the questions through the SAME interactive-card pipeline and
@@ -5817,7 +5732,7 @@ async fn run_connection(
     let handshake_token = handshake.clone();
     let ended = Client
         .builder()
-        .name("codeg")
+        .name("maxcode")
         // First in the chain on purpose: it has to claim a null-`sessionId`
         // message before the runtime can park it for retry. See the type docs.
         .with_handler(ClaimNullSessionIds)
@@ -5842,12 +5757,12 @@ async fn run_connection(
                 async move |req: RequestPermissionRequest,
                             responder: Responder<RequestPermissionResponse>,
                             cx: ConnectionTo<Agent>| {
-                    // An approval gating codeg's OWN ask tool is a dialog asking
+                    // An approval gating MaxCode's OWN ask tool is a dialog asking
                     // permission to show a dialog; allow it so the user sees only
                     // the interactive question card (see
-                    // `codeg_ask_auto_allow_option`).
+                    // `maxcode_ask_auto_allow_option`).
                     let responder =
-                        match try_auto_allow_codeg_ask(&perm_ask_access, &req, responder).await {
+                        match try_auto_allow_maxcode_ask(&perm_ask_access, &req, responder).await {
                             Ok(()) => return Ok(()),
                             Err(responder) => responder,
                         };
@@ -6059,7 +5974,7 @@ async fn run_connection(
             {
                 // Codex `elicitation/create`: question-style requests (Plan
                 // mode `request_user_input`, generic MCP forms) bridge into
-                // the same ask card as the codeg-mcp ask tool (reusing the ask
+                // the same ask card as the maxcode-mcp ask tool (reusing the ask
                 // access + kill switch); approval-style requests (MCP
                 // tool-call approvals, message-only confirms) route through
                 // the permission card via `pending_perms`.
@@ -6123,21 +6038,12 @@ async fn run_connection(
                 "[ACP][{agent_name_for_log}] Sending Initialize (protocol={}, timeout=60s)",
                 ProtocolVersion::V1
             );
-            let mut reused = false;
             let init_started = std::time::Instant::now();
             let init_resp = match unless_cancelled(
                 &handshake,
                 tokio::time::timeout(
                     std::time::Duration::from_secs(60),
-                    async {
-                        if let Some(handshake) = warmed_handshake {
-                            if let Ok(response) = handshake.await {
-                                reused = true;
-                                return Ok(response);
-                            }
-                        }
-                        cx.send_request_to(Agent, init_request).block_task().await
-                    },
+                    cx.send_request_to(Agent, init_request).block_task(),
                 ),
             )
             .await?
@@ -6166,13 +6072,12 @@ async fn run_connection(
                         "[ACP][{agent_name_for_log}] Initialize TIMED OUT after {:?} \
                          — the agent never answered the handshake. Check the \
                          [stderr] lines above for agent-side errors. For a full \
-                         JSON-RPC trace, re-launch with CODEG_ACP_DEBUG=1.",
+                         JSON-RPC trace, re-launch with MAXCODE_ACP_DEBUG=1.",
                         init_started.elapsed()
                     );
                     return Err(agent_client_protocol::util::internal_error(INIT_TIMEOUT_SENTINEL));
                 }
             };
-            let initialized = std::time::Instant::now();
             emit_prompt_capabilities(
                 &state,
                 &emitter_clone,
@@ -6269,10 +6174,10 @@ async fn run_connection(
             // Whether this agent accepts MCP server entries over the ACP wire
             // (`session/new`'s `mcpServers`). Almost all do; OpenClaw rejects
             // any server entry and fails session creation, so it must receive
-            // NONE — neither user-configured servers nor the built-in codeg-mcp
+            // NONE — neither user-configured servers nor the built-in maxcode-mcp
             // companion. A custom agent carries the same flag as a stored
             // declaration the user flips in settings, for the same reason:
-            // codeg cannot know whether an arbitrary ACP agent tolerates the
+            // MaxCode cannot know whether an arbitrary ACP agent tolerates the
             // field, and one that doesn't fails to connect at all until it is
             // turned off. (The `mcpServers` key itself is always serialized as
             // `[]` by the ACP schema and OpenClaw tolerates the empty list; the
@@ -6318,13 +6223,13 @@ async fn run_connection(
                     .collect()
             } else {
                 tracing::info!(
-                    "[ACP][{}] supports_mcp=false: skipping all MCP wire forwarding (user servers + codeg-mcp companion)",
+                    "[ACP][{}] supports_mcp=false: skipping all MCP wire forwarding (user servers + maxcode-mcp companion)",
                     agent_type
                 );
                 Vec::new()
             };
 
-            // Inject the built-in `codeg-mcp` MCP server. Stdio is
+            // Inject the built-in `maxcode-mcp` MCP server. Stdio is
             // unconditionally supported by the ACP wire — no `mcp_caps`
             // filter needed. The returned token is stashed on the session
             // state so connection teardown can revoke it. Skipped entirely
@@ -6335,7 +6240,7 @@ async fn run_connection(
                     // task_progress / task_complete tool group.
                     let tasks_enabled =
                         { state.read().await.owner_window_label == "work_task" };
-                    inject_codeg_mcp(
+                    inject_maxcode_mcp(
                         &mut mcp_servers,
                         inj,
                         &conn_id,
@@ -6353,7 +6258,7 @@ async fn run_connection(
             {
                 let mut s = state.write().await;
                 // Native steering is independent of the MCP companion — set it
-                // even when no codeg-mcp is injected (it's exactly the channel
+                // even when no maxcode-mcp is injected (it's exactly the channel
                 // that needs no tool; OpenClaw-style `supports_mcp: false`
                 // agents could ship it someday).
                 s.native_steering_available = native_steering_available;
@@ -6595,9 +6500,9 @@ async fn run_connection(
                         // but forward AvailableCommandsUpdate to the frontend.
                         //
                         // For a custom agent with no transcript yet — a session
-                        // created outside codeg, or one whose recording was
+                        // created outside MaxCode, or one whose recording was
                         // lost — this replay is the ONLY source of its history,
-                        // so capture it instead of discarding it. When codeg
+                        // so capture it instead of discarding it. When MaxCode
                         // already recorded the session live, the replay is a
                         // duplicate and stays drained.
                         let hydrate_from_replay = transcript_dir_for(agent_type).is_some_and(|dir| {
@@ -6644,7 +6549,7 @@ async fn run_connection(
                             // edge may never have been recorded. Drop rather
                             // than seed the live strip with zombie rows —
                             // but drop HERE, so it isn't counted as an
-                            // update codeg failed to read. Grok persists its
+                            // update MaxCode failed to read. Grok persists its
                             // workflow frames too, so they replay the same way.
                             if air_async_task_delta(&dispatch).is_some()
                                 || grok_workflow_task_delta(&dispatch, agent_type).is_some()
@@ -6822,7 +6727,7 @@ async fn run_connection(
                         // keeps the session/new fallback below.
                         //
                         // Custom agents are the exception: their history is
-                        // codeg's own transcript, not the agent's store, so
+                        // MaxCode's own transcript, not the agent's store, so
                         // "the agent forgot this session" costs nothing the
                         // user can see. Many custom agents keep sessions in
                         // memory only, which would make the banner appear on
@@ -6906,11 +6811,11 @@ async fn run_connection(
                         if err_str.contains("Authentication required") {
                             return Ok(());
                         }
-                        // An agent that simply forgot a session codeg recorded
+                        // An agent that simply forgot a session MaxCode recorded
                         // itself is the expected steady state after a restart,
                         // not an incident — an error toast on every reopen
                         // would be pure noise.
-                        // A load codeg deliberately never sent is not a failure
+                        // A load MaxCode deliberately never sent is not a failure
                         // to report — the capability gate above is the expected
                         // path for agents that don't implement it.
                         if attempted_load && !err_str.contains("Method not found") && !recovers_locally
@@ -6961,7 +6866,7 @@ async fn run_connection(
                         let preferred_mode_id = mode_to_replay_after_gate(agent_type, preferred_mode_id.clone());
                         // Same conversation, new agent session: link the fresh
                         // transcript to the one the failed load was for, so the
-                        // turns codeg already recorded keep rendering.
+                        // turns MaxCode already recorded keep rendering.
                         // Awaited: the link must be on disk before
                         // `SessionStarted` goes out, or the session-binding
                         // guard can read an empty chain and split this
@@ -7050,12 +6955,6 @@ async fn run_connection(
                     }
                 }
             } else {
-                // Start only the next process. Publication still requires
-                // this session's successful SessionStarted signal.
-                if let Some(kickoff) = refill_after_init {
-                    let _ = kickoff.send(());
-                }
-                let request_started = std::time::Instant::now();
                 let (new_resp, models_raw) = unless_cancelled(
                     &handshake,
                     send_new_session_capturing_models(
@@ -7070,7 +6969,6 @@ async fn run_connection(
                 )
                 .await?
                 .map_err(|e| tag_new_session_failure(e, agent_type, &mcp_servers))?;
-                let session_received = std::time::Instant::now();
                 let sid = new_resp.session_id.0.to_string();
                 let initial_config_options = new_resp.config_options.clone();
                 let grok_meta = if agent_type == AgentType::Grok {
@@ -7120,20 +7018,6 @@ async fn run_connection(
                 )
                 .await??;
                 emit_selectors_ready(&state, &emitter_clone).await;
-                if agent_type == AgentType::Codex {
-                    let timing = format!(
-                        "[codex-connect] id={conn_id} reused={reused} init_ms={} setup_ms={} session_new_ms={} settings_ms={} mcp_count={}",
-                        initialized.duration_since(init_started).as_millis(),
-                        request_started.duration_since(initialized).as_millis(),
-                        session_received.duration_since(request_started).as_millis(),
-                        session_received.elapsed().as_millis(),
-                        mcp_servers.len(),
-                    );
-                    tracing::info!("{timing}");
-                    #[cfg(test)]
-                    eprintln!("{timing}");
-                }
-
                 let loop_result = run_conversation_loop(
                     &mut session,
                     &conn_id,
@@ -7195,7 +7079,7 @@ async fn run_connection(
     }
 }
 
-/// The codeg error a failed connection ends with: the sentinel an inner step
+/// The MaxCode error a failed connection ends with: the sentinel an inner step
 /// tagged the ACP error with picks the kind (and never reaches the user);
 /// anything untagged is a protocol error.
 fn connection_failure(err: agent_client_protocol::Error) -> AcpError {
@@ -7215,8 +7099,8 @@ fn connection_failure(err: agent_client_protocol::Error) -> AcpError {
 
 /// Grok's native `ask_user_question` tool issues this ACP ext request
 /// (`_x.ai/ask_user_question`) and BLOCKS on the reply — it does NOT go through
-/// the codeg-mcp ask tool. Transparent over the raw params object
-/// (`{sessionId, toolCallId, questions, mode}`); the fields codeg needs are read
+/// the maxcode-mcp ask tool. Transparent over the raw params object
+/// (`{sessionId, toolCallId, questions, mode}`); the fields MaxCode needs are read
 /// by [`crate::acp::question::parse_grok_ext_questions`]. The runtime routes typed
 /// handlers on the RAW wire method, so the derive keeps the leading `_`.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, JsonRpcRequest)]
@@ -7228,7 +7112,7 @@ struct GrokAskUserQuestionRequest(serde_json::Value);
 /// `exit_plan_mode` tool issues this ACP ext request (`_x.ai/exit_plan_mode`) and
 /// BLOCKS on the reply — the agent won't leave plan mode until the user acts.
 /// Transparent over the raw params object (`{sessionId, toolCallId, planContent}`);
-/// the fields codeg needs are read by
+/// the fields MaxCode needs are read by
 /// [`crate::acp::plan_approval::parse_grok_exit_plan_request`]. The runtime routes typed
 /// handlers on the RAW wire method, so the derive keeps the leading `_`.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, JsonRpcRequest)]
@@ -7238,7 +7122,7 @@ struct GrokExitPlanModeRequest(serde_json::Value);
 
 /// Every codex `elicitation/create` request — `request_user_input` (Plan
 /// mode), generic MCP-server forms, MCP tool-call approvals, message-only
-/// confirms — arrives here once codeg advertises `elicitation.form`. Like the
+/// confirms — arrives here once MaxCode advertises `elicitation.form`. Like the
 /// grok bridge, this takes the raw params object and replies with a raw JSON
 /// value (the serialized `CreateElicitationResponse`): the form schemas codex
 /// sends carry `_meta` markers (`codex.isSecret`, …) that `question.rs` reads
@@ -7249,10 +7133,10 @@ struct GrokExitPlanModeRequest(serde_json::Value);
 #[serde(transparent)]
 struct CodexElicitationRequest(serde_json::Value);
 
-/// Bridge grok's native `_x.ai/ask_user_question` ext request into codeg's
-/// interactive question card. Grok blocks on the reply, so codeg registers the
+/// Bridge grok's native `_x.ai/ask_user_question` ext request into MaxCode's
+/// interactive question card. Grok blocks on the reply, so MaxCode registers the
 /// questions through the shared [`crate::acp::question::SessionQuestionAccess`] —
-/// the SAME path the codeg-mcp ask tool uses (it sets `pending_question`,
+/// the SAME path the maxcode-mcp ask tool uses (it sets `pending_question`,
 /// broadcasts `QuestionRequest`, and the `AskQuestionCard` renders) — then answers
 /// the ext request with the user's choice, serialized to grok's own format, once
 /// they submit. Every early return responds with an error, which makes grok fall
@@ -7273,7 +7157,7 @@ async fn handle_grok_ask_user_question(
         let _ = responder.respond_with_internal_error("ask_user_question bridge unavailable");
         return;
     };
-    // Same kill switch as the codeg-mcp ask tool: when off, let grok fall back.
+    // Same kill switch as the maxcode-mcp ask tool: when off, let grok fall back.
     if !ask_cfg.is_enabled().await {
         let _ = responder.respond_with_internal_error("ask_user_question is disabled");
         return;
@@ -7311,7 +7195,7 @@ async fn handle_grok_ask_user_question(
     tokio::spawn(async move {
         match registered.answer_rx.await {
             Ok(outcome) => {
-                // Surface the answered "提问回答" capsule in-stream — the codeg-mcp
+                // Surface the answered "提问回答" capsule in-stream — the maxcode-mcp
                 // ask parity grok's native tool never emits into the ACP stream (it
                 // resolves the answer over THIS ext round-trip). Emit BEFORE
                 // unblocking grok so the card lands ahead of grok's follow-up text;
@@ -7355,15 +7239,15 @@ async fn handle_grok_ask_user_question(
 }
 
 /// The option id that silently allows a `session/request_permission` which is
-/// only gating codeg's OWN `ask_user_question` companion tool, or `None` to
+/// only gating MaxCode's OWN `ask_user_question` companion tool, or `None` to
 /// leave the request on the ordinary approval-card path.
 ///
 /// An agent whose permission mode consults the user before every MCP tool call
 /// (claude-agent-acp's default) gates the ask tool too, so asking the user a
-/// question used to cost TWO dialogs: a raw "run mcp__codeg-mcp__ask_user_question?"
+/// question used to cost TWO dialogs: a raw "run mcp__maxcode-mcp__ask_user_question?"
 /// approval dumping the questions as JSON, and only after "Yes" the real
 /// interactive card. The first one carries no decision the second doesn't — see
-/// [`crate::acp::question::is_codeg_ask_tool_name`] for why answering it is the
+/// [`crate::acp::question::is_maxcode_ask_tool_name`] for why answering it is the
 /// user's consent either way.
 ///
 /// The tool is identified by NAME, read from the two places a host puts it:
@@ -7372,13 +7256,13 @@ async fn handle_grok_ask_user_question(
 /// `_meta.permission.title` it pairs with (claude-agent-acp 0.73+ / codex-acp
 /// 1.7+, the same block [`hoist_request_permission_meta`] forwards to the card).
 /// The ACP `toolCall.name` field would be the exact answer but is UNSTABLE and
-/// dropped by the schema crate codeg pins, so it is not available here.
+/// dropped by the schema crate MaxCode pins, so it is not available here.
 ///
 /// Only an `allow_once` option is ever selected. An `allow_always` writes a
 /// durable permission rule into the user's own agent settings — a decision that
 /// outlives this turn and this connection, so it stays theirs to make. With no
 /// such option (an agent that offers only "always"), `None` keeps today's card.
-fn codeg_ask_auto_allow_option(
+fn maxcode_ask_auto_allow_option(
     req: &RequestPermissionRequest,
     ask_enabled: bool,
 ) -> Option<String> {
@@ -7391,7 +7275,7 @@ fn codeg_ask_auto_allow_option(
     let is_ask = [req.tool_call.fields.title.as_deref(), permission_title]
         .into_iter()
         .flatten()
-        .any(crate::acp::question::is_codeg_ask_tool_name);
+        .any(crate::acp::question::is_maxcode_ask_tool_name);
     if !is_ask {
         return None;
     }
@@ -7401,7 +7285,7 @@ fn codeg_ask_auto_allow_option(
         .map(|opt| opt.option_id.to_string())
 }
 
-/// Answer a permission request that is merely gating codeg's own ask tool, so
+/// Answer a permission request that is merely gating MaxCode's own ask tool, so
 /// the interactive question card is the only thing the user ever sees.
 ///
 /// `Err(responder)` hands the request back for the ordinary permission path —
@@ -7413,7 +7297,7 @@ fn codeg_ask_auto_allow_option(
 // permission request, not an error bubbled through `?` — boxing it would only
 // add an allocation.
 #[allow(clippy::result_large_err)]
-async fn try_auto_allow_codeg_ask(
+async fn try_auto_allow_maxcode_ask(
     access: &Option<(
         Arc<dyn crate::acp::question::SessionQuestionAccess>,
         crate::acp::question::QuestionRuntimeConfig,
@@ -7422,16 +7306,16 @@ async fn try_auto_allow_codeg_ask(
     responder: Responder<RequestPermissionResponse>,
 ) -> Result<(), Responder<RequestPermissionResponse>> {
     // Same kill switch as the ask tool itself (and as `try_bridge_pi_select_ask`):
-    // with the feature off codeg-mcp never exposed `ask_user_question`, so a
+    // with the feature off maxcode-mcp never exposed `ask_user_question`, so a
     // request naming it is not the tool this shortcut is allowed to speak for.
     let Some((_, ask_cfg)) = access else {
         return Err(responder);
     };
-    let Some(option_id) = codeg_ask_auto_allow_option(req, ask_cfg.is_enabled().await) else {
+    let Some(option_id) = maxcode_ask_auto_allow_option(req, ask_cfg.is_enabled().await) else {
         return Err(responder);
     };
     tracing::debug!(
-        "[ACP] auto-allowing the permission request for codeg's own ask_user_question tool \
+        "[ACP] auto-allowing the permission request for MaxCode's own ask_user_question tool \
          (option {option_id}); the interactive question card is the actual prompt"
     );
     let _ = responder.respond(RequestPermissionResponse::new(
@@ -7441,17 +7325,17 @@ async fn try_auto_allow_codeg_ask(
 }
 
 /// Bridge pi's extension-UI `select` — the way a pi extension asks the user a
-/// multiple-choice question (`ctx.ui.select`) — into codeg's interactive question
+/// multiple-choice question (`ctx.ui.select`) — into MaxCode's interactive question
 /// card.
 ///
 /// pi has no dedicated ask channel: pi-acp turns the dialog into a plain
 /// `session/request_permission` (see
-/// [`crate::acp::question::parse_pi_select_ask`] for the wire shape), so codeg
+/// [`crate::acp::question::parse_pi_select_ask`] for the wire shape), so MaxCode
 /// used to render it as a generic approval card that dumped the synthetic tool
 /// call as raw JSON, and — because pi never emits a `session/update` for that
 /// `pi-ui-*` id — left NO record of the answer once the card was dismissed
 /// (#644). This registers the choices through the shared
-/// [`crate::acp::question::SessionQuestionAccess`] (the SAME path the codeg-mcp
+/// [`crate::acp::question::SessionQuestionAccess`] (the SAME path the maxcode-mcp
 /// ask tool uses), answers the blocked permission request with the option the
 /// user picked, and emits the answered `AskQuestionResultCard` into the stream.
 ///
@@ -7463,7 +7347,7 @@ async fn try_auto_allow_codeg_ask(
 /// A bridged select still parks an abort handle on `perms`, so every permission
 /// drain reclaims it exactly as it reclaimed the approval card this replaces —
 /// see [`PermissionQueue::detached`] for why that matters for pi specifically.
-// Same `Err` hand-back as `try_auto_allow_codeg_ask`; see its allow note.
+// Same `Err` hand-back as `try_auto_allow_maxcode_ask`; see its allow note.
 #[allow(clippy::result_large_err)]
 async fn try_bridge_pi_select_ask(
     access: &Option<(
@@ -7488,7 +7372,7 @@ async fn try_bridge_pi_select_ask(
     let Some((questions, ask_cfg)) = access else {
         return Err(responder);
     };
-    // Same kill switch as the codeg-mcp ask tool: when the feature is off, the
+    // Same kill switch as the maxcode-mcp ask tool: when the feature is off, the
     // approval card stays the way to answer.
     if !ask_cfg.is_enabled().await {
         return Err(responder);
@@ -7611,9 +7495,9 @@ async fn try_bridge_pi_select_ask(
     Ok(())
 }
 
-/// Bridge grok's native `_x.ai/exit_plan_mode` ext request into codeg's
+/// Bridge grok's native `_x.ai/exit_plan_mode` ext request into MaxCode's
 /// interactive plan-approval card. Grok BLOCKS on the reply — it won't leave plan
-/// mode until the user acts — so codeg registers the approval through the shared
+/// mode until the user acts — so MaxCode registers the approval through the shared
 /// [`crate::acp::plan_approval::SessionPlanApprovalAccess`] (which sets
 /// `pending_plan_approval`, broadcasts `PlanApprovalRequest`, and renders the card
 /// above the composer), then answers the ext request with the user's decision once
@@ -7686,22 +7570,22 @@ async fn handle_grok_exit_plan_mode(
     });
 }
 
-/// Bridge codex's `elicitation/create` requests into codeg's interactive
-/// surfaces. Codex only sends these when codeg declares `elicitation.form`
+/// Bridge codex's `elicitation/create` requests into MaxCode's interactive
+/// surfaces. Codex only sends these when MaxCode declares `elicitation.form`
 /// (see `connect_with`), then BLOCKS on the reply, so every shape must resolve
 /// to something the user can act on (see
 /// [`crate::acp::question::classify_elicitation`] for the full taxonomy):
 ///
 ///   * Question-style (Plan-mode `request_user_input`, generic MCP forms) →
 ///     the shared [`crate::acp::question::SessionQuestionAccess`] path — the
-///     SAME one the codeg-mcp ask tool and the grok bridge use (it sets
+///     SAME one the maxcode-mcp ask tool and the grok bridge use (it sets
 ///     `pending_question`, broadcasts `QuestionRequest`, and `AskQuestionCard`
 ///     renders) — answered once the user submits.
 ///   * Approval-style (MCP tool-call approvals, message-only confirms) → the
 ///     permission card via `pending_perms`, exactly like the
 ///     `session/request_permission` fallback codex-acp used before the
 ///     capability was advertised. Auto-declining these would reject the tool
-///     call (including codeg-mcp's own tools in consent-requiring modes).
+///     call (including maxcode-mcp's own tools in consent-requiring modes).
 ///
 /// Question-path early returns DECLINE, which makes codex proceed with its own
 /// judgment — no worse than the pre-bridge `{answers:{}}`, so nothing here can
@@ -7731,7 +7615,7 @@ async fn handle_elicitation_request(
     }
     let raw = req.0;
     // Who is on the other end, from the CONNECTION rather than from the frame.
-    // This handler is registered for every agent and codeg advertises
+    // This handler is registered for every agent and MaxCode advertises
     // `elicitation.form` to DeepSeek as well as Codex, so the parser must be
     // told the peer's identity instead of inferring it from `_meta.codex` —
     // `_meta` is an open namespace and another speaker (or an MCP server behind
@@ -7762,7 +7646,7 @@ async fn handle_elicitation_request(
     match plan {
         // Approval-style (MCP tool-call approval / message-only confirm):
         // render through the permission card — the exact surface these used
-        // before codeg advertised `elicitation.form` (codex-acp then sent
+        // before MaxCode advertised `elicitation.form` (codex-acp then sent
         // `session/request_permission`). Deliberately NOT gated by the
         // ask_user_question toggle: this is consent, not an agent question,
         // and auto-declining would reject the tool call outright.
@@ -7816,7 +7700,7 @@ async fn handle_elicitation_request(
             .await;
         }
         // Question-style (codex `request_user_input`, generic MCP forms):
-        // bridge into the same ask card as the codeg-mcp ask tool.
+        // bridge into the same ask card as the maxcode-mcp ask tool.
         crate::acp::question::ElicitationPlan::Questions(questions) => {
             // A hidden async question has no user decision to steer back.
             let not_asked = || {
@@ -7831,7 +7715,7 @@ async fn handle_elicitation_request(
                 let _ = responder.respond(not_asked());
                 return;
             };
-            // Same kill switch as the codeg-mcp ask tool and the grok bridge:
+            // Same kill switch as the maxcode-mcp ask tool and the grok bridge:
             // when the user has turned ask_user_question off, decline so codex
             // proceeds.
             if !ask_cfg.is_enabled().await {
@@ -8080,9 +7964,9 @@ fn respond_terminal_request<T: agent_client_protocol::JsonRpcResponse>(
 
 /// Refuse a channel this launch never advertised
 /// ([`HostToolsPolicy::Agent`], #436). Withholding the capability is a
-/// DECLARATION; a non-conforming agent can still call the method, and if codeg
+/// DECLARATION; a non-conforming agent can still call the method, and if MaxCode
 /// then served it the whole switch would be a suggestion — the operation would
-/// land back in codeg's process, outside the agent's sandbox, which is exactly
+/// land back in MaxCode's process, outside the agent's sandbox, which is exactly
 /// the bug. `method_not_found` is the honest wire answer: as far as this
 /// connection is concerned the method does not exist, which is what the agent
 /// was told on Initialize.
@@ -8224,11 +8108,11 @@ fn config_option_rejection(
 
 /// Encode a selector value for `session/set_config_option`.
 ///
-/// codeg keeps config values as opaque `String`s end to end (Tauri command, web
+/// MaxCode keeps config values as opaque `String`s end to end (Tauri command, web
 /// handler, and the per-agent preference store all use `Record<string, string>`
 /// semantics), so the boolean round-trip is `"true"` ⇄ `true` and happens only
 /// here. A `select` value stays a bare `{"value": "…"}`, byte-for-byte what
-/// codeg sent before boolean options existed — every non-cline agent's wire
+/// MaxCode sent before boolean options existed — every non-cline agent's wire
 /// traffic is unchanged.
 fn encode_config_option_value(is_boolean: bool, value: &str) -> SessionConfigOptionValue {
     if is_boolean {
@@ -8242,7 +8126,7 @@ fn encode_config_option_value(is_boolean: bool, value: &str) -> SessionConfigOpt
 /// preference at connect can skip the round-trip. Reads the same `"true"` ⇄
 /// `true` encoding [`encode_config_option_value`] writes; an option kind this
 /// build cannot interpret is treated as "does not match" so the agent, not
-/// codeg, decides.
+/// MaxCode, decides.
 fn config_option_already_holds(option: &SessionConfigOption, value: &str) -> bool {
     match &option.kind {
         SessionConfigKind::Select(s) => s.current_value.to_string() == value,
@@ -8255,7 +8139,7 @@ fn config_option_already_holds(option: &SessionConfigOption, value: &str) -> boo
 /// replaying a saved preference for it at connect is a guaranteed error.
 ///
 /// This exists because a saved preference outlives the value it names.
-/// claude-agent-acp 0.76.0 is the case that forced it: once codeg advertises
+/// claude-agent-acp 0.76.0 is the case that forced it: once MaxCode advertises
 /// the AIR `recommendedValue` capability, the adapter REMOVES the `default` row
 /// from the model and effort selectors, and a user who had picked it keeps
 /// re-sending `"default"` on every connect forever — the option they would have
@@ -8264,7 +8148,7 @@ fn config_option_already_holds(option: &SessionConfigOption, value: &str) -> boo
 ///
 /// Decided from the agent's own answer, never from an agent id or a pinned
 /// version. That distinction is load-bearing: the registry pin only governs
-/// what codeg INSTALLS, while `resolve_npx_command` launches whatever
+/// what MaxCode INSTALLS, while `resolve_npx_command` launches whatever
 /// `claude-agent-acp` is on PATH — so "this is the built-in Claude Code agent"
 /// says nothing about which release is actually running, and pruning on that
 /// assumption would silently discard a still-valid pick on an older adapter.
@@ -8360,7 +8244,7 @@ fn codex_fast_value_for_option<'a>(
 /// no longer offers, so every connect would silently land on the account's
 /// default model instead. The adapter would have resolved the old spelling
 /// itself (its `resolveModelPreference` maps `opus[1m]` onto the `opus` row),
-/// but codeg's screen runs first.
+/// but MaxCode's screen runs first.
 ///
 /// Healed here, off the agent's answer, rather than rewritten in the saved
 /// preferences, because only the answer says which spelling is current — and
@@ -8420,13 +8304,13 @@ fn strip_context_lane_suffix(value: &str) -> Option<&str> {
 /// `{value: "claude-fable-5-1", name: "Fable 5.1"}` to
 /// `{value: "fable", name: "Fable 5.1"}`, description unchanged; the CLI's
 /// changelog says a claude.ai login's Fable pick now follows the newest Fable
-/// the way Opus and Sonnet do. Picking that row in codeg saved its value, so a
+/// the way Opus and Sonnet do. Picking that row in MaxCode saved its value, so a
 /// user who chose Fable has `claude-fable-5-1` stored, and
 /// [`config_option_rejects_value`] rightly refuses a value the list no longer
 /// offers: every connect would silently land on the default model — Opus on
 /// the measured gateway. The adapter would have resolved the old spelling
 /// itself (its `set_config_option` falls back to `resolveModelPreference`,
-/// which finds the row by the concrete model it resolves to), but codeg's
+/// which finds the row by the concrete model it resolves to), but MaxCode's
 /// screen runs first, and that resolved model never reaches a client.
 ///
 /// What a client does see is how the row names its model, and the CLI names it
@@ -8714,7 +8598,7 @@ fn session_model_ids(models: Option<&serde_json::Value>) -> Vec<&str> {
 /// each model family once (`gemini-3.1-pro`) and offers the thinking-level
 /// variants in a separate `thinking_level` select, where 1.3.0 listed every
 /// variant as a model of its own (`gemini-3.1-pro-high`). Picking a model in
-/// codeg saved its value, so a user who chose one before has a variant id
+/// MaxCode saved its value, so a user who chose one before has a variant id
 /// stored, and [`config_option_rejects_value`] rightly finds it missing from
 /// the selector: every connect would silently land on the default model. The
 /// server still takes the variant. Its `set_config_option` passes a concrete
@@ -9013,7 +8897,7 @@ async fn apply_preferred_session_options(
         }
         // Encode against what the agent advertised for this id. An id the agent
         // never advertised falls back to the select form — the same value shape
-        // codeg has always sent (see the note above on unadvertised "mode").
+        // MaxCode has always sent (see the note above on unadvertised "mode").
         let is_boolean =
             advertised.is_some_and(|o| matches!(o.kind, SessionConfigKind::Boolean(_)));
         let value = encode_config_option_value(is_boolean, value_id);
@@ -9048,7 +8932,7 @@ async fn apply_preferred_session_options(
     Ok(options)
 }
 
-/// Compare an agent-pushed config-option list against the values codeg asserted
+/// Compare an agent-pushed config-option list against the values MaxCode asserted
 /// at session establishment and return the ones the push contradicts, removing
 /// each from the ledger as it is returned, **in application order**.
 ///
@@ -9649,7 +9533,7 @@ async fn poll_tracked_terminal_tool_calls(
 
 /// Append the just-ended turn's observed span to the timing journal (see
 /// `crate::turn_timings`). `probe` is `Some((send_stamp, prompt_hash))` only
-/// on agents codeg journals for (Cursor) and is consumed on the first
+/// on agents MaxCode journals for (Cursor) and is consumed on the first
 /// journaling terminal path, so a turn appends at most one line.
 ///
 /// ONLY cleanly completed turns are journaled — callers gate on the
@@ -9680,7 +9564,7 @@ async fn journal_turn_span(
         return;
     };
     let ack = crate::turn_timings::enqueue_turn_timing(
-        crate::paths::codeg_turn_timings_root(),
+        crate::paths::maxcode_turn_timings_root(),
         crate::turn_timings::CURSOR_JOURNAL_AGENT.to_string(),
         session_id.to_string(),
         crate::turn_timings::TurnTiming {
@@ -9738,7 +9622,7 @@ fn is_image_mime(mime: &str) -> bool {
 ///   model can just read the source — measurably better than a drop.
 ///
 /// So decodable images are promoted (queued drafts and work-task prompts
-/// composed before codeg advertised `image:true` still carry the old shape),
+/// composed before MaxCode advertised `image:true` still carry the old shape),
 /// and undecodable ones are demoted back — the composer only sees the single
 /// `image` capability bit and cannot make this call per mime.
 fn normalize_grok_image_blocks(blocks: Vec<PromptInputBlock>) -> Vec<PromptInputBlock> {
@@ -9872,7 +9756,7 @@ struct ForkExitInfo {
     /// `current_mode` survives a transition into one and would hand an
     /// ancestor's mode to a child that does advertise modes. The parent's
     /// `AgentSession` is the only capability answer that can't go stale.
-    /// Its `current_mode_id` is NOT used — codeg tracks mode changes through
+    /// Its `current_mode_id` is NOT used — MaxCode tracks mode changes through
     /// events, and the attach-time snapshot never sees them.
     inherited_mode_id: Option<String>,
     original_session_id: String,
@@ -10001,7 +9885,7 @@ async fn handle_fork_or_exit(
     //     alike. It stays for the older adapters a PATH or a custom version
     //     can still resolve. On 2.2.0+ the resume also cannot change the
     //     thread's config: the app-server ignores resume overrides on a loaded
-    //     thread that has a subscriber. So Codex's MCP servers, codeg-mcp
+    //     thread that has a subscriber. So Codex's MCP servers, maxcode-mcp
     //     included, have to ride on the fork itself (#1105, see
     //     `crate::acp::fork::build_fork_request`).
     //
@@ -10047,7 +9931,7 @@ async fn handle_fork_or_exit(
         None
     };
 
-    // Release the session the fork left. codeg stopped routing it when the
+    // Release the session the fork left. MaxCode stopped routing it when the
     // caller dropped its `AgentSession`, and the sibling row
     // `persist_fork_outcome` keeps for its history re-opens it on a connection
     // of its own. Left open on the agent, it is not free:
@@ -10067,7 +9951,7 @@ async fn handle_fork_or_exit(
     //     shows it.
     //
     // This is the agent-side half of what the caller just did to the parent's
-    // codeg-hosted terminals (`release_all_for_session`). It goes out after the
+    // maxcode-hosted terminals (`release_all_for_session`). It goes out after the
     // resume step, whether that resumed the child, failed, or was skipped for
     // an agent without resume, so making the child usable never overlaps the
     // parent's teardown. It is not awaited: a slow close (deepseek-acp waits
@@ -10194,8 +10078,8 @@ async fn handle_fork_or_exit(
 /// waiting for the answer (see the call in [`handle_fork_or_exit`]).
 ///
 /// The request runs on a task the connection owns, so it ends with the
-/// connection. Its outcome is only logged: codeg routes nothing to `parent` any
-/// more, and a close that fails leaves the agent where it was before codeg sent
+/// connection. Its outcome is only logged: MaxCode routes nothing to `parent` any
+/// more, and a close that fails leaves the agent where it was before MaxCode sent
 /// one.
 ///
 /// Skipped when the fork answered with the parent's own id, since closing it
@@ -10299,10 +10183,10 @@ fn classify_session_load_failure(
     //  * another Codex client — the Codex app, the CLI or an IDE extension —
     //    with the same session open (its lock can outlive the closed tab until
     //    that process unloads the thread);
-    //  * codeg itself, for about a minute after a fork: `session/fork`
+    //  * MaxCode itself, for about a minute after a fork: `session/fork`
     //    never releases the PARENT's lock (codex-acp 1.8.0–2.1.x unsubscribe
     //    only the child, `threadUnsubscribe({threadId: response.thread.id})`,
-    //    and 2.2.0 keeps the child subscribed too), so the sibling row codeg
+    //    and 2.2.0 keeps the child subscribed too), so the sibling row MaxCode
     //    creates to keep the pre-fork history hits the lock until the forking
     //    connection lets the parent go. It closes the parent right after the
     //    step that resumes the child (`close_forked_parent`), and the
@@ -10445,7 +10329,7 @@ fn claude_refused_to_start(e: &agent_client_protocol::Error) -> bool {
 /// Whether claude-agent-acp 0.114.0 (#1741) refused a start because the CLI
 /// that `CLAUDE_CODE_EXECUTABLE` names is too old for MCP servers (before
 /// 2.1.326) or settings (before 2.1.328) over stdin, which it now uses for
-/// every CLI. codeg passes that variable through from the agent's env and
+/// every CLI. MaxCode passes that variable through from the agent's env and
 /// gives every Claude session MCP servers, so such a CLI fails every start.
 /// The adapter's message says what to do ("Update it to 2.1.328 or newer, or
 /// unset CLAUDE_CODE_EXECUTABLE …"); `data.details` holds the CLI's own
@@ -10499,7 +10383,7 @@ fn classify_session_load_error(e: &agent_client_protocol::Error) -> Option<&'sta
     //    bound to a git worktree Claude Code could not verify, or will not
     //    enter. The CLI keeps or clears the binding itself, and its message
     //    says whether opening it again can work.
-    // Up to 0.99.x both reached codeg as "Claude Code process exited with code
+    // Up to 0.99.x both reached MaxCode as "Claude Code process exited with code
     // 1. stderr: …", which `SESSION_GONE_MARKERS` reads as unavailable. From
     // 0.100.0 the message is the CLI's own sentence, which names no marker.
     // The other reasons are about the machine; see `claude_refused_to_start`.
@@ -10539,7 +10423,7 @@ fn classify_session_load_error(e: &agent_client_protocol::Error) -> Option<&'sta
 /// next request starts a new app-server and reopens the session on it. A turn
 /// running at the crash settles at once (`end_turn` with a `connection`
 /// `sessionFailure`, its open tool calls failed, its permission requests
-/// withdrawn by `$/cancel_request`), which codeg's existing consumers already
+/// withdrawn by `$/cancel_request`), which MaxCode's existing consumers already
 /// render. What reaches a REQUEST is this error, two ways:
 ///  - `restartable: true` — "The Codex app-server was killed by SIGKILL, which
 ///    usually means it ran out of memory. The agent starts it again on the
@@ -10589,7 +10473,7 @@ const SESSION_GONE_MARKERS: &[&str] = &["process exited", "session has ended", "
 /// prompt just works.
 ///
 /// Turn-scoped is the DEFAULT, because an agent that answered at all is an
-/// agent that is still there. Every ACP agent codeg drives rejects some prompts
+/// agent that is still there. Every ACP agent MaxCode drives rejects some prompts
 /// it is perfectly healthy to keep talking to: qwen-code answers -32603
 /// `Slash command not supported in ACP integration: …` for a `/mcp` its ACP
 /// surface doesn't implement (issue #797) and keeps the session in its map;
@@ -10599,7 +10483,7 @@ const SESSION_GONE_MARKERS: &[&str] = &["process exited", "session has ended", "
 /// out a full respawn for a turn that merely failed.
 ///
 /// Only four families stay terminal:
-///  - `ResourceNotFound` — the agent has no record of the session id codeg
+///  - `ResourceNotFound` — the agent has no record of the session id MaxCode
 ///    just prompted on, so the handle this connection holds is void.
 ///  - [`SESSION_GONE_MARKERS`] — the agent answered to say its session or
 ///    process is gone. Keeping the connection would leave an entry whose every
@@ -10687,10 +10571,10 @@ async fn defer_to_connection_report(
     e
 }
 
-/// Whether codeg can absorb a "the agent forgot this session" load failure by
+/// Whether MaxCode can absorb a "the agent forgot this session" load failure by
 /// itself, rather than stopping and asking the user to Reload or start over.
 ///
-/// It can exactly when codeg — not the agent — owns the conversation's history:
+/// It can exactly when MaxCode — not the agent — owns the conversation's history:
 /// custom ACP agents, whose turns are recorded to
 /// [`crate::acp_transcript`]. There the failure costs nothing visible — the
 /// history still renders, and a fresh agent session (linked by
@@ -10841,7 +10725,7 @@ fn dropped_update_log_line(where_: &str, error: &impl std::fmt::Display, coalesc
     }
 }
 
-/// Emit the throttled "codeg dropped an update it could not read" WARN.
+/// Emit the throttled "MaxCode dropped an update it could not read" WARN.
 fn log_dropped_update(
     throttle: &mut LeadingEdgeThrottle,
     where_: &str,
@@ -10859,7 +10743,7 @@ fn log_dropped_update(
 /// each turn start.
 ///
 /// This exists because `EndTurn` with no output is ambiguous: it can be a real
-/// agent-side failure, a turn whose output codeg failed to parse, or a
+/// agent-side failure, a turn whose output MaxCode failed to parse, or a
 /// legitimately output-free command turn. Distinguishing them needs more than
 /// the single "did we see output" bit this replaces.
 #[derive(Debug, Default)]
@@ -10870,7 +10754,7 @@ struct TurnOutputProbe {
     /// user echo, …).
     saw_metadata_update: bool,
     /// `session/update`s whose params did not deserialize (schema drift) — the
-    /// output may well have been there; codeg could not read it.
+    /// output may well have been there; MaxCode could not read it.
     dropped: u32,
     /// First drop's *already-redacted* summary. Redaction happens here, at
     /// capture time, so nothing downstream can hold plaintext — parser errors
@@ -10987,10 +10871,10 @@ enum EmptyTurnCause {
     /// in a notice during it ([`hook_stop_notice_text`]): codex-acp 2.7.0
     /// (#767) tells a blocked prompt as "UserPromptSubmit hook blocked the
     /// prompt" with the hook's reason, and the turn then ends with no reply.
-    /// Its words replace codeg's guess, which would blame the agent ("sent
+    /// Its words replace MaxCode's guess, which would blame the agent ("sent
     /// only status updates") for a turn the user's own hook ended.
     HookStopped,
-    /// codeg dropped updates it could not parse — the agent may well have
+    /// MaxCode dropped updates it could not parse — the agent may well have
     /// replied; we just couldn't read it.
     ProtocolMismatch,
     /// Only metadata arrived. Observational only: this is NOT proof the turn
@@ -11272,7 +11156,7 @@ async fn run_conversation_loop(
     // they are live under the DEFAULT level, and one schema-drifted agent turns
     // them into a firehose. That is exactly the shape that wrote 34GB in 8.8h in
     // the 0.23.3 field report (issue #427). The information they carry is
-    // "codeg is dropping this agent's output", which is worth one line per
+    // "MaxCode is dropping this agent's output", which is worth one line per
     // window, not one per token: `TurnOutputProbe` keeps the exact counts and the
     // first redacted error, and surfaces them in the empty-turn diagnosis.
     //
@@ -11280,7 +11164,7 @@ async fn run_conversation_loop(
     // (the agent is speaking a protocol we can't read) seen with and without a
     // turn open, so the operator wants one signal, not two interleaved ones.
     let mut drop_log_throttle = LeadingEdgeThrottle::new(DROPPED_UPDATE_LOG_WINDOW);
-    // Options an agent push reverted after codeg asserted them at establishment.
+    // Options an agent push reverted after MaxCode asserted them at establishment.
     // Queued rather than re-asserted in place because the select below borrows
     // `session` for `read_update`, and the re-assert needs its connection;
     // drained immediately after the select, still inside the idle loop (the
@@ -11329,7 +11213,7 @@ async fn run_conversation_loop(
                         emit_with_state(&st, &h, event).await;
                     } else if let Some(completed) = grok_turn_completed(&dispatch, agent_type) {
                         // Grok's own end of a turn. Only the turn opened below
-                        // ends here; one codeg started ended on its response.
+                        // ends here; one MaxCode started ended on its response.
                         if grok_turn_completed_ends(cb_state.grok_agent_turn.as_deref(), &completed) {
                             close_grok_agent_turn(
                                 &st,
@@ -11393,7 +11277,7 @@ async fn run_conversation_loop(
             for (config_id, value_id) in std::mem::take(&mut config_drift_to_reassert) {
                 tracing::info!(
                     "[ACP] re-asserting '{config_id}'='{value_id}' — the agent reverted it \
-                     after codeg applied it at session establishment"
+                     after MaxCode applied it at session establishment"
                 );
                 let cx = session.connection();
                 let sid = session.session_id().clone();
@@ -11427,11 +11311,11 @@ async fn run_conversation_loop(
                 prompt_ledger.record_prompt_blocks(&blocks);
                 // Establishment is over the moment the user speaks: from here a
                 // config push is attributable to the prompt (`/model` typed in
-                // chat is one), so codeg stops arbitrating and the agent owns
+                // chat is one), so MaxCode stops arbitrating and the agent owns
                 // the selectors. See `SessionState::asserted_config_values`.
                 state.write().await.asserted_config_values.clear();
                 // Cursor's ACP store carries no per-turn timestamps at all
-                // (see `crate::turn_timings`), so codeg journals its own
+                // (see `crate::turn_timings`), so MaxCode journals its own
                 // observation of the turn span: hash + ordinal here (before
                 // the blocks are consumed), the send stamp after the
                 // `UserMessage` broadcast below, the append at TurnComplete.
@@ -12212,7 +12096,7 @@ async fn run_conversation_loop(
                             }
                             // ACP has no turn-end notification — the stop
                             // reason arrives here, in the prompt RESPONSE — so
-                            // codeg records it for the history parser. Unlike
+                            // MaxCode records it for the history parser. Unlike
                             // streamed chunks this one is bound-awaited: a
                             // conversation reopened right after a turn must not
                             // miss its tail.
@@ -12447,7 +12331,7 @@ async fn run_conversation_loop(
                                     // is up answers it declined first. Through
                                     // Claude Code 2.1.284 the steer interrupted
                                     // the blocked MCP call; the CLI's
-                                    // `notifications/cancelled` made codeg-mcp
+                                    // `notifications/cancelled` made maxcode-mcp
                                     // abandon the ask and the card closed. From
                                     // 2.1.286 (claude-agent-acp 0.85.0) the CLI
                                     // moves the call to the background instead
@@ -12524,7 +12408,7 @@ async fn run_conversation_loop(
                                     tracked_terminal_tool_calls.clear();
                                     // No turn end is recorded here, for ZCode
                                     // as for every agent whose history is
-                                    // codeg's transcript: the agent's last
+                                    // MaxCode's transcript: the agent's last
                                     // frames are still on their way and land
                                     // on the idle loop, and a turn end ahead of
                                     // them would make the history parser read
@@ -13133,7 +13017,7 @@ enum DiffBlockPayload {
     Patch(String),
 }
 
-/// Read one `Diff` block. `None` for a block that declares a patch codeg cannot
+/// Read one `Diff` block. `None` for a block that declares a patch MaxCode cannot
 /// use: codex-acp 2.0.0's contract is that such a block's `oldText: null` /
 /// `newText: ""` are "compatibility placeholders … not file snapshots", and a
 /// receiver that rejects the patch "must show the change as unavailable" — not
@@ -13165,7 +13049,7 @@ fn diff_block_payload(diff: &agent_client_protocol::schema::v1::Diff) -> Option<
 /// codex names both sides as the absolute path WITHOUT its leading slash under
 /// `a/` / `b/` (`a/workspace/src/app.ts`, Windows `a/C:/work/App.ts`), which the
 /// diff preview's `normalizePath` would turn into a relative path — and the
-/// preview's file link would then point nowhere. codeg's own diffs name the
+/// preview's file link would then point nowhere. MaxCode's own diffs name the
 /// absolute path (`generateUnifiedDiff`: `--- a/${path}`), so the headers are
 /// rewritten to that: `+++` from the block's own `path` (the new side, a
 /// rename's target), `---` from the `rename from` line on a rename and from the
@@ -13325,7 +13209,7 @@ fn claude_complete_file_edit_input(
 /// Used on the self-hosted-terminal path only (see
 /// `hosted_terminal_meta_marks_shell`). A
 /// `ToolCallContent::Terminal` serializes to the bare `[Terminal: <id>]`
-/// placeholder, which is meaningful ONLY while codeg's own `TerminalRuntime`
+/// placeholder, which is meaningful ONLY while MaxCode's own `TerminalRuntime`
 /// owns that terminal and `poll_tracked_terminal_tool_calls` streams the real
 /// output over it (`raw_output_chunks` then wins over `content` in the
 /// frontend store). These agents' terminals are agent-hosted, so nothing ever
@@ -13615,12 +13499,12 @@ fn pi_result_content_is_stringify_noise(
 /// `_meta` key marking a tool call as one of codex's `search` command actions
 /// (see [`stamp_codex_search_action`]). Frontend twin:
 /// `CODEX_SEARCH_ACTION_META_KEY` in `src/lib/codex-command-action.ts`.
-const CODEX_SEARCH_ACTION_META_KEY: &str = "codeg.codexSearchAction";
+const CODEX_SEARCH_ACTION_META_KEY: &str = "maxcode.codexSearchAction";
 
 /// Stamp codex's `search` command actions on their opening frame, so the
 /// frontend can tell them from every other agent's grep.
 ///
-/// It needs to because codeg advertises `_meta.terminal_output_delta`, and with
+/// It needs to because MaxCode advertises `_meta.terminal_output_delta`, and with
 /// that capability codex-acp completes a command that printed nothing as a
 /// bare `failed` status — no `rawOutput` envelope, so no exit code (see
 /// `build_client_capabilities`). For a search that is almost always rg's exit
@@ -13662,7 +13546,7 @@ fn stamp_codex_search_action(
 /// the result ITSELF is handed JSON source instead of the result.
 ///
 /// Verified against opencode 1.18.23 (driven over real ACP with a stub MCP
-/// server): a codeg-mcp `ask_user_question` completes as
+/// server): a maxcode-mcp `ask_user_question` completes as
 ///   content:   [{"type":"content","content":{"type":"text","text":"The user
 ///               answered your question(s):\n1. [框架] …\n   → 选项 A\n"}}]
 ///   rawOutput: {"output":"<that same text>","metadata":{"truncated":false}}
@@ -13829,7 +13713,7 @@ fn pi_message_chunk_route(
         | "Automatic compaction finished; context was summarized to continue the session." => {
             PiChunkRoute::Drop
         }
-        // pi-acp's own prompt queue. codeg's turn gate normally makes this
+        // pi-acp's own prompt queue. MaxCode's turn gate normally makes this
         // unreachable (`manager.rs` rejects a concurrent prompt), so all three
         // are handled defensively and together — one of them showing up alone
         // would be the odd one out.
@@ -13851,7 +13735,7 @@ fn pi_message_chunk_route(
 }
 
 /// Recover `(attempt, max, delay_ms)` from `Retrying (attempt 1/3, waiting 2s)...`
-/// — pi-acp's `formatAutoRetryMessage`, which is the only place codeg can reach
+/// — pi-acp's `formatAutoRetryMessage`, which is the only place MaxCode can reach
 /// these numbers: pi sends them structured to pi-acp, which formats them into a
 /// sentence and forwards nothing else.
 ///
@@ -13922,7 +13806,7 @@ fn pi_is_startup_prelude(text: &str) -> bool {
 /// `raw_input` is `{"tool_name": "<server>__<tool>", "tool_input": {..real args..}}`.
 /// Peel it so the call is correlated (delegation `lifecycle.rs`), classified, and
 /// parsed as a direct MCP call — identical to how hosts like Claude Code surface
-/// MCP tools. Without this, Grok's `delegate_to_agent` (and the other codeg-mcp
+/// MCP tools. Without this, Grok's `delegate_to_agent` (and the other maxcode-mcp
 /// companion tools) never resolve to their dedicated cards, and the delegation
 /// broker can't correlate the parent tool call to bind the sub-session.
 ///
@@ -13965,7 +13849,7 @@ fn grok_mcp_output_text(raw_output: &serde_json::Value) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Recover a codeg-mcp companion tool's identity from its RESULT text, for
+/// Recover a maxcode-mcp companion tool's identity from its RESULT text, for
 /// Cursor sessions only.
 ///
 /// Cursor's ACP layer announces every MCP call from the first streaming
@@ -13973,8 +13857,8 @@ fn grok_mcp_output_text(raw_output: &serde_json::Value) -> Option<String> {
 /// title "MCP: tool" with an empty `raw_input`, and `sendToolCallUpdate`
 /// (bundle-verified) never forwards `title`/`raw_input` again. The ONLY
 /// wire signal that ever identifies the call is the MCP result text arriving
-/// on the completion update, and for the codeg-mcp companion tools that text
-/// is a codeg-owned contract:
+/// on the completion update, and for the maxcode-mcp companion tools that text
+/// is a maxcode-owned contract:
 ///
 /// * a `delegate_to_agent` ack opens with
 ///   `"Delegation successful. task_id="` (`broker.rs::running_ack`);
@@ -14150,7 +14034,7 @@ fn codebuddy_meta_marks_subagent(
 /// whose `terminalId` is its OWN tool-call id, then stream the command's output
 /// over a bespoke `_meta` channel instead of the ACP terminal channel. Neither
 /// ever calls `terminal/create`, so the id they name can never resolve against
-/// `TerminalRuntime` — which only ever mints `term_<uuid>` ids. Codeg renders
+/// `TerminalRuntime` — which only ever mints `term_<uuid>` ids. MaxCode renders
 /// the resulting placeholder and then polls a terminal that does not exist, so
 /// the card stays at `[Terminal: <id>]` with no command output, ever (#519).
 ///
@@ -14165,7 +14049,7 @@ fn codebuddy_meta_marks_subagent(
 ///   {terminal_id, exit_code, signal}` on the final frame. No `content`, no
 ///   `rawOutput` — this `_meta` is the only channel carrying the output.
 ///
-/// **codex-acp** has the SAME shape and codeg never noticed, because unlike pi
+/// **codex-acp** has the SAME shape and MaxCode never noticed, because unlike pi
 /// it also repeats the whole output as `rawOutput` at the end, so the card
 /// filled in — just not until the command had finished. `createTerminalCommandEvent`
 /// builds `content: [{type: "terminal", terminalId: item.id}]` +
@@ -14208,13 +14092,13 @@ fn hosted_terminal_meta_marks_shell(
 }
 
 /// The `_meta` key an adapter streams its self-hosted terminal output under,
-/// for the agents whose unnamespaced keys codeg is willing to read.
+/// for the agents whose unnamespaced keys MaxCode is willing to read.
 ///
 /// The two spell it differently for a reason: pi predates the ACP delta
 /// convention and reuses `terminal_output`, while codex-acp picks between
 /// `terminal_output` and `terminal_output_delta` in `resolveTerminalOutputMode`
 /// and lands on the delta key unless the client asks for the other one —
-/// which codeg does not: it advertises the delta key itself, for the duplicate
+/// which MaxCode does not: it advertises the delta key itself, for the duplicate
 /// `rawOutput` that drops (see `build_client_capabilities`). Both carry the
 /// same `{terminal_id, data}` payload with incremental `data`, so only the key
 /// differs.
@@ -14231,7 +14115,7 @@ fn hosted_terminal_output_key(agent_type: AgentType) -> Option<&'static str> {
 /// pi computes this delta itself as `next.startsWith(prev) ? next.slice(prev.len)
 /// : next`, so in the degenerate case where its cumulative text stops being a
 /// prefix extension (stdout still growing AFTER stderr was first folded in) it
-/// re-sends the WHOLE text as a "delta" and we append it, duplicating. Codeg
+/// re-sends the WHOLE text as a "delta" and we append it, duplicating. MaxCode
 /// cannot detect that without holding the full snapshot, which
 /// `ToolCallOutputCache` deliberately does not do (8 KB tail only). Appending is
 /// the correct reading of the wire contract; the duplication is an upstream
@@ -14386,7 +14270,7 @@ const CODEX_SUBAGENT_FALLBACK_NAME: &str = "subagent";
 /// thing codex-acp forwards is `subAgentActivity`, as a `tool_call(kind:other)`
 /// carrying `_meta.codex.subagent = {threadId, path, activity}`.
 ///
-/// codeg used to DROP every one of these, on the premise that the
+/// MaxCode used to DROP every one of these, on the premise that the
 /// `collabAgentToolCall` capsule already showed the same thing. That premise
 /// died with the team-of-agents rewrite: codex raises no `collabAgentToolCall`
 /// for a spawn any more, so dropping this left a codex sub-agent completely
@@ -14402,7 +14286,7 @@ enum CodexSubagentActivity {
         input: String,
     },
     /// The child reached a terminal state (`completed` / `interrupted`). Carries
-    /// no card of its own — its `toolCallId` is a synthetic id codeg has never
+    /// no card of its own — its `toolCallId` is a synthetic id MaxCode has never
     /// seen (`subagent-completed-<uuid>`), so rendering it would open a SECOND
     /// capsule with the same name and no way to tell it from the launch. It is
     /// forwarded onto the LAUNCH capsule instead, keyed by `threadId`.
@@ -14939,7 +14823,7 @@ fn hoist_request_permission_meta(
 /// the TOP-LEVEL `_meta.steering.supported` flag, a sibling of
 /// `agentCapabilities` (NOT `agentCapabilities._meta`, which belongs to other
 /// conventions such as the ACP runtime's symposium capability ext). Both claude-agent-acp
-/// (0.61+) and codex-acp (1.1.6+) advertise here; whether codeg actually
+/// (0.61+) and codex-acp (1.1.6+) advertise here; whether MaxCode actually
 /// steers natively additionally requires the
 /// `registry::steering_prompt_required_min_version` policy plus the runtime
 /// version proof (see the synthesis in `run_connection`).
@@ -15066,7 +14950,7 @@ fn session_info_goal_value(
 /// the turn's response. A prediction still in flight when the next prompt
 /// starts is dropped. The first non-blank `text` is the one offered, as AIR
 /// offers it. The key names no vendor, but it is read only from the two
-/// adapters codeg declares AIR to
+/// adapters MaxCode declares AIR to
 /// ([`crate::acp::air_contract::speaks_air_contract`]), the only agents that
 /// send it.
 fn prompt_suggestion_update(
@@ -15155,7 +15039,7 @@ fn remote_control_command(
 /// reach the client only with the next model turn, so this text is the one
 /// timely report. Wording that stops matching (a later adapter, or Claude Code
 /// answering a command the adapter left to it) changes nothing, which leaves
-/// codeg where it was before it read the reply at all.
+/// MaxCode where it was before it read the reply at all.
 fn remote_control_reply(
     command: RemoteControlCommand,
     text: &str,
@@ -15265,7 +15149,7 @@ fn remote_control_session_url(text: &str) -> Option<String> {
 /// The raw `sessionFailure` value out of a `_meta.jetbrains.air` envelope —
 /// present only when the envelope itself is well-formed (integer
 /// `version >= 1`, mirroring the advertisement check the adapters run on
-/// codeg's `clientCapabilities._meta.jetbrains.air`). A malformed or
+/// MaxCode's `clientCapabilities._meta.jetbrains.air`). A malformed or
 /// future-incompatible envelope yields `None` and the carrier is treated as
 /// holding no failure. Records ride TWO carriers with this same envelope: the
 /// per-attempt upserts on `session_info_update._meta`, and a turn's terminal
@@ -15415,7 +15299,7 @@ async fn antigravity_turn_failure(
 /// The compaction card for an Antigravity turn that compacted the context.
 ///
 /// agy 1.5.20 answers `/compact` with one `usage_update` and `end_turn` —
-/// nothing a user can see — so codeg took the turn for one that "sent only
+/// nothing a user can see — so MaxCode took the turn for one that "sent only
 /// status updates" and reported it failed, though the conversation WAS
 /// summarized. The `CHECKPOINT` step the compaction stores
 /// (`parsers::antigravity::newest_round_compaction`, on disk before the
@@ -15529,10 +15413,8 @@ fn synthesize_native_steering(
     agent_info: Option<&agent_client_protocol::schema::v1::Implementation>,
 ) -> bool {
     init_advertises_steering(meta)
-        && (registry::steering_prompt_required_min_version(agent_type)
+        && registry::steering_prompt_required_min_version(agent_type)
             .is_some_and(|min| steering_version_ok(agent_info, min))
-            || (agent_type == AgentType::Codex
-                && super::codex_steering::advertises_safe_steering(meta, agent_info)))
 }
 
 /// codex-acp 1.12.0 swapped the question and the short tab header between a
@@ -15603,7 +15485,7 @@ fn codex_retry_indicator(
 /// e.g. `/plan` as an `AvailableCommand` tagged
 /// `_meta.commandAction = {kind:"setConfigOption", configId:"collaboration_mode",
 /// value:"plan", resetValue:"default", presentation:"state"}` — codex's signal
-/// that the client should represent it as STATE. codeg already surfaces that
+/// that the client should represent it as STATE. MaxCode already surfaces that
 /// state as the `collaboration_mode` config-option selector (the generic
 /// `SessionConfigOption` path), so also listing `/plan` as a slash command is
 /// redundant and its static "Turn plan mode on" description is wrong once plan
@@ -15999,7 +15881,7 @@ struct CodeBuddyLiveState {
     /// Paired with `SessionState::agent_initiated_turn`, which keeps that
     /// turn's end off the prompt gate.
     grok_agent_turn: Option<String>,
-    /// The prompt id of every Grok turn this session has seen END — ones codeg
+    /// The prompt id of every Grok turn this session has seen END — ones MaxCode
     /// started (read off their frames and responses), and agent-initiated ones
     /// it closed. Frames Grok still delivers for them afterwards must neither
     /// open a turn nor end one. Every one, not the latest: a prompt that
@@ -16048,7 +15930,7 @@ struct CodeBuddyLiveState {
     /// viewed files … the text of the result stays out"), so the completion
     /// arrives as a bare status and the card would show the path and nothing
     /// else — while the same call reloaded from the transcript shows the text.
-    /// codeg already subscribes to the raw SDK stream (`emitRawSDKMessages`),
+    /// MaxCode already subscribes to the raw SDK stream (`emitRawSDKMessages`),
     /// and the adapter forwards each raw message BEFORE it reports it, so the
     /// result is here first. It only ever fills a completion that carries no
     /// result of its own (see the `ToolCallUpdate` arm), and the map is cleared
@@ -16159,7 +16041,7 @@ fn track_grok_spawn_call(
 }
 
 /// True when a tool call's ACP `_meta` marks it as grok's native
-/// `ask_user_question` (`x.ai/tool.kind == "ask_user"`). Codeg answers grok's
+/// `ask_user_question` (`x.ai/tool.kind == "ask_user"`). MaxCode answers grok's
 /// blocking `_x.ai/ask_user_question` ext request by rendering the interactive
 /// `AskQuestionCard` (see `handle_grok_ask_user_question`), so the parallel
 /// `tool_call` stream grok emits for the same call is redundant — it is dropped
@@ -16297,7 +16179,7 @@ fn map_claude_sdk_ext_notification(notification: &UntypedMessage) -> Option<AcpE
 /// The JSON-RPC methods grok uses for its private, namespaced session updates.
 /// Both share the standard `session/update` envelope (`params.update.
 /// sessionUpdate` + fields, verified live against grok 0.2.111) but carry
-/// variants the typed ACP pipeline can't deserialize, so codeg drops them.
+/// variants the typed ACP pipeline can't deserialize, so MaxCode drops them.
 const GROK_EXT_UPDATE_METHODS: [&str; 2] = ["_x.ai/session_notification", "_x.ai/session/update"];
 
 /// A stable id for a synthetic event derived from a grok ext notification —
@@ -16461,7 +16343,7 @@ fn map_grok_ext_notification(
 /// * `subagent_finished` for a spawn whose CALL already settled (= a
 ///   BACKGROUND child; the launch ack was its final wire output) settles via
 ///   the same `BackgroundActivity` channel Claude's async sub-agents use: the
-///   frontend flips the launch card's `[[codeg-background-task]]` marker
+///   frontend flips the launch card's `[[maxcode-background-task]]` marker
 ///   in-memory (works out-of-turn too), raises the OS notification, and
 ///   mirrors `outstanding` for the idle-sweep exemption. A BLOCKING spawn is
 ///   skipped — its own completion frame delivers the output.
@@ -16495,7 +16377,7 @@ fn map_grok_subagent_notification_inner(
     let update = params.get("update")?;
     let subagent_id = update.get("subagent_id").and_then(|v| v.as_str())?;
     // `outstanding` = paired subagents still running whose launch call already
-    // settled — i.e. background children codeg would otherwise sweep as idle.
+    // settled — i.e. background children MaxCode would otherwise sweep as idle.
     let outstanding = |cb_state: &CodeBuddyLiveState| {
         cb_state
             .grok_subagent_to_call
@@ -16787,7 +16669,7 @@ fn grok_ext_notification_is_alert(dispatch: &Dispatch, agent_type: AgentType) ->
 /// whole connection down, so the user saw `ACP protocol error: Invalid params:
 /// "invalid type: null, expected a string"` instead of a session (issue #794).
 /// The runtime since 2.x logs a handler error instead of dying on it, and
-/// codeg's own `AgentSession` router simply matches no session on a null id —
+/// MaxCode's own `AgentSession` router simply matches no session on a null id —
 /// but nothing would ever claim the frame either, so without this guard it would
 /// sit in the retry queue for the connection's lifetime and be replayed into
 /// every handler registered after it.
@@ -16805,15 +16687,15 @@ fn grok_ext_notification_is_alert(dispatch: &Dispatch, agent_type: AgentType) ->
 /// retry, and a parked message is replayed straight into the newly added
 /// dynamic handler without passing through this chain again.
 ///
-/// A null session id means "not about a session yet", and nothing codeg renders
+/// A null session id means "not about a session yet", and nothing MaxCode renders
 /// rides on such a notification, so it is dropped. A REQUEST shaped this way is
 /// the same protocol violation, and it would be parked just the same — the
 /// runtime's `method_not_found` fallback only answers requests with no
 /// `sessionId` field at all — leaving the agent blocked on a reply that never
 /// comes. It is answered `invalid_params` instead, which is also the truth.
-/// Being first in the chain, the guard answers it before codeg's own request
+/// Being first in the chain, the guard answers it before MaxCode's own request
 /// handlers see it: the typed ones would reject the null anyway, and no agent
-/// codeg drives sends a null to the raw-params bridges (grok's ask and plan
+/// MaxCode drives sends a null to the raw-params bridges (grok's ask and plan
 /// exit, the elicitation bridge codex and DeepSeek use, cursor's extension
 /// methods — which carry no `sessionId` at all).
 struct ClaimNullSessionIds;
@@ -17007,7 +16889,7 @@ async fn apply_grok_model_catalog(
 /// with. Introduced by codex-acp 1.9.0; claude-agent-acp 0.75.0 adopted the
 /// same method with its own vocabulary.
 ///
-/// Connection-level: unlike every other agent push codeg reads, the params carry
+/// Connection-level: unlike every other agent push MaxCode reads, the params carry
 /// NO `sessionId`, which is exactly why it needs a handler of its own (see
 /// [`handle_auth_status_update`]). Only `authStatus` is modelled; the payload is
 /// kept as a raw value so a new `kind` or an added field can never turn a
@@ -17025,7 +16907,7 @@ struct AuthStatusUpdateNotification {
 ///
 /// codex-acp pushes this unconditionally — once right after the `initialize`
 /// response, then on every authenticate / logout / session create, and whenever
-/// the app-server reports `account/updated`. It is not gated on anything codeg
+/// the app-server reports `account/updated`. It is not gated on anything MaxCode
 /// advertises; the agent merely ANNOUNCES the channel with
 /// `agentCapabilities._meta.authStatus = {}`.
 ///
@@ -17038,7 +16920,7 @@ struct AuthStatusUpdateNotification {
 /// claim is now what keeps the payload's shape recorded against a real reader.
 ///
 /// Nothing consumes the payload yet, and that is a deliberate stop: the status
-/// describes the AGENT-owned login only (routing codeg itself configured through
+/// describes the AGENT-owned login only (routing MaxCode itself configured through
 /// `providers/set` is explicitly excluded upstream), and every failure it could
 /// warn about already arrives as an AIR `sessionFailure` carrying an actionable
 /// `login`. The shape is recorded here so a future consumer does not have to
@@ -17053,9 +16935,9 @@ struct AuthStatusUpdateNotification {
 ///                   "vendor"?: {…}}}
 ///
 /// Observed against a live 1.10.0 whose `~/.codex/config.toml` selects a custom
-/// provider: `{"kind":"gateway","label":"Custom model gateway","detail":"codeg"}`.
+/// provider: `{"kind":"gateway","label":"Custom model gateway","detail":"MaxCode"}`.
 /// The payload is NOT logged whole: `account.email` and `account.organization`
-/// are the signed-in person's identity, and codeg's log file is user-visible
+/// are the signed-in person's identity, and MaxCode's log file is user-visible
 /// (and shipped in diagnostics). `kind` and `label` are the two fields that
 /// answer "which identity is this connection using", and neither identifies a
 /// person — `label` is one of a fixed vocabulary ("ChatGPT Pro", "OpenAI API
@@ -17078,7 +16960,7 @@ fn handle_auth_status_update(agent_type: AgentType, notif: AuthStatusUpdateNotif
     );
 }
 
-/// Whether codeg has a mapper for this ext-notification method.
+/// Whether MaxCode has a mapper for this ext-notification method.
 ///
 /// Used ONLY to keep the unrecognized-method log quiet about methods we do know
 /// and merely declined to map this time. That distinction is the whole point:
@@ -17100,7 +16982,7 @@ fn is_known_ext_method(method: &str) -> bool {
 ///
 /// The tool is named by the call's own opening frame (`claudeCode.toolName`,
 /// kept in the `_meta` ledger), never guessed from the result: a result for a
-/// call codeg has not seen announced is not stashed. The text is taken the way
+/// call MaxCode has not seen announced is not stashed. The text is taken the way
 /// the transcript parser takes it (`parsers::claude::extract_tool_result_text`),
 /// which is also the string claude-agent-acp 0.81.x put in `rawOutput`, so the
 /// live card and its reloaded twin read the same thing.
@@ -17309,7 +17191,7 @@ fn claude_plugin_failures_skipped_on_replay(dispatch: &Dispatch) -> bool {
 ///
 /// A notification no mapper claims is dropped, but not invisibly; a request is
 /// answered `method_not_found` rather than left hanging (see its arm). All
-/// lines are `debug!`: an agent is free to speak methods codeg doesn't
+/// lines are `debug!`: an agent is free to speak methods MaxCode doesn't
 /// implement, and a per-message `warn!` on a chatty agent is how log storms
 /// start.
 async fn maybe_emit_ext_notification(
@@ -17321,7 +17203,7 @@ async fn maybe_emit_ext_notification(
 ) {
     let notification = match dispatch {
         Dispatch::Notification(notification) => notification,
-        // An agent calling a client method codeg doesn't implement. It only
+        // An agent calling a client method MaxCode doesn't implement. It only
         // lands here because it names the session — the session router claims
         // every such message before the runtime's own fallback, which answers
         // `method_not_found` to an unhandled request that names none. Answer
@@ -17386,7 +17268,7 @@ async fn maybe_emit_ext_notification(
         emit_with_state(state, emitter, event).await;
     } else if !is_known_ext_method(notification.method()) {
         // The gap #409's second point was reaching for: an agent emitting an ext
-        // method codeg has never heard of was previously indistinguishable from
+        // method MaxCode has never heard of was previously indistinguishable from
         // an agent saying nothing at all.
         tracing::debug!(
             method = %notification.method(),
@@ -17733,7 +17615,7 @@ async fn close_codex_goal_turn(
 #[derive(Debug, PartialEq, Eq)]
 struct GrokTurnCompleted {
     prompt_id: Option<String>,
-    /// Already in codeg's stop-reason vocabulary (see [`grok_stop_reason`]).
+    /// Already in MaxCode's stop-reason vocabulary (see [`grok_stop_reason`]).
     stop_reason: &'static str,
 }
 
@@ -17800,9 +17682,9 @@ fn grok_frame_prompt_id(dispatch: &Dispatch) -> Option<&str> {
 /// same process — a prompt it queues itself, never a client `session/prompt`,
 /// so no response will ever end it. Only a main-thread chunk opens one
 /// (message or thought — that is the first thing a follow-up streams), and
-/// only one stamped with a prompt id codeg has not already seen END:
+/// only one stamped with a prompt id MaxCode has not already seen END:
 ///
-/// * a turn codeg started leaves stragglers on the idle loop whenever the loop
+/// * a turn MaxCode started leaves stragglers on the idle loop whenever the loop
 ///   picks its response before its last queued frames — those carry the id
 ///   of that turn (see [`note_grok_turn_prompt_id`]);
 /// * a turn Grok cancels flushes a chunk AFTER its own `turn_completed`, with
@@ -17828,7 +17710,7 @@ fn grok_agent_turn_opener(
 }
 
 /// Whether a Grok `turn_completed` ends the agent-initiated turn the idle loop
-/// has open. A turn codeg started already ended on its prompt response, so its
+/// has open. A turn MaxCode started already ended on its prompt response, so its
 /// own `turn_completed` — which can reach the idle loop after that response —
 /// must end nothing a second time.
 fn grok_turn_completed_ends(open: Option<&str>, completed: &GrokTurnCompleted) -> bool {
@@ -17839,7 +17721,7 @@ fn grok_turn_completed_ends(open: Option<&str>, completed: &GrokTurnCompleted) -
     }
 }
 
-/// Remember the prompt id of the turn codeg is running, off any of its frames
+/// Remember the prompt id of the turn MaxCode is running, off any of its frames
 /// that carries one, so the stragglers it leaves on the idle loop can't open a
 /// turn of their own (see [`grok_agent_turn_opener`]).
 fn note_grok_turn_prompt_id(dispatch: &Dispatch, ended: &mut HashSet<String>) {
@@ -17859,7 +17741,7 @@ fn remember_grok_ended_prompt(ended: &mut HashSet<String>, prompt_id: &str) {
 /// emitted: out of `Prompting` the frontend drops streamed content, and the
 /// transcript promotion that keeps a turn only runs on the way out of it.
 ///
-/// Skipped when a prompt codeg admitted is about to start — Grok queues that
+/// Skipped when a prompt MaxCode admitted is about to start — Grok queues that
 /// prompt behind its own turn, so what it streams now lands in the admitted
 /// one instead (see `SessionState::begin_agent_initiated_turn`).
 async fn open_grok_agent_turn(
@@ -17935,7 +17817,7 @@ async fn close_grok_agent_turn(
 }
 
 /// Answer, declined, a question or plan approval an agent-initiated turn is
-/// parked on, once codeg has ended that turn early (Stop, or a prompt that has
+/// parked on, once MaxCode has ended that turn early (Stop, or a prompt that has
 /// to run next). Both cards close with the turn, so nothing could ever answer
 /// them, and Grok would stay blocked — holding the one-per-connection slot
 /// every later ask needs, and, when a prompt is queued behind the turn, that
@@ -18021,7 +17903,7 @@ fn should_surface_session_notice(agent_type: AgentType, notice: &SessionNotice) 
 enum ReplayedCompaction {
     /// Not a `compaction_update`: the drain handles it as before.
     NotCompaction,
-    /// A compaction the history codeg shows already holds, so it is dropped.
+    /// A compaction the history MaxCode shows already holds, so it is dropped.
     Drop,
     /// A compaction to forward, as the card [`session_compaction_event`] makes.
     Forward(Box<AcpEvent>),
@@ -18032,8 +17914,8 @@ enum ReplayedCompaction {
 /// A load replays each persisted compaction as one completed update (codex
 /// 1.13.0, and claude-agent-acp, which from 0.106.0 (#1430) replays every
 /// compaction of the session, not only the last). That is history, and the
-/// history codeg shows comes from elsewhere: the agent's own store, which
-/// every native parser reads compactions from, or codeg's recorded transcript.
+/// history MaxCode shows comes from elsewhere: the agent's own store, which
+/// every native parser reads compactions from, or MaxCode's recorded transcript.
 /// Forwarded, each replayed compaction would land in the live message between
 /// turns, where a snapshot taken before the next prompt hands it to a client
 /// as a stray card after the history that already holds it.
@@ -18049,7 +17931,7 @@ fn replayed_compaction(dispatch: &Dispatch, hydrating: bool) -> ReplayedCompacti
 }
 
 /// Translate an ACP compaction frame into the `_meta.contextCompaction`
-/// synthetic tool call codeg already renders compaction from.
+/// synthetic tool call MaxCode already renders compaction from.
 ///
 /// Same pre-dispatch seam and the same reason as [`session_notice`]. The
 /// TRANSLATION, rather than a new event, is the point: `<ContextCompactionCard>`
@@ -18394,7 +18276,7 @@ async fn emit_conversation_update(
                     .insert(thread_id, (tool_call_id.clone(), input.clone()));
             }
             // Grok emits a redundant `tool_call` for its native ask_user_question
-            // alongside the blocking `_x.ai/ask_user_question` ext request codeg
+            // alongside the blocking `_x.ai/ask_user_question` ext request MaxCode
             // answers with the interactive card; drop it here (remembering the id so
             // later status-only updates that lost the meta are dropped too).
             if grok_meta_marks_ask_user(agent_type, tc.meta.as_ref()) {
@@ -18522,7 +18404,7 @@ async fn emit_conversation_update(
             let status = format!("{:?}", tc.status).to_lowercase();
             let meta = stamp_codex_search_action(agent_type, &tc.kind, hosted_shell, tc.meta);
             // Later frames hand the frontend the MERGED `_meta`, which it takes
-            // whole — so codeg's own stamps must be part of the record, or the
+            // whole — so MaxCode's own stamps must be part of the record, or the
             // first update carrying any `_meta` would wipe them.
             if let Some(meta) = meta.as_ref() {
                 cb_state
@@ -18866,7 +18748,7 @@ async fn emit_conversation_update(
             // call's terminal frame arrives. The pairing site skipped its
             // outstanding emission then (call not yet settled), so surface the
             // count here — a completed launch with a paired, still-running
-            // child is a background subagent codeg must not idle-sweep. The
+            // child is a background subagent MaxCode must not idle-sweep. The
             // common ordering (completed first) emits from the pairing site,
             // and `subagent_finished` always re-emits the corrected count.
             if status.as_deref() == Some("completed")
@@ -18914,7 +18796,7 @@ async fn emit_conversation_update(
             // Cursor loses MCP tool identity on the wire entirely (announced as
             // "MCP: tool" before McpArgs exists; updates never resend title or
             // raw_input). The completion update's result text is the one signal
-            // left — recover the codeg-mcp companion identity from it and record
+            // left — recover the maxcode-mcp companion identity from it and record
             // it as an authoritative override so the delegation / status cards
             // resolve instead of a generic tool. Gated to ids this connection
             // announced with the identity-less title (see the
@@ -18994,7 +18876,7 @@ async fn emit_conversation_update(
             // Agent-initiated push, applied verbatim: it reports what the agent
             // is actually running, and nothing here distinguishes "the user
             // typed /model" from "the agent re-pinned its own default". Logged
-            // because it can silently overwrite a value codeg just applied.
+            // because it can silently overwrite a value MaxCode just applied.
             //
             // Whether an establishment-time value gets defended against this is
             // decided one level up, in the idle loop's copy of this arm
@@ -19091,7 +18973,7 @@ async fn emit_conversation_update(
             // `_meta.goal` for adapters advertising the goal extension
             // (claude-agent-acp 0.66+, codex-acp 1.2+ — which dropped the
             // legacy key), else the legacy `_meta.codex.goal`. Either way it
-            // maps onto codeg's canonical create_goal/update_goal synthetic
+            // maps onto MaxCode's canonical create_goal/update_goal synthetic
             // tool call so the existing goal-card pipeline
             // (groupGoalRuns/GoalCard) renders it — byte-identical to the
             // history path (parsers/codex.rs). Agents publishing no goal meta
@@ -19160,7 +19042,7 @@ async fn emit_conversation_update(
                 state.write().await.goal_active = cb_state.codex_open_goal.is_some();
             }
             // JetBrains AIR typed session failure (claude-agent-acp 0.67+/
-            // codex-acp 1.2+): published only because codeg advertises
+            // codex-acp 1.2+): published only because MaxCode advertises
             // `clientCapabilities._meta.jetbrains.air` (see
             // `build_client_capabilities`). Valid upserts are forwarded
             // verbatim — the monotonic id+revision merge runs identically in
@@ -19205,7 +19087,7 @@ async fn emit_conversation_update(
             // Unhandled update types, for debugging. DEBUG, not INFO: this arm
             // runs once per `session/update` notification, and `{other:?}` is the
             // whole payload — for a chunk-shaped variant that is the agent's full
-            // text. At INFO a single agent emitting an update kind codeg doesn't
+            // text. At INFO a single agent emitting an update kind MaxCode doesn't
             // map would write the entire conversation to disk several times over
             // under the default level (issue #427). Nothing acts on this line;
             // it exists to be read while adding support for a new variant, which
@@ -19798,7 +19680,7 @@ mod tests {
         assert!(perms.lock().await.showing.is_none());
     }
 
-    /// An agent request codeg has no handler for still gets an answer. One
+    /// An agent request MaxCode has no handler for still gets an answer. One
     /// that names the session is claimed by the session router — ahead of the
     /// runtime's own `method_not_found` fallback — so without an explicit reply
     /// the agent would block on it forever.
@@ -19990,7 +19872,7 @@ mod tests {
         use agent_client_protocol::JsonRpcMessage;
         // Routing: the derive matches ONLY the underscore-prefixed ext method
         // (the runtime routes typed handlers on the raw wire method — verified against
-        // grok 0.2.101, where the missing underscore made codeg answer "unhandled"
+        // grok 0.2.101, where the missing underscore made MaxCode answer "unhandled"
         // and grok fall back to inert rendering).
         assert!(GrokAskUserQuestionRequest::matches_method(
             "_x.ai/ask_user_question"
@@ -20114,7 +19996,7 @@ mod tests {
         ));
         // A terminal marker is not dropped — it is the only live signal that the
         // child stopped working, and it is routed onto the LAUNCH capsule (its
-        // own `toolCallId` is a synthetic `subagent-completed-<uuid>` codeg has
+        // own `toolCallId` is a synthetic `subagent-completed-<uuid>` MaxCode has
         // never seen), keyed by the thread id.
         for kind in ["completed", "interrupted"] {
             let terminal = meta_map(serde_json::json!({
@@ -20372,10 +20254,10 @@ mod tests {
     }
 
     /// claude-agent-acp 0.92.0's `initialize` answer, as its own scenario harness
-    /// records it for codeg's exact `clientCapabilities`: ACP SDK 1.9.0 adds the
+    /// records it for MaxCode's exact `clientCapabilities`: ACP SDK 1.9.0 adds the
     /// unstable `sessionCapabilities.systemPrompt`, which this schema crate does
     /// not know. The typed response must still parse, with every capability
-    /// codeg reads beside it intact — a failed parse here would end every
+    /// MaxCode reads beside it intact — a failed parse here would end every
     /// Claude connection at its handshake.
     #[test]
     fn claude_0920_initialize_response_parses_past_its_system_prompt_capability() {
@@ -20574,7 +20456,7 @@ mod tests {
         assert_eq!(prompt_suggestion_update(AgentType::ClaudeCode, None), None);
     }
 
-    /// Read only from the two adapters codeg declares AIR to, the only ones the
+    /// Read only from the two adapters MaxCode declares AIR to, the only ones the
     /// key is sent to: an unnamespaced key from anyone else is not taken on trust.
     #[test]
     fn prompt_suggestion_update_is_read_from_the_air_adapters_only() {
@@ -21426,7 +21308,7 @@ mod tests {
     ///   `details`, leaving the policy's client-neutral fallback as the title —
     ///   so the strip reads as a heading with the TUI advice behind its
     ///   expander, not the other way round;
-    /// * the record may carry a `reason` refinement. codeg never produces one
+    /// * the record may carry a `reason` refinement. MaxCode never produces one
     ///   (it is `--hide-claude-auth`-only; see the registry entry), and the
     ///   parser reads fields individually, so an unknown key must simply ride
     ///   through instead of failing the record.
@@ -21502,7 +21384,7 @@ mod tests {
             // explicitly narrower still (it omits anything not done through
             // `apply_patch`). And
             // "nativeSubagentSessions" would make both adapters SUPPRESS the
-            // `Agent`/`Task` tool call that codeg builds its whole subagent
+            // `Agent`/`Task` tool call that MaxCode builds its whole subagent
             // rendering around, replacing it with an announcement that carries
             // no parent tool-use id to rebuild it from. See the reasoning at
             // the advertisement site before relaxing this.
@@ -21540,7 +21422,7 @@ mod tests {
 
     /// codex gets `terminal_output_delta` (its completion frames stop repeating
     /// the output the bridge already streamed); claude must NOT — there the
-    /// same key moves shell output onto a `_meta` channel codeg does not
+    /// same key moves shell output onto a `_meta` channel MaxCode does not
     /// bridge. Neither may get the other spelling: it would move codex's shell
     /// output onto `terminal_output`, a key its bridge does not read.
     #[test]
@@ -21758,7 +21640,7 @@ mod tests {
         assert_eq!(at("1.11.1-preview.6"), Some(QuestionInDescription));
         assert_eq!(at("1.12.0-preview.1"), Some(QuestionInDescription));
 
-        // No `agentInfo`, or one codeg cannot parse: report nothing rather than
+        // No `agentInfo`, or one MaxCode cannot parse: report nothing rather than
         // guess a generation. The elicitation parser then dates the form from
         // its own markers.
         assert_eq!(codex_user_input_shape(AgentType::Codex, None), None);
@@ -21796,29 +21678,7 @@ mod tests {
             Some(&advertised),
             Some(&proven)
         ));
-        // codex-acp honors the opt-in from 2.4.0 (#593). Its versions are
-        // read against its own floor: 2.3.0 ignored the opt-in, and a
-        // prerelease of 2.4.0 may predate it.
-        for (version, native) in [
-            ("2.4.0", true),
-            ("2.5.1", true),
-            ("2.3.0", false),
-            ("2.3.1-preview.12", false),
-            ("2.4.0-preview.1", false),
-        ] {
-            assert_eq!(
-                synthesize_native_steering(
-                    AgentType::Codex,
-                    Some(&advertised),
-                    Some(&Implementation::new(
-                        "@agentclientprotocol/codex-acp",
-                        version
-                    )),
-                ),
-                native,
-                "codex-acp {version}"
-            );
-        }
+        // The native Codex driver never derives capabilities from ACP metadata.
         assert!(!synthesize_native_steering(
             AgentType::Codex,
             Some(&advertised),
@@ -22067,47 +21927,47 @@ mod tests {
     }
 
     #[test]
-    fn codeg_ask_auto_allow_option_picks_allow_once_for_codegs_own_ask_tool() {
+    fn maxcode_ask_auto_allow_option_picks_allow_once_for_maxcodes_own_ask_tool() {
         let req = claude_mcp_permission_request(
-            "mcp__codeg-mcp__ask_user_question",
+            "mcp__maxcode-mcp__ask_user_question",
             claude_permission_options(),
         );
         assert_eq!(
-            codeg_ask_auto_allow_option(&req, true).as_deref(),
+            maxcode_ask_auto_allow_option(&req, true).as_deref(),
             Some("allow-once")
         );
         // The title alone is enough: an agent that sends no request-level
         // `_meta.permission` block still gets the shortcut.
         let mut bare = claude_mcp_permission_request(
-            "mcp__codeg-mcp__ask_user_question",
+            "mcp__maxcode-mcp__ask_user_question",
             claude_permission_options(),
         );
         bare.meta = None;
         assert_eq!(
-            codeg_ask_auto_allow_option(&bare, true).as_deref(),
+            maxcode_ask_auto_allow_option(&bare, true).as_deref(),
             Some("allow-once")
         );
     }
 
     #[test]
-    fn codeg_ask_auto_allow_option_leaves_every_other_approval_on_the_card() {
+    fn maxcode_ask_auto_allow_option_leaves_every_other_approval_on_the_card() {
         // Another server's ask tool: approving it is the user's call, not
-        // codeg's, even though the tool half of the name matches.
+        // MaxCode's, even though the tool half of the name matches.
         for foreign in [
             "mcp__other-server__ask_user_question",
-            "mcp__codeg-mcp__delegate_to_agent",
+            "mcp__maxcode-mcp__delegate_to_agent",
             "Bash",
         ] {
             let req = claude_mcp_permission_request(foreign, claude_permission_options());
             assert!(
-                codeg_ask_auto_allow_option(&req, true).is_none(),
+                maxcode_ask_auto_allow_option(&req, true).is_none(),
                 "{foreign} must keep its approval card"
             );
         }
         // An agent offering only a DURABLE allow writes a rule into the user's
         // own settings — that outlives this turn, so it stays their decision.
         let always_only = claude_mcp_permission_request(
-            "mcp__codeg-mcp__ask_user_question",
+            "mcp__maxcode-mcp__ask_user_question",
             vec![
                 agent_client_protocol::schema::v1::PermissionOption::new(
                     "allow-with-updates",
@@ -22121,7 +21981,7 @@ mod tests {
                 ),
             ],
         );
-        assert!(codeg_ask_auto_allow_option(&always_only, true).is_none());
+        assert!(maxcode_ask_auto_allow_option(&always_only, true).is_none());
     }
 
     #[test]
@@ -22260,7 +22120,7 @@ mod tests {
             AgentType::Codex,
             Some("session_archived")
         ));
-        // A custom agent's history is codeg's own transcript, so it keeps the
+        // A custom agent's history is MaxCode's own transcript, so it keeps the
         // silent local recovery it has for the other classified failures.
         let custom = AgentType::custom("glm-acp-agent").expect("valid id");
         assert!(recovers_load_failure_locally(
@@ -22269,9 +22129,9 @@ mod tests {
         ));
     }
 
-    /// After a codex fork, the sibling row codeg creates to keep the pre-fork
+    /// After a codex fork, the sibling row MaxCode creates to keep the pre-fork
     /// history points at the PARENT thread — whose writer the forking process
-    /// holds until codex unloads the thread, about a minute after codeg closes
+    /// holds until codex unloads the thread, about a minute after MaxCode closes
     /// it, because `session/fork` never unsubscribes the parent. Opening it in
     /// that window must stop with a banner, never fall through to
     /// `session/new`: that rebinds the row to a fresh empty session and
@@ -22332,9 +22192,9 @@ mod tests {
     }
 
     #[test]
-    fn agents_codeg_records_itself_absorb_a_forgotten_session() {
+    fn agents_maxcode_records_itself_absorb_a_forgotten_session() {
         // The reported case: a custom agent keeps sessions in memory, so every
-        // restart makes session/load fail with "Session not found". codeg has
+        // restart makes session/load fail with "Session not found". MaxCode has
         // the turns in its own transcript, so it must recover silently instead
         // of blanking the conversation behind a load-failed banner.
         let custom = AgentType::custom("glm-acp-agent").expect("valid id");
@@ -22587,91 +22447,6 @@ mod tests {
             assert_eq!(env.len(), 2);
             assert_eq!(env[0].1, "operator");
         }
-    }
-
-    #[test]
-    fn codex_env_policy_forces_mcp_filter_off_and_overrides_user_twin() {
-        // Codex gets the flag injected so codex-acp never drops the injected
-        // `codeg-mcp` server on a config.toml name collision.
-        let mut env = vec![("PATH".to_string(), "/usr/bin".to_string())];
-        apply_codex_env_policy(AgentType::Codex, &mut env, None);
-        assert!(env
-            .iter()
-            .any(|(k, v)| k == "DISABLE_MCP_CONFIG_FILTERING" && v == "true"));
-
-        // A user-supplied twin is replaced (not duplicated) so the override wins.
-        let mut with_twin = vec![(
-            "DISABLE_MCP_CONFIG_FILTERING".to_string(),
-            "false".to_string(),
-        )];
-        apply_codex_env_policy(AgentType::Codex, &mut with_twin, None);
-        let hits: Vec<_> = with_twin
-            .iter()
-            .filter(|(k, _)| k == "DISABLE_MCP_CONFIG_FILTERING")
-            .collect();
-        assert_eq!(hits.len(), 1, "no duplicate key");
-        assert_eq!(hits[0].1, "true", "codeg override wins over user twin");
-    }
-
-    #[test]
-    fn codex_env_policy_is_noop_for_other_agents() {
-        for agent in [AgentType::Grok, AgentType::ClaudeCode, AgentType::Gemini] {
-            let mut env = vec![("PATH".to_string(), "/usr/bin".to_string())];
-            apply_codex_env_policy(agent, &mut env, Some("read-only"));
-            assert!(
-                !env.iter().any(|(k, _)| k == "DISABLE_MCP_CONFIG_FILTERING"),
-                "{agent:?} must not receive the codex-only flag"
-            );
-            assert!(
-                !env.iter().any(|(k, _)| k == "INITIAL_AGENT_MODE"),
-                "{agent:?} must not receive codex's approval preset"
-            );
-        }
-    }
-
-    #[test]
-    fn codex_env_policy_injects_the_config_derived_approval_preset() {
-        // Without this, codex-acp seeds its default `agent` preset and re-sends
-        // that approvalPolicy every turn, so the user's ~/.codex/config.toml
-        // sandbox/approval choice is dead (#442).
-        let mut env = vec![("PATH".to_string(), "/usr/bin".to_string())];
-        apply_codex_env_policy(AgentType::Codex, &mut env, Some("read-only"));
-        assert!(env
-            .iter()
-            .any(|(k, v)| k == "INITIAL_AGENT_MODE" && v == "read-only"));
-
-        // Nothing mappable → stay out of the way entirely, leaving codex-acp's
-        // own default rather than pinning a preset the user never chose.
-        let mut none = vec![("PATH".to_string(), "/usr/bin".to_string())];
-        apply_codex_env_policy(AgentType::Codex, &mut none, None);
-        assert!(!none.iter().any(|(k, _)| k == "INITIAL_AGENT_MODE"));
-    }
-
-    #[test]
-    fn codex_env_policy_lets_an_explicit_env_preset_win_over_the_config() {
-        // An explicit runtime-env key is a stronger signal than a config-file
-        // inference, so it must NOT be clobbered (and must not be duplicated).
-        let mut env = vec![(
-            "INITIAL_AGENT_MODE".to_string(),
-            "agent-full-access".to_string(),
-        )];
-        apply_codex_env_policy(AgentType::Codex, &mut env, Some("read-only"));
-        let hits: Vec<_> = env
-            .iter()
-            .filter(|(k, _)| k == "INITIAL_AGENT_MODE")
-            .collect();
-        assert_eq!(hits.len(), 1, "no duplicate key");
-        assert_eq!(hits[0].1, "agent-full-access");
-
-        // A blank twin carries no intent, so the config-derived value fills it.
-        let mut blank = vec![("INITIAL_AGENT_MODE".to_string(), "  ".to_string())];
-        apply_codex_env_policy(AgentType::Codex, &mut blank, Some("read-only"));
-        let hits: Vec<_> = blank
-            .iter()
-            .filter(|(k, _)| k == "INITIAL_AGENT_MODE")
-            .collect();
-        assert_eq!(hits.len(), 1, "blank twin replaced, not duplicated");
-        assert_eq!(hits[0].1, "read-only");
     }
 
     /// codex-acp 2.5.0 predicts the next prompt after every turn, one model
@@ -23185,7 +22960,7 @@ mod tests {
     }
 
     /// A bare `pi` is looked up on the PATH the launch hands the child, which
-    /// can differ from codeg's own (a per-agent override, the OfficeCLI prepend).
+    /// can differ from MaxCode's own (a per-agent override, the OfficeCLI prepend).
     #[cfg(unix)]
     #[test]
     fn pi_preflight_searches_the_launch_path() {
@@ -23212,7 +22987,7 @@ mod tests {
     }
 
     /// A relative `PATH` entry is searched inside the workspace, where pi-acp's
-    /// spawn runs — never in codeg's own cwd.
+    /// spawn runs — never in MaxCode's own cwd.
     #[cfg(unix)]
     #[test]
     fn pi_preflight_anchors_a_relative_path_entry_in_the_workspace() {
@@ -23227,7 +23002,7 @@ mod tests {
     }
 
     /// pi-acp spawns a relative command with the session's workspace as cwd, so
-    /// that is where it must exist — not in codeg's own cwd.
+    /// that is where it must exist — not in MaxCode's own cwd.
     #[cfg(unix)]
     #[test]
     fn pi_preflight_resolves_a_relative_command_in_the_workspace() {
@@ -23297,7 +23072,7 @@ mod tests {
         assert!(raw.contains(PI_RUNTIME_OUTDATED_SENTINEL), "{raw}");
         assert!(!raw.contains(MCP_SUSPECT_SENTINEL), "{raw}");
 
-        // Both opens end as the same coded error, with codeg's own
+        // Both opens end as the same coded error, with MaxCode's own
         // instructions in place of the wire text.
         let load_tagged = tag_pi_runtime_outdated(&load_failure, AgentType::Pi).unwrap();
         for err in [connection_failure(tagged), connection_failure(load_tagged)] {
@@ -23467,11 +23242,11 @@ mod tests {
                 .expect("caps serialize")
         };
 
-        // #436: the whole point. An agent told codeg hosts neither channel
+        // #436: the whole point. An agent told MaxCode hosts neither channel
         // does its own reads and runs its own shell, so its OS sandbox — the
         // only control still working under `grok agent stdio` — covers them.
         // BOTH must go: leaving either advertised hands the agent a way back
-        // into codeg's unsandboxed process for the same file.
+        // into MaxCode's unsandboxed process for the same file.
         //
         // `ClientCapabilities` serializes its unset fields as explicit `false`
         // rather than omitting them, so assert THAT shape — not absence. The
@@ -23515,10 +23290,10 @@ mod tests {
 
     #[test]
     fn a_withheld_channel_is_refused_as_method_not_found() {
-        // Every channel codeg stops advertising must also stop being SERVED.
+        // Every channel MaxCode stops advertising must also stop being SERVED.
         // Advertisement is a declaration; an agent that calls the method anyway
         // (or a future adapter that ignores client capabilities) would otherwise
-        // land the operation back in codeg's unsandboxed process — the bug.
+        // land the operation back in MaxCode's unsandboxed process — the bug.
         for method in [
             "fs/read_text_file",
             "fs/write_text_file",
@@ -23535,7 +23310,7 @@ mod tests {
             );
             let text = error.to_string();
             // The knob has to be named: a bare "Method not found" on a channel
-            // that worked yesterday reads as a codeg bug, not as a setting.
+            // that worked yesterday reads as a MaxCode bug, not as a setting.
             assert!(text.contains(method), "{text}");
             assert!(text.contains(HOST_TOOLS_ENV), "{text}");
         }
@@ -23544,7 +23319,7 @@ mod tests {
     #[test]
     fn strict_fs_policy_is_only_a_boundary_once_the_terminal_is_withheld() {
         // Pins the condition behind the connect-time warning: `strict` gates
-        // reads, but that gate is walkable through a shell for as long as codeg
+        // reads, but that gate is walkable through a shell for as long as MaxCode
         // serves one. The two knobs are orthogonal — this asserts the predicate
         // pair the warning keys off, so the warning can't silently stop firing.
         let strict = FsAccessPolicy::strict(Path::new("/workspace"));
@@ -23597,7 +23372,7 @@ mod tests {
             }})
         );
         // Every request of the connection names the same object.
-        let cwd = std::path::PathBuf::from("/tmp/codeg");
+        let cwd = std::path::PathBuf::from("/tmp/maxcode");
         let new_req = build_new_session_request(AgentType::ClaudeCode, &cwd, Vec::new(), false);
         let load_req = build_load_session_request(
             AgentType::ClaudeCode,
@@ -24251,7 +24026,7 @@ mod tests {
             assert!(matches!(
                 &prompt[1],
                 ContentBlock::Text(text)
-                    if text.text.contains("Codeg composer routing metadata (authoritative)")
+                    if text.text.contains("MaxCode composer routing metadata (authoritative)")
                         && text.text.contains(r#""agentType":"antigravity""#)
             ));
         }
@@ -25227,7 +25002,7 @@ mod tests {
 
     /// The retained summary is the one thing the legacy presentation could
     /// never carry. It rides `raw_output` — the streamed chunks APPEND — and
-    /// every translated update claims that channel with the codeg marker the
+    /// every translated update claims that channel with the MaxCode marker the
     /// card expands on, because a bare `raw_output` is exactly what a legacy
     /// call fills with its metadata object.
     #[test]
@@ -25330,7 +25105,7 @@ mod tests {
             AgentType::OpenCode,
             // A custom agent wrapping either adapter is deliberately NOT
             // advertised to: the id it resolves through is the user's, so
-            // codeg cannot know what binary is behind it.
+            // MaxCode cannot know what binary is behind it.
             AgentType::Custom("my-agent"),
         ] {
             assert_eq!(
@@ -25374,7 +25149,7 @@ mod tests {
 
     /// Progress and state frames revise an announced task. They must NOT read as
     /// creates — `spawned` is what lets `apply_event` refuse to invent a row for
-    /// an announcement codeg failed to read.
+    /// an announcement MaxCode failed to read.
     #[test]
     fn async_task_progress_and_state_frames_are_not_creates() {
         let progress = air_async_task_delta(&async_task_notif(serde_json::json!({
@@ -25924,7 +25699,7 @@ mod tests {
     }
 
     /// The read loop drops at most one update per notification, so an agent
-    /// speaking a protocol codeg can't decode used to put a WARN on the
+    /// speaking a protocol MaxCode can't decode used to put a WARN on the
     /// per-streaming-chunk path — under the DEFAULT level, which is how a field
     /// report ended up writing 34GB in 8.8h (issue #427). The throttle collapses
     /// the burst; this pins the part that must survive it, the tally.
@@ -26139,7 +25914,7 @@ mod tests {
 
     /// codex-acp 2.7.0's notice for a prompt its `UserPromptSubmit` hook
     /// blocked, as recorded live: the turn ends `end_turn` with no output, and
-    /// codeg's verdict is the agent's account instead of "only status
+    /// MaxCode's verdict is the agent's account instead of "only status
     /// updates", with the turn's evidence kept.
     #[test]
     fn an_empty_turn_a_hook_stopped_reports_the_agents_words() {
@@ -26477,7 +26252,7 @@ mod tests {
 
     #[test]
     fn build_new_session_request_sets_claude_raw_meta() {
-        let cwd = std::path::PathBuf::from("/tmp/codeg");
+        let cwd = std::path::PathBuf::from("/tmp/maxcode");
         let req = build_new_session_request(AgentType::ClaudeCode, &cwd, Vec::new(), true);
 
         assert_eq!(
@@ -26554,7 +26329,7 @@ mod tests {
     /// user would sit on a dead session with no teardown to recover from.
     #[test]
     fn a_rejection_that_reports_a_dead_session_still_tears_the_connection_down() {
-        // The agent has no record of the id codeg just prompted on.
+        // The agent has no record of the id MaxCode just prompted on.
         assert!(prompt_rejection_is_terminal(
             &agent_client_protocol::Error::resource_not_found(None)
         ));
@@ -26600,7 +26375,7 @@ mod tests {
         assert!(!prompt_rejection_is_terminal(&restarting));
     }
 
-    /// Plays an agent over the raw pipe: waits for codeg's first frame (the
+    /// Plays an agent over the raw pipe: waits for MaxCode's first frame (the
     /// prompt), then dies with it unanswered — its output ends mid-prompt, the
     /// way it does when the process exits. Fires `exited` once the pipe is gone.
     fn agent_that_dies_on_the_prompt(
@@ -26643,7 +26418,7 @@ mod tests {
         agent.await.unwrap();
     }
 
-    /// Codeg's end of a pipe to an agent that crashes the way `AcpAgent`
+    /// MaxCode's end of a pipe to an agent that crashes the way `AcpAgent`
     /// reports it: the agent's output ends first, and only a moment later does
     /// the child monitor come back with the exit status, as the transport's
     /// own result.
@@ -26714,7 +26489,7 @@ mod tests {
     struct HandshakeScript {
         /// Never answer Initialize.
         stall_initialize: bool,
-        /// While opening the session, have codeg run this command line in a
+        /// While opening the session, have MaxCode run this command line in a
         /// terminal it hosts, and report "terminal started" once it has.
         terminal: Option<String>,
         /// Refuse session/new, once released, instead of opening a session.
@@ -26729,7 +26504,7 @@ mod tests {
     /// An in-process agent for `run_connection`'s handshake. It reports each
     /// request it receives (a prompt with its text), answers Initialize unless
     /// its script stalls there, holds session/new until `open_session` is
-    /// notified, and ends every prompt at once. `closed` fires when codeg's end
+    /// notified, and ends every prompt at once. `closed` fires when MaxCode's end
     /// of the connection goes away.
     struct HandshakeAgent {
         seen: mpsc::UnboundedReceiver<String>,
@@ -26894,15 +26669,15 @@ mod tests {
         async fn next_request(&mut self) -> String {
             tokio::time::timeout(std::time::Duration::from_secs(10), self.seen.recv())
                 .await
-                .expect("codeg sends the agent its next request")
+                .expect("MaxCode sends the agent its next request")
                 .expect("the agent is running")
         }
 
-        /// Wait for codeg's end of the connection to go away.
+        /// Wait for MaxCode's end of the connection to go away.
         async fn closed(self) {
             tokio::time::timeout(std::time::Duration::from_secs(5), self.closed)
                 .await
-                .expect("codeg closes its end of the connection")
+                .expect("MaxCode closes its end of the connection")
                 .expect("the agent saw it close");
             self.task.abort();
         }
@@ -26935,7 +26710,7 @@ mod tests {
             let session_id = session_id.map(str::to_string);
             let dir = tempfile::tempdir().expect("tempdir");
             let cwd = dir.path().to_path_buf();
-            // An agent codeg forwards no MCP servers to, so the handshake reads
+            // An agent MaxCode forwards no MCP servers to, so the handshake reads
             // no MCP config from the machine running the test.
             let agent_type = AgentType::OpenClaw;
             let state = Arc::new(RwLock::new(SessionState::new(
@@ -26957,8 +26732,6 @@ mod tests {
                 .spawn(move || {
                     let ended = runtime.block_on(run_connection(
                         client_end,
-                        None,
-                        None,
                         "conn-handshake".to_string(),
                         agent_type,
                         Some(cwd.to_string_lossy().into_owned()),
@@ -27338,7 +27111,7 @@ mod tests {
     }
 
     /// A terminal the agent starts while the session is being opened is
-    /// codeg's own child, not the agent's: stopping the agent leaves it running.
+    /// MaxCode's own child, not the agent's: stopping the agent leaves it running.
     /// The conversation loop releases a session's terminals on its way out, but
     /// a cancelled handshake never reaches the loop.
     #[cfg(unix)]
@@ -27534,7 +27307,7 @@ mod tests {
             None,
             // Version missing / below the floor / not an integer: the same
             // gate `air_session_failure` applies, mirroring what the adapters
-            // run on codeg's own advertisement.
+            // run on MaxCode's own advertisement.
             Some(serde_json::json!({
                 "jetbrains": {"air": {"recommendedValue": "gpt-6-astra"}}
             })),
@@ -27583,7 +27356,7 @@ mod tests {
 
     #[test]
     fn build_load_session_request_skips_meta_for_non_claude() {
-        let cwd = std::path::PathBuf::from("/tmp/codeg");
+        let cwd = std::path::PathBuf::from("/tmp/maxcode");
         let req = build_load_session_request(
             AgentType::Codex,
             SessionId::new("abc".to_string()),
@@ -27600,13 +27373,13 @@ mod tests {
     // that field on NewSessionRequest/LoadSessionRequest, so it always
     // serializes as `[]`; every agent (OpenClaw included) already receives
     // `mcpServers: []` on a fresh install with no servers configured and
-    // codeg-mcp off — the known-good payload. The connection-layer gate
+    // maxcode-mcp off — the known-good payload. The connection-layer gate
     // (`supports_mcp == false`) forces OpenClaw onto that empty payload
     // unconditionally. This pins the wire contract: both builders emit an
     // empty list, so no server entry can ever reach OpenClaw.
     #[test]
     fn openclaw_session_requests_carry_no_mcp_servers() {
-        let cwd = std::path::PathBuf::from("/tmp/codeg");
+        let cwd = std::path::PathBuf::from("/tmp/maxcode");
 
         let new_req = build_new_session_request(AgentType::OpenClaw, &cwd, Vec::new(), true);
         assert!(
@@ -27716,7 +27489,7 @@ mod tests {
 
     #[test]
     fn build_resume_session_request_sets_claude_raw_meta() {
-        let cwd = std::path::PathBuf::from("/tmp/codeg");
+        let cwd = std::path::PathBuf::from("/tmp/maxcode");
         let req = build_resume_session_request(
             AgentType::ClaudeCode,
             SessionId::new("abc".to_string()),
@@ -27737,7 +27510,7 @@ mod tests {
 
     #[test]
     fn build_resume_session_request_skips_meta_for_non_claude() {
-        let cwd = std::path::PathBuf::from("/tmp/codeg");
+        let cwd = std::path::PathBuf::from("/tmp/maxcode");
         let req = build_resume_session_request(
             AgentType::Codex,
             SessionId::new("abc".to_string()),
@@ -27759,7 +27532,7 @@ mod tests {
     // documented wire-shape divergence here.
     #[test]
     fn openclaw_resume_request_carries_no_mcp_servers() {
-        let cwd = std::path::PathBuf::from("/tmp/codeg");
+        let cwd = std::path::PathBuf::from("/tmp/maxcode");
         let req = build_resume_session_request(
             AgentType::OpenClaw,
             SessionId::new("openclaw-session".to_string()),
@@ -27961,7 +27734,7 @@ mod tests {
     // ── config-option verdicts ──────────────────────────────────────────────
     //
     // `session/set_config_option` is advisory: the agent answers with the option
-    // list it adopted, and codeg renders that verbatim — so a refused pick reads
+    // list it adopted, and MaxCode renders that verbatim — so a refused pick reads
     // in the composer as the selector springing back for no reason. Only this
     // side can tell a request's answer from an unsolicited update, so the
     // comparison has to be exactly right here.
@@ -28210,7 +27983,7 @@ mod tests {
     }
 
     /// The claude model selector, as a live adapter advertises it with and
-    /// without codeg's AIR `recommendedValue` opt-in: 0.76.0+ removes the
+    /// without MaxCode's AIR `recommendedValue` opt-in: 0.76.0+ removes the
     /// `default` row for a client that asks, every older build keeps it.
     fn claude_model_option(offers_default: bool) -> SessionConfigOption {
         let mut options = vec![serde_json::json!({"value": "opus[1m]", "name": "Opus 5"})];
@@ -28232,7 +28005,7 @@ mod tests {
 
     #[test]
     fn config_option_rejects_a_value_the_select_no_longer_offers() {
-        // The `default` pick a user saved before codeg advertised
+        // The `default` pick a user saved before MaxCode advertised
         // `recommendedValue`. Replaying it can only error, and it would do so
         // on every connect for good: the row that would let the user overwrite
         // the preference is exactly the one that went away.
@@ -28243,7 +28016,7 @@ mod tests {
 
     #[test]
     fn config_option_keeps_a_value_an_older_adapter_still_offers() {
-        // The registry pin only governs what codeg INSTALLS —
+        // The registry pin only governs what MaxCode INSTALLS —
         // `resolve_npx_command` launches whatever `claude-agent-acp` is on
         // PATH. So the same built-in agent id may be speaking to a pre-0.76
         // adapter, where `default` is still a real row and dropping the
@@ -28475,7 +28248,7 @@ mod tests {
     }
 
     /// The model selector claude-agent-acp 0.84.0 answers `session/new` with
-    /// once codeg advertises `recommendedValue` (no `default` row), in either
+    /// once MaxCode advertises `recommendedValue` (no `default` row), in either
     /// Opus spelling its CLI builds: `opus[1m]` (measured live on a gateway
     /// account) or plain `opus` (the adapter's own live test, 0.83.0).
     fn claude_model_selector(opus_row: &str) -> SessionConfigOption {
@@ -29060,7 +28833,7 @@ mod tests {
         assert_eq!(grok_live_tool_output(&None, &None), None);
     }
 
-    /// The captured opencode 1.18.23 completion envelope for a codeg-mcp
+    /// The captured opencode 1.18.23 completion envelope for a maxcode-mcp
     /// `ask_user_question` — the clean answer text on both channels, the
     /// `rawOutput` one wrapped in `{output, metadata}`.
     fn opencode_ask_raw_output() -> serde_json::Value {
@@ -29138,7 +28911,7 @@ mod tests {
     }
 
     /// End-to-end over the frames opencode 1.18.23 actually put on the wire for a
-    /// codeg-mcp `ask_user_question` (captured by driving `opencode acp` against a
+    /// maxcode-mcp `ask_user_question` (captured by driving `opencode acp` against a
     /// stub MCP server). The card reconstructs the answer from the result TEXT —
     /// opencode drops the MCP `structuredContent` — so the completion must hand
     /// the frontend that text, not the `{output, metadata}` blob that shadows it
@@ -29155,7 +28928,7 @@ mod tests {
             serde_json::json!({
                 "sessionUpdate": "tool_call",
                 "toolCallId": "call_probe_1",
-                "title": "codeg-mcp_ask_user_question",
+                "title": "maxcode-mcp_ask_user_question",
                 "kind": "other",
                 "status": "pending",
                 "locations": [],
@@ -29296,7 +29069,7 @@ mod tests {
     // ---- the AIR tool-call contract (claude 0.82.0 / codex 2.0.0) --------
     //
     // Every frame below is copied from the adapters' own scenario harnesses,
-    // re-run with codeg's exact `clientCapabilities` against the new pins.
+    // re-run with MaxCode's exact `clientCapabilities` against the new pins.
 
     /// Drive `frames` (raw `session/update` payloads) through
     /// `emit_conversation_update` on one connection and return every emitted
@@ -30423,7 +30196,7 @@ mod tests {
         })
     }
 
-    /// codex has pi's #519 shape too: it names a terminal codeg never created,
+    /// codex has pi's #519 shape too: it names a terminal MaxCode never created,
     /// so the `[Terminal: …]` placeholder can never be superseded from the
     /// terminal channel. Its own `rawInput` must survive untouched.
     #[tokio::test]
@@ -30452,7 +30225,7 @@ mod tests {
 
     /// The win: codex streams the command's output live over
     /// `_meta.terminal_output_delta` (its DEFAULT mode, no capability involved),
-    /// and codeg used to drop every one of those frames — the card sat on the
+    /// and MaxCode used to drop every one of those frames — the card sat on the
     /// placeholder until the command ended.
     #[tokio::test]
     async fn codex_terminal_output_delta_streams_as_raw_output() {
@@ -30575,7 +30348,7 @@ mod tests {
 
     /// codex streams `item/commandExecution/outputDelta` for EVERY command it
     /// runs, search / listFiles / read included (`createCommandOutputDeltaEvent`
-    /// has no action filter). So a search that printed something reaches codeg as
+    /// has no action filter). So a search that printed something reaches MaxCode as
     /// plain-text deltas while it runs — no `terminal_info` needed — and the card
     /// fills in live. Once a delta has spoken, the completion's aggregated
     /// `rawOutput` is the same text again, and must not be appended a second
@@ -31028,7 +30801,7 @@ mod tests {
 
     // ---- claude file-tool argument aliases (CLI 2.1.280, adapter 0.81.1) ----
 
-    /// A Write the model spelled with the text-editor names reaches codeg as
+    /// A Write the model spelled with the text-editor names reaches MaxCode as
     /// raw `rawInput`; the card must still get `file_path` / `content`. Both
     /// frame kinds carry input — the opening `tool_call` and the refining
     /// `tool_call_update` the streamed `tool_use` produces — and the update
@@ -31186,7 +30959,7 @@ mod tests {
     /// The `_meta` Antigravity puts on every MCP frame (`unwrap_mcp_tool_call`).
     fn antigravity_mcp_meta(prompt: Option<&str>) -> serde_json::Value {
         let mut meta = serde_json::json!({
-            "mcp": {"tool": "browser_navigate", "server": "codeg-mcp"},
+            "mcp": {"tool": "browser_navigate", "server": "maxcode-mcp"},
             "is_mcp_tool_call": true,
         });
         if let Some(prompt) = prompt {
@@ -31238,7 +31011,7 @@ mod tests {
                 "_meta": antigravity_mcp_meta(Some("Opening the example page")),
             });
             if session_update == "tool_call" {
-                wire["title"] = serde_json::json!("codeg-mcp_browser_navigate");
+                wire["title"] = serde_json::json!("maxcode-mcp_browser_navigate");
             }
             let (_, emitted, _, _) =
                 pi_emit(AgentType::Antigravity, &mut cache, &mut cb, wire).await;
@@ -31605,7 +31378,7 @@ mod tests {
     }
 
     /// The invariant that keeps the renderer and the empty-turn diagnosis in
-    /// agreement: a chunk codeg does not render must not count as the agent
+    /// agreement: a chunk MaxCode does not render must not count as the agent
     /// having produced output, or a status-only turn ends blank AND successful.
     #[test]
     fn pi_status_chunks_do_not_count_as_agent_output() {
@@ -31716,11 +31489,11 @@ mod tests {
     fn unwrap_grok_use_tool_peels_mcp_envelope() {
         // Grok's `use_tool` envelope nests the real MCP tool name + args.
         let raw = serde_json::json!({
-            "tool_name": "codeg-mcp__delegate_to_agent",
+            "tool_name": "maxcode-mcp__delegate_to_agent",
             "tool_input": {"agent_type": "codex", "task": "build", "working_dir": "/w"},
         });
         let (name, input) = unwrap_grok_use_tool(Some(&raw)).expect("envelope peels");
-        assert_eq!(name, "codeg-mcp__delegate_to_agent");
+        assert_eq!(name, "maxcode-mcp__delegate_to_agent");
         assert_eq!(input.get("task").and_then(|v| v.as_str()), Some("build"));
         assert_eq!(
             input.get("agent_type").and_then(|v| v.as_str()),
@@ -31787,11 +31560,11 @@ mod tests {
                    Call get_delegation_status with this id in the task_ids array.";
         assert_eq!(
             cursor_companion_title_from_content(Some(ack)),
-            Some("codeg-mcp__delegate_to_agent")
+            Some("maxcode-mcp__delegate_to_agent")
         );
         assert_eq!(
             cursor_companion_title_from_content(Some(&format!("  {ack}"))),
-            Some("codeg-mcp__delegate_to_agent")
+            Some("maxcode-mcp__delegate_to_agent")
         );
     }
 
@@ -31801,14 +31574,14 @@ mod tests {
         let report = r#"{"tasks":[{"agent_type":"claude_code","child_conversation_id":1576,"duration_ms":27288,"status":"completed","task_id":"799467c7-0188-4e7a-b5ef-241d4b141a83","text":"done"}]}"#;
         assert_eq!(
             cursor_companion_title_from_content(Some(report)),
-            Some("codeg-mcp__get_delegation_status")
+            Some("maxcode-mcp__get_delegation_status")
         );
         // Mixed batch with a running item still resolves.
         let mixed =
             r#"{"tasks":[{"task_id":"a","status":"running"},{"task_id":"b","status":"unknown"}]}"#;
         assert_eq!(
             cursor_companion_title_from_content(Some(mixed)),
-            Some("codeg-mcp__get_delegation_status")
+            Some("maxcode-mcp__get_delegation_status")
         );
     }
 
@@ -31843,7 +31616,7 @@ mod tests {
         let raw = Some(serde_json::json!({
             "type": "MCP",
             "tool_name": "delegate_to_agent",
-            "server_name": "codeg-mcp",
+            "server_name": "maxcode-mcp",
             "output": {"OkayOutput": "Delegation successful. task_id=2dc85849-5426."},
         }));
         assert_eq!(
@@ -31879,7 +31652,7 @@ mod tests {
             "toolCallId": "call-d",
             "title": "use_tool",
             "rawInput": {
-                "tool_name": "codeg-mcp__delegate_to_agent",
+                "tool_name": "maxcode-mcp__delegate_to_agent",
                 "tool_input": {"agent_type": "codex", "working_dir": "/w", "task": "run build"},
             },
         }))
@@ -31907,7 +31680,7 @@ mod tests {
             "rawOutput": {
                 "type": "MCP",
                 "tool_name": "delegate_to_agent",
-                "server_name": "codeg-mcp",
+                "server_name": "maxcode-mcp",
                 "output": {"OkayOutput": "Delegation successful. task_id=2dc85849-5426-44f7."},
             },
         }))
@@ -31937,7 +31710,7 @@ mod tests {
                 _ => None,
             })
             .expect("a tool_call event is emitted");
-        assert_eq!(title, "codeg-mcp__delegate_to_agent");
+        assert_eq!(title, "maxcode-mcp__delegate_to_agent");
         let raw_input = raw_input.expect("raw_input present after unwrap");
         assert!(
             raw_input.contains("\"agent_type\":\"codex\""),
@@ -31970,7 +31743,7 @@ mod tests {
         );
         assert_eq!(
             upd_title.as_deref(),
-            Some("codeg-mcp__delegate_to_agent"),
+            Some("maxcode-mcp__delegate_to_agent"),
             "the sparse-update wrapper title is overridden by the recorded name"
         );
         // No emitted event ever ships the generic `use_tool` wrapper title.
@@ -32009,7 +31782,7 @@ mod tests {
             "title": "use_tool",
             "status": "in_progress",
             "rawInput": {
-                "tool_name": "codeg-mcp__cancel_delegation",
+                "tool_name": "maxcode-mcp__cancel_delegation",
                 "tool_input": {"task_id": "abc-123"},
             },
         }))
@@ -32036,7 +31809,7 @@ mod tests {
                 _ => None,
             })
             .expect("a tool_call_update event is emitted");
-        assert_eq!(title.as_deref(), Some("codeg-mcp__cancel_delegation"));
+        assert_eq!(title.as_deref(), Some("maxcode-mcp__cancel_delegation"));
         let raw_input = raw_input.expect("raw_input present after unwrap");
         assert!(
             raw_input.contains("\"task_id\":\"abc-123\""),
@@ -32276,7 +32049,7 @@ mod tests {
     /// `TEMP` (Windows `GetTempPathW`). If a per-agent `env_json` `TMP` were
     /// allowed to win — which it would under the ordinary `runtime_env`-last
     /// rule every other variable follows — the extraction would land wherever
-    /// that points while codeg deleted an empty scratch directory and reported
+    /// that points while MaxCode deleted an empty scratch directory and reported
     /// the leak fixed. The whole fix is this one ordering, so it gets a test.
     #[test]
     fn scratch_dir_outranks_a_per_agent_temp_override() {
@@ -32284,21 +32057,21 @@ mod tests {
         for key in crate::acp::scratch_dir::TEMP_ENV_KEYS {
             runtime_env.insert(key.to_string(), "/somewhere/the/user/picked".to_string());
         }
-        let scratch = Path::new("/scratch/codeg-acp/123-deadbeef");
+        let scratch = Path::new("/scratch/maxcode-acp/123-deadbeef");
 
         let merged = merge_agent_env_with_color(false, &[], &runtime_env, Some(scratch));
 
         for key in crate::acp::scratch_dir::TEMP_ENV_KEYS {
             assert_eq!(
                 merged_value(&merged, key),
-                Some("/scratch/codeg-acp/123-deadbeef"),
+                Some("/scratch/maxcode-acp/123-deadbeef"),
                 "{key} must point at the scratch dir, not the per-agent override"
             );
         }
     }
 
     /// All three names, every time. Setting only `TMPDIR` would leave `TMP`
-    /// inherited from codeg's own environment, and `GetTempPathW` reads `TMP`
+    /// inherited from MaxCode's own environment, and `GetTempPathW` reads `TMP`
     /// first.
     #[test]
     fn scratch_dir_sets_every_temp_variable_the_child_might_read() {
@@ -32547,29 +32320,29 @@ mod tests {
     fn deferred_unwraps_codebuddy_mcp_tool_name() {
         // CodeBuddy wraps MCP calls as `{toolName, params}` via DeferExecuteTool.
         let input = Some(
-            r#"{"params":{"agent_type":"codex","task":"build"},"toolName":"mcp__codeg-mcp__delegate_to_agent"}"#
+            r#"{"params":{"agent_type":"codex","task":"build"},"toolName":"mcp__maxcode-mcp__delegate_to_agent"}"#
                 .to_string(),
         );
         assert_eq!(
             codebuddy_deferred_tool_name(AgentType::CodeBuddy, &input).as_deref(),
-            Some("mcp__codeg-mcp__delegate_to_agent")
+            Some("mcp__maxcode-mcp__delegate_to_agent")
         );
     }
 
     #[test]
     fn deferred_gates_on_codebuddy_and_shape() {
         let wrapped = Some(
-            r#"{"params":{"task_id":"a"},"toolName":"mcp__codeg-mcp__cancel_delegation"}"#
+            r#"{"params":{"task_id":"a"},"toolName":"mcp__maxcode-mcp__cancel_delegation"}"#
                 .to_string(),
         );
         // Only CodeBuddy is unwrapped.
         assert!(codebuddy_deferred_tool_name(AgentType::OpenCode, &wrapped).is_none());
         // Missing `params`, missing/blank `toolName`, or non-wrapper shapes → None.
         for raw in [
-            r#"{"toolName":"mcp__codeg-mcp__delegate_to_agent"}"#, // no params
-            r#"{"params":{"x":1},"toolName":""}"#,                 // blank toolName
-            r#"{"params":{"x":1}}"#,                               // no toolName
-            r#"{"command":"ls"}"#,                                 // plain tool
+            r#"{"toolName":"mcp__maxcode-mcp__delegate_to_agent"}"#, // no params
+            r#"{"params":{"x":1},"toolName":""}"#,                   // blank toolName
+            r#"{"params":{"x":1}}"#,                                 // no toolName
+            r#"{"command":"ls"}"#,                                   // plain tool
             "not json",
         ] {
             assert!(
@@ -32688,7 +32461,7 @@ mod tests {
         );
         // Deferred MCP tool: inner name recorded, then re-asserted on a bare update.
         let deferred = Some(
-            r#"{"params":{"agent_type":"codex","task":"x"},"toolName":"mcp__codeg-mcp__delegate_to_agent"}"#
+            r#"{"params":{"agent_type":"codex","task":"x"},"toolName":"mcp__maxcode-mcp__delegate_to_agent"}"#
                 .to_string(),
         );
         assert_eq!(
@@ -32701,7 +32474,7 @@ mod tests {
                 &mut overrides
             )
             .as_deref(),
-            Some("mcp__codeg-mcp__delegate_to_agent")
+            Some("mcp__maxcode-mcp__delegate_to_agent")
         );
         assert_eq!(
             resolve_rewritten_title(
@@ -32713,7 +32486,7 @@ mod tests {
                 &mut overrides
             )
             .as_deref(),
-            Some("mcp__codeg-mcp__delegate_to_agent")
+            Some("mcp__maxcode-mcp__delegate_to_agent")
         );
         // Non-CodeBuddy agent with no prior classification: never rewritten.
         assert_eq!(
@@ -32796,7 +32569,7 @@ mod tests {
         );
         // DeferExecuteTool still wins over the meta path (distinct mechanism).
         let deferred = Some(
-            r#"{"params":{"agent_type":"codex","task":"x"},"toolName":"mcp__codeg-mcp__delegate_to_agent"}"#
+            r#"{"params":{"agent_type":"codex","task":"x"},"toolName":"mcp__maxcode-mcp__delegate_to_agent"}"#
                 .to_string(),
         );
         assert_eq!(
@@ -32809,7 +32582,7 @@ mod tests {
                 &mut overrides
             )
             .as_deref(),
-            Some("mcp__codeg-mcp__delegate_to_agent")
+            Some("mcp__maxcode-mcp__delegate_to_agent")
         );
     }
 
@@ -33052,7 +32825,7 @@ mod tests {
         async fn cancel_plan_approvals_by_parent(&self, _parent_connection_id: &str) {}
     }
 
-    struct TestAllAgentsAvailable;
+    pub(super) struct TestAllAgentsAvailable;
 
     #[async_trait::async_trait]
     impl AgentAvailabilityLookup for TestAllAgentsAvailable {
@@ -33061,7 +32834,7 @@ mod tests {
         }
     }
 
-    fn test_delegation_injection(
+    pub(super) fn test_delegation_injection(
         agent_availability: Arc<dyn AgentAvailabilityLookup>,
     ) -> DelegationInjection {
         use crate::acp::delegation::broker::DelegationBroker;
@@ -33076,7 +32849,7 @@ mod tests {
         DelegationInjection {
             broker,
             tokens: Arc::new(TokenRegistry::default()),
-            socket_path: std::path::PathBuf::from("/tmp/codeg-mcp.sock"),
+            socket_path: std::path::PathBuf::from("/tmp/maxcode-mcp.sock"),
             agent_availability,
             feedback: crate::acp::feedback::FeedbackRuntimeConfig::new(),
             ask: crate::acp::question::QuestionRuntimeConfig::new(),
@@ -33096,19 +32869,19 @@ mod tests {
 
     // Personal/team todos remain available even with delegation disabled.
     #[tokio::test]
-    async fn inject_codeg_todos_without_enabling_delegation() {
+    async fn inject_maxcode_todos_without_enabling_delegation() {
         let injection = test_delegation_injection(
             Arc::new(TestAllAgentsAvailable) as Arc<dyn AgentAvailabilityLookup>
         );
         let mut servers = Vec::new();
-        let result = inject_codeg_mcp_with_binary_locator(
+        let result = inject_maxcode_mcp_with_binary_locator(
             &mut servers,
             &injection,
             "parent-conn",
             Path::new("/tmp"),
             false,
             HostToolsPolicy::Default,
-            || Some(PathBuf::from("/test/codeg-mcp")),
+            || Some(PathBuf::from("/test/maxcode-mcp")),
         )
         .await
         .expect("todos inject the companion");
@@ -33189,11 +32962,11 @@ mod tests {
     #[test]
     fn host_tools_agent_also_withholds_the_delegation_group() {
         // `delegate_to_agent` is the third door into the room `fs/*` and
-        // `terminal/*` open: it has codeg spawn a SECOND agent, in codeg's
+        // `terminal/*` open: it has MaxCode spawn a SECOND agent, in MaxCode's
         // process tree under that agent's own policy, and relays its output
         // back. Without this gate a sandboxed agent that cannot read `.env`
         // itself just asks a sibling to read it, and the switch's promise is
-        // false. This pins the exact boolean `inject_codeg_mcp` computes.
+        // false. This pins the exact boolean `inject_maxcode_mcp` computes.
         let delegation_for = |broker_enabled: bool, host_tools: HostToolsPolicy| {
             broker_enabled && host_tools.hosts_channels()
         };
@@ -33212,7 +32985,7 @@ mod tests {
         };
         assert_eq!(companion_features_arg(flags), None);
 
-        // But the groups that only surface codeg's OWN state keep working —
+        // But the groups that only surface MaxCode's OWN state keep working —
         // they execute nothing on the user's machine, so withholding them
         // would cost function for no boundary.
         flags.ask = true;
@@ -33281,7 +33054,7 @@ mod tests {
 
     // ── Boolean config options (cline 3.0.50 `auto_approve`) ──
 
-    /// The exact `configOptions` entry cline 3.0.50 ships. Before codeg's schema
+    /// The exact `configOptions` entry cline 3.0.50 ships. Before MaxCode's schema
     /// could parse boolean options (then behind `unstable_boolean_config`,
     /// stable in the 1.x schema) this failed to deserialize with
     /// `unknown variant 'boolean', expected 'select'` — and because
@@ -33382,7 +33155,7 @@ mod tests {
     /// An option kind newer than this build must cost its own selector, never
     /// the whole response — a failed `session/new` parse would leave the agent
     /// unusable. The schema (1.9+) guarantees that on every channel options
-    /// arrive on (`configOptions` skips an undecodable entry), and codeg relies
+    /// arrive on (`configOptions` skips an undecodable entry), and MaxCode relies
     /// on it rather than sanitizing the raw JSON first, as it once had to. This
     /// pins that guarantee through a schema bump: all five responses (new, load,
     /// resume, fork, set_config_option) and the `config_option_update` push must
@@ -33439,7 +33212,7 @@ mod tests {
     /// on the request, so this pins the payload rather than the mechanism.
     #[test]
     fn untyped_new_session_carries_the_typed_request_payload() {
-        let cwd = std::path::PathBuf::from("/tmp/codeg");
+        let cwd = std::path::PathBuf::from("/tmp/maxcode");
         let req = build_new_session_request(AgentType::Cline, &cwd, Vec::new(), true);
         let expected = serde_json::to_value(&req).unwrap();
 
@@ -33523,7 +33296,7 @@ mod tests {
         assert_eq!(ordered, vec!["llm", "effort"]);
 
         // Nothing model-shaped: the order is untouched, and an id the agent
-        // never advertised is still replayed (it is not codeg's call to drop).
+        // never advertised is still replayed (it is not MaxCode's call to drop).
         let preferred = BTreeMap::from([
             ("a_thing".to_string(), "1".to_string()),
             ("z_thing".to_string(), "2".to_string()),
@@ -33575,7 +33348,7 @@ mod tests {
         Arc::new(RwLock::new(st))
     }
 
-    /// The fork symptom in miniature: codeg applies the parent's `sonnet[1m]`,
+    /// The fork symptom in miniature: MaxCode applies the parent's `sonnet[1m]`,
     /// claude answers OK, then ~2ms later pushes its own re-pin. Effort rides
     /// along because a model switch re-scopes it — one push, two reverted
     /// options, and BOTH have to come back.
@@ -33600,7 +33373,7 @@ mod tests {
                 ("model".to_string(), "sonnet[1m]".to_string()),
                 ("effort".to_string(), "high".to_string()),
             ],
-            "both reverted options come back, at the values codeg applied, model first"
+            "both reverted options come back, at the values MaxCode applied, model first"
         );
     }
 
@@ -33778,7 +33551,7 @@ mod tests {
     }
 
     /// A `workflow_updated` snapshot as grok 1.0.41 sends it (trimmed to the
-    /// fields codeg reads plus a few it ignores).
+    /// fields MaxCode reads plus a few it ignores).
     fn grok_workflow_update(
         revision: u64,
         status: &str,
@@ -33789,7 +33562,7 @@ mod tests {
             "sessionUpdate": "workflow_updated",
             "run_id": GROK_RUN_ID,
             "revision": revision,
-            "name": "codeg-probe",
+            "name": "maxcode-probe",
             "objective": "codeg wire probe: two phases, one tiny agent",
             "status": status,
             "foreground": false,
@@ -34274,7 +34047,7 @@ mod tests {
     /// frames read in-turn, then the response, then the frames the idle loop
     /// reads after it. Returns the launch turn's `TurnComplete` index.
     async fn launch_grok_workflow(grok: &mut GrokLoop) -> usize {
-        grok.prompt("/workflow codeg-probe").await;
+        grok.prompt("/workflow maxcode-probe").await;
         grok.until("the launch turn's reply", |e| {
             matches!(e, AcpEvent::ContentDelta { text, .. } if text.starts_with("Workflow 'codeg-probe'"))
         })
@@ -34308,7 +34081,7 @@ mod tests {
             .cloned();
         let running = running.expect("the launched workflow has a strip row");
         assert_eq!(running.state, "running");
-        assert_eq!(running.name, "codeg-probe");
+        assert_eq!(running.name, "maxcode-probe");
         assert_eq!(running.task_type, "workflow");
         assert_eq!(
             running.description,
@@ -34631,7 +34404,7 @@ mod tests {
         let delta = grok_workflow_task_delta(&dispatch, AgentType::Grok).expect("maps");
         assert_eq!(delta.task_id, GROK_RUN_ID);
         assert!(delta.spawned, "every frame restates the run");
-        assert_eq!(delta.name.as_deref(), Some("codeg-probe"));
+        assert_eq!(delta.name.as_deref(), Some("maxcode-probe"));
         assert_eq!(delta.task_type.as_deref(), Some("workflow"));
         assert_eq!(delta.can_stop, Some(false));
         assert_eq!(delta.state.as_deref(), Some("running"));
@@ -36249,7 +36022,7 @@ mod tests {
 
         /// Prompt the session the loop is on and wait out the turn; returns
         /// the session it ran on and its stop reason. The agent answers every
-        /// prompt with `end_turn` and nothing else, which codeg reports as
+        /// prompt with `end_turn` and nothing else, which MaxCode reports as
         /// `empty` — what counts is that the answer arrives.
         async fn prompt_to_end(&mut self) -> (String, String) {
             self.state.write().await.turn_in_flight = true;
@@ -36325,8 +36098,8 @@ mod tests {
 
     fn fork_test_servers() -> Vec<McpServer> {
         vec![McpServer::Stdio(McpServerStdio::new(
-            "codeg-mcp",
-            "/bin/codeg-mcp",
+            "maxcode-mcp",
+            "/bin/maxcode-mcp",
         ))]
     }
 
@@ -36359,7 +36132,7 @@ mod tests {
         assert_eq!((forks.len(), resumes.len()), (1, 1));
         assert_eq!(resumes[0]["sessionId"], "child");
         assert_eq!(forks[0]["mcpServers"], resumes[0]["mcpServers"]);
-        assert_eq!(forks[0]["mcpServers"][0]["name"], "codeg-mcp");
+        assert_eq!(forks[0]["mcpServers"][0]["name"], "maxcode-mcp");
         assert_eq!(forks[0]["_meta"], resumes[0]["_meta"]);
         assert_eq!(forks[0]["_meta"]["claudeCode"]["emitRawSDKMessages"], true);
         assert_eq!(fork.shutdown().await, vec!["parent".to_string()]);
@@ -36400,7 +36173,7 @@ mod tests {
         assert_eq!((forks.len(), resumes.len()), (2, 2));
         assert_eq!(forks[1]["sessionId"], "child");
         for (fork_request, resume) in forks.iter().zip(&resumes) {
-            assert_eq!(fork_request["mcpServers"][0]["name"], "codeg-mcp");
+            assert_eq!(fork_request["mcpServers"][0]["name"], "maxcode-mcp");
             assert_eq!(fork_request["mcpServers"], resume["mcpServers"]);
             assert_eq!(fork_request["_meta"], resume["_meta"]);
         }
@@ -36434,7 +36207,7 @@ mod tests {
             vec![serde_json::json!({"sessionId": "parent", "cwd": "/tmp"})]
         );
         assert_eq!(resumes.len(), 1);
-        assert_eq!(resumes[0]["mcpServers"][0]["name"], "codeg-mcp");
+        assert_eq!(resumes[0]["mcpServers"][0]["name"], "maxcode-mcp");
         fork.shutdown().await;
     }
 
@@ -36457,7 +36230,7 @@ mod tests {
         let forks = fork.forks.lock().unwrap().clone();
         let resumes = fork.resumes.lock().unwrap().clone();
         assert_eq!((forks.len(), resumes.len()), (1, 1));
-        assert_eq!(forks[0]["mcpServers"][0]["name"], "codeg-mcp");
+        assert_eq!(forks[0]["mcpServers"][0]["name"], "maxcode-mcp");
         assert_eq!(forks[0]["mcpServers"], resumes[0]["mcpServers"]);
         assert!(forks[0].get("_meta").is_none());
         fork.shutdown().await;
@@ -36556,7 +36329,7 @@ mod tests {
 
     /// A claude connection's conversation loop behind an agent that holds each
     /// prompt response until told to answer and accepts every steer — for the
-    /// places a question parked by codeg's `ask_user_question` is swept.
+    /// places a question parked by MaxCode's `ask_user_question` is swept.
     struct AskSweepLoop {
         state: Arc<RwLock<SessionState>>,
         asks: Arc<RecordingAsks>,

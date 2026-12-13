@@ -117,7 +117,7 @@ describe("MaxCode: integrated HTML previews remain scoped and opt in", () => {
       expect(doc).toContain("default-src 'none'")
       expect(doc).toContain("frame-src 'none'")
       expect(doc).toContain('base href="about:srcdoc"')
-      expect(doc).not.toContain("codeg-visualize:size")
+      expect(doc).not.toContain("maxcode-visualize:size")
       expect(
         screen.getByRole("button", { name: /Enable scripts/ })
       ).toHaveAttribute("aria-pressed", "false")

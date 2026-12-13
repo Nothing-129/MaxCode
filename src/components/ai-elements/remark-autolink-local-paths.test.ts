@@ -92,11 +92,11 @@ describe("remarkAutolinkLocalPaths — linkified forms", () => {
     expect(autolink(raw)).toEqual({ links: [], text: raw })
   })
 
-  it("wraps a bare-relative agent-table path in a codeg://file uri", () => {
+  it("wraps a bare-relative agent-table path in a maxcode://file uri", () => {
     const path = "src-tauri/target/release/bundle/dmg/Codeg_0.26.1_aarch64.dmg"
     const { links: out, text } = autolink(path)
     // A plain href would be re-resolved against the webview origin
-    // (`./src-tauri/…` → `/src-tauri/…`); the codeg://file transport keeps
+    // (`./src-tauri/…` → `/src-tauri/…`); the maxcode://file transport keeps
     // the folder-relative semantics intact. The label stays exactly as typed.
     expect(out).toEqual([`${file(path)}|${path}`])
     expect(text).toBe("")

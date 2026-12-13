@@ -30,7 +30,7 @@
  *
  * Versions: the page registers this script as /sw.js?v=<frontend build ID>, so
  * each release installs a new worker whose caches are named after it and
- * start empty, and activate() drops the older codeg caches, keeping only
+ * start empty, and activate() drops the older MaxCode caches, keeping only
  * the previous release's assets for pages still running it. That is what
  * bounds Cache Storage — it never expires entries on its own, so hashed
  * build output would otherwise pile up release after release — and what
@@ -43,15 +43,18 @@
  * Retiring this worker takes a replacement, not a deletion: the static
  * handler answers a missing /sw.js with index.html as text/html, the
  * browser's update check rejects that, and the installed worker keeps
- * running. Ship a sw.js that deletes the codeg caches and unregisters itself.
+ * running. Ship a sw.js that deletes the MaxCode caches and unregisters itself.
  */
 
 const POLICY = "v1"
 const BUILD = new URL(self.location.href).searchParams.get("v") || "unversioned"
 const VERSION = `${POLICY}-${BUILD}`
-const ASSETS_PREFIX = `codeg-assets-${POLICY}-`
+const ASSETS_PREFIX = `maxcode-assets-${POLICY}-`
+const isAssetCache = (name) =>
+  name.startsWith(ASSETS_PREFIX) ||
+  name.startsWith("codeg-assets-" + POLICY + "-")
 const ASSETS_CACHE = `${ASSETS_PREFIX}${BUILD}`
-const SHELL_CACHE = `codeg-shell-${VERSION}`
+const SHELL_CACHE = `maxcode-shell-${VERSION}`
 const SHELL_PATH = "/index.html"
 
 // Stored at install, before this worker can answer anything. The root shell
@@ -101,7 +104,7 @@ self.addEventListener("activate", (event) => {
     (async () => {
       const older = (await caches.keys()).filter(
         (name) =>
-          name.startsWith("codeg-") &&
+          /^(?:maxcode|codeg)-(?:assets|shell)-/.test(name) &&
           name !== ASSETS_CACHE &&
           name !== SHELL_CACHE
       )
@@ -111,9 +114,7 @@ self.addEventListener("activate", (event) => {
       // afresh. Pages still running that release go on lazy-loading its
       // hashed chunks from it after the server has dropped them; the next
       // release deletes it.
-      const previousAssets = older
-        .filter((name) => name.startsWith(ASSETS_PREFIX))
-        .pop()
+      const previousAssets = older.filter(isAssetCache).pop()
       await Promise.all(
         older
           .filter((name) => name !== previousAssets)
@@ -281,7 +282,7 @@ async function cacheMatch(cacheName, key) {
 async function previousReleaseMatch(key) {
   try {
     for (const name of await caches.keys()) {
-      if (!name.startsWith(ASSETS_PREFIX) || name === ASSETS_CACHE) continue
+      if (!isAssetCache(name) || name === ASSETS_CACHE) continue
       const hit = await (await caches.open(name)).match(key)
       if (hit) return hit
     }

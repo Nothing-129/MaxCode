@@ -7,7 +7,7 @@
 ## 使用
 
 1. 确保手机可以访问 MaxCode Server，例如 `http://192.168.1.20:3030`。
-2. 打开应用，点击「添加连接」，填写名称、服务器根地址和 `CODEG_TOKEN`。
+2. 打开应用，点击「添加连接」，填写名称、服务器根地址和 `MAXCODE_TOKEN`（兼容旧 `CODEG_TOKEN`）。
    服务未配置 Token 时可留空。地址不要包含 `/workspace`、账号或查询参数。
 3. 点击「验证并保存」，返回列表后点击连接名称进入工作区。
 4. 点击连接右侧信息按钮或左滑可编辑，左滑删除需要确认。
@@ -24,7 +24,7 @@
   安全存储读取失败时不会用空目录覆盖旧数据。
 - 保存和连接前执行带 Bearer Token 的 `POST /api/health`，不跟随重定向，
   区分认证失败、重定向和 HTTP 错误；网络请求有超时。
-- 在选定服务器同源主框架的 document-start 阶段写入 `codeg_token`，
+- 在选定服务器同源主框架的 document-start 阶段写入 `maxcode_token` 和旧服务器使用的 `codeg_token`，
   先于网页应用启动。Token 经 JSON 编码，不放入 URL。
 - 每次连接创建独立的内存 WebView 数据存储，防止同一服务器不同账号之间串用
   Cookie 或 localStorage。返回连接列表并释放工作区后不保留网页本地数据；

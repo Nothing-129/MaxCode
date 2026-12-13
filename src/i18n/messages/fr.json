@@ -894,7 +894,7 @@
     "envVars": "Variables d'environnement",
     "adapterChannel": {
       "label": "Version de l'adaptateur",
-      "description": "Installer et Mettre à niveau utilisent la version examinée et épinglée par codeg. Avec Dernière, c'est la version npm la plus récente du paquet qui est installée ; si cette installation échoue, MaxCode revient à la version épinglée et l'indique dans le journal d'installation.",
+      "description": "Installer et Mettre à niveau utilisent la version examinée et épinglée par MaxCode. Avec Dernière, c'est la version npm la plus récente du paquet qui est installée ; si cette installation échoue, MaxCode revient à la version épinglée et l'indique dans le journal d'installation.",
       "pinned": "Épinglée (recommandée)",
       "latest": "Dernière (non examinée)",
       "latestWarning": "Les versions les plus récentes ne sont pas examinées et peuvent casser cet agent dans MaxCode ; il arrive même qu'une version soit connue pour être défectueuse. Le statut de version affiche ce qui est réellement installé."
@@ -1195,7 +1195,7 @@
       "enableFast": "Activer Fast",
       "enableFastAria": "Activer le niveau de service Fast pour Codex",
       "sandboxGroupTitle": "Bac à sable et approbations",
-      "sandboxGroupHint": "Écrit dans le ~/.codex/config.toml global, donc les sessions codex CLI et IDE en héritent aussi. Ce sont des valeurs par défaut du fil : elles régissent les tours que codex démarre lui-même (/goal, /review, /compact). Les messages ordinaires utilisent le préréglage d'approbation de la zone de saisie. Redémarrez une session pour appliquer les changements.",
+      "sandboxGroupHint": "Au démarrage de la session, Codex lit les réglages du bac à sable et des approbations dans ~/.codex/config.toml. Le préréglage choisi dans la zone de saisie est prioritaire pour cette conversation. Rouvrez la session après toute modification des réglages par défaut.",
       "sandboxShadowedWarning": "config.toml définit default_permissions : codex résout les permissions via ce profil et ignore totalement sandbox_mode. Supprimez default_permissions pour utiliser les réglages ci-dessous.",
       "sandboxPermissionsTableWarning": "config.toml définit des profils [permissions] sans default_permissions, ce qui empêche codex de démarrer. Renseignez-le dans l'éditeur brut ci-dessous.",
       "approvalPolicyLabel": "Politique d'approbation",
@@ -1204,7 +1204,6 @@
       "approvalPolicy_untrusted": "Non fiable — seules les commandes en lecture seule reconnues sûres s'exécutent sans validation",
       "approvalPolicy_never": "Jamais — aucune demande d'approbation",
       "approvalPolicy_granular": "Granulaire — au cas par cas selon le type",
-      "approvalPolicyUntrustedAcpWarning": "« Untrusted » n'a pas d'équivalent parmi les trois préréglages d'approbation de l'adaptateur ACP ; les sessions MaxCode retombent donc sur « à la demande » : le modèle décide alors quand demander, et les commandes que le bac à sable autorise déjà ne demandent plus rien. Restreignez plutôt le mode de bac à sable ci-dessous.",
       "granularHint": "Désactivé signifie que ce type de demande est refusé automatiquement au lieu de vous être présenté.",
       "granular_sandbox_approval": "Élévations pour commandes shell",
       "granular_rules": "Invites des règles execpolicy",
@@ -1216,9 +1215,7 @@
       "sandboxMode_read-only": "Lecture seule",
       "sandboxMode_workspace-write": "Écriture dans l'espace de travail",
       "sandboxMode_danger-full-access": "Accès complet (sans bac à sable)",
-      "sandboxModeReadOnlyAcpWarning": "codex-acp 1.7–1.13 ne fournissent pas de bac à sable en lecture seule : avec ces versions de l'adaptateur, une session MaxCode s'exécute avec écriture dans l'espace de travail quoi que dise ce réglage, chaque élévation vous étant toujours soumise. codex-acp 2.0 l'a rétabli : mettez à jour l'adaptateur si une version plus ancienne est installée. Les sessions codex CLI et IDE respectent toujours la lecture seule.",
       "sandboxModeHint": "Sous Windows, l'écriture dans l'espace de travail est rétrogradée en lecture seule sauf si le bac à sable Windows expérimental de codex est activé.",
-      "sandboxModeSeedsPresetHint": "MaxCode fait aussi correspondre ce réglage au préréglage d'approbation initial de la session : contrairement à la politique d'approbation, il touche donc les requêtes ordinaires. La lecture seule démarre dans « Read-only ». Avec la politique d'approbation never, l'accès complet démarre dans « Full access » et l'écriture dans l'espace de travail dans « Auto review », où un modèle filtre les élévations et ne transmet que ce qu'il juge dangereux. Avec toute autre politique, l'écriture dans l'espace de travail et l'accès complet démarrent dans « Workspace access », qui vous soumet chaque élévation, avec codex-acp 2.0 ou ultérieur, et dans « Auto review » avec les adaptateurs plus anciens. Non défini, le réglage par défaut de l'adaptateur, « Auto review », s'applique. Le préréglage du champ de saisie est toujours prioritaire.",
       "writableRootsLabel": "Dossiers inscriptibles supplémentaires",
       "writableRootsHint": "Un chemin absolu par ligne, en plus du répertoire de travail.",
       "sandboxRootsRelativeError": "Doit être un chemin absolu — codex résout les chemins relatifs sous ~/.codex : {path}",
@@ -1496,7 +1493,7 @@
       "authTypeHint": "Où la clé API est écrite à l'intérieur de config.toml.",
       "rawEditorLabel": "Modifier config.toml directement",
       "rawEditorWarning": "Enregistrer ici écrase tout le fichier tel quel et remplace les réglages structurés ci-dessus.",
-      "rawEditorPlaceholder": "[providers.codeg]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
+      "rawEditorPlaceholder": "[providers.maxcode]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
     },
     "zcode": {
       "adapterInfo": "MaxCode exécute {adapterPackage} comme passerelle ACP. Installez ZCode et connectez-vous d’abord ; son environnement et sa configuration existants sont utilisés.",
@@ -3436,6 +3433,7 @@
         "cancel": "Annuler",
         "send": "Envoyer",
         "queueMessage": "Mettre en file d'attente",
+        "codexSteerPlaceholder": "Envoyez pour guider Codex ou utilisez le menu pour mettre le message en attente",
         "steerIntoTurn": "Insérer dans le tour en cours",
         "steerAsNote": "Envoyer une note pour la prochaine vérification",
         "steerQueuedInstead": "Mis en file d'attente — il sera envoyé au tour suivant.",
@@ -3508,7 +3506,7 @@
           "shortcutsNewSearch": "<shortcut>{newConversation}</shortcut> ouvre une nouvelle conversation, <shortcut>{searchConversations}</shortcut> recherche dans l'historique.",
           "slashAtMention": "Saisissez / dans la zone de saisie pour les commandes slash, ou @ pour référencer un fichier du projet.",
           "pasteDropFiles": "Collez une capture d'écran ou déposez un fichier directement dans la zone de saisie pour le joindre.",
-          "queueMessage": "Pendant que l'agent répond, continuez à écrire : votre message suivant est mis en file et envoyé automatiquement à la fin.",
+          "queueMessage": "Vous pouvez mettre un message en attente pendant une réponse. Il sera envoyé automatiquement à la fin.",
           "draftAutoSave": "Les brouillons non envoyés sont sauvegardés automatiquement par conversation et restaurés à votre retour.",
           "forkFromTurn": "Chaque réponse terminée propose Bifurquer d'ici pour ouvrir une branche dans un nouvel onglet à partir de ce message.",
           "exportConversation": "Faites un clic droit dans la conversation pour l'exporter en Markdown, HTML ou image.",
@@ -4131,7 +4129,7 @@
         "collapse": "Réduire",
         "errorTitle": "Échec de la vérification des retours"
       },
-      "codegMcpTool": {
+      "maxcodeMcpTool": {
         "getSessionInfo": "Lecture de la session {session}",
         "getSessionInfoNoId": "Lecture d’une session",
         "taskProgress": "Progression : {message}",
@@ -4746,7 +4744,7 @@
     },
     "states": {
       "not_linked": "Non activé",
-      "linked_to_codeg": "Activé",
+      "linked_to_maxcode": "Activé",
       "linked_elsewhere": "Bloqué — un autre lien existe",
       "blocked_by_real_directory": "Bloqué — une compétence personnalisée occupe ce nom",
       "broken": "Lien cassé"
@@ -4783,7 +4781,7 @@
     },
     "states": {
       "not_linked": "Non activé",
-      "linked_to_codeg": "Activé",
+      "linked_to_maxcode": "Activé",
       "linked_elsewhere": "Bloqué — un autre lien existe",
       "blocked_by_real_directory": "Bloqué — une compétence personnalisée occupe ce nom",
       "broken": "Lien cassé"
@@ -4833,7 +4831,7 @@
     },
     "states": {
       "not_linked": "Non activé",
-      "linked_to_codeg": "Activé",
+      "linked_to_maxcode": "Activé",
       "linked_elsewhere": "Bloqué — un autre lien existe",
       "blocked_by_real_directory": "Bloqué — une compétence personnalisée occupe ce nom",
       "broken": "Lien cassé"
@@ -5070,9 +5068,11 @@
   },
   "AgentToolsSettings": {
     "title": "Outils dans la conversation",
-    "description": "Outils supplémentaires que MaxCode fournit à un agent au sein d'une conversation. Ils sont injectés au démarrage de l'agent : une modification s'applique donc aux agents démarrés ensuite.",
-    "feedbackLabel": "Retour en direct",
-    "feedbackHint": "Envoyez des notes et corrections à un agent pendant qu'il travaille. Si l'agent prend en charge l'insertion instantanée, votre note est insérée immédiatement dans le tour en cours ; sinon, l'agent reçoit un outil pour consulter vos retours — ces agents ne le consultent généralement que si vous le mentionnez dans votre prompt, par exemple ajoutez « vérifie régulièrement mon feedback en direct » à votre message.",
+    "description": "Le retour en direct pour Codex prend effet dès l’enregistrement. Les autres outils sont mis à jour au prochain démarrage de l’agent.",
+    "codexFeedbackLabel": "Retour en direct pour Codex",
+    "codexFeedbackHint": "Pendant la réponse de Codex, appuyez sur Entrée ou sur le bouton éclair pour ajouter des consignes au tour en cours. Choisissez « Mettre en file d’attente » dans le menu pour différer l’envoi. Si vous désactivez cette option, les messages sont mis en attente par défaut.",
+    "feedbackLabel": "Retour en direct pour les autres agents",
+    "feedbackHint": "Envoyez des consignes aux autres agents pendant leur réponse. Certains doivent consulter les retours pour lire votre message.",
     "questionLabel": "Poser une question à l'utilisateur",
     "questionHint": "Permet aux agents de s'interrompre et de vous poser une question à choix multiples affichée au-dessus de la zone de saisie de la conversation. L'agent attend votre réponse (ou que vous ignoriez).",
     "sessionInfoLabel": "Obtenir les infos de session",
@@ -5186,9 +5186,9 @@
     "filesEmpty": "Aucun fichier journal pour l'instant.",
     "download": "Télécharger",
     "downloadTruncated": "Le fichier est volumineux ; les {size} les plus récents ont été téléchargés. Le fichier complet se trouve dans le répertoire des journaux.",
-    "captureEnvLocked": "Le niveau de journalisation est contrôlé par la variable d'environnement RUST_LOG / CODEG_LOG ; modifiez-la là pour qu'elle prenne effet.",
+    "captureEnvLocked": "Le niveau de journalisation est contrôlé par la variable d'environnement RUST_LOG / MAXCODE_LOG ; modifiez-la là pour qu'elle prenne effet.",
     "targetsTitle": "Remplacements par module",
-    "targetsDescription": "Définissez un niveau différent pour des modules spécifiques (p. ex. codeg_lib::acp) sans changer le niveau global.",
+    "targetsDescription": "Définissez un niveau différent pour des modules spécifiques (p. ex. maxcode_lib::acp) sans changer le niveau global.",
     "targetsAdd": "Ajouter",
     "targetsRemove": "Supprimer le remplacement",
     "toggleDetails": "Afficher les détails"
@@ -5576,7 +5576,7 @@
     "settingsDeleteWorktreeHint": "Coche l’option par défaut dans la boîte de dialogue de fusion ; elle reste modifiable.",
     "settingsWorktreeRoot": "Emplacement du worktree",
     "settingsWorktreeRootHint": "Répertoire dans lequel les worktrees des nouvelles tâches sont créés, un par tâche. Laissez vide pour les créer à côté du dossier du projet ; « ~ » désigne votre dossier personnel et un chemin relatif est résolu depuis le dossier du projet.",
-    "settingsWorktreeRootPlaceholder": "~/codeg-worktrees",
+    "settingsWorktreeRootPlaceholder": "~/maxcode-worktrees",
     "settingsWorktreeRootBrowse": "Choisir le répertoire des worktrees",
     "settingsPreflight": "Commande de pré-vérification",
     "settingsPreflightHint": "S'exécute dans le worktree quand une tâche passe en revue.",
@@ -5682,7 +5682,7 @@
     "searchPlaceholder": "Rechercher des compétences personnalisées par nom, ID ou description",
     "states": {
       "not_linked": "Non activée",
-      "linked_to_codeg": "Activée",
+      "linked_to_maxcode": "Activée",
       "linked_elsewhere": "Liée ailleurs",
       "blocked_by_real_directory": "Bloquée par un dossier réel",
       "broken": "Lien rompu"
@@ -5705,7 +5705,7 @@
     "editor": {
       "createTitle": "Nouvelle compétence personnalisée",
       "editTitle": "Modifier la compétence personnalisée",
-      "description": "Les compétences personnalisées sont stockées dans le magasin partagé (~/.codeg/skills) et peuvent être activées pour n'importe quel agent.",
+      "description": "Les compétences personnalisées sont stockées dans le magasin partagé (~/.maxcode/skills) et peuvent être activées pour n'importe quel agent.",
       "idLabel": "ID de la compétence",
       "idPlaceholder": "ex. my-workflow",
       "contentLabel": "SKILL.md",
@@ -5848,7 +5848,7 @@
       "npm_missing": "npm est introuvable dans le PATH de l'app.",
       "not_installed": "Cet agent ne semble pas installé.",
       "installed_but_unresolved": "Enregistré comme installé, mais l'app ne trouve pas son exécutable.",
-      "user_prefix_not_on_path": "Installé dans le préfixe de secours (~/.codeg/npm-global), qui n'est pas dans le PATH de l'app. Redémarrez complètement l'app et réessayez.",
+      "user_prefix_not_on_path": "Installé dans le préfixe de secours (~/.maxcode/npm-global), qui n'est pas dans le PATH de l'app. Redémarrez complètement l'app et réessayez.",
       "homebrew_bin_not_on_path": "Installé sous le bin de Homebrew, qui n'est pas dans le PATH de l'app (séparation keg Apple Silicon).",
       "terminal_only_path": "La commande se résout dans votre terminal mais pas dans l'app : un écart de PATH GUI. Lancez l'app depuis un terminal ou réinstallez depuis les Paramètres des agents.",
       "npm_prefix_timeout": "npm prefix -g était trop lent (plus de 1,5 s), la détection de secours a été ignorée. Redémarrez l'app et réessayez.",

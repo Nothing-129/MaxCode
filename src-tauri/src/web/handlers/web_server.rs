@@ -52,7 +52,7 @@ pub async fn start_web_server(
 ) -> Result<Json<WebServerInfo>, AppCommandError> {
     if crate::update::runtime::is_electron() {
         let static_dir = crate::web::find_static_dir_standalone(
-            std::env::var("CODEG_STATIC_DIR").ok().as_deref(),
+            std::env::var("MAXCODE_STATIC_DIR").ok().as_deref(),
         );
         return crate::web::do_start_web_server_with_state(
             state,
@@ -82,7 +82,7 @@ pub async fn start_web_server(
 pub async fn stop_web_server(
     Extension(state): Extension<Arc<AppState>>,
 ) -> Result<Json<()>, AppCommandError> {
-    // In web mode the serve task is owned by `codeg-server`'s main loop,
+    // In web mode the serve task is owned by `maxcode-server`'s main loop,
     // not WebServerState. Calling do_stop_web_server here would not stop
     // the process but WOULD trigger shutdown_signal — killing every live
     // WebSocket including the caller's own session. Reject instead.

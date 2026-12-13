@@ -214,8 +214,15 @@ mod tests {
     }
 
     #[test]
-    fn adapter_checks_use_the_acp_package_not_the_vendor_cli() {
-        for agent in [AgentType::ClaudeCode, AgentType::Codex, AgentType::Zcode] {
+    fn updates_follow_the_package_that_launches_the_agent() {
+        let registry::AgentDistribution::Npx { package, cmd, .. } =
+            registry::get_agent_meta(AgentType::Codex).distribution
+        else {
+            panic!("expected the official Codex CLI")
+        };
+        assert_eq!(npm_package_name(package), Some("@openai/codex"));
+        assert_eq!(cmd, "codex");
+        for agent in [AgentType::ClaudeCode, AgentType::Zcode] {
             let registry::AgentDistribution::Npx { package, .. } =
                 registry::get_agent_meta(agent).distribution
             else {

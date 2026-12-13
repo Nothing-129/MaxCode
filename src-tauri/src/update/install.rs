@@ -1,5 +1,5 @@
 //! Download → verify → extract → atomic swap of the server bundle
-//! (`codeg-server` + `codeg-mcp` + `web/`).
+//! (`maxcode-server` + `maxcode-mcp` + `web/`).
 //!
 //! The running worker performs the swap, keeping a `.bak` of each artifact,
 //! then exits so the supervisor (or a re-exec) brings up the new version.
@@ -68,17 +68,17 @@ fn archive_ext() -> &'static str {
 
 fn server_bin_filename() -> &'static str {
     if cfg!(windows) {
-        "codeg-server.exe"
+        "maxcode-server.exe"
     } else {
-        "codeg-server"
+        "maxcode-server"
     }
 }
 
 fn mcp_bin_filename() -> &'static str {
     if cfg!(windows) {
-        "codeg-mcp.exe"
+        "maxcode-mcp.exe"
     } else {
-        "codeg-mcp"
+        "maxcode-mcp"
     }
 }
 
@@ -94,17 +94,23 @@ fn resolve_targets() -> Result<Targets, AppCommandError> {
         .parent()
         .ok_or_else(|| AppCommandError::io_error("Cannot resolve server binary directory"))?
         .to_path_buf();
-    let mcp_bin = bindir.join(mcp_bin_filename());
+    let mcp_bin = if server_bin.file_stem().is_some_and(|s| s == "codeg-server") {
+        // Keep the supervisor's original pair together for rollback on a
+        // server upgraded in place by the previous installer.
+        bindir.join(format!("codeg-mcp{}", std::env::consts::EXE_SUFFIX))
+    } else {
+        bindir.join(mcp_bin_filename())
+    };
 
     // Resolve the `web/` *update target* deterministically — this is distinct
-    // from "where to serve static files from right now". When CODEG_STATIC_DIR
+    // from "where to serve static files from right now". When MAXCODE_STATIC_DIR
     // is set (the Docker image sets it to /app/web), the bundle lives there by
     // definition, so target it even if it is momentarily absent (e.g. a prior
     // web swap was interrupted mid-rename). Routing this through the serving
     // fallback would silently retarget a *different* directory when index.html
     // is missing, so a retry could update the wrong path and never repair the
     // real one.
-    let web_dir = match std::env::var("CODEG_STATIC_DIR")
+    let web_dir = match std::env::var("MAXCODE_STATIC_DIR")
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
@@ -136,9 +142,14 @@ fn resolve_targets() -> Result<Targets, AppCommandError> {
 //      already-new files and destroy rollback to the original version.
 
 fn upgrade_marker_path() -> Option<PathBuf> {
-    crate::update::runtime::self_exe()
-        .parent()
-        .map(|d| d.join(".codeg-upgrade-staged"))
+    let exe = crate::update::runtime::self_exe();
+    let dir = exe.parent()?;
+    let legacy = dir.join(".codeg-upgrade-staged");
+    if legacy.exists() || exe.file_stem().is_some_and(|s| s == "codeg-server") {
+        Some(legacy)
+    } else {
+        Some(dir.join(".maxcode-upgrade-staged"))
+    }
 }
 
 /// True if a swapped-but-not-yet-applied upgrade is staged.
@@ -238,7 +249,7 @@ fn preflight_writable(targets: &Targets) -> Result<(), AppCommandError> {
 }
 
 fn check_writable(dir: &Path) -> Result<(), AppCommandError> {
-    let probe = dir.join(format!(".codeg-write-probe-{}", std::process::id()));
+    let probe = dir.join(format!(".maxcode-write-probe-{}", std::process::id()));
     match std::fs::File::create(&probe) {
         Ok(_) => {
             let _ = std::fs::remove_file(&probe);
@@ -349,7 +360,7 @@ pub async fn perform_update(
 
     // 3. Extract into a scratch dir on the data volume.
     on_progress(UpdatePhase::Extracting, 0, None);
-    let staging = data_dir.join(format!(".codeg-update-{}", std::process::id()));
+    let staging = data_dir.join(format!(".maxcode-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(AppCommandError::io)?;
     let _cleanup = ScopedDir(staging.clone());
@@ -365,7 +376,7 @@ pub async fn perform_update(
     if !new_server.is_file() || !new_mcp.is_file() || !new_web.is_dir() {
         return Err(AppCommandError::new(
             crate::app_error::AppErrorCode::TaskExecutionFailed,
-            "Downloaded update is incomplete (expected codeg-server, codeg-mcp and a web/ directory)",
+            "Downloaded update is incomplete (expected maxcode-server, maxcode-mcp and a web/ directory)",
         ));
     }
 
@@ -594,7 +605,7 @@ fn extract_tar_gz(bytes: &[u8], dest: &Path, max: u64) -> Result<(), AppCommandE
                 ));
             }
             extracted += written;
-            // Preserve unix mode so +x on codeg-server / codeg-mcp survives.
+            // Preserve unix mode so +x on maxcode-server / maxcode-mcp survives.
             #[cfg(unix)]
             if let Some(mode) = mode {
                 use std::os::unix::fs::PermissionsExt;
@@ -1088,7 +1099,7 @@ mod tests {
     #[test]
     fn replace_file_keeps_backup_and_swaps() {
         let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join("codeg-server");
+        let target = dir.path().join("maxcode-server");
         std::fs::write(&target, b"old").unwrap();
         let src = dir.path().join("new-bin");
         std::fs::write(&src, b"new").unwrap();
@@ -1283,21 +1294,21 @@ mod tests {
 
     /// An upgraded install with `.bak`s for the server binary and the web
     /// bundle, the bundle under `<dir>/share` (a root-owned
-    /// `/usr/local/share/codeg` in the deployments this guards).
+    /// `/usr/local/share/maxcode` in the deployments this guards).
     fn upgraded_install(dir: &Path) -> Targets {
         let bindir = dir.join("bin");
         let web_dir = dir.join("share").join("web");
         std::fs::create_dir_all(&bindir).unwrap();
         std::fs::create_dir_all(bak_path(&web_dir)).unwrap();
         std::fs::create_dir_all(&web_dir).unwrap();
-        let server_bin = bindir.join("codeg-server");
+        let server_bin = bindir.join("maxcode-server");
         std::fs::write(&server_bin, b"new").unwrap();
         std::fs::write(bak_path(&server_bin), b"old").unwrap();
         std::fs::write(web_dir.join("index.html"), b"new").unwrap();
         std::fs::write(bak_path(&web_dir).join("index.html"), b"old").unwrap();
         Targets {
             server_bin,
-            mcp_bin: bindir.join("codeg-mcp"),
+            mcp_bin: bindir.join("maxcode-mcp"),
             web_dir,
         }
     }

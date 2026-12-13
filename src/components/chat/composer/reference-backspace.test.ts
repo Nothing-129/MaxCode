@@ -8,9 +8,9 @@ import type { ReferenceAttrs } from "./types"
 
 const badge: ReferenceAttrs = {
   refType: "file",
-  id: "codeg://embedded/1",
+  id: "maxcode://embedded/1",
   label: "button#export",
-  uri: "codeg://embedded/1",
+  uri: "maxcode://embedded/1",
   meta: { fileKind: "file" },
 }
 

@@ -83,7 +83,7 @@ fn valid_version(version: &str) -> bool {
 fn root(agent: AgentType) -> Option<PathBuf> {
     Some(
         dirs::data_local_dir()?
-            .join("app.codeg")
+            .join(crate::namespace::APP_DIR)
             .join("agent-updates")
             .join(
                 agent
@@ -109,7 +109,6 @@ struct Installed {
 /// The adapter and the vendor executable have independent release schedules.
 fn vendor_runtime(agent: AgentType) -> Option<(&'static str, &'static str, &'static str)> {
     match agent {
-        AgentType::Codex => Some(("@openai/codex", "codex", "CODEX_PATH")),
         AgentType::ClaudeCode => Some((
             "@anthropic-ai/claude-code",
             "claude",
@@ -160,7 +159,27 @@ fn install_identity(agent: AgentType) -> String {
 }
 fn read_active(agent: AgentType) -> Option<Installed> {
     let data = std::fs::read(root(agent)?.join("active.json")).ok()?;
-    let installed: Installed = serde_json::from_slice(&data).ok()?;
+    decode_active(agent, &data)
+}
+
+fn decode_active(agent: AgentType, data: &[u8]) -> Option<Installed> {
+    let mut installed: Installed = serde_json::from_slice(data).ok()?;
+    // Earlier managed installs already include a verified official CLI under
+    // runtime/. Reuse that CLI without running the adapter or rewriting active.json.
+    if agent == AgentType::Codex
+        && installed.identity.as_deref() == Some("npm:@agentclientprotocol/codex-acp:codex-acp")
+    {
+        installed.version = installed.runtime_version.take()?;
+        installed.entry = Some(
+            if cfg!(windows) {
+                "runtime/codex.cmd"
+            } else {
+                "runtime/bin/codex"
+            }
+            .into(),
+        );
+        installed.identity = Some(install_identity(agent));
+    }
     if installed
         .identity
         .as_deref()
@@ -383,6 +402,28 @@ async fn verify_staged(
     });
     if !output.status.success() || !reported {
         return Err("Staged agent did not report the expected version".into());
+    }
+    Ok(())
+}
+
+/// Verify the selected binary itself, including standalone builds that
+/// do not use Node or npm. Never start a conversation during a settings check.
+pub(crate) async fn verify_codex_app_server(bin: &Path) -> Result<(), String> {
+    let output = tokio::time::timeout(
+        Duration::from_secs(10),
+        crate::process::tokio_command(bin)
+            .args(["app-server", "--help"])
+            .stdin(Stdio::null())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "Codex App Server verification timed out")?
+    .map_err(|e| e.to_string())?;
+    if !output.status.success() || !String::from_utf8_lossy(&output.stdout).contains("--listen") {
+        return Err(
+            "Codex App Server failed verification. Update Codex CLI or check CODEX_PATH.".into(),
+        );
     }
     Ok(())
 }
@@ -699,25 +740,7 @@ async fn prepare_at(
             verify_staged(agent, &prefix, &bin, version).await?;
         }
         if agent == AgentType::Codex {
-            // The adapter's own --version does not prove its native CLI exists.
-            let mut cli = crate::process::tokio_command(&bin);
-            cli.args(["cli", "--version"]).kill_on_drop(true);
-            let output = tokio::time::timeout(Duration::from_secs(30), cli.output())
-                .await
-                .map_err(|_| "Codex CLI verification timed out")?
-                .map_err(|e| e.to_string())?;
-            let text = format!(
-                "{} {}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            if !output.status.success()
-                || !text
-                    .split_whitespace()
-                    .any(|s| semver::Version::parse(s.trim_start_matches('v')).is_ok())
-            {
-                return Err("Staged Codex CLI dependency failed verification".into());
-            }
+            verify_codex_app_server(&bin).await?;
         }
         if let Some((package, _, _)) = vendor_runtime(agent) {
             let version = official_npm_version(package)
@@ -758,16 +781,23 @@ pub async fn run(db: AppDatabase, manager: ConnectionManager, emitter: EventEmit
                 report(agent, "idle", None, None);
                 continue;
             }
-            if let Some((_, _, env)) = vendor_runtime(agent) {
+            if let Some(env) = match agent {
+                AgentType::Codex => Some("CODEX_PATH"),
+                _ => vendor_runtime(agent).map(|(_, _, env)| env),
+            } {
                 let setting = agent_setting_service::get_by_agent_type(&db.conn, agent)
                     .await
                     .ok()
                     .flatten();
-                let custom = setting
-                    .and_then(|s| s.env_json)
-                    .and_then(|s| serde_json::from_str::<HashMap<String, String>>(&s).ok())
-                    .and_then(|s| s.get(env).cloned())
-                    .or_else(|| std::env::var(env).ok());
+                let custom = if agent == AgentType::Codex {
+                    super::acp::codex_path_for_setting(setting.as_ref())
+                } else {
+                    setting
+                        .and_then(|s| s.env_json)
+                        .and_then(|s| serde_json::from_str::<HashMap<String, String>>(&s).ok())
+                        .and_then(|s| s.get(env).cloned())
+                }
+                .or_else(|| std::env::var(env).ok());
                 if custom.is_some_and(|v| !v.trim().is_empty()) {
                     pending.remove(&key);
                     report(agent, "unavailable", None, Some(format!("Custom {env} runtime: official version cannot be managed automatically")));
@@ -918,7 +948,7 @@ pub async fn run(db: AppDatabase, manager: ConnectionManager, emitter: EventEmit
             drop(_connections);
             drop(_install);
             if agent == AgentType::Codex {
-                super::acp::resync_codex_generated_catalog().await;
+                super::acp::resync_codex_generated_catalog(None).await;
             }
         }
         tokio::time::sleep(Duration::from_secs(60)).await;
@@ -932,6 +962,38 @@ pub fn acp_agent_auto_update_status(agent_type: AgentType) -> AutoUpdateStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_codex_marker_selects_only_its_verified_official_cli() {
+        let legacy = serde_json::json!({
+            "directory": uuid::Uuid::new_v4().to_string(),
+            "version": "2.2.2",
+            "identity": "npm:@agentclientprotocol/codex-acp:codex-acp",
+            "entry": "bin/codex-acp",
+            "runtime_version": "0.177.1"
+        });
+        let decode = |v: &serde_json::Value| {
+            decode_active(AgentType::Codex, &serde_json::to_vec(v).unwrap())
+        };
+        let selected = decode(&legacy).unwrap();
+        assert_eq!(selected.version, "0.177.1");
+        assert_eq!(
+            selected.identity.as_deref(),
+            Some("npm:@openai/codex:codex")
+        );
+        let expected = executable(Path::new("runtime"), "codex");
+        assert_eq!(Path::new(selected.entry.as_ref().unwrap()), expected);
+        assert!(selected.runtime_version.is_none());
+        for (field, value) in [
+            ("runtime_version", serde_json::Value::Null),
+            ("directory", serde_json::json!("../escape")),
+            ("identity", serde_json::json!("npm:another:adapter")),
+        ] {
+            let mut invalid = legacy.clone();
+            invalid[field] = value;
+            assert!(decode(&invalid).is_none());
+        }
+    }
 
     #[cfg(unix)]
     #[tokio::test]
@@ -977,17 +1039,18 @@ for arg in "$@"; do
   case "$arg" in --prefix=*) prefix="${arg#--prefix=}" ;; esac
 done
 mkdir -p "$prefix/bin"
-printf '#!/bin/sh\necho codex-cli 0.154.0\n' > "$prefix/bin/codex"
+printf '#!/bin/sh\necho codex-cli 0.154.0 --listen\n' > "$prefix/bin/codex"
 chmod +x "$prefix/bin/codex"
 "#,
         )
         .unwrap();
         std::fs::set_permissions(&npm, std::fs::Permissions::from_mode(0o755)).unwrap();
-        prepare_vendor_runtime(AgentType::Codex, root.path(), &npm, "0.154.0")
+        let install = prepare_at(AgentType::Codex, "0.154.0", root.path(), &npm)
             .await
             .unwrap();
-        let runtime = root.path().join("runtime");
+        let runtime = root.path().join(install.directory);
         assert!(runtime.join("bin/codex").is_file());
+        assert!(!runtime.join("runtime").exists());
         assert!(!root.path().join("active.json").exists());
         assert!(verify_staged(
             AgentType::Codex,
@@ -1001,10 +1064,7 @@ chmod +x "$prefix/bin/codex"
 
     #[test]
     fn adapters_track_the_vendor_cli_package_independently() {
-        assert_eq!(
-            vendor_runtime(AgentType::Codex),
-            Some(("@openai/codex", "codex", "CODEX_PATH"))
-        );
+        assert!(vendor_runtime(AgentType::Codex).is_none());
         assert_eq!(
             vendor_runtime(AgentType::ClaudeCode),
             Some((
@@ -1155,7 +1215,7 @@ chmod +x "$GROK_HOME/bin/grok-1.0.30"
 
     #[cfg(unix)]
     #[tokio::test]
-    async fn codex_adapter_without_working_cli_is_not_published() {
+    async fn codex_without_app_server_is_not_published() {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
         let npm = root.path().join("fake-npm");
@@ -1167,12 +1227,12 @@ for arg in "$@"; do
   case "$arg" in --prefix=*) prefix="${arg#--prefix=}" ;; esac
 done
 mkdir -p "$prefix/bin"
-cat > "$prefix/bin/codex-acp" <<'BIN'
+cat > "$prefix/bin/codex" <<'BIN'
 #!/bin/sh
-if [ "$1" = cli ]; then exit 1; fi
-printf '@agentclientprotocol/codex-acp 1.10.1\n'
+if [ "$1" = app-server ]; then exit 1; fi
+printf 'codex-cli 1.10.1\n'
 BIN
-chmod +x "$prefix/bin/codex-acp"
+chmod +x "$prefix/bin/codex"
 "#,
         )
         .unwrap();
@@ -1181,7 +1241,7 @@ chmod +x "$prefix/bin/codex-acp"
         assert!(result
             .err()
             .unwrap()
-            .contains("CLI dependency failed verification"));
+            .contains("App Server failed verification"));
         assert!(!root.path().join("active.json").exists());
     }
 

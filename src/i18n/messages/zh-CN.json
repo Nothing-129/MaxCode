@@ -1195,7 +1195,7 @@
       "enableFast": "启用 Fast",
       "enableFastAria": "Codex 启用 Fast 服务等级",
       "sandboxGroupTitle": "沙箱与审批",
-      "sandboxGroupHint": "写入全局 ~/.codex/config.toml，codex CLI 与 IDE 的会话同样生效。这是线程默认值，只作用于 codex 自行发起的回合（/goal、/review、/compact）；普通对话使用输入框里的审批预设。改动需重开会话才生效。",
+      "sandboxGroupHint": "Codex 启动会话时会读取 ~/.codex/config.toml 中的沙箱与审批设置。在输入框中选择的权限预设优先，仅对当前会话生效。修改默认设置后，请重新打开会话。",
       "sandboxShadowedWarning": "config.toml 里设置了 default_permissions，codex 会改走权限配置档并完全忽略 sandbox_mode。删掉 default_permissions 后下面的选项才会生效。",
       "sandboxPermissionsTableWarning": "config.toml 定义了 [permissions] 配置档却没有 default_permissions，codex 会拒绝启动。请在下方原始编辑器里补上。",
       "approvalPolicyLabel": "审批策略",
@@ -1204,7 +1204,6 @@
       "approvalPolicy_untrusted": "仅信任只读 — 只有已知安全的只读命令免批准",
       "approvalPolicy_never": "从不询问 — 完全不弹审批",
       "approvalPolicy_granular": "精细控制 — 按提示类型分别设置",
-      "approvalPolicyUntrustedAcpWarning": "ACP 适配器只有三种审批预设，untrusted 无对应项，MaxCode 会话会退回「按需询问」——此时由模型自行决定何时询问，沙箱本就允许的命令不再询问。请改用下方的沙箱模式收紧。",
       "granularHint": "关闭表示该类请求被自动拒绝，而不是弹给你确认。",
       "granular_sandbox_approval": "Shell 命令越权申请",
       "granular_rules": "Execpolicy 规则提示",
@@ -1216,9 +1215,7 @@
       "sandboxMode_read-only": "只读",
       "sandboxMode_workspace-write": "可写工作区",
       "sandboxMode_danger-full-access": "完全放开（无沙箱）",
-      "sandboxModeReadOnlyAcpWarning": "codex-acp 1.7–1.13 没有只读沙箱：在这些适配器版本上，无论这里怎么选，MaxCode 会话都以可写工作区运行，但每一次越权仍会交给你审批。codex-acp 2.0 已恢复只读沙箱，若装的是旧版适配器请升级。codex CLI 和 IDE 会话始终遵守只读。",
       "sandboxModeHint": "在 Windows 上，未开启 codex 的实验性 Windows 沙箱时，可写工作区会被降级为只读。",
-      "sandboxModeSeedsPresetHint": "MaxCode 还会用它推导会话的初始审批预设，因此与审批策略不同，它对普通提问同样生效。只读从「Read-only」开始。审批策略为 never 时，完全访问从「Full access」开始，可写工作区从「Auto review」开始——由模型先筛一遍越权请求，只把它判定为不安全的转给你。审批策略为其他值时，可写工作区与完全访问在 codex-acp 2.0 及以上从「Workspace access」开始，每一次越权都交给你审批；在更旧的适配器上从「Auto review」开始。未设置时沿用适配器默认的「Auto review」。输入框中选择的预设始终覆盖它。",
       "writableRootsLabel": "额外可写目录",
       "writableRootsHint": "每行一个绝对路径，作为工作目录之外的额外可写位置。",
       "sandboxRootsRelativeError": "必须是绝对路径 — codex 会把相对路径解析到 ~/.codex 下：{path}",
@@ -1496,7 +1493,7 @@
       "authTypeHint": "API Key 在 config.toml 中的写入位置。",
       "rawEditorLabel": "直接编辑 config.toml",
       "rawEditorWarning": "在此保存会按原文覆盖整个文件，替换掉上方的结构化配置。",
-      "rawEditorPlaceholder": "[providers.codeg]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
+      "rawEditorPlaceholder": "[providers.maxcode]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
     },
     "zcode": {
       "adapterInfo": "MaxCode 通过 {adapterPackage} 桥接 ACP。请先安装并登录官方 ZCode；桥接器使用其运行时和现有配置。",
@@ -1805,7 +1802,7 @@
     "customAgentSkillsDirLabel": "专属技能目录",
     "customAgentSkillsDirHint": "该智能体自身加载技能的目录绝对路径 —— 可与共享目录并存，也可单独使用。~ 会展开为主目录；链接技能时优先放入此目录。",
     "customAgentMcpLabel": "MCP 支持",
-    "customAgentMcpHint": "会话建立时向该智能体注入 MaxCode 内置的 codeg-mcp 伴生进程 —— 委托、实时反馈与任务工具都依赖它。若该智能体不支持 MCP、连接时报错，请关闭此项；设置在下次连接时生效。",
+    "customAgentMcpHint": "会话建立时向该智能体注入 MaxCode 内置的 maxcode-mcp 伴生进程 —— 委托、实时反馈与任务工具都依赖它。若该智能体不支持 MCP、连接时报错，请关闭此项；设置在下次连接时生效。",
     "customAgentIconNotAnImage": "请选择图片文件。",
     "customAgentIconTooLarge": "图标需小于 {limit} KB。",
     "customAgentIconReadFailed": "无法读取该图片。",
@@ -3438,6 +3435,7 @@
         "cancel": "取消",
         "send": "发送",
         "queueMessage": "加入队列",
+        "codexSteerPlaceholder": "发送即可插话，也可从发送菜单选择排队",
         "steerIntoTurn": "插入当前回合",
         "steerAsNote": "发送留言，供下次检查时读取",
         "steerQueuedInstead": "已转入队列——将随下一回合发送。",
@@ -3508,7 +3506,7 @@
           "shortcutsNewSearch": "<shortcut>{newConversation}</shortcut> 快速新建会话，<shortcut>{searchConversations}</shortcut> 搜索历史会话",
           "slashAtMention": "在输入框输入 / 触发斜杠命令，输入 @ 引用项目内文件",
           "pasteDropFiles": "直接粘贴截图或把文件拖到输入框，即可作为附件",
-          "queueMessage": "智能体回复中也能继续输入并排队，回答完毕会自动续发",
+          "queueMessage": "回复时，可将消息加入队列，等当前回复结束后自动发送。",
           "draftAutoSave": "未发送的草稿会自动保存，重新打开会话仍在",
           "forkFromTurn": "任意已完成的回复上都有「从此处分叉」，从那条消息开一条新分支",
           "exportConversation": "右键会话内容区可导出为 Markdown / HTML / 图片",
@@ -4131,7 +4129,7 @@
         "collapse": "收起",
         "errorTitle": "反馈检查失败"
       },
-      "codegMcpTool": {
+      "maxcodeMcpTool": {
         "getSessionInfo": "读取会话 {session}",
         "getSessionInfoNoId": "读取会话",
         "taskProgress": "进度：{message}",
@@ -4758,7 +4756,7 @@
     },
     "states": {
       "not_linked": "未启用",
-      "linked_to_codeg": "已启用",
+      "linked_to_maxcode": "已启用",
       "linked_elsewhere": "冲突 — 已有其他链接",
       "blocked_by_real_directory": "冲突 — 已有同名的自定义 skill 占用",
       "broken": "链接损坏"
@@ -4795,7 +4793,7 @@
     },
     "states": {
       "not_linked": "未启用",
-      "linked_to_codeg": "已启用",
+      "linked_to_maxcode": "已启用",
       "linked_elsewhere": "冲突 — 已有其他链接",
       "blocked_by_real_directory": "冲突 — 已有同名的自定义 skill 占用",
       "broken": "链接损坏"
@@ -4845,7 +4843,7 @@
     },
     "states": {
       "not_linked": "未启用",
-      "linked_to_codeg": "已启用",
+      "linked_to_maxcode": "已启用",
       "linked_elsewhere": "已阻止——存在其他链接",
       "blocked_by_real_directory": "已阻止——自定义技能占用此名称",
       "broken": "链接已损坏"
@@ -5070,9 +5068,11 @@
   },
   "AgentToolsSettings": {
     "title": "会话内工具",
-    "description": "MaxCode 在会话中额外提供给智能体的工具。工具在智能体启动时注入，改动只对之后启动的智能体生效。",
-    "feedbackLabel": "实时反馈",
-    "feedbackHint": "在智能体工作时向它发送备注与纠偏。支持即时插入的智能体会立刻在当前回合中看到你的备注；其他智能体则通过检查反馈的工具读取——这类智能体通常只有在提示词里提到时才会检查，例如在消息中加上“定期检查我的实时反馈”。",
+    "description": "Codex 实时反馈保存后立即生效。其他工具的更改会在智能体下次启动时生效。",
+    "codexFeedbackLabel": "Codex 实时反馈",
+    "codexFeedbackHint": "Codex 回复时，按回车或点闪电按钮可直接插话。想稍后发送，请在旁边的菜单中选择“加入队列”。关闭后，发送的消息默认排队。",
+    "feedbackLabel": "其他智能体实时反馈",
+    "feedbackHint": "在其他智能体回复时补充要求。有些智能体需要主动检查反馈才能看到你的消息。",
     "questionLabel": "向用户提问",
     "questionHint": "允许智能体暂停并向你提出多选问题，问题会显示在会话输入框上方。智能体会一直等待，直到你作答（或跳过）。",
     "sessionInfoLabel": "获取会话信息",
@@ -5186,9 +5186,9 @@
     "filesEmpty": "暂无日志文件。",
     "download": "下载",
     "downloadTruncated": "文件较大，已下载最新的 {size}。完整文件请在日志目录中查看。",
-    "captureEnvLocked": "日志级别由 RUST_LOG / CODEG_LOG 环境变量控制；请在该处修改以生效。",
+    "captureEnvLocked": "日志级别由 RUST_LOG / MAXCODE_LOG 环境变量控制；请在该处修改以生效。",
     "targetsTitle": "按模块覆盖",
-    "targetsDescription": "为特定模块（如 codeg_lib::acp）单独设置级别，不影响全局级别。",
+    "targetsDescription": "为特定模块（如 maxcode_lib::acp）单独设置级别，不影响全局级别。",
     "targetsAdd": "添加",
     "targetsRemove": "移除覆盖",
     "toggleDetails": "切换详情"
@@ -5576,7 +5576,7 @@
     "settingsDeleteWorktreeHint": "合并对话框里默认勾选，仍可临时改。",
     "settingsWorktreeRoot": "Worktree 位置",
     "settingsWorktreeRootHint": "新任务的 worktree 创建在该目录下，每个任务一个。留空则创建在项目文件夹的同级目录；「~」表示主目录，相对路径相对于项目文件夹。",
-    "settingsWorktreeRootPlaceholder": "~/codeg-worktrees",
+    "settingsWorktreeRootPlaceholder": "~/maxcode-worktrees",
     "settingsWorktreeRootBrowse": "选择 worktree 目录",
     "settingsPreflight": "预检命令",
     "settingsPreflightHint": "任务进入待验收时在 worktree 中运行。",
@@ -5682,7 +5682,7 @@
     "searchPlaceholder": "按名称、ID 或描述搜索自定义技能",
     "states": {
       "not_linked": "未启用",
-      "linked_to_codeg": "已启用",
+      "linked_to_maxcode": "已启用",
       "linked_elsewhere": "链接到其他位置",
       "blocked_by_real_directory": "被同名真实目录占用",
       "broken": "链接已失效"
@@ -5705,7 +5705,7 @@
     "editor": {
       "createTitle": "新建自定义技能",
       "editTitle": "编辑自定义技能",
-      "description": "自定义技能存放在共享库（~/.codeg/skills），可为任意智能体启用。",
+      "description": "自定义技能存放在共享库（~/.maxcode/skills），可为任意智能体启用。",
       "idLabel": "技能 ID",
       "idPlaceholder": "例如 my-workflow",
       "contentLabel": "SKILL.md",
@@ -5848,7 +5848,7 @@
       "npm_missing": "在应用的 PATH 上未找到 npm。",
       "not_installed": "该智能体似乎尚未安装。",
       "installed_but_unresolved": "记录显示已安装，但应用无法定位其可执行文件。",
-      "user_prefix_not_on_path": "安装到了回退前缀（~/.codeg/npm-global），但它不在应用的 PATH 上。请彻底重启应用后重试。",
+      "user_prefix_not_on_path": "安装到了回退前缀（~/.maxcode/npm-global），但它不在应用的 PATH 上。请彻底重启应用后重试。",
       "homebrew_bin_not_on_path": "安装在 Homebrew 的 bin 目录下，但它不在应用的 PATH 上（Apple Silicon keg 拆分）。",
       "terminal_only_path": "该命令在你的终端能解析，但在应用中不能——这是 GUI PATH 差异。请从终端启动应用，或在智能体设置中重新安装。",
       "npm_prefix_timeout": "npm prefix -g 太慢（超过 1.5 秒），已跳过回退检测。请重启应用后重试。",

@@ -43,9 +43,9 @@ Claude/Codex pins 及既有独立版本契约一并更新；其余智能体 pins
 - `pnpm build --webpack` 静态导出通过；使用 webpack 兼容 worktree 跨目录的 node_modules 符号链接。
 - 提交前 `pnpm upstream:impact` 按预期退出 2：命中重叠/热点的所选差异已逐项评审；其余上游差异未选取。`git diff --check` 通过。
 
-- `cargo test --no-default-features --features native-keyring --bin codeg-server --lib`：4,168 项共享库测试及 2 项服务器入口测试通过，1 项既有忽略；测试清除继承的 `CODEG_RUNTIME`。
-- `cargo check --no-default-features --features native-keyring --bin codeg-server --bin codeg-mcp` 通过。
-- `cargo clippy --no-default-features --bin codeg-server --bin codeg-mcp --lib -- -D warnings` 通过，覆盖无 native-keyring 的服务器与 MCP 编译路径。
+- `cargo test --no-default-features --features native-keyring --bin maxcode-server --lib`：4,168 项共享库测试及 2 项服务器入口测试通过，1 项既有忽略；测试清除继承的 `CODEG_RUNTIME`。
+- `cargo check --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp` 通过。
+- `cargo clippy --no-default-features --bin maxcode-server --bin maxcode-mcp --lib -- -D warnings` 通过，覆盖无 native-keyring 的服务器与 MCP 编译路径。
 
 首轮后端全量发现 Desktop 附件的特殊文件名需要 Markdown 转义：在新增 Desktop 模块内按前端 reference 编码规则转义标签和目标，不改变其他 prompt 投影；加入包含方括号、换行及路径括号的独立回归契约。
 

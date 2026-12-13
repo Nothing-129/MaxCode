@@ -2,7 +2,7 @@
 //!
 //! One subscriber feeds three sinks: **stderr** (preserves the pre-tracing
 //! `eprintln!` behavior for terminal users), a **daily-rotating JSON-lines
-//! file** under [`crate::paths::codeg_logs_root`], and an **in-memory ring
+//! file** under [`crate::paths::maxcode_logs_root`], and an **in-memory ring
 //! buffer** ([`hub`]) that the Settings → Logs viewer reads and live-tails.
 //!
 //! - [`init`] wires the subscriber into each of the three binaries and owns
@@ -84,13 +84,30 @@ impl LogLevel {
     }
 }
 
-/// A per-target level override, e.g. `codeg_lib::acp` at `Debug` while the
+/// A per-target level override, e.g. `maxcode_lib::acp` at `Debug` while the
 /// global level stays `Info`. `target` is a `tracing` target (a Rust module
 /// path); it maps directly to an `EnvFilter` directive `target=level`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TargetDirective {
+    #[serde(deserialize_with = "read_target")]
     pub target: String,
     pub level: LogLevel,
+}
+
+// Resolve old saved target filters in memory. Do not rewrite the full settings
+// JSON at startup, or accidentally rename third-party module paths.
+fn read_target<'de, D: serde::Deserializer<'de>>(input: D) -> Result<String, D::Error> {
+    let target = String::deserialize(input)?;
+    Ok(current_target(target.trim()).unwrap_or(target))
+}
+
+fn current_target(target: &str) -> Option<String> {
+    let (root, _) = target.split_once("::").unwrap_or((target, ""));
+    if matches!(root, "codeg_lib" | "codeg_server" | "codeg_mcp") {
+        Some(target.replacen("codeg_", "maxcode_", 1))
+    } else {
+        None
+    }
 }
 
 /// Persisted logging configuration. Stored as a JSON object (not a bare

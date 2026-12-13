@@ -123,7 +123,7 @@ export interface UseConnectionReturn {
    *  teardown (`shouldDisconnectOnUnmount`) spares a connection whose agent CLI
    *  still has background work to finish. */
   backgroundOutstanding: number
-  /** The codeg delegations this connection still has running (their child
+  /** The MaxCode delegations this connection still has running (their child
    *  connection ids). Never rendered from here either — a busy signal, because
    *  ending the parent cancels them. See
    *  `ConnectionState.delegatedChildren`. */

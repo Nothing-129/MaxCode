@@ -142,7 +142,7 @@ describe("queued message recovery", () => {
 
   it("keeps valid drafts when an unrelated cached entry is damaged", () => {
     sessionStorage.setItem(
-      "codeg:message-queue:v1:draft:partial",
+      "maxcode:message-queue:v1:draft:partial",
       JSON.stringify({
         items: [null, { id: "broken", draft: {} }, stored("kept")],
         changes: [null, { type: "unknown" }],

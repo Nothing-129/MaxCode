@@ -17,7 +17,7 @@ use crate::models::message::{ContentBlock, MessageTurn, TurnRole};
 use crate::models::AgentType;
 
 // The working-file convention and memory preview bounds are adapted from
-// Codeg's personal_agent/workdir.rs (Apache-2.0).
+// MaxCode's personal_agent/workdir.rs (Apache-2.0).
 const SOUL_FILE: &str = "SOUL.md";
 const RULES_FILE: &str = "AGENTS.md";
 const MEMORY_FILE: &str = "MEMORY.md";

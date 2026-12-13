@@ -1,4 +1,11 @@
-import { render, screen, waitFor, cleanup, act } from "@testing-library/react"
+import {
+  render,
+  screen,
+  waitFor,
+  cleanup,
+  act,
+  fireEvent,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { NextIntlClientProvider } from "next-intl"
 import { createRef, type ComponentProps } from "react"
@@ -392,6 +399,209 @@ describe("MaxCode pending steering draft preservation", () => {
       editor.commands.insertContent(text)
     })
   }
+
+  function enter(editor: Editor, options: KeyboardEventInit = {}) {
+    fireEvent.keyDown(editor.view.dom, {
+      key: "Enter",
+      code: "Enter",
+      ...options,
+    })
+  }
+
+  it("Codex sends Enter and the primary button to the running turn and queues only when requested", async () => {
+    const user = userEvent.setup()
+    const onSteer = vi.fn().mockResolvedValue(undefined)
+    const onEnqueue = vi.fn()
+    const onCancel = vi.fn()
+    const onSend = vi.fn()
+    const editor = await mountPrompting({
+      agentType: "codex",
+      onSteer,
+      onEnqueue,
+      onCancel,
+      onSend,
+    })
+    typeDraft(editor, "use the current turn")
+    enter(editor)
+    await waitFor(() => expect(editor.isEmpty).toBe(true))
+    expect(onSteer).toHaveBeenCalledWith("use the current turn", undefined)
+    expect(onEnqueue).not.toHaveBeenCalled()
+
+    typeDraft(editor, "after this turn")
+    await user.click(screen.getByLabelText(MI.queueMessage))
+    await user.click(
+      await screen.findByRole("menuitem", { name: MI.queueMessage })
+    )
+    expect(onEnqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ displayText: "after this turn" }),
+      null
+    )
+    expect(onSteer).toHaveBeenCalledTimes(1)
+    typeDraft(editor, "steer again")
+    await user.click(screen.getByTitle(MI.steerIntoTurn))
+    expect(onSteer).toHaveBeenLastCalledWith("steer again", undefined)
+    expect(onSteer).toHaveBeenCalledTimes(2)
+    expect(onEnqueue).toHaveBeenCalledTimes(1)
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it("does not steer Codex or enqueue when Enter confirms an IME candidate", async () => {
+    const onSteer = vi.fn()
+    const onEnqueue = vi.fn()
+    const editor = await mountPrompting({
+      agentType: "codex",
+      onSteer,
+      onEnqueue,
+    })
+    typeDraft(editor, "输入")
+    fireEvent.compositionStart(editor.view.dom)
+    enter(editor, { isComposing: true })
+    fireEvent.compositionEnd(editor.view.dom)
+    expect(onSteer).not.toHaveBeenCalled()
+    expect(onEnqueue).not.toHaveBeenCalled()
+    expect(editor.getText()).toContain("输入")
+  })
+
+  it("Codex keeps Shift+Enter as a line break and locks rapid Enter until delivery", async () => {
+    let resolve!: () => void
+    const onSteer = vi.fn(
+      () =>
+        new Promise<void>((done) => {
+          resolve = done
+        })
+    )
+    const onEnqueue = vi.fn()
+    const editor = await mountPrompting({
+      agentType: "codex",
+      onSteer,
+      onEnqueue,
+    })
+    typeDraft(editor, "first line")
+    enter(editor, { shiftKey: true })
+    expect(onSteer).not.toHaveBeenCalled()
+    typeDraft(editor, "second line")
+    enter(editor)
+    enter(editor)
+    expect(onSteer).toHaveBeenCalledTimes(1)
+    expect(onSteer).toHaveBeenCalledWith("first line\nsecond line", undefined)
+    expect(screen.getByLabelText(MI.queueMessage)).toBeDisabled()
+    typeDraft(editor, " new draft")
+    await act(async () => resolve())
+    expect(serializeDocToText(editor.state.doc)).toContain("new draft")
+    expect(onEnqueue).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])(
+    "Codex Enter preserves attachments on rejection (turn ended: %s)",
+    async (turnEnded) => {
+      const { isNoActiveTurnRejection } = await import("@/lib/turn-busy")
+      vi.mocked(isNoActiveTurnRejection).mockReturnValue(turnEnded)
+      const image = {
+        type: "image" as const,
+        data: "aGk=",
+        mime_type: "image/png",
+      }
+      const clearAttachments = vi.fn()
+      attachmentsOverride.current = {
+        imagePromptBlocks: () => [image],
+        clearAttachments,
+      }
+      const onSteer = vi.fn().mockRejectedValue(new Error("rejected"))
+      const onEnqueue = vi.fn()
+      const editor = await mountPrompting({
+        agentType: "codex",
+        onSteer,
+        onEnqueue,
+      })
+      typeDraft(editor, "follow the sketch")
+      await act(async () => enter(editor))
+      const blocks = [{ type: "text", text: "follow the sketch" }, image]
+      expect(onSteer).toHaveBeenCalledWith("follow the sketch", blocks)
+      expect(onSteer).toHaveBeenCalledTimes(1)
+      if (turnEnded) {
+        expect(onEnqueue).toHaveBeenCalledWith(
+          expect.objectContaining({ blocks }),
+          null
+        )
+        expect(onEnqueue).toHaveBeenCalledTimes(1)
+        expect(editor.isEmpty).toBe(true)
+      } else {
+        expect(onEnqueue).not.toHaveBeenCalled()
+        expect(clearAttachments).not.toHaveBeenCalled()
+        expect(serializeDocToText(editor.state.doc)).toBe("follow the sketch")
+      }
+    }
+  )
+
+  it("blocks Codex Enter during an upload", async () => {
+    attachmentsOverride.current = { hasUploadingImage: true }
+    const onSteer = vi.fn()
+    const onEnqueue = vi.fn()
+    const editor = await mountPrompting({
+      agentType: "codex",
+      onSteer,
+      onEnqueue,
+    })
+    typeDraft(editor, "still uploading")
+    enter(editor)
+    expect(onSteer).not.toHaveBeenCalled()
+    expect(onEnqueue).not.toHaveBeenCalled()
+    expect(serializeDocToText(editor.state.doc)).toBe("still uploading")
+  })
+
+  it("saves edits to a queue item instead of steering the current Codex turn", async () => {
+    const onSteer = vi.fn()
+    const onSaveQueueEdit = vi.fn()
+    const editor = await mountPrompting({
+      agentType: "codex",
+      onSteer,
+      onSaveQueueEdit,
+      isEditingQueueItem: true,
+      editingItemId: "queued",
+      editingDraftText: "later",
+    })
+    await waitFor(() => expect(editor.getText()).toBe("later"))
+    typeDraft(editor, " please")
+    enter(editor)
+    expect(onSaveQueueEdit).toHaveBeenCalledOnce()
+    expect(onSteer).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["codex", "pull"],
+    ["claude_code", "native"],
+    ["grok", "native"],
+    ["pi", "native"],
+    ["deepseek", "native"],
+    ["antigravity", "native"],
+    ["zcode", "native"],
+  ] as const)(
+    "Enter still queues for %s on %s",
+    async (agentType, steerChannel) => {
+      const onSteer = vi.fn()
+      const onEnqueue = vi.fn()
+      const editor = await mountPrompting({
+        agentType,
+        steerChannel,
+        onSteer,
+        onEnqueue,
+      })
+      typeDraft(editor, "later")
+      enter(editor)
+      expect(onEnqueue).toHaveBeenCalledOnce()
+      expect(onSteer).not.toHaveBeenCalled()
+    }
+  )
+
+  it("keeps Enter queued when Codex live feedback is off", async () => {
+    const onEnqueue = vi.fn()
+    const editor = await mountPrompting({ agentType: "codex", onEnqueue })
+    typeDraft(editor, "afterwards")
+    enter(editor)
+    expect(onEnqueue).toHaveBeenCalledOnce()
+    expect(screen.queryByTitle(MI.steerIntoTurn)).toBeNull()
+  })
 
   it.each([
     ["native", false],

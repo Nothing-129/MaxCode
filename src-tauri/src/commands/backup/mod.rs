@@ -38,7 +38,7 @@ pub(crate) fn cancelled_error() -> AppCommandError {
         .with_i18n(BACKUP_I18N_KEY_CANCELLED, BTreeMap::new())
 }
 
-/// The file is not a codeg backup, or its layout version is too new.
+/// The file is not a MaxCode backup, or its layout version is too new.
 pub(crate) fn unknown_format_error() -> AppCommandError {
     AppCommandError::invalid_input("Not a recognized MaxCode backup archive")
         .with_i18n(BACKUP_I18N_KEY_UNKNOWN_FORMAT, BTreeMap::new())

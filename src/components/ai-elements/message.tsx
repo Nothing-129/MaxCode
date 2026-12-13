@@ -37,7 +37,7 @@ import {
 import { maskLiteralSpans } from "./markdown-mask"
 import { mermaidComponents } from "./mermaid-block"
 import { markdownTableComponents } from "./markdown-table"
-import { rehypePluginsAllowingCodeg } from "./rehype-allow-codeg"
+import { rehypePluginsAllowingMaxCode } from "./rehype-allow-maxcode"
 import { remarkCodexFollowup } from "./remark-codex-followup"
 import { remarkAutolinkLocalPaths } from "./remark-autolink-local-paths"
 import { remarkTrimCjkAutolinkTail } from "./remark-cjk-autolink-tail"
@@ -488,13 +488,13 @@ const remarkPlugins = [
   remarkTrimCjkAutolinkTail,
 ]
 
-// Streamdown's default rehype pipeline strips `codeg://` reference hrefs in
+// Streamdown's default rehype pipeline strips `maxcode://` reference hrefs in
 // sanitization (rendering them as "[blocked]"); re-derive it so they survive to
-// MarkdownLink → ReferenceBadge. See rehype-allow-codeg for the full rationale.
+// MarkdownLink → ReferenceBadge. See rehype-allow-maxcode for the full rationale.
 // …and relative local links (`./a.md`, `src/a.md`, `~/a.md`) keep their href
 // through harden, which would otherwise flatten them to a root path or block
 // them. See rehype-relative-file-links.
-const rehypePlugins = rehypePluginsAllowingCodeg(
+const rehypePlugins = rehypePluginsAllowingMaxCode(
   withRelativeFileLinks(defaultRehypePlugins)
 )
 const streamingRehypePlugins = [...rehypePlugins, rehypeStreamingText]

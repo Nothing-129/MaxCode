@@ -32,7 +32,10 @@ function createNotarizer({
   env = process.env,
 } = {}) {
   return async ({ electronPlatformName, appOutDir, packager }) => {
-    if (electronPlatformName !== "darwin" || env.CODEG_ELECTRON_RELEASE !== "1")
+    if (
+      electronPlatformName !== "darwin" ||
+      (env.MAXCODE_ELECTRON_RELEASE || env.CODEG_ELECTRON_RELEASE) !== "1"
+    )
       return
     for (const key of [
       "APPLE_ID",

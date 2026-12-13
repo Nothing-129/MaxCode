@@ -37,7 +37,7 @@ describe("MaxCode: clean empty composer selection", () => {
   it("suppresses native selection only on the empty paragraph and excludes the placeholder", () => {
     const css = readFileSync("src/app/globals.css", "utf8")
     expect(css).toMatch(
-      /\.codeg-composer \.ProseMirror p\.is-editor-empty::selection,\s*\.codeg-composer \.ProseMirror p\.is-editor-empty br::selection\s*\{\s*background-color: transparent;/
+      /\.maxcode-composer \.ProseMirror p\.is-editor-empty::selection,\s*\.maxcode-composer \.ProseMirror p\.is-editor-empty br::selection\s*\{\s*background-color: transparent;/
     )
     expect(css).toMatch(
       /p\.is-editor-empty:first-child::before\s*\{\s*user-select: none;\s*-webkit-user-select: none;/

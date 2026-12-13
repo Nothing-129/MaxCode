@@ -6,7 +6,7 @@ import {
 
 describe("composer chrome", () => {
   it("is always-on selected chrome, not a click-only focus ring", () => {
-    expect(COMPOSER_CHROME_BOX_CLASS).toContain("codeg-composer-chrome")
+    expect(COMPOSER_CHROME_BOX_CLASS).toContain("maxcode-composer-chrome")
     // Retain the 20px radius with a softer outline in both themes.
     expect(COMPOSER_CHROME_BOX_CLASS).toContain("rounded-[1.25rem]")
     expect(COMPOSER_CHROME_BOX_CLASS).toContain("border-black/[0.06]")

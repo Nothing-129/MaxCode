@@ -63,14 +63,14 @@ describe("composer unified overlay scrollbar", () => {
     expect(css).toContain("--os-padding-axis: 12px")
     expect(css).toContain("border-radius: 1rem 1rem 0 0")
     expect(css).toContain(
-      ".codeg-composer .codeg-composer-scroll {\n  overflow: clip;"
+      ".maxcode-composer .maxcode-composer-scroll {\n  overflow: clip;"
     )
     expect(css).toContain(
-      ".codeg-composer-scroll .os-scrollbar-vertical:not(.os-scrollbar-rtl) {\n  right: 6px;"
+      ".maxcode-composer-scroll .os-scrollbar-vertical:not(.os-scrollbar-rtl) {\n  right: 6px;"
     )
     expect(css).toContain("scrollbar-width: none")
     expect(css).toContain(
-      ".codeg-composer-scroll [data-overlayscrollbars-viewport]::-webkit-scrollbar"
+      ".maxcode-composer-scroll [data-overlayscrollbars-viewport]::-webkit-scrollbar"
     )
   })
 })

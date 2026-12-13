@@ -6,7 +6,7 @@ const editingSurface =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .monaco-editor, .cm-editor, .xterm, [data-terminal-panel-region="true"]'
 
 const composerSelector =
-  '.codeg-composer:not([data-disabled="true"]) [contenteditable="true"]'
+  '.maxcode-composer:not([data-disabled="true"]) [contenteditable="true"]'
 
 /** Include clipping ancestors: canvas cards and inactive panes can be offscreen. */
 function isVisible(element: HTMLElement): boolean {

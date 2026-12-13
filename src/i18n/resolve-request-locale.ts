@@ -21,10 +21,12 @@ export async function resolveRequestLocale(): Promise<AppLocale> {
   try {
     const cookieStore = await cookies()
     configuredLocale = parseLocaleFromCookieValue(
-      cookieStore.get(LANGUAGE_COOKIE_KEY)?.value
+      cookieStore.get(LANGUAGE_COOKIE_KEY)?.value ??
+        cookieStore.get("codeg.locale")?.value
     )
     languageMode = parseLanguageModeCookie(
-      cookieStore.get(LANGUAGE_MODE_COOKIE_KEY)?.value
+      cookieStore.get(LANGUAGE_MODE_COOKIE_KEY)?.value ??
+        cookieStore.get("codeg.language_mode")?.value
     )
   } catch {
     // Ignore when request cookies are unavailable (e.g. static export build).

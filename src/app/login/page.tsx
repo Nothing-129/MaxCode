@@ -41,7 +41,8 @@ export default function LoginPage() {
       })
 
       if (res.ok) {
-        localStorage.setItem("codeg_token", token)
+        localStorage.setItem("maxcode_token", token)
+        localStorage.removeItem("codeg_token")
         router.replace("/workspace")
       } else if (res.status === 401) {
         setError(t("invalidToken"))

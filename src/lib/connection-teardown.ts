@@ -28,7 +28,7 @@ export interface ConnectionWork {
   backgroundOutstanding: number
   asyncTasks: readonly AsyncTaskRecord[]
   remoteControl: RemoteControlInfo | null
-  /** Child connection ids of the codeg delegations still running. */
+  /** Child connection ids of the MaxCode delegations still running. */
   delegatedChildren: readonly string[]
 }
 
@@ -50,7 +50,7 @@ export interface ConnectionWork {
  *   * Claude Code's Remote Control, which runs in the agent CLI: the user
  *     handed the session to claude.ai/code or a phone. It stays until they
  *     turn it off (the backend sweep spares it too);
- *   * a codeg delegation (`delegate_to_agent`) still running. It outlives the
+ *   * a MaxCode delegation (`delegate_to_agent`) still running. It outlives the
  *     turn that started it, and the backend cancels every sub-agent a parent
  *     has in flight when the parent goes (the backend sweep spares it too,
  *     while the child is alive).

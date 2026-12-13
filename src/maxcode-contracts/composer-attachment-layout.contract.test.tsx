@@ -73,7 +73,7 @@ describe("composer attachment and text separation", () => {
         <button>Preview image</button>
       </div>
     )
-    const scroll = container.querySelector(".codeg-composer-scroll")!
+    const scroll = container.querySelector(".maxcode-composer-scroll")!
     const images = container.querySelector("[data-image-strip]")!
     const card = container.querySelector("[data-editor-file-card]")!
     const text = container.querySelector(".ProseMirror")!
@@ -107,7 +107,7 @@ describe("composer attachment and text separation", () => {
         '[data-composer-reference="file"][aria-hidden="true"]'
       )
     ).toHaveLength(2)
-    expect(editing.querySelector(".codeg-file-insertion-gap")).not.toBeNull()
+    expect(editing.querySelector(".maxcode-file-insertion-gap")).not.toBeNull()
     act(() => {
       editor.commands.insertContent("，谢谢")
     })

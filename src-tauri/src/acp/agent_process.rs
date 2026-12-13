@@ -1,12 +1,12 @@
 //! Spawning an external ACP agent as a child process and connecting to it
 //! over stdio.
 //!
-//! codeg's own copy of the `AcpAgent` transport. It started life as the
-//! `sacp-tokio` crate (vendored with codeg's patches) and moved in-tree when
-//! codeg switched to the official `agent-client-protocol` runtime. That crate
+//! MaxCode's own copy of the `AcpAgent` transport. It started life as the
+//! `sacp-tokio` crate (vendored with MaxCode's patches) and moved in-tree when
+//! MaxCode switched to the official `agent-client-protocol` runtime. That crate
 //! ships an `AcpAgent` too — built on `async-process`; on Unix it starts the
 //! child in its own process group and kills the group on drop — but it has no
-//! room for the rest of what codeg depends on:
+//! room for the rest of what MaxCode depends on:
 //!
 //! * the whole process TREE is killed on drop (`kill_tree`), on every platform
 //!   and including descendants that left the child's process group, so an
@@ -25,9 +25,7 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use agent_client_protocol::schema::v1::{
-    EnvVariable, InitializeRequest, InitializeResponse, McpServer, McpServerStdio,
-};
+use agent_client_protocol::schema::v1::{EnvVariable, McpServer, McpServerStdio};
 use agent_client_protocol::{Client, Conductor, ConnectTo, Lines, Role};
 use tokio::process::Child;
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
@@ -247,7 +245,6 @@ fn make_unc_batch_command_line(
 pub struct AcpAgent {
     server: McpServer,
     pub(super) standby: Option<StandbyProcess>,
-    handshake_tx: Option<tokio::sync::oneshot::Sender<InitializeResponse>>,
     debug_callback: Option<DebugCallback>,
     current_dir: Option<PathBuf>,
     spawn_callback: Option<Arc<dyn Fn(u32) + Send + Sync + 'static>>,
@@ -261,11 +258,11 @@ type ProcessPipes = (
     Child,
 );
 
-/// An unclaimed process owns its pipes exclusively. Only the ACP initialize
+/// An unclaimed process owns its pipes exclusively. Only the App Server initialize
 /// handshake may have been written. Dropping a reservation reaps its entire tree.
 pub(super) struct StandbyProcess {
     pipes: Option<ProcessPipes>,
-    initialized: Option<InitializeResponse>,
+    initialized: bool,
     unread: Vec<u8>,
     scratch: Option<super::scratch_dir::LaunchScratch>,
 }
@@ -273,11 +270,11 @@ pub(super) struct StandbyProcess {
 impl StandbyProcess {
     /// Consume only our initialize response. If the adapter asks the host to do
     /// anything before replying, discard this speculative process.
-    pub(super) async fn initialize(&mut self, params: &InitializeRequest) -> Option<()> {
+    pub(super) async fn initialize(&mut self, params: &serde_json::Value) -> Option<()> {
         use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
         let (input, output, _, _) = self.pipes.as_mut()?;
         let mut request = serde_json::to_vec(&serde_json::json!({
-            "jsonrpc":"2.0","id":-1,"method":"initialize","params":params
+            "id":-1,"method":"initialize","params":params
         }))
         .ok()?;
         request.push(b'\n');
@@ -300,9 +297,6 @@ impl StandbyProcess {
                 return None;
             }
             let msg: serde_json::Value = serde_json::from_slice(&line).ok()?;
-            if msg["jsonrpc"] != "2.0" {
-                return None;
-            }
             if msg.get("id").is_none() && msg["method"].is_string() {
                 self.unread.extend_from_slice(&line);
                 continue;
@@ -310,13 +304,17 @@ impl StandbyProcess {
             if msg["id"] != -1 || msg.get("method").is_some() || msg.get("error").is_some() {
                 return None;
             }
-            self.initialized = Some(serde_json::from_value(msg.get("result")?.clone()).ok()?);
+            msg["result"]["userAgent"].as_str()?;
+            self.initialized = true;
             self.unread.extend_from_slice(reader.buffer());
             return Some(());
         }
     }
-    pub(super) fn take_handshake(&mut self) -> (Option<InitializeResponse>, Vec<u8>) {
-        (self.initialized.take(), std::mem::take(&mut self.unread))
+    pub(super) fn take_handshake(&mut self) -> (bool, Vec<u8>) {
+        (
+            std::mem::take(&mut self.initialized),
+            std::mem::take(&mut self.unread),
+        )
     }
 
     #[cfg(test)]
@@ -372,21 +370,13 @@ impl Drop for StandbyProcess {
 }
 
 impl AcpAgent {
-    pub(super) fn standby_handshake(
-        &mut self,
-    ) -> Option<tokio::sync::oneshot::Receiver<InitializeResponse>> {
-        self.standby.as_ref()?.initialized.as_ref()?;
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        self.handshake_tx = Some(tx);
-        Some(rx)
-    }
     pub(super) fn prestart(
         &self,
         scratch: Option<super::scratch_dir::LaunchScratch>,
     ) -> Option<StandbyProcess> {
         let mut process = StandbyProcess {
             pipes: None,
-            initialized: None,
+            initialized: false,
             unread: Vec::new(),
             scratch,
         };
@@ -423,7 +413,6 @@ impl AcpAgent {
         Self {
             server,
             standby: None,
-            handshake_tx: None,
             debug_callback: None,
             current_dir: None,
             spawn_callback: None,
@@ -551,7 +540,7 @@ impl AcpAgent {
                     command
                 };
                 for env_var in &stdio.env {
-                    // codeg convention: an empty value means "ensure this var is
+                    // MaxCode convention: an empty value means "ensure this var is
                     // ABSENT from the child" (strip an inherited value) rather
                     // than setting it empty. The child otherwise inherits this
                     // process's environment, so this lets the launch layer
@@ -709,7 +698,7 @@ fn append_limited_utf8(output: &mut String, chunk: &str, limit: usize) -> bool {
 ///
 /// agent-client-protocol 3 keeps an explicit `null` there as data
 /// (`Some(Value::Null)`; 2.x read it as absent), and the error's `Display`
-/// then ends in ": null", so every message codeg shows from such an error
+/// then ends in ": null", so every message MaxCode shows from such an error
 /// would read "Authentication required: null". The Python ACP SDK writes the
 /// key into every error it sends (`RequestError.to_error_obj`). A null carries
 /// nothing to act on, so dropping the key loses nothing.
@@ -857,26 +846,28 @@ impl AcpAgentCounterpartRole for Client {}
 
 impl AcpAgentCounterpartRole for Conductor {}
 
-impl<Counterpart: AcpAgentCounterpartRole> ConnectTo<Counterpart> for AcpAgent {
-    async fn connect_to(
-        mut self,
-        client: impl ConnectTo<Counterpart::Counterpart>,
-    ) -> Result<(), agent_client_protocol::Error> {
-        use futures::io::BufReader;
-        use futures::AsyncBufReadExt;
-        use futures::AsyncWriteExt;
-        use futures::StreamExt;
+/// Transport-neutral process ownership. Dropping the monitor kills and reaps
+/// the child tree even if the caller never polled it.
+pub(super) struct ProcessIo {
+    pub input: tokio::process::ChildStdin,
+    pub output: tokio::process::ChildStdout,
+    pub initialized: bool,
+    pub unread: Vec<u8>,
+    pub monitor: futures::future::BoxFuture<'static, Result<(), agent_client_protocol::Error>>,
+}
 
+impl AcpAgent {
+    pub(super) fn open_stdio(&mut self) -> Result<ProcessIo, agent_client_protocol::Error> {
+        use futures::io::BufReader;
+        use futures::{AsyncBufReadExt, StreamExt};
         let mut unread = Vec::new();
-        let handshake_tx = self.handshake_tx.take();
+        let mut initialized = false;
         let warmed = self.standby.as_mut().and_then(StandbyProcess::take_live);
         let (child_stdin, child_stdout, child_stderr, child) = match warmed {
             Some(pipes) => {
                 let mut standby = self.standby.take().unwrap();
                 let (response, prefix) = standby.take_handshake();
-                if let (Some(tx), Some(response)) = (handshake_tx, response) {
-                    let _ = tx.send(response);
-                }
+                initialized = response;
                 unread = prefix;
                 let scratch = standby.scratch.take();
                 let scratch = std::sync::Mutex::new(scratch);
@@ -892,7 +883,6 @@ impl<Counterpart: AcpAgentCounterpartRole> ConnectTo<Counterpart> for AcpAgent {
                 pipes
             }
             None => {
-                drop(handshake_tx);
                 drop(self.standby.take());
                 self.spawn_process()?
             }
@@ -946,6 +936,33 @@ impl<Counterpart: AcpAgentCounterpartRole> ConnectTo<Counterpart> for AcpAgent {
         // Create a future that monitors the child process for early exit
         let child_monitor = monitor_child(child, stderr_rx, self.exit_callback.clone());
 
+        Ok(ProcessIo {
+            input: child_stdin,
+            output: child_stdout,
+            initialized,
+            unread,
+            monitor: Box::pin(child_monitor),
+        })
+    }
+}
+
+impl<Counterpart: AcpAgentCounterpartRole> ConnectTo<Counterpart> for AcpAgent {
+    async fn connect_to(
+        mut self,
+        client: impl ConnectTo<Counterpart::Counterpart>,
+    ) -> Result<(), agent_client_protocol::Error> {
+        use futures::io::BufReader;
+        use futures::AsyncBufReadExt;
+        use futures::AsyncWriteExt;
+        use futures::StreamExt;
+
+        let ProcessIo {
+            input: child_stdin,
+            output: child_stdout,
+            unread,
+            monitor: child_monitor,
+            ..
+        } = self.open_stdio()?;
         // Convert stdio to line streams with optional debug inspection
         use futures::AsyncReadExt;
         let stdout = futures::io::Cursor::new(unread).chain(child_stdout.compat());
@@ -1049,7 +1066,6 @@ impl AcpAgent {
         Ok(AcpAgent {
             server: McpServer::Stdio(McpServerStdio::new(name, command).args(cmd_args).env(env)),
             standby: None,
-            handshake_tx: None,
             debug_callback: None,
             current_dir: None,
             spawn_callback: None,

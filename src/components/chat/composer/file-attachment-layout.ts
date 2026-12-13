@@ -22,7 +22,7 @@ export const FileAttachmentLayout = Extension.create({
                       Decoration.inline(
                         pos + 1 + offset,
                         pos + 1 + offset + gap.length,
-                        { class: "codeg-file-insertion-gap" }
+                        { class: "maxcode-file-insertion-gap" }
                       )
                     )
                 }

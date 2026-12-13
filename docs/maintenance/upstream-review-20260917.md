@@ -57,7 +57,7 @@ Pi 当前 pi-acp 0.0.33，最近这一轮没有尚待吸收的专属上游改动
 - `pnpm upstream:guard`：133 个文件、655 项契约通过。
 - `pnpm test`：588 个文件、7,125 项测试通过。
 - `pnpm eslint .`、`pnpm build`：通过。
-- Electron 后端及 MCP：`cargo check --no-default-features --features native-keyring --bin codeg-server --bin codeg-mcp` 通过。
-- `env -u CODEG_RUNTIME cargo test --no-default-features --features native-keyring --bin codeg-server --lib`：共享库 3,758 项、服务器 2 项通过，1 项既有忽略项。清除测试进程继承的 Electron 运行标记，避免服务器更新测试按设计被拒绝；公开监听器测试禁用系统 HTTP 代理，直接验证本地监听器关闭。
-- `cargo clippy --no-default-features --bin codeg-server --bin codeg-mcp --lib -- -D warnings`：通过。
+- Electron 后端及 MCP：`cargo check --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp` 通过。
+- `env -u CODEG_RUNTIME cargo test --no-default-features --features native-keyring --bin maxcode-server --lib`：共享库 3,758 项、服务器 2 项通过，1 项既有忽略项。清除测试进程继承的 Electron 运行标记，避免服务器更新测试按设计被拒绝；公开监听器测试禁用系统 HTTP 代理，直接验证本地监听器关闭。
+- `cargo clippy --no-default-features --bin maxcode-server --bin maxcode-mcp --lib -- -D warnings`：通过。
 - 未安装或运行真实代理升级，未生成发布安装包，未推送远端。

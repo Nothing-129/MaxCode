@@ -14,7 +14,7 @@
 //! A conversation is re-parsed when its `conversation.updated_at` differs from
 //! what the last sync recorded. That covers:
 //!
-//!   * every codeg-driven turn — each one flips the row's status, bumping
+//!   * every maxcode-driven turn — each one flips the row's status, bumping
 //!     `updated_at`;
 //!   * every freshly imported session — it has no stamp at all;
 //!   * every **re-imported** session — `import_one` drops the stamp explicitly,
@@ -22,7 +22,7 @@
 //!     precisely the moment a CLI-grown transcript comes back into view.
 //!
 //! One case it does NOT cover: a transcript that grows in the agent's own CLI
-//! and is then never re-imported and never touched inside codeg. Nothing in the
+//! and is then never re-imported and never touched inside MaxCode. Nothing in the
 //! database moves, so nothing marks it stale. Closing that automatically would
 //! need a per-conversation transcript fingerprint the parser layer does not
 //! expose (each agent stores history differently — single file, many files, or
@@ -129,7 +129,7 @@ pub enum TokenUsageSyncMode {
     #[default]
     Incremental,
     /// Drop everything and re-parse every conversation. The escape hatch for a
-    /// transcript that grew without codeg noticing.
+    /// transcript that grew without MaxCode noticing.
     Full,
 }
 

@@ -25,7 +25,7 @@ it("restores Codex launch config before spawning without suppressing warnings", 
 })
 vi.mock("@/lib/transport", () => ({ getTransport: () => ({ call }) }))
 
-beforeEach(() => localStorage.removeItem("codeg:selector-prefs"))
+beforeEach(() => localStorage.removeItem("maxcode:selector-prefs"))
 
 it("uses recent model/thinking choices only for new conversations", () => {
   saveConfigPreference("codex", "model", "gpt-6.1-sol")

@@ -1,7 +1,7 @@
 {
-  "name": "codeg",
+  "name": "maxcode",
   "private": true,
-  "version": "0.30.86",
+  "version": "0.30.87",
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "next dev --turbopack",
@@ -11,6 +11,7 @@
     "desktop:dev": "node electron/scripts/cli.mjs dev",
     "desktop:build": "node electron/scripts/cli.mjs build",
     "desktop:pack": "node electron/scripts/cli.mjs pack",
+    "desktop:upgrade-smoke": "node electron/scripts/upgrade-smoke.mjs",
     "desktop:smoke": "node electron/scripts/smoke.mjs",
     "desktop:build:dmg": "node electron/scripts/cli.mjs build --mac dmg",
     "electron:dev": "node electron/scripts/cli.mjs dev",
@@ -27,8 +28,8 @@
     "upstream:impact": "node scripts/check-upstream-impact.mjs",
     "upstream:guard:validate": "node scripts/check-upstream-impact.mjs --validate-only",
     "upstream:guard": "node scripts/check-upstream-impact.mjs --validate-only && vitest run src/maxcode-contracts",
-    "server:build": "cd src-tauri && cargo build --release --bin codeg-server --no-default-features",
-    "server:dev": "cd src-tauri && cargo run --bin codeg-server --no-default-features",
+    "server:build": "cd src-tauri && cargo build --release --bin maxcode-server --no-default-features",
+    "server:dev": "cd src-tauri && cargo run --bin maxcode-server --no-default-features",
     "postinstall": "node -e \"const fs=require('fs');fs.cpSync('node_modules/monaco-editor/min/vs','public/vs',{recursive:true,force:true});const p='public/vs/loader.js';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/\\n\\/\\/# sourceMappingURL=.*/,''));const q='node_modules/pdfjs-dist/';fs.rmSync('public/pdfjs',{recursive:true,force:true});for(const s of ['legacy/build/pdf.worker.min.mjs','cmaps','standard_fonts','wasm','iccs'])fs.cpSync(q+s,'public/pdfjs/'+s.replace('legacy/build/',''),{recursive:true})\"",
     "server:sign": "tauri signer sign"
   },

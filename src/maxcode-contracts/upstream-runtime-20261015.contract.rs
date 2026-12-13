@@ -7,7 +7,7 @@ fn reviewed_pins_leave_unreviewed_agents_and_runtime_gates_alone() {
     use crate::acp::registry::{get_agent_meta, AgentDistribution};
     for (agent, pin, node) in [
         (AgentType::ClaudeCode, "0.115.0", "22.0.0"),
-        (AgentType::Codex, "2.13.1-preview.13", "20.3.0"),
+        (AgentType::Codex, "0.177.1", "16.0.0"),
         (AgentType::Grok, "1.0.104", "20.0.0"),
         (AgentType::Pi, "0.0.34", "22.0.0"),
         (AgentType::DeepSeek, "0.9.0", "22.0.0"),
@@ -31,10 +31,9 @@ fn reviewed_pins_leave_unreviewed_agents_and_runtime_gates_alone() {
         advertised.as_object(),
         Some(&peer)
     ));
-    // MaxCode's reviewed private copy proves the idle lifecycle separately;
-    // the unmodified npm adapter above must remain on pull feedback.
+    // An old adapter capability must not activate the App Server driver.
     let safe = json!({"steering":{"supported":true,"maxcodePromptRequired":1}});
-    assert!(synthesize_native_steering(
+    assert!(!synthesize_native_steering(
         AgentType::Codex,
         safe.as_object(),
         Some(&peer)

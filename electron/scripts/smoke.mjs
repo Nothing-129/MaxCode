@@ -1,5 +1,11 @@
 import { spawn } from "node:child_process"
-import { existsSync, mkdtempSync, promises as fs } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  promises as fs,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -23,13 +29,43 @@ if (!directory || !executable)
 const path = resolve("electron/dist", directory, executable)
 if (!existsSync(path)) throw new Error(`Packaged application missing: ${path}`)
 const smokeDir = mkdtempSync(join(tmpdir(), "maxcode-electron-smoke-"))
-const env = { ...process.env, CODEG_ELECTRON_SMOKE_DIR: smokeDir }
+const profile = join(smokeDir, "profile")
+mkdirSync(profile)
+writeFileSync(
+  join(profile, "renderer-preferences.json"),
+  JSON.stringify({
+    "codeg:message-input-draft:v1:smoke": JSON.stringify({
+      text: "draft codeg://session/17",
+    }),
+    codeg_token: "stale-browser-token",
+    maxcode_token: "desktop-never-persists-web-logins",
+  }),
+  { mode: 0o600 }
+)
+// The settings page also probes native CLI configuration. Give the child
+// an isolated home in addition to its private database and Electron profile.
+const home = join(smokeDir, "home")
+mkdirSync(home)
+const env = {
+  ...process.env,
+  HOME: home,
+  USERPROFILE: home,
+  CODEX_HOME: join(home, ".codex"),
+  CLAUDE_CONFIG_DIR: join(home, ".claude"),
+  XDG_CONFIG_HOME: join(home, ".config"),
+  XDG_DATA_HOME: join(home, "data"),
+  XDG_CACHE_HOME: join(home, ".cache"),
+  MAXCODE_ELECTRON_SMOKE_DIR: smokeDir,
+  MAXCODE_ELECTRON_SMOKE_PROFILE: "1",
+}
 // Exercise the PATH supplied by Finder, not the developer terminal.
 if (process.platform === "darwin") env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 delete env.ELECTRON_RUN_AS_NODE
 // A development override must never hide a missing resource in the package.
-delete env.CODEG_ELECTRON_BACKEND_PATH
+delete env.MAXCODE_ELECTRON_BACKEND_PATH
+delete env.MAXCODE_ELECTRON_STATIC_DIR
 delete env.CODEG_ELECTRON_STATIC_DIR
+delete env.CODEG_ELECTRON_BACKEND_PATH
 const child = spawn(path, ["--smoke-test"], {
   env,
   stdio: ["ignore", "pipe", "pipe"],

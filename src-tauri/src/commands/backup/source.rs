@@ -7,7 +7,7 @@
 //! dir and hands back a handle the later steps reuse.
 //!
 //! The trade is that the plaintext archive sits on disk for as long as the
-//! user takes to work through the restore dialog. That is accepted in codeg's
+//! user takes to work through the restore dialog. That is accepted in MaxCode's
 //! local-data threat model — the same directory already holds `tokens.json`
 //! and the database, mode `0700` — and it is bounded three ways, all of which
 //! are real code rather than intentions: released the moment staging succeeds,
@@ -34,7 +34,7 @@ use super::manifest::BackupPreview;
 
 /// Holds decrypted archives awaiting inspect/scan/stage. Wiped at startup by
 /// [`super::restore::cleanup_transient_dirs`].
-pub const PREPARED_DIR: &str = ".codeg-restore-prepared";
+pub const PREPARED_DIR: &str = ".maxcode-restore-prepared";
 const META_FILE: &str = "meta.json";
 const PLAIN_ZIP: &str = "plain.zip";
 /// How long a prepared source may sit unused before it is reaped. Refreshed on

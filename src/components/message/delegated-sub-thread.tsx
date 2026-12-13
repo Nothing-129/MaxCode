@@ -42,7 +42,7 @@ interface Props {
    * fallback after the live `DelegationContext` binding when the parent UI
    * re-mounted on a page refresh and the live `delegation_started` event was
    * already consumed (lost): the snapshot's
-   * `ToolCallState.meta["codeg.delegation"]` carries enough to re-bind the
+   * `ToolCallState.meta["maxcode.delegation"]` carries enough to re-bind the
    * card to the child conversation.
    */
   meta?: Record<string, unknown> | null

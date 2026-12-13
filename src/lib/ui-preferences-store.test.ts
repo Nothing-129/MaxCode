@@ -174,7 +174,7 @@ describe("useUiPreferences", () => {
 describe("one-time localStorage migration", () => {
   it("seeds the backend row from legacy OFF keys when none exists yet", async () => {
     localStorage.setItem("workspace:conversation-status-display", "false")
-    localStorage.setItem("codeg-welcome-quick-actions", "0")
+    localStorage.setItem("maxcode-welcome-quick-actions", "0")
     const { useUiPreferences } = await setup(async () => null)
 
     const { result } = renderHook(() => useUiPreferences())
@@ -195,7 +195,7 @@ describe("one-time localStorage migration", () => {
       expect(
         localStorage.getItem("workspace:conversation-status-display")
       ).toBeNull()
-      expect(localStorage.getItem("codeg-welcome-quick-actions")).toBeNull()
+      expect(localStorage.getItem("maxcode-welcome-quick-actions")).toBeNull()
     })
   })
 
@@ -220,7 +220,7 @@ describe("one-time localStorage migration", () => {
   })
 
   it("ignores stale legacy keys once the backend row exists", async () => {
-    localStorage.setItem("codeg-welcome-quick-actions", "0")
+    localStorage.setItem("maxcode-welcome-quick-actions", "0")
     const stored: UiPreferences = {
       ...ALL_ON,
       show_welcome_quick_actions: true,
@@ -235,7 +235,7 @@ describe("one-time localStorage migration", () => {
     expect(vi.mocked(api.updateUiPreferences)).not.toHaveBeenCalled()
     // ...and the legacy keys are dropped so they can never resurrect.
     await waitFor(() =>
-      expect(localStorage.getItem("codeg-welcome-quick-actions")).toBeNull()
+      expect(localStorage.getItem("maxcode-welcome-quick-actions")).toBeNull()
     )
   })
 

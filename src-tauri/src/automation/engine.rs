@@ -27,7 +27,7 @@ use crate::acp::manager::ConnectionManager;
 use crate::acp::types::TurnCompletionOrigin;
 use crate::acp::types::{AcpEvent, EventEnvelope, PromptInputBlock};
 use crate::acp::InternalEventBus;
-use crate::commands::acp::{build_session_runtime_env, verify_agent_installed};
+use crate::commands::acp::{build_session_runtime_env, verify_agent_installed_with_env};
 use crate::commands::conversations::{
     create_chat_dir_core, create_conversation_core, emit_conversation_upsert,
 };
@@ -135,8 +135,8 @@ struct ResolvedCwd {
 /// exclusive engine lock. So the engine runs *only* while provably the sole
 /// engine on the DB (`engine()` stays unset otherwise, and manual run/cancel
 /// return a clean "engine not running" error). `None` happens when another live
-/// codeg process already holds the lock (e.g. a desktop app and a server pointed
-/// at the same `CODEG_DATA_DIR`), or — rarely — when the lock can't be
+/// MaxCode process already holds the lock (e.g. a desktop app and a server pointed
+/// at the same `MAXCODE_DATA_DIR`), or — rarely — when the lock can't be
 /// established at all (a real IO error on the lock file, e.g. a filesystem
 /// without lock support): we never start a lockless engine, since its other
 /// guards (`automation_locks`, `root_locks`) are process-local, not cross-process.
@@ -151,7 +151,7 @@ pub fn build_engine(
         Ownership::Exclusive(file) => file,
         Ownership::Taken => {
             tracing::info!(
-                "[automation] another codeg process owns the automation engine for {}; \
+                "[automation] another MaxCode process owns the automation engine for {}; \
                  this process will not drive automations",
                 data_dir.display()
             );
@@ -244,7 +244,7 @@ fn acquire_engine_ownership(data_dir: &Path) -> Ownership {
 
 /// Long-running engine driver: boot recovery, then a single select loop over the
 /// completion event stream + the reconcile interval. Spawn once per process in
-/// `bin/codeg_server.rs` via `tokio::spawn`.
+/// `bin/maxcode_server.rs` via `tokio::spawn`.
 pub async fn run_automation_engine(engine: Arc<AutomationEngine>) {
     // Boot recovery: a fresh process has no live connections, so any run still
     // `running` in the DB is an interruption — fail it (never re-fire here). This
@@ -631,7 +631,7 @@ impl AutomationEngine {
         )
         .await
         .map_err(|e| e.to_string())?;
-        verify_agent_installed(agent_type)
+        verify_agent_installed_with_env(agent_type, &runtime_env)
             .await
             .map_err(|e| e.to_string())?;
 

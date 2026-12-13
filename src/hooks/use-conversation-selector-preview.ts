@@ -12,7 +12,7 @@ import {
 } from "@/lib/selectors-cache-storage"
 import { applySavedConfigPreferences } from "@/lib/selector-prefs-storage"
 
-const STORAGE_KEY = "codeg:conversation-selector-previews:v2"
+const STORAGE_KEY = "maxcode:conversation-selector-previews:v2"
 const MAX_ENTRIES = 32
 
 function entryKey(key: string): string {
@@ -85,7 +85,7 @@ function writePreview(key: string, options: SessionConfigOptionInfo[]): void {
     }
     // v1 duplicated full catalogs in one large blob. Do not parse it on the
     // opening path; existing SQLite values already cover cold-client display.
-    localStorage.removeItem("codeg:conversation-selector-previews:v1")
+    localStorage.removeItem("maxcode:conversation-selector-previews:v1")
   } catch {
     // Storage denial/quota must not prevent the live connection from opening.
   }

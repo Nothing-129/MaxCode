@@ -73,7 +73,7 @@ describe("six maintained agents: selected upstream integration", () => {
     const registry = source("src-tauri/src/acp/registry.rs")
     for (const pin of [
       "claude-agent-acp@0.115.0",
-      "codex-acp@2.13.1-preview.13",
+      "@openai/codex@0.177.1",
       "grok@1.0.104",
       "pi-acp@0.0.34",
     ])
@@ -81,7 +81,7 @@ describe("six maintained agents: selected upstream integration", () => {
   })
 
   it("keeps Electron lifecycle, official runtimes and connection grace during isolation", () => {
-    const server = source("src-tauri/src/bin/codeg_server.rs")
+    const server = source("src-tauri/src/bin/maxcode_server.rs")
     expect(server).toContain("migrate_legacy_root()")
     expect(server).toContain("scratch_sweep_task()")
     const connection = source("src-tauri/src/acp/connection.rs")

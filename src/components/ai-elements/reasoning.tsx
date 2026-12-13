@@ -35,7 +35,7 @@ import {
 import { mermaidComponents } from "./mermaid-block"
 import { markdownTableComponents } from "./markdown-table"
 import { LIVE_REMEND, normalizeMathDelimiters } from "./message"
-import { rehypePluginsAllowingCodeg } from "./rehype-allow-codeg"
+import { rehypePluginsAllowingMaxCode } from "./rehype-allow-maxcode"
 import { remarkTrimCjkAutolinkTail } from "./remark-cjk-autolink-tail"
 import { remarkAutolinkLocalPaths } from "./remark-autolink-local-paths"
 import { withRelativeFileLinks } from "./rehype-relative-file-links"
@@ -221,12 +221,12 @@ const remarkPlugins = [
   remarkTrimCjkAutolinkTail,
 ]
 
-// The same links survive as in MessageResponse: `codeg://` references keep
-// their href through sanitize (rehype-allow-codeg), which would otherwise leave
+// The same links survive as in MessageResponse: `maxcode://` references keep
+// their href through sanitize (rehype-allow-maxcode), which would otherwise leave
 // "@Codex [blocked]", and relative local links keep theirs through harden —
 // without that `./a.md` would leave harden as `/a.md` and a bare `a.md` would
 // be blocked (rehype-relative-file-links).
-const rehypePlugins = rehypePluginsAllowingCodeg(
+const rehypePlugins = rehypePluginsAllowingMaxCode(
   withRelativeFileLinks(defaultRehypePlugins)
 )
 

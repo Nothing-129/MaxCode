@@ -405,12 +405,12 @@ describe("Pi native config source", () => {
 
   it("shows why Pi's settings could not be read", async () => {
     api.loadPiConfig.mockRejectedValue(
-      new Error("Cannot read Pi agent settings from the Codeg database: boom")
+      new Error("Cannot read Pi agent settings from the MaxCode database: boom")
     )
     await renderPanel({}, null)
     expect(
       await screen.findByText(
-        "Couldn't read Pi's settings: Cannot read Pi agent settings from the Codeg database: boom"
+        "Couldn't read Pi's settings: Cannot read Pi agent settings from the MaxCode database: boom"
       )
     ).toBeInTheDocument()
   })

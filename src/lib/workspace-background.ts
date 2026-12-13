@@ -1,6 +1,6 @@
 // Transport-aware bindings + shared model for the workspace background image.
 //
-// The image bytes live on disk under `~/.codeg/backgrounds/` (backend
+// The image bytes live on disk under `<data_dir>/backgrounds/` (backend
 // `crate::backgrounds`), read/written through `getTransport().call(...)` so the
 // same code runs in Electron and browser clients —
 // The lightweight display config (enabled,

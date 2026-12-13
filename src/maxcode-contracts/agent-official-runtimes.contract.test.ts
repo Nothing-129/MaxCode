@@ -9,8 +9,9 @@ describe("official agent runtime updates", () => {
     expect(releases).toContain('"https://registry.npmjs.org"')
     expect(releases).not.toContain("AGENT_NPM_REGISTRY")
     const worker = source("src-tauri/src/commands/agent_auto_updates.rs")
+    expect(source("src-tauri/src/acp/registry.rs")).toContain("@openai/codex@")
+    expect(worker).toContain("vendor_runtime(AgentType::Codex).is_none()")
     for (const name of [
-      "@openai/codex",
       "@anthropic-ai/claude-code",
       "@earendil-works/pi-coding-agent",
     ])

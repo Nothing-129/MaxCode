@@ -31,9 +31,9 @@ main 基线 `d70656d3`，原工作区快照 `10e2392a`，上游评审点 `478ff2
 - `pnpm upstream:guard`：168 个契约文件、854 项测试通过，清单校验通过。
 - 全仓 ESLint、`tsc --noEmit --incremental false` 通过。
 - `pnpm build --webpack` 静态导出通过；worktree 的 node_modules 位于另一目录，使用 webpack 避免 Turbopack 对跨根符号链接的限制，构建 ID 与导出元数据一致。
-- `cargo test --no-default-features --features native-keyring --bin codeg-server --lib`：4103 项共享库测试通过、1 项既有忽略；2 项服务器入口测试通过。测试清除继承的 `CODEG_RUNTIME` 环境变量。
-- `cargo check --no-default-features --features native-keyring --bin codeg-server --bin codeg-mcp` 通过。
-- `cargo clippy --no-default-features --bin codeg-server --bin codeg-mcp --lib -- -D warnings` 通过，覆盖无 native-keyring 的服务器与 MCP 编译路径。
+- `cargo test --no-default-features --features native-keyring --bin maxcode-server --lib`：4103 项共享库测试通过、1 项既有忽略；2 项服务器入口测试通过。测试清除继承的 `CODEG_RUNTIME` 环境变量。
+- `cargo check --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp` 通过。
+- `cargo clippy --no-default-features --bin maxcode-server --bin maxcode-mcp --lib -- -D warnings` 通过，覆盖无 native-keyring 的服务器与 MCP 编译路径。
 - 提交前 impact 扫描按预期退出 2（已评审热点和未选取上游差异）；`git diff --check` 通过。
 
 首轮前端回归修正三处旧源码形状断言，计时断言在独立重跑和最终全量中通过；未改动性能实现或放宽计时阈值。新增 Rust symlink 契约比较真实 canonical path，兼容 macOS `/tmp` 与 `/private/tmp` 别名；修正后后端全量通过。

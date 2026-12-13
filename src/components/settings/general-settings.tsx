@@ -381,7 +381,7 @@ export function GeneralSettings() {
         </SettingsSection>
         <SettingsSection title={t("notificationGroup")}>
           <div data-settings-option-group="">
-            {/* The two halves of "how Codeg gets my attention", adjacent on
+            {/* The two halves of "how MaxCode gets my attention", adjacent on
             purpose: one leaves the window, one does not. */}
             <DesktopNotificationSettingsSection />
 

@@ -35,5 +35,5 @@ Codex ACP 2.2.2、Pi ACP 0.0.34、DeepSeek ACP 0.9.0 保持原版本。
 合并回当前工作区后，275 个契约及关键回归文件 / 1,613 项测试、
 TypeScript、受影响文件 ESLint 和热点清单校验通过。
 
-合并后的 Rust 检查：`cargo test --no-default-features --bin codeg-server --lib`
+合并后的 Rust 检查：`cargo test --no-default-features --bin maxcode-server --lib`
 通过，库测试 4,507 项通过、2 项忽略，服务器入口 2 项通过；0 失败。

@@ -45,7 +45,8 @@ const mockSetChat = vi.mocked(setChatAuthoringSettings)
 const mockPrime = vi.mocked(primeFeedbackEnabled)
 
 const LABELS = {
-  feedback: "Live Feedback",
+  feedback: enMessages.AgentToolsSettings.feedbackLabel,
+  codexFeedback: enMessages.AgentToolsSettings.codexFeedbackLabel,
   question: "Ask user question",
   sessionInfo: "Get session info",
   automations: "Manage automations",
@@ -84,7 +85,11 @@ function primeBackend(
     automations_enabled: automations,
     work_tasks_enabled: workTasks,
   })
-  mockSetFeedback.mockImplementation(async (next) => next)
+  mockSetFeedback.mockImplementation(async (next) => ({
+    enabled: feedback,
+    codex_enabled: true,
+    ...next,
+  }))
   mockSetQuestion.mockImplementation(async (next) => next)
   mockSetSessionInfo.mockImplementation(async (next) => next)
   mockSetChat.mockImplementation(async (next) => next)
@@ -95,7 +100,7 @@ beforeEach(() => {
 })
 
 describe("AgentToolsSettingsSection", () => {
-  it("shows the four supported tool switches without exposing the historical task writer", async () => {
+  it("shows the supported tool switches without exposing the historical task writer", async () => {
     primeBackend({ feedback: true, sessionInfo: false, workTasks: true })
 
     renderWithIntl()
@@ -116,9 +121,27 @@ describe("AgentToolsSettingsSection", () => {
       "data-state",
       "unchecked"
     )
-    expect(screen.getAllByRole("switch")).toHaveLength(4)
+    expect(screen.getAllByRole("switch")).toHaveLength(5)
     expect(screen.queryByLabelText(LABELS.workTasks)).not.toBeInTheDocument()
     expect(screen.queryByText(LABELS.workTasks)).not.toBeInTheDocument()
+  })
+
+  it("enables Codex by default and saves an opt-out without changing the MCP setting", async () => {
+    primeBackend()
+    renderWithIntl()
+    const codex = await screen.findByLabelText(LABELS.codexFeedback)
+    expect(codex).toBeChecked()
+    expect(screen.getByLabelText(LABELS.feedback)).not.toBeChecked()
+    fireEvent.click(codex)
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => {
+      expect(mockSetFeedback).toHaveBeenCalledWith({ codex_enabled: false })
+      expect(mockPrime).toHaveBeenCalledWith({
+        enabled: false,
+        codex_enabled: false,
+      })
+    })
+    expect(codex).not.toBeChecked()
   })
 
   it("saves only the group the user changed", async () => {
@@ -156,7 +179,10 @@ describe("AgentToolsSettingsSection", () => {
     })
     expect(mockSetFeedback).toHaveBeenCalledWith({ enabled: true })
     // Open conversations show/hide the feedback bar off this cached flag.
-    expect(mockPrime).toHaveBeenCalledWith(true)
+    expect(mockPrime).toHaveBeenCalledWith({
+      enabled: true,
+      codex_enabled: true,
+    })
   })
 
   it("keeps Save inert until something actually changes", async () => {

@@ -5,6 +5,7 @@ import { AppI18nProvider } from "@/components/i18n-provider"
 import { resolveRequestLocale } from "@/i18n/resolve-request-locale"
 import { ThemeProvider } from "@/components/theme-provider"
 import { toIntlLocale } from "@/lib/i18n"
+import { PREFERENCE_UPGRADE_SCRIPT } from "@/lib/preference-upgrade"
 import { APPEARANCE_INIT_SCRIPT } from "@/lib/appearance-script"
 import { AppearanceProvider } from "@/components/appearance-provider"
 import { OverlayScrollbarsInit } from "@/components/overlay-scrollbars-init"
@@ -52,6 +53,9 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `@media(prefers-color-scheme:dark){html:not(.light){background-color:#1b1b1a;color-scheme:dark}}`,
           }}
+        />
+        <script
+          dangerouslySetInnerHTML={{ __html: PREFERENCE_UPGRADE_SCRIPT }}
         />
         {/* Apply appearance preferences (theme color + zoom + dark class) before first paint to prevent FOUC */}
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_INIT_SCRIPT }} />

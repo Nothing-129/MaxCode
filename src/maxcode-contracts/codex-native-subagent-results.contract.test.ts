@@ -16,7 +16,7 @@ describe("MaxCode contract: Codex native subagents keep outcomes, reports and se
   it("restores the final report and trims only explicitly marked child replay", () => {
     const parser = source("src-tauri/src/parsers/codex.rs")
     expect(parser).toContain(
-      'pub const CODEX_SUBAGENT_STATE_KEY: &str = "__codegCodexSubagentState"'
+      'pub const CODEX_SUBAGENT_STATE_KEY: &str = "__maxcodeCodexSubagentState"'
     )
     expect(parser).toContain("fn trim_subagent_replay_prefix(")
     expect(parser).toContain("subagent_history_start_ordinal")

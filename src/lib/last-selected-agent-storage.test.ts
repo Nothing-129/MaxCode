@@ -40,7 +40,7 @@ describe("last-selected-agent-storage (scoped)", () => {
   })
 
   it("does not leak between the legacy global key and v2 scopes", () => {
-    localStorage.setItem("codeg:last-selected-agent:v1", "claude_code")
+    localStorage.setItem("maxcode:last-selected-agent:v1", "claude_code")
     saveLastSelectedAgent("/Users/x/project-a", "codex")
 
     expect(getLastSelectedAgent("/Users/x/project-a")).toBe("codex")

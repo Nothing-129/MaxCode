@@ -59,10 +59,10 @@ Rust 回归使用实际解析器、临时数据库/文件、真实输出泵及�
 - `corepack pnpm test`：554 个测试文件、6,695 项测试通过。
 - `corepack pnpm upstream:guard`：108 个契约文件、465 项测试通过，105 项活跃热点清单有效。
 - `corepack pnpm build --webpack`：类型检查和 35 页静态导出通过；使用 Webpack 以复用隔离工作区外的 node_modules。
-- `cargo test --locked --no-default-features --features native-keyring --bin codeg-server --lib -- --test-threads=1`：库 3,624 项通过、1 项原有忽略；服务器入口 2 项通过。
+- `cargo test --locked --no-default-features --features native-keyring --bin maxcode-server --lib -- --test-threads=1`：库 3,624 项通过、1 项原有忽略；服务器入口 2 项通过。
 - vendored `sacp-tokio` 独立测试：20 项通过，含从未轮询的监视器回收。独立测试解析出的锁文件改动未纳入集成。
-- `cargo clippy --locked --no-default-features --features native-keyring --bin codeg-server --bin codeg-mcp --lib -- -D warnings` 通过。
-- `cargo check --locked --no-default-features --bin codeg-server --bin codeg-mcp` 通过。
+- `cargo clippy --locked --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp --lib -- -D warnings` 通过。
+- `cargo check --locked --no-default-features --bin maxcode-server --bin maxcode-mcp` 通过。
 - 所有修改的 Rust 文件 rustfmt 检查、`git diff --check` 通过。
 
 Rust 测试显式移除宿主传入的 `CODEG_RUNTIME=electron`，同时设置

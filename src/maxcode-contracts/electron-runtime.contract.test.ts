@@ -104,6 +104,7 @@ describe("MaxCode contract: Electron owns the local desktop", () => {
         "windows",
         "fs",
         "smokeDir",
+        "smokeOverride",
         "process",
         "app",
         `${finishSource}; return finishSmoke`
@@ -112,10 +113,9 @@ describe("MaxCode contract: Electron owns the local desktop", () => {
         [{ destroy }],
         { promises: { rm } },
         "isolated-smoke-profile",
+        parentOwned ? "isolated-smoke-profile" : undefined,
         {
-          env: parentOwned
-            ? { CODEG_ELECTRON_SMOKE_DIR: "isolated-smoke-profile" }
-            : {},
+          env: {},
           stderr: { write: vi.fn() },
         },
         { exit }
@@ -133,7 +133,7 @@ describe("MaxCode contract: Electron owns the local desktop", () => {
     const script = readFileSync(
       resolve("electron/scripts/smoke.mjs"),
       "utf8"
-    ).replace(/^import .*\n/gm, "")
+    ).replace(/^import [\s\S]*? from "node:[^"]+"\n/gm, "")
     const child = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
       stderr: { pipe: vi.fn() },
@@ -160,6 +160,8 @@ describe("MaxCode contract: Electron owns the local desktop", () => {
       spawn,
       existsSync: () => true,
       mkdtempSync: () => "owned-profile",
+      mkdirSync: vi.fn(),
+      writeFileSync: vi.fn(),
       fs: { rm },
       tmpdir: () => "temp",
       join,
@@ -169,7 +171,14 @@ describe("MaxCode contract: Electron owns the local desktop", () => {
       setTimeout: vi.fn(),
       clearTimeout: vi.fn(),
     })
-    expect(spawn.mock.calls[0][2].env.CODEG_ELECTRON_SMOKE_DIR).toBe(
+    expect(spawn.mock.calls[0][2].env).toMatchObject({
+      HOME: join("owned-profile", "home"),
+      USERPROFILE: join("owned-profile", "home"),
+      CODEX_HOME: join("owned-profile", "home", ".codex"),
+      CLAUDE_CONFIG_DIR: join("owned-profile", "home", ".claude"),
+    })
+    expect(spawn.mock.calls[0][2].env.MAXCODE_ELECTRON_SMOKE_PROFILE).toBe("1")
+    expect(spawn.mock.calls[0][2].env.MAXCODE_ELECTRON_SMOKE_DIR).toBe(
       "owned-profile"
     )
     child.stdout.emit("data", Buffer.from("[electron smoke] PASS {}\n"))
@@ -278,7 +287,7 @@ describe("MaxCode contract: Electron owns the local desktop", () => {
   it("keeps preferences across changing ports without persisting the launch token", () => {
     expect(
       runtime.sanitizeStorage(
-        { theme: "dark", codeg_token: "old", draft: "secret", zoom: "1.2" },
+        { theme: "dark", maxcode_token: "old", draft: "secret", zoom: "1.2" },
         "secret"
       )
     ).toEqual({ theme: "dark", zoom: "1.2" })
@@ -288,23 +297,24 @@ describe("MaxCode contract: Electron owns the local desktop", () => {
   })
 
   it.skipIf(process.platform === "win32")(
-    "uses the legacy desktop data directory rather than Electron's Linux config directory",
+    "uses the MaxCode desktop data directory on Linux",
     () => {
       const app = {
         getPath: (name: string) => (name === "home" ? "/home/user" : "/config"),
       }
-      expect(runtime.legacyDataDir(app, {}, "linux")).toBe(
-        "/home/user/.local/share/app.codeg"
+      expect(runtime.desktopPaths(app, {}, "linux").dataDir).toBe(
+        "/home/user/.local/share/app.maxcode"
       )
       expect(
-        runtime.legacyDataDir(app, { XDG_DATA_HOME: "/data" }, "linux")
-      ).toBe("/data/app.codeg")
+        runtime.desktopPaths(app, { XDG_DATA_HOME: "/data" }, "linux").dataDir
+      ).toBe("/data/app.maxcode")
       expect(
-        runtime.legacyDataDir(app, { CODEG_DATA_DIR: "/custom" }, "linux")
+        runtime.desktopPaths(app, { MAXCODE_DATA_DIR: "/custom" }, "linux")
+          .dataDir
       ).toBe("/custom")
       expect(
-        runtime.legacyDataDir(app, { CODEG_HOME: "/assets" }, "linux")
-      ).toBe("/home/user/.local/share/app.codeg")
+        runtime.desktopPaths(app, { MAXCODE_HOME: "/assets" }, "linux").dataDir
+      ).toBe("/home/user/.local/share/app.maxcode")
     }
   )
 
@@ -336,8 +346,8 @@ describe("MaxCode contract: Electron owns the local desktop", () => {
       '"never"'
     )
     expect(packaging.mac.binaries).toEqual([
-      "Contents/Resources/backend/codeg-server",
-      "Contents/Resources/backend/codeg-mcp",
+      "Contents/Resources/backend/maxcode-server",
+      "Contents/Resources/backend/maxcode-mcp",
     ])
     expect(packaging.artifactName).toBe(
       "MaxCode-${version}-${os}-${arch}.${ext}"
@@ -458,7 +468,7 @@ describe("MaxCode contract: Electron owns the local desktop", () => {
         executable,
         `#!${process.execPath}
 const fs = require('node:fs')
-const ready = process.env.CODEG_ELECTRON_READY_FILE
+const ready = process.env.MAXCODE_ELECTRON_READY_FILE
 fs.writeFileSync(ready + '.tmp', JSON.stringify({port: 65536}))
 fs.renameSync(ready + '.tmp', ready)
 process.stdin.resume()
@@ -491,7 +501,7 @@ const fs = require('node:fs')
 const http = require('node:http')
 let checking = true
 const server = http.createServer((request, response) => {
-  const authorized = request.headers.authorization === 'Bearer ' + process.env.CODEG_TOKEN
+  const authorized = request.headers.authorization === 'Bearer ' + process.env.MAXCODE_TOKEN
   if (checking && authorized && request.method === 'POST' && request.url === '/api/health') {
     checking = false
     response.writeHead(503)
@@ -500,8 +510,8 @@ const server = http.createServer((request, response) => {
   }
   response.end('{}')
 })
-server.listen(0, process.env.CODEG_HOST, () => {
-  fs.writeFileSync(process.env.CODEG_ELECTRON_READY_FILE, JSON.stringify({port: server.address().port}))
+server.listen(0, process.env.MAXCODE_HOST, () => {
+  fs.writeFileSync(process.env.MAXCODE_ELECTRON_READY_FILE, JSON.stringify({port: server.address().port}))
 })
 process.on('SIGTERM', () => server.close(() => process.exit(0)))
 process.stdin.resume()

@@ -1,5 +1,5 @@
 //! One unclaimed Codex stdio process per backend. Its CLI can load account and
-//! plugin state and negotiate ACP before checkout; it receives no session or message.
+//! plugin state and initialize App Server before checkout; it receives no session or message.
 use std::{
     collections::BTreeMap,
     path::Path,
@@ -138,7 +138,7 @@ impl CodexStandby {
     ) -> Option<oneshot::Sender<()>> {
         // A no-folder draft gets a unique cwd. A later draft cannot use a
         // spare bound to it. Leave an existing project spare alone as well.
-        if std::env::var_os("CODEG_DATA_DIR")
+        if std::env::var_os("MAXCODE_DATA_DIR")
             .filter(|base| !base.is_empty())
             .is_some_and(|base| is_chat_draft(cwd, Path::new(&base)))
         {
@@ -197,16 +197,13 @@ impl CodexStandby {
                     }
                     return Err(());
                 };
-                // The managed adapter owns no session. If the foreground fails,
+                // The managed CLI owns no session. If the foreground fails,
                 // dropping the unused process reaps it and its scratch directory.
                 let mut child = plan.prestart(scratch).ok_or(())?;
                 if let Some(handshake) = pending {
                     handshake.await.map_err(|_| ())?;
                 }
-                let request = super::connection::initialize_request(
-                    AgentType::Codex,
-                    super::host_tools_policy::HostToolsPolicy::from_env(&env),
-                );
+                let request = super::connection::codex::initialize_params();
                 tokio::time::timeout(
                     std::time::Duration::from_secs(60),
                     child.initialize(&request),
@@ -283,28 +280,15 @@ fn identity(
     let McpServer::Stdio(mut spec) = agent.launch_spec().clone() else {
         return None;
     };
-    // Only speculate on MaxCode's managed adapter. A custom executable may
+    // Only speculate on MaxCode's managed CLI. A custom executable may
     // perform other work before the first request.
-    let (adapter, version) =
-        crate::commands::agent_auto_updates::active_for_agent(AgentType::Codex)?;
-    if spec.command != adapter {
+    let (cli, version) = crate::commands::agent_auto_updates::active_for_agent(AgentType::Codex)?;
+    if spec.command != cli {
         return None;
     }
     let mut hash = Sha256::new();
-    let (_, managed_cli) = crate::commands::agent_auto_updates::managed_runtime(AgentType::Codex)?;
-    let inherited_cli = std::env::var_os("CODEX_PATH");
-    let cli = spec
-        .env
-        .iter()
-        .find(|v| v.name == "CODEX_PATH")
-        .map(|v| Path::new(&v.value))
-        .or_else(|| inherited_cli.as_deref().map(Path::new))?;
-    if cli != managed_cli {
-        return None;
-    }
-    stamp(&mut hash, cli);
+    stamp(&mut hash, &cli);
     hash.update(version);
-    stamp(&mut hash, &adapter);
     let home = crate::parsers::codex::resolve_codex_home_dir_for_env(
         &crate::parsers::AgentEnv::from_overrides(env.clone()),
     );

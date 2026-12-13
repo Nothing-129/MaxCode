@@ -76,13 +76,13 @@ beforeEach(() => {
   mockDeferSubscribe = false
   mockResolveSubscribe = null
   mockSubscribeDispose.mockClear()
-  window.localStorage.removeItem("codeg:enabled-acp-agents:v1")
+  window.localStorage.removeItem("maxcode:enabled-acp-agents:v1")
   resetAcpAgentsStore()
 })
 
 afterEach(() => {
   resetAcpAgentsStore()
-  window.localStorage.removeItem("codeg:enabled-acp-agents:v1")
+  window.localStorage.removeItem("maxcode:enabled-acp-agents:v1")
 })
 
 describe("useAcpAgents — shared subscription", () => {

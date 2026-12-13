@@ -288,12 +288,12 @@ export type LiveContentBlock =
     }
   /**
    * The turn FAILED: the adapter's typed terminal record, the prompt the agent
-   * rejected, or codeg's verdict that nothing came back. Not agent output:
+   * rejected, or MaxCode's verdict that nothing came back. Not agent output:
    * like a steer it closes the reply, and it renders as a `system` turn of its
    * own holding a `turn_error` block — what a reload draws from the agent's
    * own record of the failure (`parsers::turn_error_message`). At most one per
    * turn (see `TURN_FAILED`); `fromAgent` is whether `message` is the agent's
-   * own words rather than codeg's verdict.
+   * own words rather than MaxCode's verdict.
    */
   | { type: "turn_error"; message: string; fromAgent: boolean }
 
@@ -346,7 +346,7 @@ export interface ConnectionState {
    * Claude Code's Remote Control while it is on (claude-agent-acp 0.93.0's
    * `/remote-control`): the session can be continued from claude.ai/code or a
    * phone for as long as the agent CLI runs. Set by `remote_control`, cleared
-   * by its `null`, by a fork (codeg closes the session it leaves) and when the
+   * by its `null`, by a fork (MaxCode closes the session it leaves) and when the
    * connection goes. While it is set the idle sweep leaves the connection
    * alone. The backend keeps the same value for the snapshot.
    */
@@ -371,7 +371,7 @@ export interface ConnectionState {
    */
   steeredMessageIds: string[]
   pendingQuestion: PendingQuestion | null
-  /** Awaiting-answer multiple-choice `ask_user_question` (the codeg-mcp blocking
+  /** Awaiting-answer multiple-choice `ask_user_question` (the maxcode-mcp blocking
    *  tool). Set from a `question_request` event or a snapshot's
    *  `pending_question`; cleared on `question_resolved` or turn end. Distinct
    *  from the free-text `pendingQuestion` above. */
@@ -392,7 +392,7 @@ export interface ConnectionState {
   asyncTasks: AsyncTaskRecord[]
   error: string | null
   /**
-   * Set when the agent rejected `session/load` in a way codeg cannot paper
+   * Set when the agent rejected `session/load` in a way MaxCode cannot paper
    * over: no record of the session, the session/process died, or it is
    * archived. Distinct from `error` because the UI surfaces it inline in the
    * message list with reload / new-conversation actions, instead of as a
@@ -480,7 +480,7 @@ export interface ConnectionState {
    */
   backgroundOutstanding: number
   /**
-   * Child connection ids of the codeg delegations (`delegate_to_agent`) this
+   * Child connection ids of the MaxCode delegations (`delegate_to_agent`) this
    * connection still has running, mirrored from the backend's
    * `delegated_children`: added and dropped by `delegation_child_running`,
    * recovered from the snapshot by a client that attaches mid-delegation.
@@ -504,7 +504,7 @@ export interface ConnectionState {
   outOfTurnToolCalls: ReadonlyMap<string, ToolCallInfo> | null
   /**
    * A turn the user stopped, while the agent may still be reporting on it.
-   * codeg ends a stopped turn the moment the user asks
+   * MaxCode ends a stopped turn the moment the user asks
    * (`ConnectionCommand::Cancel` emits `turn_complete` before the agent
    * answers), so the reports that close the turn's open tool calls — Claude
    * Code's `failed` with the CLI's refusal for a command, "The turn was
@@ -778,7 +778,7 @@ type Action =
       outstanding: number
     }
   | {
-      // A codeg delegation this connection started began (`running`) or
+      // A MaxCode delegation this connection started began (`running`) or
       // finished. Idempotent, so a replayed event changes nothing.
       type: "DELEGATION_RUNNING"
       contextKey: string
@@ -961,7 +961,7 @@ type Action =
       type: "TURN_FAILED"
       contextKey: string
       message: string
-      /** The agent's own words, as opposed to codeg's verdict. */
+      /** The agent's own words, as opposed to MaxCode's verdict. */
       fromAgent: boolean
       /** `message` also streamed as reply text, which the line replaces
        *  (`SessionFailureRecord.echoed_in_reply`). */
@@ -3052,7 +3052,7 @@ function connectionsReducer(
         // Likewise the predicted prompt: it follows the last turn of the
         // session left behind, and a fork starts from an earlier point of it.
         promptSuggestion: forked ? null : conn.promptSuggestion,
-        // And Remote Control: codeg closes the session a fork leaves, and its
+        // And Remote Control: MaxCode closes the session a fork leaves, and its
         // CLI with it.
         remoteControl: forked ? null : conn.remoteControl,
       })
@@ -3297,7 +3297,7 @@ function connectionsReducer(
       if (!message) return state
       const prev = ensureLiveMessage(conn.liveMessage)
       const current = prev.content.find((block) => block.type === "turn_error")
-      // One account per turn. The agent's own words win over codeg's verdict
+      // One account per turn. The agent's own words win over MaxCode's verdict
       // whichever arrives first; otherwise the later account replaces the
       // earlier (a revised record), and a replay changes nothing.
       if (current) {
@@ -4223,7 +4223,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
         kind: "sdk_missing",
         // Claude Code / Codex install a separate ACP adapter package, not the
         // vendor CLI — saying "{agent} is not installed" to someone who has
-        // `claude` on their PATH reads as a bug in codeg. Name what's actually
+        // `claude` on their PATH reads as a bug in MaxCode. Name what's actually
         // missing instead.
         reason: agent.is_acp_adapter
           ? t("blocked.adapterMissing", { agent: agentLabel })
@@ -4645,7 +4645,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
    * in one conversation held every OTHER conversation's deltas for up to
    * `STREAM_FLUSH_MAX_MS` — including a background conversation with no panel
    * mounted, which costs nothing to flush and so bought nothing by waiting.
-   * Codeg runs several agents at once by design, so that is the normal case,
+   * MaxCode runs several agents at once by design, so that is the normal case,
    * not a corner of one.
    *
    * Connections are independent — own wire, own seq cursor, own
@@ -4877,7 +4877,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
    * Say so when the agent settled a config-option pick somewhere else.
    *
    * `session/set_config_option` is advisory: the agent answers with the option
-   * list it adopted and codeg renders that verbatim, so a refused or downgraded
+   * list it adopted and MaxCode renders that verbatim, so a refused or downgraded
    * pick reads as the selector springing back for no reason. pi does this for a
    * model whose reasoning it can't honour; grok does it for a model switch
    * mid-conversation.
@@ -5244,7 +5244,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
             }
             // 4. flip each async sub-agent's launch card to its terminal
             //    (completed + result) state IN-MEMORY, by rewriting the
-            //    launching tool call's `[[codeg-background-task]]` marker from
+            //    launching tool call's `[[maxcode-background-task]]` marker from
             //    the settle payload's own `tool_use_id`/`status`/`result`. This
             //    deliberately replaces the `refetchDetail` this used to do: that
             //    refetch re-parsed the still-open transcript mid-#870-hold,
@@ -5523,7 +5523,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
             toast.warning(body)
           } else {
             // Everything else, INCLUDING an unrecognized future level: a
-            // notice codeg cannot grade is still one the user should see, and
+            // notice MaxCode cannot grade is still one the user should see, and
             // `info` is the level that degrades most gracefully.
             toast.info(body)
           }
@@ -5946,14 +5946,14 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
               // Codex client with the same session open (the app, the CLI or an
               // IDE extension), where freeing it can take quitting that client
               // because closing its tab does not always unload the thread; or
-              // a fork codeg just made from it, which closes the parent and
+              // a fork MaxCode just made from it, which closes the parent and
               // leaves codex to unload it about a minute later.
               case "session_busy":
                 return t("backendErrors.sessionLoadBusy", {
                   agent: agentLabel,
                 })
               // codex keeps a conversation on the model provider it started
-              // with. codeg's own Codex settings move the provider between the
+              // with. MaxCode's own Codex settings move the provider between the
               // ChatGPT login and a custom endpoint, so this is what reopening
               // an older conversation after such a switch meets. The fix is to
               // switch back, so the message says that, and quotes codex's

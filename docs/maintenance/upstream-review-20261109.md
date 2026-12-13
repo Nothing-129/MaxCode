@@ -27,7 +27,7 @@ integrate/upstream-selected-20261109。原有未提交改动保留，补丁与�
 - `pnpm upstream:guard --maxWorkers=2`：348 个文件、1778 项测试通过。
 - `pnpm build`、`pnpm exec tsc --noEmit`、`git diff --check` 通过。
 - `pnpm eslint .`：零错误，保留 web-auth.ts 的一项已有导航警告。
-- native-keyring 桌面后端与 codeg-mcp 编译通过。
+- native-keyring 桌面后端与 maxcode-mcp 编译通过。
 - 前端第二轮全量：9328 项通过，6 项失败。其中 5 项连接状态夹具在修正快照
   稳定性后独立复跑全部通过，且最终下游契约全量通过；另 1 项为并行界面改动
   与原有手机抽屉宽度断言不一致（conversation-detail-panel-layout.test.ts:62），
@@ -36,7 +36,7 @@ integrate/upstream-selected-20261109。原有未提交改动保留，补丁与�
   已更新为 0.82.1；最终 `cargo test --no-default-features --lib -j 1`：
   4654 项通过、零失败、2 项已有忽略。
 - Clippy 首轮发现新增文档注释缩进问题，已修正；最终严格检查通过：
-  `cargo clippy --no-default-features --bin codeg-server --bin codeg-mcp --lib -- -D warnings`。
+  `cargo clippy --no-default-features --bin maxcode-server --bin maxcode-mcp --lib -- -D warnings`。
 
 Grok 本地隔离自动更新路径另补 npm 12 的 allow-scripts 参数，保留私有
 GROK_HOME，不影响用户现有目录。全程未安装或更新机器上的智能体。

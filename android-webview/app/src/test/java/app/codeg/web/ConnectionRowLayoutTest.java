@@ -35,7 +35,7 @@ public class ConnectionRowLayoutTest {
         Configuration config = new Configuration(app.getResources().getConfiguration());
         config.fontScale = fontScale;
         Context context = app.createConfigurationContext(config);
-        context.setTheme(R.style.Theme_CodegWeb);
+        context.setTheme(R.style.Theme_MaxCodeWeb);
         ViewGroup screen = (ViewGroup) LayoutInflater.from(context)
                 .inflate(R.layout.activity_main, null, false);
         ViewGroup list = screen.findViewById(R.id.saved_connections_list);

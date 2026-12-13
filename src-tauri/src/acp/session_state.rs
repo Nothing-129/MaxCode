@@ -92,9 +92,9 @@ pub struct ToolCallState {
     /// extraction. `None` if the agent didn't supply it. Same partial-update
     /// preservation semantic as `locations`.
     ///
-    /// Convention used by codeg's multi-agent delegation (the `delegate_to_agent`
+    /// Convention used by MaxCode's multi-agent delegation (the `delegate_to_agent`
     /// MCP tool) — `DelegationBroker` writes the following object under
-    /// `meta["codeg.delegation"]` on the parent's active tool call:
+    /// `meta["maxcode.delegation"]` on the parent's active tool call:
     ///
     /// ```jsonc
     /// {
@@ -211,7 +211,7 @@ pub struct UsageInfo {
 ///
 /// Completed delegations are recovered without this field: a live page keeps the
 /// binding in `DelegationProvider` for its lifetime, and a cold load / refresh
-/// rebuilds `meta["codeg.delegation"]` (status + child id) from the child's
+/// rebuilds `meta["maxcode.delegation"]` (status + child id) from the child's
 /// persisted DB row via `commands::conversations::inject_delegation_meta`
 /// (authoritative, uncapped). The snapshot only has to recover the *running*
 /// binding, which the transient `DelegationStarted` event cannot supply on the
@@ -313,7 +313,7 @@ pub struct SessionState {
     /// persisted DB row, not from here. See `ActiveDelegationState`.
     pub active_delegations: BTreeMap<String, ActiveDelegationState>,
 
-    /// Child connection ids of EVERY codeg delegation this connection has
+    /// Child connection ids of EVERY MaxCode delegation this connection has
     /// running, from `DelegationChildRunning`. Lifecycle accounting, unlike
     /// `active_delegations`, which only holds the ones bound to a card (a
     /// delegation whose parent tool call couldn't be identified runs under a
@@ -391,7 +391,7 @@ pub struct SessionState {
     /// Backend-internal — not serialized.
     pub grok_catalog_broadcast: Option<GrokModelCatalog>,
 
-    /// Config-option values codeg asserted while establishing this session
+    /// Config-option values MaxCode asserted while establishing this session
     /// (`apply_preferred_session_options`) and the agent confirmed — the user's
     /// saved preferences on a connect, the parent's selectors on a fork.
     ///
@@ -430,7 +430,7 @@ pub struct SessionState {
     /// the session can be continued from claude.ai/code or a phone. It lives
     /// in the agent CLI, so the idle sweeps leave the connection alone while
     /// this is set (`manager::sweep_idle`). Cleared when the connection moves
-    /// to another session, since codeg closes the session a fork leaves and
+    /// to another session, since MaxCode closes the session a fork leaves and
     /// its CLI with it. Carried on `to_snapshot()`.
     pub remote_control: Option<RemoteControlInfo>,
     /// True once the agent's initial selectors handshake (modes +
@@ -481,7 +481,7 @@ pub struct SessionState {
     pub(crate) recent_events: RecentEventsBuffer,
 
     /// Per-launch token registered with the delegation broker's
-    /// `TokenRegistry` when `codeg-mcp` is injected at init.
+    /// `TokenRegistry` when `maxcode-mcp` is injected at init.
     /// Revoked when the connection tears down so a leaked binary can't
     /// keep round-tripping after the parent session ends.
     pub delegation_token: Option<String>,
@@ -711,7 +711,7 @@ pub struct SessionState {
     pub last_native_title: Option<String>,
     /// The title claude-agent-acp last published in `session_info_update`,
     /// normalized, held instead of written. Claude Code's transcript is the
-    /// only title source while codeg can read it, so the transcript watcher
+    /// only title source while MaxCode can read it, so the transcript watcher
     /// drops this once it reads the transcript and publishes it only while it
     /// cannot (`session_title::accept_wire_title` and
     /// `release_held_wire_title`). Backend-internal: not on the client
@@ -1026,7 +1026,7 @@ impl SessionState {
                     // made in; a fork starts from an earlier point of it.
                     self.prompt_suggestion = None;
                     // Remote Control belongs to the session left behind, whose
-                    // CLI goes when codeg closes it after the fork.
+                    // CLI goes when MaxCode closes it after the fork.
                     self.remote_control = None;
                 }
                 self.external_id = Some(session_id.clone());
@@ -2249,7 +2249,7 @@ impl SessionState {
     /// ## Assumption this rests on
     ///
     /// Bounding only terminal calls assumes the agent reports one. Every agent
-    /// codeg ships does (`upsert_tool_call` inserts at `Pending` and the
+    /// MaxCode ships does (`upsert_tool_call` inserts at `Pending` and the
     /// adapter's completion update moves it), but one that never did would
     /// leave the table untrimmable at any length. Pinned by
     /// `snapshot_ships_an_all_unsettled_table_whole` so a future change has to
@@ -2349,7 +2349,7 @@ impl SessionState {
                     content: None,
                     locations: None,
                     // Kept: the delegation broker writes the parent↔child
-                    // binding here (`meta["codeg.delegation"]`), which is what
+                    // binding here (`meta["maxcode.delegation"]`), which is what
                     // re-anchors an inline sub-thread on a mid-turn attach.
                     // Bounded by contract — a small status object, not output.
                     meta: tc.meta.clone(),
@@ -2453,7 +2453,7 @@ fn drop_echoed_failure_text(content: &mut Vec<LiveContentBlock>, title: &str) ->
 /// Whether someone types the prompts of a connection with this owner label, so
 /// that a predicted follow-up prompt has a composer to appear in.
 ///
-/// Not for the two owners codeg drives without one: an automation run (owner
+/// Not for the two owners MaxCode drives without one: an automation run (owner
 /// `"automation"`, see `automation::engine`) and a chat-channel bot (owners
 /// `"chat_channel:<channel>:<sender>…"`, see
 /// `chat_channel::session_commands::owner_label_for`), whose prompts arrive from
@@ -2468,12 +2468,12 @@ pub(crate) fn owner_composes_prompts(owner_window_label: &str) -> bool {
 /// Max age of the background keep-alive: how long a connection with
 /// launched-but-unresolved background work stays exempt from the idle sweeps
 /// after the LAST `BackgroundActivity` event. Configurable via
-/// `CODEG_ACP_BACKGROUND_KEEPALIVE_MAX_SECS` (seconds; invalid → default 3600;
+/// `MAXCODE_ACP_BACKGROUND_KEEPALIVE_MAX_SECS` (seconds; invalid → default 3600;
 /// `0` disables the exemption entirely). Read once per process.
 pub(crate) fn background_keepalive_max_age() -> chrono::Duration {
     static SECS: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
     let secs = *SECS.get_or_init(|| {
-        std::env::var("CODEG_ACP_BACKGROUND_KEEPALIVE_MAX_SECS")
+        std::env::var("MAXCODE_ACP_BACKGROUND_KEEPALIVE_MAX_SECS")
             .ok()
             .and_then(|v| v.trim().parse::<i64>().ok())
             .filter(|v| *v >= 0)
@@ -2914,7 +2914,7 @@ mod tests {
 
     /// Only the spawn frame carries a task's identity, so it is the only one
     /// allowed to create a row: a progress delta for an id we never saw
-    /// announced means codeg failed to read the announcement, and a row with a
+    /// announced means MaxCode failed to read the announcement, and a row with a
     /// placeholder name and no type is worse than no row at all.
     #[test]
     fn async_task_rows_are_created_only_by_a_spawn_delta() {
@@ -3691,7 +3691,7 @@ mod tests {
 
     /// Remote Control is current state: the snapshot carries it while it is on,
     /// and it goes when the adapter turns it off, when the connection moves to
-    /// another session (codeg closes the one a fork leaves, and its CLI with
+    /// another session (MaxCode closes the one a fork leaves, and its CLI with
     /// it), and when the connection dies.
     #[test]
     fn snapshot_carries_remote_control_while_its_cli_runs() {
@@ -3758,7 +3758,7 @@ mod tests {
         }
     }
 
-    /// The owners codeg drives without a composer ask for no predicted prompt;
+    /// The owners MaxCode drives without a composer ask for no predicted prompt;
     /// every other one does, decided once when the state is made.
     #[test]
     fn only_owners_someone_types_into_ask_for_predicted_prompts() {
@@ -4398,7 +4398,7 @@ mod tests {
             raw_input: Some(format!("{{\"file_path\":\"src/{id}.rs\"}}")),
             raw_output: None,
             locations: Some(serde_json::json!([{ "path": format!("src/{id}.rs") }])),
-            meta: Some(serde_json::json!({ "codeg.delegation": { "status": "completed" } })),
+            meta: Some(serde_json::json!({ "maxcode.delegation": { "status": "completed" } })),
             images: None,
         });
         let status = if settled { "completed" } else { "in_progress" };
@@ -4631,7 +4631,7 @@ mod tests {
     /// The bound covers terminal calls only, so a table that never reaches one
     /// ships whole however long it gets.
     ///
-    /// Every agent codeg ships reports a terminal status, which is what makes
+    /// Every agent MaxCode ships reports a terminal status, which is what makes
     /// the carve-out for in-flight calls safe. This pins the assumption rather
     /// than leaving it implicit: an agent that stopped reporting one would
     /// turn this test red instead of silently restoring #380.

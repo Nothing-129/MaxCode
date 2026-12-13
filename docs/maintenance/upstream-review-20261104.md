@@ -43,4 +43,4 @@ steering 与预测策略、gcp 配置保护、Antigravity 读取/路径边界及
 - `native-keyring` 桌面后端及 MCP 编译检查通过。
 - Clippy 发现现有 `QuestionSettings` 的手写 false 默认实现可派生，已改为
   等价 `derive(Default)`，不修改功能默认值；最终严格 Clippy 通过：
-  `cargo clippy --no-default-features --bin codeg-server --bin codeg-mcp --lib -- -D warnings`。
+  `cargo clippy --no-default-features --bin maxcode-server --bin maxcode-mcp --lib -- -D warnings`。

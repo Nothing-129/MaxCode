@@ -12,7 +12,7 @@ export function ReferenceView({ node }: ReactNodeViewProps) {
   return (
     <NodeViewWrapper
       as="span"
-      className="codeg-reference"
+      className="maxcode-reference"
       data-composer-reference={attrs.refType}
       aria-hidden={attrs.refType === "file" || undefined}
       contentEditable={false}

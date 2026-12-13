@@ -4,7 +4,7 @@ import { TODO_ATTACHMENT_MAX_BYTES, uploadTodoFile } from "@/lib/todo-storage"
 import { source } from "./contract-source"
 
 vi.mock("@/lib/transport/web-auth", () => ({
-  getCodegToken: () => "test-token",
+  getMaxCodeToken: () => "test-token",
 }))
 afterEach(() => vi.unstubAllGlobals())
 

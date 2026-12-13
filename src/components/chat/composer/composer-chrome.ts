@@ -1,7 +1,7 @@
 /** Shared input surface. globals.css supplies the neutral resting shadow
  * in every focus state without changing layout. */
 export const COMPOSER_CHROME_BOX_CLASS =
-  "codeg-composer-chrome relative rounded-[1.25rem] border border-black/[0.06] dark:border-white/[0.08]"
+  "maxcode-composer-chrome relative rounded-[1.25rem] border border-black/[0.06] dark:border-white/[0.08]"
 
 /** Soft composer elevation; the supplied desktop reference uses a subtle
  * outline and a diffuse shadow rather than a prominent raised card. */

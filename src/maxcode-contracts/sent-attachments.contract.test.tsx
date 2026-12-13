@@ -42,10 +42,10 @@ beforeEach(() => {
   mocks.local.mockReturnValue(true)
 })
 it("removes only card references from display while retaining sent text for edit and copy", () => {
-  const text = `查看日志[日志 (1).log](<${uri}>) [助手](codeg://agent/codex)`
+  const text = `查看日志[日志 (1).log](<${uri}>) [助手](maxcode://agent/codex)`
   const parts = [{ type: "text" as const, text }]
   expect(withoutResourceLinks(parts, resources)).toEqual([
-    { type: "text", text: "查看日志 [助手](codeg://agent/codex)" },
+    { type: "text", text: "查看日志 [助手](maxcode://agent/codex)" },
   ])
   expect(parts[0].text).toBe(text)
   const plain = [{ type: "text" as const, text: "  keep whitespace\n" }]

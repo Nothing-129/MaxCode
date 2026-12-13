@@ -70,7 +70,7 @@ describe("getNotificationPermission", () => {
   })
 
   it("reports `unsupported` when the browser has no Notification API", () => {
-    // The shape of a `codeg-server` reached over plain http:// on a LAN
+    // The shape of a `maxcode-server` reached over plain http:// on a LAN
     // address: not a secure context, so the constructor is simply absent.
     desktop.mockReturnValue(false)
     expect(getNotificationPermission()).toBe("unsupported")

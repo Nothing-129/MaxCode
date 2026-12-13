@@ -5,7 +5,7 @@ import { source } from "./contract-source"
 const require = createRequire(import.meta.url)
 const { createNotarizer } = require("../../electron/scripts/mac-notarize.cjs")
 const env = {
-  CODEG_ELECTRON_RELEASE: "1",
+  MAXCODE_ELECTRON_RELEASE: "1",
   APPLE_ID: "user",
   APPLE_APP_SPECIFIC_PASSWORD: "secret",
   APPLE_TEAM_ID: "team",
@@ -90,7 +90,7 @@ describe("macOS notarization ticket network recovery", () => {
   it("requires release credentials, skips other platforms, and retains verification gates", async () => {
     const notarize = vi.fn()
     await expect(
-      createNotarizer({ notarize, env: { CODEG_ELECTRON_RELEASE: "1" } })(
+      createNotarizer({ notarize, env: { MAXCODE_ELECTRON_RELEASE: "1" } })(
         context
       )
     ).rejects.toThrow("Missing notarization credential")

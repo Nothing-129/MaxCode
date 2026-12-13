@@ -12,7 +12,25 @@ interface CodexTomlImportantValues {
   serviceTierFast: boolean
 }
 
-export const CODEX_DEFAULT_MODEL_PROVIDER = "codeg"
+export const CODEX_DEFAULT_MODEL_PROVIDER = "maxcode"
+const LEGACY_MODEL_PROVIDER = "codeg"
+
+export function isManagedCodexProvider(name: string): boolean {
+  return name === CODEX_DEFAULT_MODEL_PROVIDER || name === LEGACY_MODEL_PROVIDER
+}
+
+// This string indexes native Codex sessions. The new name is for fresh
+// configurations only, never a reason to switch an existing gateway.
+export function codexProviderForConfig(
+  values: Pick<CodexTomlImportantValues, "modelProvider" | "providerNames">
+): string {
+  return (
+    values.modelProvider.trim() ||
+    (values.providerNames.includes(LEGACY_MODEL_PROVIDER)
+      ? LEGACY_MODEL_PROVIDER
+      : CODEX_DEFAULT_MODEL_PROVIDER)
+  )
+}
 
 /**
  * `[features]` flag that lets codex call its `request_user_input` tool in the
@@ -23,13 +41,13 @@ export const CODEX_DEFAULT_MODEL_PROVIDER = "codeg"
  * `request_user_input_available_modes()` widens it to `Default` exactly when
  * this feature is on (codex-rs/tools/src/tool_config.rs). Without it a
  * default-mode turn that reaches for the tool is refused with
- * "request_user_input is unavailable in Default mode" — i.e. codeg's question
+ * "request_user_input is unavailable in Default mode" — i.e. MaxCode's question
  * cards only ever appear in Plan mode (openai/codex#24750).
  *
  * Stage is `UnderDevelopment` and `default_enabled` is false
  * (codex-rs/features/src/lib.rs), so it has no `/experimental` menu entry and
  * config.toml is the only way to turn it on. Verified against codex-cli 0.147.0
- * — the version codeg's pinned codex-acp 1.4.0 depends on — with
+ * — the version MaxCode's pinned codex-acp 1.4.0 depends on — with
  * `codex features list`: absent ⇒ false, `= true` ⇒ true. Unknown keys under
  * `[features]` are ignored rather than rejected (also verified), so writing it
  * is safe on a codex build that predates the flag.
@@ -373,6 +391,38 @@ export function updateTomlRootStringKey(
   return lines.join("\n").trim()
 }
 
+// The catalog and its source file are a pair. Keep an existing managed
+// reference (including its original quoting and comments) when editing models.
+// The backend checks ownership relative to CODEX_HOME before writing files.
+export function patchCodexCatalogReference(
+  toml: string,
+  enabled: boolean
+): string {
+  let current: unknown
+  try {
+    current = parseTomlDocument(toml).model_catalog_json
+  } catch {
+    // The native save path reports invalid TOML. Do not attempt a text repair.
+    return toml
+  }
+  const path =
+    typeof current === "string" ? current.trim().replace(/\\/g, "/") : ""
+  if (enabled && /(?:^|\/)(?:codeg|maxcode)-model-catalog\.json$/.test(path))
+    return toml
+  // Only the backend can verify an absolute path against CODEX_HOME.
+  // Leave it in place for the ownership check before clearing a catalog.
+  if (
+    !enabled &&
+    !/^(?:\.\/)?(?:codeg|maxcode)-model-catalog\.json$/.test(path)
+  )
+    return toml
+  return updateTomlRootStringKey(
+    toml,
+    "model_catalog_json",
+    enabled ? "maxcode-model-catalog.json" : ""
+  )
+}
+
 export function updateTomlRootBooleanKey(
   configTomlText: string,
   key: string,
@@ -409,22 +459,6 @@ function findTomlSectionRange(
   }
   if (sectionStart < 0) return null
   return { start: sectionStart, end: sectionEnd }
-}
-
-export function removeTomlSection(
-  configTomlText: string,
-  sectionName: string
-): string {
-  const lines = configTomlText.split(/\r?\n/)
-  const range = findTomlSectionRange(lines, sectionName)
-  if (!range) return configTomlText
-  // Remove blank line before section header if present
-  const removeStart =
-    range.start > 0 && lines[range.start - 1].trim() === ""
-      ? range.start - 1
-      : range.start
-  lines.splice(removeStart, range.end - removeStart)
-  return lines.join("\n").trim()
 }
 
 /**
@@ -763,45 +797,44 @@ function ensureCodexProviderDefaults(
   configTomlText: string,
   provider: string
 ): string {
-  if (provider.trim() !== CODEX_DEFAULT_MODEL_PROVIDER) {
+  if (!isManagedCodexProvider(provider)) {
     return configTomlText
   }
   let next = configTomlText
   const current = extractCodexTomlImportantValues(next)
-  const codegBaseUrl =
-    current.providerBaseUrls[CODEX_DEFAULT_MODEL_PROVIDER] ?? ""
+  const maxcodeBaseUrl = current.providerBaseUrls[provider] ?? ""
   next = patchCodexProviderField(
     next,
-    CODEX_DEFAULT_MODEL_PROVIDER,
+    provider,
     "base_url",
-    `base_url = ${JSON.stringify(codegBaseUrl)}`
+    `base_url = ${JSON.stringify(maxcodeBaseUrl)}`
   )
+  const read = readCodexProviderTable(configTomlText, provider)
+  const providerTable = read.status === "ok" ? read.table : null
+  // The provider ID links the history. A user-chosen display name is independent.
+  if (read.status === "ok" && providerTable?.name === undefined) {
+    next = patchCodexProviderField(
+      next,
+      provider,
+      "name",
+      `name = ${JSON.stringify(provider)}`
+    )
+  }
   next = patchCodexProviderField(
     next,
-    CODEX_DEFAULT_MODEL_PROVIDER,
-    "name",
-    'name = "codeg"'
-  )
-  next = patchCodexProviderField(
-    next,
-    CODEX_DEFAULT_MODEL_PROVIDER,
+    provider,
     "wire_api",
     'wire_api = "responses"'
   )
   // `requires_openai_auth` is the one managed field a user legitimately owns:
   // codex defaults it to false, and its `uses_openai_actor_authorization()`
   // requires `!requires_openai_auth`, so forcing true silently disables the
-  // actor-authorization path. Supply codeg's default only when the provider
+  // actor-authorization path. Supply MaxCode's default only when the provider
   // does not already declare it — true is right for a provider *we* created
   // (key in auth.json, no env_key), never for one the user configured.
   // Read the original text: the three patches above never touch
   // `requires_openai_auth` or `http_headers`, and the original is what the
   // user actually authored.
-  const read = readCodexProviderTable(
-    configTomlText,
-    CODEX_DEFAULT_MODEL_PROVIDER
-  )
-  const providerTable = read.status === "ok" ? read.table : null
   const alreadyDeclared =
     read.status !== "ok" ||
     (providerTable !== null &&
@@ -812,7 +845,7 @@ function ensureCodexProviderDefaults(
   if (!alreadyDeclared && !codexProviderUsesActorAuthorization(providerTable)) {
     next = patchCodexProviderField(
       next,
-      CODEX_DEFAULT_MODEL_PROVIDER,
+      provider,
       "requires_openai_auth",
       "requires_openai_auth = true"
     )
@@ -850,9 +883,7 @@ export function patchCodexConfigTomlText(
   if (typeof patch.apiBaseUrl === "string") {
     const tomlValues = extractCodexTomlImportantValues(nextTomlText)
     const modelProvider =
-      patch.modelProvider?.trim() ||
-      tomlValues.modelProvider.trim() ||
-      CODEX_DEFAULT_MODEL_PROVIDER
+      patch.modelProvider?.trim() || codexProviderForConfig(tomlValues)
     if (!tomlValues.modelProvider.trim() && patch.apiBaseUrl.trim()) {
       nextTomlText = updateTomlRootStringKey(
         nextTomlText,
@@ -870,9 +901,7 @@ export function patchCodexConfigTomlText(
   if (typeof patch.supportsWebsockets === "boolean") {
     const tomlValues = extractCodexTomlImportantValues(nextTomlText)
     const modelProvider =
-      patch.modelProvider?.trim() ||
-      tomlValues.modelProvider.trim() ||
-      CODEX_DEFAULT_MODEL_PROVIDER
+      patch.modelProvider?.trim() || codexProviderForConfig(tomlValues)
     if (!tomlValues.modelProvider.trim()) {
       nextTomlText = updateTomlRootStringKey(
         nextTomlText,
@@ -896,8 +925,7 @@ export function patchCodexConfigTomlText(
       normalizedTomlValues.model
     )
   }
-  const activeProvider =
-    normalizedTomlValues.modelProvider.trim() || CODEX_DEFAULT_MODEL_PROVIDER
+  const activeProvider = codexProviderForConfig(normalizedTomlValues)
   // This key is rewritten on EVERY patch, including ones that have nothing to
   // do with WebSockets, so it must resolve the flag exactly the way
   // `extractCodexImportantValues` does — including its fallback to the feature
@@ -908,7 +936,7 @@ export function patchCodexConfigTomlText(
   // fallback, which is how the WebSocket switch turns itself off.
   const shouldEnableFeature =
     normalizedTomlValues.providerSupportsWebsockets[activeProvider] ??
-    (activeProvider === CODEX_DEFAULT_MODEL_PROVIDER
+    (isManagedCodexProvider(activeProvider)
       ? normalizedTomlValues.featureResponsesWebsocketsV2
       : false)
   nextTomlText = upsertTomlSectionBooleanKey(

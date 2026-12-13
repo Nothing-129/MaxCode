@@ -69,39 +69,39 @@ describe("CloneDialog clone path preview", () => {
 
   it("joins a Windows directory with a backslash", () => {
     renderDialog()
-    fillForm("https://github.com/spacering-net/codeg", "C:\\work")
-    // Previously rendered `C:\work/codeg` — a native prefix with a stray
+    fillForm("https://github.com/spacering-net/maxcode", "C:\\work")
+    // Previously rendered `C:\work/maxcode` — a native prefix with a stray
     // forward slash bolted on, which is what the bug report showed.
-    expect(previewedPath()).toBe("C:\\work\\codeg")
+    expect(previewedPath()).toBe("C:\\work\\maxcode")
   })
 
   it("joins a POSIX directory with a forward slash", () => {
     renderDialog()
-    fillForm("https://github.com/spacering-net/codeg", "/home/me/work")
-    expect(previewedPath()).toBe("/home/me/work/codeg")
+    fillForm("https://github.com/spacering-net/maxcode", "/home/me/work")
+    expect(previewedPath()).toBe("/home/me/work/maxcode")
   })
 
   it("does not double a separator the directory already ends with", () => {
     renderDialog()
-    fillForm("https://github.com/spacering-net/codeg.git", "C:\\work\\")
-    expect(previewedPath()).toBe("C:\\work\\codeg")
+    fillForm("https://github.com/spacering-net/maxcode.git", "C:\\work\\")
+    expect(previewedPath()).toBe("C:\\work\\maxcode")
   })
 
   it("keeps the repo name when the url has a trailing slash", () => {
     renderDialog()
-    fillForm("https://github.com/spacering-net/codeg/", "C:\\work")
-    expect(previewedPath()).toBe("C:\\work\\codeg")
+    fillForm("https://github.com/spacering-net/maxcode/", "C:\\work")
+    expect(previewedPath()).toBe("C:\\work\\maxcode")
   })
 
   it("strips a .git suffix that sits behind a trailing slash", () => {
     renderDialog()
-    fillForm("https://github.com/spacering-net/codeg.git/", "C:\\work")
-    expect(previewedPath()).toBe("C:\\work\\codeg")
+    fillForm("https://github.com/spacering-net/maxcode.git/", "C:\\work")
+    expect(previewedPath()).toBe("C:\\work\\maxcode")
   })
 
   it("clones into the same path it previewed", async () => {
     renderDialog()
-    fillForm("https://github.com/spacering-net/codeg", "C:\\work")
+    fillForm("https://github.com/spacering-net/maxcode", "C:\\work")
     const previewed = previewedPath()
 
     // The click settles the whole clone promise chain, so flush it inside
@@ -111,7 +111,7 @@ describe("CloneDialog clone path preview", () => {
     })
 
     expect(api.cloneRepository).toHaveBeenCalledWith(
-      "https://github.com/spacering-net/codeg",
+      "https://github.com/spacering-net/maxcode",
       previewed,
       undefined
     )

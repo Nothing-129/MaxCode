@@ -53,7 +53,7 @@ final class ConnectionEditorViewController: UIViewController {
         for (title, field, placeholder) in [
             ("连接名称", name, "例如：家里服务器"),
             ("服务器地址", address, "http://192.168.1.20:3030"),
-            ("访问令牌", token, "CODEG_TOKEN（未设置时留空）")
+            ("访问令牌", token, "MAXCODE_TOKEN（未设置时留空）")
         ] {
             let label = ShellStyle.label(title, size: 14, weight: .semibold)
             stack.addArrangedSubview(label)

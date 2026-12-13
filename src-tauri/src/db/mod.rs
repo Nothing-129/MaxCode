@@ -22,53 +22,37 @@ pub struct AppDatabase {
 }
 
 pub(crate) fn database_file_name() -> &'static str {
-    "codeg.db"
+    "maxcode.db"
 }
 
 pub async fn init_database(
     app_data_dir: impl AsRef<Path>,
     app_version: &str,
 ) -> Result<AppDatabase, DbError> {
-    let app_data_dir = app_data_dir.as_ref();
-    std::fs::create_dir_all(app_data_dir)?;
+    let layout = crate::namespace::Layout::local(app_data_dir.as_ref().to_path_buf());
+    init_with_layout(&layout, app_version).await
+}
+
+pub async fn init_with_layout(
+    layout: &crate::namespace::Layout,
+    app_version: &str,
+) -> Result<AppDatabase, DbError> {
+    let (_lock, schema_ready) = layout.prepare().await?;
+    let app_data_dir = &layout.data;
 
     // Apply any pending restore BEFORE opening a connection — swapping
-    // `codeg.db` under a live SQLite handle would corrupt it. A failure here
+    // `maxcode.db` under a live SQLite handle would corrupt it. A failure here
     // aborts startup loudly (leaving the safety snapshot intact) rather than
     // booting a half-restored data dir.
-    match crate::commands::backup::restore::apply_pending_restore_on_startup(app_data_dir) {
-        Ok(crate::commands::backup::restore::RestoreApplied::Applied { .. }) => {}
-        Ok(crate::commands::backup::restore::RestoreApplied::None) => {}
-        Err(e) => return Err(DbError::Io(e)),
-    }
-    crate::commands::backup::restore::cleanup_transient_dirs(app_data_dir);
+    use crate::commands::backup::restore;
+    let restored = restore::apply_pending_restore_on_startup(app_data_dir)?;
+    restore::cleanup_transient_dirs(app_data_dir);
 
     let db_path = app_data_dir.join(database_file_name());
-    let db_url = format!(
-        "sqlite:{}?mode=rwc",
-        urlencoding::encode(&db_path.to_string_lossy())
-    );
-
-    // Apply migrations on a dedicated single connection. The runtime pool below
-    // keeps several connections open for read concurrency, but sea-orm spreads a
-    // migration's statements across whichever pooled connections are free. A
-    // statement that references a column an earlier migration just added (e.g.
-    // the `is_chat` → `kind` backfill) can then land on a connection whose
-    // cached SQLite schema predates the `ALTER TABLE`, producing a flaky
-    // `no such column: "is_chat"` under load. One connection observes every DDL
-    // change in order, so the schema it compiles against is always current.
-    let mut migrate_opts = ConnectOptions::new(db_url.clone());
-    migrate_opts
-        .max_connections(1)
-        .min_connections(1)
-        .connect_timeout(Duration::from_secs(10))
-        .sqlx_logging(false);
-    let migrate_conn = Database::connect(migrate_opts).await?;
-    apply_sqlite_pragmas(&migrate_conn).await?;
-    Migrator::up(&migrate_conn, None)
-        .await
-        .map_err(|e| DbError::Migration(e.to_string()))?;
-    migrate_conn.close().await?;
+    if !schema_ready || matches!(restored, restore::RestoreApplied::Applied { .. }) {
+        migrate_schema(&db_path).await?;
+    }
+    let db_url = connection_url(&db_path);
 
     // Runtime connection pool. Migrations are already applied above, so the
     // schema is stable and spreading queries across pooled connections is safe.
@@ -104,6 +88,9 @@ pub async fn init_database(
         Err(e) => tracing::warn!("[folder-link] failed to hydrate workspace links: {e}"),
     }
 
+    #[cfg(feature = "native-keyring")]
+    crate::keyring_store::import_legacy_credentials(&conn, app_data_dir).await?;
+    layout.finish()?;
     Ok(AppDatabase { conn })
 }
 
@@ -121,5 +108,38 @@ async fn apply_sqlite_pragmas(conn: &DatabaseConnection) -> Result<(), DbError> 
         conn.execute(Statement::from_string(DbBackend::Sqlite, pragma.to_owned()))
             .await?;
     }
+    Ok(())
+}
+
+fn connection_url(path: &Path) -> String {
+    format!(
+        "sqlite:{}?mode=rw",
+        urlencoding::encode(&path.to_string_lossy())
+    )
+}
+
+pub(crate) async fn migrate_schema(db_path: &Path) -> Result<(), DbError> {
+    let db_url = connection_url(db_path);
+    // Apply migrations on a dedicated single connection. The runtime pool below
+    // keeps several connections open for read concurrency, but sea-orm spreads a
+    // migration's statements across whichever pooled connections are free. A
+    // statement that references a column an earlier migration just added (e.g.
+    // the `is_chat` → `kind` backfill) can then land on a connection whose
+    // cached SQLite schema predates the `ALTER TABLE`, producing a flaky
+    // `no such column: "is_chat"` under load. One connection observes every DDL
+    // change in order, so the schema it compiles against is always current.
+    let mut migrate_opts = ConnectOptions::new(db_url);
+    migrate_opts
+        .max_connections(1)
+        .min_connections(1)
+        .connect_timeout(Duration::from_secs(10))
+        .sqlx_logging(false);
+    let migrate_conn = Database::connect(migrate_opts).await?;
+    apply_sqlite_pragmas(&migrate_conn).await?;
+    Migrator::up(&migrate_conn, None)
+        .await
+        .map_err(|e| DbError::Migration(e.to_string()))?;
+    migrate_conn.close().await?;
+
     Ok(())
 }

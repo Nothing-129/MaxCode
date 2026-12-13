@@ -43,10 +43,10 @@ ZCode 删除下游原生 SQLite 历史解析、ACP/原生 ID 别名、旧环境�
 - `pnpm test --maxWorkers=4`：740 个文件、8680 项测试通过。
 - `pnpm eslint .`：通过。
 - `pnpm build`：通过，Next.js 16.4.2 静态导出成功。
-- `cargo test --no-default-features --bin codeg-server --lib`：共享库 4422 项通过，
+- `cargo test --no-default-features --bin maxcode-server --lib`：共享库 4422 项通过，
   2 项原有忽略；服务器入口 2 项通过。
-- `cargo clippy --no-default-features --bin codeg-server --bin codeg-mcp --lib -- -D warnings`：通过。
-- `cargo check --no-default-features --features native-keyring --bin codeg-server --bin codeg-mcp`：通过。
+- `cargo clippy --no-default-features --bin maxcode-server --bin maxcode-mcp --lib -- -D warnings`：通过。
+- `cargo check --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp`：通过。
 - `git diff --check`：通过。原 stash 内六个未跟踪文件逐字节比对保持一致。
 
 首轮 Rust 的两项失败均来自测试适配：安装探测测试改用 MaxCode 实际支持的

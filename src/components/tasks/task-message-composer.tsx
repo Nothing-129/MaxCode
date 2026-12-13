@@ -53,7 +53,7 @@ import type {
  * the brief was written. That leaves this deciding one thing only: whether a
  * pasted image is presented as a thumbnail or degraded to an inline file badge.
  * Assuming no images would cost the feature outright during the probe window,
- * and permanently for an agent codeg cannot probe at all.
+ * and permanently for an agent MaxCode cannot probe at all.
  */
 const ASSUMED_PROMPT_CAPABILITIES: PromptCapabilitiesInfo = {
   image: true,

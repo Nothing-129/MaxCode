@@ -15,7 +15,7 @@
 //! and press Enter:
 //! ```
 //!
-//! That is already exactly what a machine with no desktop needs, so codeg
+//! That is already exactly what a machine with no desktop needs, so MaxCode
 //! drives the CLI's flow instead of reimplementing OAuth: it spawns
 //! `agy acp --login` with the same environment a real launch uses, scrapes the
 //! URL from stdout/stderr, shows it in the settings panel, and writes the
@@ -31,7 +31,7 @@
 //!
 //! `logout` is an ACP request the CLI advertises in `initialize`
 //! (`agentCapabilities.auth.logout`). It clears the credential the CLI store
-//! holds; codeg drives it rather than deleting keyring entries itself, so the
+//! holds; MaxCode drives it rather than deleting keyring entries itself, so the
 //! CLI's own rules for which backend (keychain / file) owns the token stay in
 //! one place.
 //!
@@ -169,7 +169,7 @@ pub async fn start(
         return Err(AcpError::protocol(
             "The Antigravity CLI's browser-free sign-in only supports a personal Google \
              account. Gemini Enterprise signs in when a session starts, in a browser on the \
-             machine codeg runs on.",
+             machine MaxCode runs on.",
         ));
     }
 
@@ -406,7 +406,7 @@ pub async fn sign_out(runtime_env: &BTreeMap<String, String>) -> Result<(), AcpE
                 "params": {
                     "protocolVersion": 1,
                     "clientCapabilities": {},
-                    "clientInfo": { "name": "codeg", "version": env!("CARGO_PKG_VERSION") },
+                    "clientInfo": { "name": "maxcode", "version": env!("CARGO_PKG_VERSION") },
                 },
             }),
         )
@@ -527,10 +527,10 @@ async fn spawn_acp(runtime_env: &BTreeMap<String, String>) -> Result<Child, AcpE
 
 /// The CLI to drive for sign-in: the very binary a session would launch.
 ///
-/// There can be two copies: codeg downloads and pins the release
+/// There can be two copies: MaxCode downloads and pins the release
 /// (`antigravity`), while the user's own install (`agy`) may sit on PATH or in
 /// `%LOCALAPPDATA%\agy\bin`. [`crate::commands::acp::resolve_launchable_binary_for`]
-/// applies the launch order (codeg's cache first, the user's install second)
+/// applies the launch order (MaxCode's cache first, the user's install second)
 /// and the launch's error handling, so headless sign-in drives whichever copy
 /// a session would actually run — and refuses exactly when a session would.
 fn resolve_cli() -> Result<std::path::PathBuf, AcpError> {

@@ -3,7 +3,7 @@
 //! # Why
 //!
 //! Some agent binaries are self-extracting archives that unpack into the system
-//! temp directory on every launch and only clean up on a GRACEFUL exit. codeg
+//! temp directory on every launch and only clean up on a GRACEFUL exit. MaxCode
 //! ends agent processes with `kill_tree`, which on Windows terminates
 //! unconditionally, so that cleanup never runs. The Antigravity ACP server is
 //! the acute case: its Windows build is a PyInstaller *onefile* whose archive
@@ -16,8 +16,8 @@
 //! extraction root through `GetTempPathW` (confirmed: the shipped bootloader
 //! imports `GetTempPathW` and not `GetTempPath2W`, and the archive carries no
 //! `pyi-runtime-tmpdir` option), and `GetTempPathW` reads `TMP`, then `TEMP`,
-//! then `USERPROFILE`. Pointing those at a directory codeg owns turns an
-//! unbounded leak into a directory codeg can delete.
+//! then `USERPROFILE`. Pointing those at a directory MaxCode owns turns an
+//! unbounded leak into a directory MaxCode can delete.
 //!
 //! macOS is the same bug two orders of magnitude smaller: that build is not
 //! PyInstaller, but it still drops ~172 KB of read-only resource files into
@@ -47,20 +47,20 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-/// Directory under the temp root that codeg owns outright. Every sweep is
+/// Directory under the temp root that MaxCode owns outright. Every sweep is
 /// confined to this subtree, which is what makes it safe to delete without
 /// asking: `%TEMP%` itself is a namespace shared with every other application,
-/// but nothing except codeg writes here.
-const SCRATCH_NAMESPACE: &str = "codeg-acp";
+/// but nothing except MaxCode writes here.
+const SCRATCH_NAMESPACE: &str = "maxcode-acp";
 
 /// Opt out of isolation entirely and let the child inherit the ambient
 /// `TMP`/`TEMP`/`TMPDIR` the way it did before this module existed. Escape
 /// hatch for an agent that turns out to depend on a shared temp directory.
-const ISOLATION_ENV: &str = "CODEG_ACP_TMP_ISOLATION";
+const ISOLATION_ENV: &str = "MAXCODE_ACP_TMP_ISOLATION";
 
 /// Override for the scratch root. Set it to place the (potentially very large)
 /// extraction churn on a different volume.
-const ROOT_ENV: &str = "CODEG_ACP_TMP_ROOT";
+const ROOT_ENV: &str = "MAXCODE_ACP_TMP_ROOT";
 
 /// Bytes of `sockaddr_un::sun_path` — the kernel's hard cap on the path of an
 /// AF_UNIX socket, and the reason this module cannot nest its scratch
@@ -73,7 +73,7 @@ const ROOT_ENV: &str = "CODEG_ACP_TMP_ROOT";
 /// the child has left.
 ///
 /// Shared with [`crate::acp::delegation::listener`], which has the same budget
-/// to keep for codeg's OWN broker socket. One definition rather than two
+/// to keep for MaxCode's OWN broker socket. One definition rather than two
 /// because [`tests::sun_path_cap_matches_the_kernel`] checks this one against
 /// `libc`, and a second copy would be a number nothing verifies.
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -120,7 +120,7 @@ const REMOVE_RETRY_BASE: Duration = Duration::from_millis(2_000);
 
 /// How often the in-session sweep reclaims directories this process owns but
 /// has lost track of. Independent of the ACP idle sweep on purpose: that task
-/// is not spawned at all when `CODEG_ACP_IDLE_TIMEOUT_SECS=0`, and disabling
+/// is not spawned at all when `MAXCODE_ACP_IDLE_TIMEOUT_SECS=0`, and disabling
 /// idle disconnects must not also disable disk reclamation.
 pub const SWEEP_INTERVAL: Duration = Duration::from_secs(300);
 
@@ -136,7 +136,7 @@ fn registry() -> &'static Mutex<HashSet<String>> {
 }
 
 /// Whether launches get an isolated temp directory. On unless explicitly
-/// disabled with `CODEG_ACP_TMP_ISOLATION=0`.
+/// disabled with `MAXCODE_ACP_TMP_ISOLATION=0`.
 pub fn isolation_enabled() -> bool {
     !matches!(
         std::env::var(ISOLATION_ENV).as_deref(),
@@ -145,7 +145,7 @@ pub fn isolation_enabled() -> bool {
 }
 
 /// A scratch root is only usable if a child can still bind a unix socket
-/// INSIDE it. Isolation costs `/codeg-acp/<pid>-<hex>` — about 25 bytes — and
+/// INSIDE it. Isolation costs `/maxcode-acp/<pid>-<hex>` — about 25 bytes — and
 /// [`SUN_PATH_CAP`] is small enough that spending them can push a child that
 /// bound fine on the ambient temp directory over the cap (#754: a macOS
 /// `/var/folders/…/T` is 48 bytes, leaving 55 for a socket name; nesting under
@@ -166,7 +166,7 @@ fn leaves_room_for_a_child_socket(root: &Path) -> bool {
 /// `/tmp` because it is the shortest directory POSIX guarantees exists. Scoped
 /// by euid because, unlike a macOS per-user `/var/folders/…/T`, `/tmp` is
 /// shared with every other user on the machine: without the uid the first
-/// account to run codeg would own `codeg-acp` and every other account would be
+/// account to run MaxCode would own `maxcode-acp` and every other account would be
 /// unable to create inside it. [`create`] makes it `0700` so the contents stay
 /// as private as they were in the per-user directory this replaces.
 ///
@@ -229,7 +229,7 @@ fn warn_no_root_fits(root: &Path) {
 /// One root at a time, but not the same one forever: `choose_root` moves it
 /// when the ambient temp directory is too long to bind a unix socket under
 /// (#754). That keeps the set SMALL and ENUMERABLE rather than unbounded, which
-/// is what the sweeps actually need — [`sweep_roots`] visits every root codeg
+/// is what the sweeps actually need — [`sweep_roots`] visits every root MaxCode
 /// can pick, so relocating never strands a directory.
 pub fn scratch_root() -> PathBuf {
     if let Some(explicit) = std::env::var_os(ROOT_ENV).filter(|v| !v.is_empty()) {
@@ -261,7 +261,7 @@ pub fn scratch_root() -> PathBuf {
 /// More than one because [`scratch_root`]'s answer is not fixed for all time:
 /// it moves when the ambient temp directory crosses the length budget, when
 /// [`ROOT_ENV`] is set or cleared, and — for anyone upgrading past #754 — when
-/// codeg itself changes its mind about where the short root lives. Sweeping
+/// MaxCode itself changes its mind about where the short root lives. Sweeping
 /// only today's answer would strand yesterday's directories exactly the way
 /// this module's own docs warn about.
 fn sweep_roots() -> Vec<PathBuf> {
@@ -287,10 +287,10 @@ fn sweep_roots() -> Vec<PathBuf> {
 /// * Under one of THIS process's [`sweep_roots`], as written.
 /// * Under any directory NAMED like a scratch root ([`is_scratch_root_name`]),
 ///   wherever it sits. This process is not the only thing that deletes launch
-///   dirs: the codeg that owns one removes it when that launch ends, and every
-///   other codeg on the machine sweeps its own roots at startup. A launch dir
+///   dirs: the MaxCode that owns one removes it when that launch ends, and every
+///   other MaxCode on the machine sweeps its own roots at startup. A launch dir
 ///   inherited as `TMPDIR` hangs off THAT process's root, which this process's
-///   list need not contain — Linux's default `/tmp/codeg-acp` drops out of it
+///   list need not contain — Linux's default `/tmp/maxcode-acp` drops out of it
 ///   as soon as the inherited `TMPDIR` pushes [`choose_root`] to the short
 ///   root, and a `/private/tmp` spelling of the macOS short root never matches
 ///   the literal one. The name test sees both.
@@ -322,8 +322,8 @@ pub(crate) fn is_inside_sweep_scope(path: &Path) -> bool {
 }
 
 /// The last component of every root [`scratch_root`] can pick, under whatever
-/// parent: `codeg-acp` (nested under the ambient temp directory or under
-/// [`ROOT_ENV`]), or [`short_root`]'s `codeg-acp-<euid>` — any euid, since
+/// parent: `maxcode-acp` (nested under the ambient temp directory or under
+/// [`ROOT_ENV`]), or [`short_root`]'s `maxcode-acp-<euid>` — any euid, since
 /// which account's root it is changes nothing about whether it gets swept.
 #[cfg(unix)]
 fn is_scratch_root_name(name: &std::ffi::OsStr) -> bool {
@@ -451,7 +451,7 @@ async fn remove_with_retries(name: String, path: PathBuf) {
 ///
 /// `None` is a normal outcome, not an error: the caller leaves
 /// `TMP`/`TEMP`/`TMPDIR` alone and the child uses the system temp directory
-/// exactly as it did before. A launch must never fail because codeg could not
+/// exactly as it did before. A launch must never fail because MaxCode could not
 /// make a scratch directory — and it WOULD fail if the variables were set to a
 /// path that does not exist, because the PyInstaller bootloader only creates
 /// its own `_MEIxxxxxx` leaf, not the parents above it.
@@ -533,9 +533,9 @@ pub(crate) fn create_root(root: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Refuse a scratch root codeg did not create.
+/// Refuse a scratch root MaxCode did not create.
 ///
-/// Guards the two ways `/tmp/codeg-acp-<euid>` can be waiting for us: a
+/// Guards the two ways `/tmp/maxcode-acp-<euid>` can be waiting for us: a
 /// directory another local account created first (they own it, so they can read
 /// and replace what the agent unpacks there), and a SYMLINK aimed somewhere
 /// else — `create_dir_all` is satisfied by a symlink to a directory, so without
@@ -572,7 +572,7 @@ fn verify_root_is_ours(root: &Path) -> std::io::Result<()> {
             ),
         ));
     }
-    // Ours, but reachable by others — a root left behind by a codeg that
+    // Ours, but reachable by others — a root left behind by a MaxCode that
     // predates the `0700` above, when `create_dir_all` took the umask default.
     // Tighten it rather than refuse: refusing would turn every upgrade into a
     // silent loss of isolation. Failure must propagate: ownership alone does
@@ -611,7 +611,7 @@ fn create_leaf(path: &Path) -> std::io::Result<()> {
 /// MUST be applied after every other contributor, `runtime_env` included.
 /// Precedence is the whole fix: `GetTempPathW` reads `TMP` first, so a
 /// per-agent `env_json` `TMP` left in place would send the extraction wherever
-/// it points while codeg deleted an empty scratch directory and reported
+/// it points while MaxCode deleted an empty scratch directory and reported
 /// success. Users who want the churn elsewhere set [`ROOT_ENV`]; users who want
 /// the old behavior wholesale set [`ISOLATION_ENV`] to `0`.
 pub(crate) fn apply_to_env(env: &mut std::collections::BTreeMap<String, String>, scratch: &Path) {
@@ -689,7 +689,7 @@ fn sweep_own_orphans_in(roots: &[PathBuf], temp_dir: &Path) {
     }
 }
 
-/// Reclaim scratch directories left by OTHER codeg processes that have exited.
+/// Reclaim scratch directories left by OTHER MaxCode processes that have exited.
 ///
 /// Runs at startup, where the interesting orphans are the ones a crash or a
 /// force-quit left behind. Deletes only on a positively confirmed dead owner —
@@ -741,8 +741,8 @@ fn sweep_foreign_orphans_in(roots: &[PathBuf], temp_dir: &Path) {
 /// Whether reclaiming `dir` would delete `temp_dir`, this process's own temp
 /// directory, along with it.
 ///
-/// A codeg launched from inside an agent session inherits that session's
-/// scratch `TMPDIR` — another codeg's `<pid>-<8 hex>` launch dir — and adopts
+/// A MaxCode launched from inside an agent session inherits that session's
+/// scratch `TMPDIR` — another MaxCode's `<pid>-<8 hex>` launch dir — and adopts
 /// it as its own `std::env::temp_dir()`. Once that owner is dead it is an
 /// orphan by every rule above, and on macOS it sits under the short root this
 /// process sweeps as well, so the startup sweep would delete the temp directory
@@ -792,7 +792,7 @@ pub enum PidState {
 /// Deliberately NOT `delegation::parent_watcher::parent_alive`, which answers a
 /// bool and treats every `OpenProcess` failure as "gone". That is correct for
 /// its own caller — a child watching its own parent in the same session, where
-/// access-denied cannot happen — and wrong here, where one codeg instance is
+/// access-denied cannot happen — and wrong here, where one MaxCode instance is
 /// asking about another and an indeterminate answer must NOT authorize a
 /// delete.
 pub fn probe_pid(pid: u32) -> PidState {
@@ -848,11 +848,11 @@ pub fn probe_pid(pid: u32) -> PidState {
     }
 }
 
-/// `<owning codeg pid>-<8 hex>`.
+/// `<owning MaxCode pid>-<8 hex>`.
 ///
-/// The pid is CODEG'S, not the agent's: the directory is created before the
+/// The pid is MaxCode'S, not the agent's: the directory is created before the
 /// spawn, so the agent has no pid yet. It is what lets a startup sweep tell
-/// "some other codeg owns this" from "its owner is gone".
+/// "some other MaxCode owns this" from "its owner is gone".
 fn new_dir_name(pid: u32) -> String {
     let suffix: String = uuid::Uuid::new_v4()
         .simple()
@@ -938,7 +938,7 @@ mod tests {
     /// Length of a real macOS per-user temp directory,
     /// `/var/folders/hl/26lfwjvs4s760g9fm1nk15xm0000gn/T`. Short enough that a
     /// child could bind a socket directly in it, long enough that it cannot
-    /// also absorb `/codeg-acp/<pid>-<hex>` — which is the whole of #754.
+    /// also absorb `/maxcode-acp/<pid>-<hex>` — which is the whole of #754.
     #[cfg(unix)]
     const MACOS_TEMP_DIR_LEN: usize = 48;
 
@@ -959,7 +959,7 @@ mod tests {
     /// than against [`leaves_room_for_a_child_socket`]'s own opinion.
     ///
     /// Before the length budget existed this bound
-    /// `<ambient>/codeg-acp/<pid>-<hex>/znr-<uuid>.sock` — 119 bytes — and
+    /// `<ambient>/maxcode-acp/<pid>-<hex>/znr-<uuid>.sock` — 119 bytes — and
     /// failed with `path must be shorter than SUN_LEN`.
     #[cfg(unix)]
     #[test]
@@ -1032,14 +1032,14 @@ mod tests {
     }
 
     /// The other half: a root we DO own, merely left group/world-reachable by a
-    /// codeg that predates the `0700`. Refusing that would turn every upgrade
+    /// MaxCode that predates the `0700`. Refusing that would turn every upgrade
     /// into a silent loss of isolation, so it is tightened instead.
     #[cfg(unix)]
     #[test]
     fn a_loose_root_we_own_is_tightened_rather_than_refused() {
         use std::os::unix::fs::PermissionsExt;
         let holder = tempfile::tempdir().expect("tempdir");
-        let root = holder.path().join("codeg-acp");
+        let root = holder.path().join("maxcode-acp");
         std::fs::create_dir(&root).expect("create root");
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).expect("chmod");
 
@@ -1127,35 +1127,35 @@ mod tests {
         // the ordinary placement. Constructed, not read, so it holds on every
         // machine.
         assert!(!is_inside_sweep_scope(Path::new(
-            "/var/folders/hl/26lfwjvs4s760g9fm1nk15xm0000gn/T/codeg-delegation-4242.sock"
+            "/var/folders/hl/26lfwjvs4s760g9fm1nk15xm0000gn/T/maxcode-delegation-4242.sock"
         )));
     }
 
-    /// The scope is every codeg's roots, not just this process's: the launch
-    /// dir a codeg inherits as `TMPDIR` is deleted by its OWNER when that launch
-    /// ends, and swept at startup by any codeg whose root it sits under — and
+    /// The scope is every MaxCode's roots, not just this process's: the launch
+    /// dir a MaxCode inherits as `TMPDIR` is deleted by its OWNER when that launch
+    /// ends, and swept at startup by any MaxCode whose root it sits under — and
     /// the root it hangs off need not be among this process's own.
     #[cfg(unix)]
     #[test]
-    fn the_sweep_scope_covers_any_codeg_root_by_name() {
+    fn the_sweep_scope_covers_any_maxcode_root_by_name() {
         for path in [
-            // Linux's default root. A codeg launched with a `TMPDIR` under it
+            // Linux's default root. A MaxCode launched with a `TMPDIR` under it
             // derives the short root instead, so it is not in that list.
-            "/tmp/codeg-acp/4242-deadbeef/codeg-delegation-1.sock",
-            // Another codeg's `CODEG_ACP_TMP_ROOT`, which this process lacks.
-            "/srv/elsewhere/codeg-acp/4242-deadbeef",
+            "/tmp/maxcode-acp/4242-deadbeef/maxcode-delegation-1.sock",
+            // Another MaxCode's `MAXCODE_ACP_TMP_ROOT`, which this process lacks.
+            "/srv/elsewhere/maxcode-acp/4242-deadbeef",
             // The macOS short root as a resolved `/tmp` spells it.
-            "/private/tmp/codeg-acp-501/4242-deadbeef/codeg-delegation-1.sock",
+            "/private/tmp/maxcode-acp-501/4242-deadbeef/maxcode-delegation-1.sock",
         ] {
             assert!(is_inside_sweep_scope(Path::new(path)), "{path} is in scope");
         }
         for path in [
             // The broker socket's own fallback directory.
-            "/tmp/codeg-501/codeg-delegation-1.sock",
+            "/tmp/maxcode-501/maxcode-delegation-1.sock",
             // Names that merely resemble a root.
-            "/tmp/codeg-acpx/4242-deadbeef/codeg-delegation-1.sock",
-            "/tmp/codeg-acp-/4242-deadbeef/codeg-delegation-1.sock",
-            "/tmp/codeg-acp-50a/4242-deadbeef/codeg-delegation-1.sock",
+            "/tmp/maxcode-acpx/4242-deadbeef/maxcode-delegation-1.sock",
+            "/tmp/maxcode-acp-/4242-deadbeef/maxcode-delegation-1.sock",
+            "/tmp/maxcode-acp-50a/4242-deadbeef/maxcode-delegation-1.sock",
         ] {
             assert!(!is_inside_sweep_scope(Path::new(path)), "{path} is not");
         }
@@ -1172,7 +1172,7 @@ mod tests {
         pid
     }
 
-    /// A codeg launched from inside an agent session lives in that session's
+    /// A MaxCode launched from inside an agent session lives in that session's
     /// launch dir. Its owner being dead makes that dir an orphan by name, but
     /// reclaiming it would delete this process's own temp directory — the
     /// startup sweep must leave it, and only it.
@@ -1214,7 +1214,7 @@ mod tests {
     /// name. The bystander is the control — it survives and is out of scope, so
     /// the scope is not simply answering yes.
     ///
-    /// Rooted in `/tmp` rather than `TMPDIR`: inside a codeg-managed session
+    /// Rooted in `/tmp` rather than `TMPDIR`: inside a maxcode-managed session
     /// `TMPDIR` is itself a launch dir, which would put the bystander in scope.
     #[cfg(unix)]
     #[test]
@@ -1223,17 +1223,17 @@ mod tests {
         let dead = a_dead_pid();
         let mut roots = Vec::new();
         let mut probes = Vec::new();
-        for root_name in ["codeg-acp", "codeg-acp-4242"] {
+        for root_name in ["maxcode-acp", "maxcode-acp-4242"] {
             let root = holder.path().join(root_name);
             let leaf = root.join(format!("{dead}-deadbeef"));
             std::fs::create_dir_all(&leaf).expect("create leaf");
-            let socket = leaf.join("codeg-delegation-1.sock");
+            let socket = leaf.join("maxcode-delegation-1.sock");
             std::fs::write(&socket, b"").expect("write");
             let alias = holder.path().join(format!("alias-{root_name}"));
             std::os::unix::fs::symlink(&leaf, &alias).expect("symlink");
             let bystander = holder.path().join(format!("{root_name}-bystander.sock"));
             std::fs::write(&bystander, b"").expect("write");
-            probes.extend([socket, alias.join("codeg-delegation-1.sock"), bystander]);
+            probes.extend([socket, alias.join("maxcode-delegation-1.sock"), bystander]);
             roots.push(root);
         }
         // Asked BEFORE the sweep, the way the broker asks at startup.

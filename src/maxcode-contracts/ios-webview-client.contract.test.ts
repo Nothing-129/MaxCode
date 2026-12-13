@@ -189,7 +189,7 @@ describe("MaxCode iOS shell contract", () => {
     expect(scripts).toContain("window.top !== window")
     expect(scripts).toContain("window.location.origin !==")
     expect(scripts).toContain("JSONEncoder().encode(value)")
-    expect(scripts).toContain("localStorage.setItem('codeg_token'")
+    expect(scripts).toContain("localStorage.setItem('maxcode_token'")
     const workspace = source(root + "WorkspaceViewController.swift")
     expect(workspace).toContain(
       "injectionTime: .atDocumentStart, forMainFrameOnly: true"

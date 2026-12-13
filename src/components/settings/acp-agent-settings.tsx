@@ -3,10 +3,12 @@
 import { SettingsHelp } from "@/components/shared/settings-help"
 import {
   CODEX_DEFAULT_MODEL_PROVIDER,
+  codexProviderForConfig,
+  isManagedCodexProvider,
   extractCodexTomlImportantValues,
   updateTomlRootStringKey,
   updateTomlRootBooleanKey,
-  removeTomlSection,
+  patchCodexCatalogReference,
   patchCodexConfigTomlText,
 } from "./codex-config-toml"
 export { patchCodexConfigTomlText } from "./codex-config-toml"
@@ -419,14 +421,14 @@ function summarizeChecks(checks: UiCheckItem[]): CheckStatus | "unchecked" {
 
 /**
  * Per-agent `env_json` knob deciding WHICH SIDE of the ACP connection reads
- * files and runs commands (`HostToolsPolicy`, Rust side). codeg advertises
+ * files and runs commands (`HostToolsPolicy`, Rust side). MaxCode advertises
  * `fs.readTextFile` / `terminal` by default, and an agent that sees them stops
- * using its own backends and delegates — so the work happens in CODEG's
+ * using its own backends and delegates — so the work happens in MaxCode's
  * process, outside any OS sandbox the agent applies to itself. Set to
- * {@link HOST_TOOLS_AGENT} and codeg advertises neither, so the agent does its
- * own I/O and its own sandbox covers it again (#436). Absent ⇒ codeg hosts.
+ * {@link HOST_TOOLS_AGENT} and MaxCode advertises neither, so the agent does its
+ * own I/O and its own sandbox covers it again (#436). Absent ⇒ MaxCode hosts.
  */
-const HOST_TOOLS_ENV = "CODEG_ACP_HOST_TOOLS"
+const HOST_TOOLS_ENV = "MAXCODE_ACP_HOST_TOOLS"
 const HOST_TOOLS_AGENT = "agent"
 const HOST_TOOLS_DEFAULT = "default"
 
@@ -554,7 +556,7 @@ function patchEnvText(
  * which fails OPEN on an unrecognized value rather than silently withholding.
  *
  * Reads the per-agent layer ONLY. When the key is absent and an operator has
- * exported `CODEG_ACP_HOST_TOOLS=agent` in codeg's own environment, the switch
+ * exported `MAXCODE_ACP_HOST_TOOLS=agent` in MaxCode's own environment, the switch
  * renders off while the next connection actually withholds the channels — the
  * display understates how restricted the agent is. Showing that inherited state
  * would need the backend to report its resolved process-env value; until then
@@ -562,7 +564,8 @@ function patchEnvText(
  * the per-agent value authoritative the moment the user touches the switch.
  */
 export function hostToolsAgentModeEnabled(envText: string): boolean {
-  return parseEnvText(envText)[HOST_TOOLS_ENV] === HOST_TOOLS_AGENT
+  const env = parseEnvText(envText)
+  return (env[HOST_TOOLS_ENV] ?? env.CODEG_ACP_HOST_TOOLS) === HOST_TOOLS_AGENT
 }
 
 /**
@@ -570,8 +573,8 @@ export function hostToolsAgentModeEnabled(envText: string): boolean {
  * `default` for off, rather than deleting the key.
  *
  * Deleting would be tidier but wrong: the backend resolves this knob as
- * `env_json` first, then codeg's own process env. An operator who exported
- * `CODEG_ACP_HOST_TOOLS=agent` process-wide makes "absent" mean `agent`, so a
+ * `env_json` first, then MaxCode's own process env. An operator who exported
+ * `MAXCODE_ACP_HOST_TOOLS=agent` process-wide makes "absent" mean `agent`, so a
  * toggle that cleared the key on OFF could not turn the mode off at all — the
  * switch would read false while the next connection still withheld the
  * channels. Writing the value the user actually chose makes the per-agent
@@ -582,6 +585,7 @@ export function setHostToolsAgentMode(
   enabled: boolean
 ): string {
   return patchEnvText(envText, {
+    CODEG_ACP_HOST_TOOLS: undefined,
     [HOST_TOOLS_ENV]: enabled ? HOST_TOOLS_AGENT : HOST_TOOLS_DEFAULT,
   })
 }
@@ -594,7 +598,7 @@ export function setHostToolsAgentMode(
  * is installed, nothing polls npm in the background, and a failed latest
  * install falls back to the pinned version with a note in the install log.
  */
-const ADAPTER_CHANNEL_ENV = "CODEG_ADAPTER_CHANNEL"
+const ADAPTER_CHANNEL_ENV = "MAXCODE_ADAPTER_CHANNEL"
 const ADAPTER_CHANNEL_LATEST = "latest"
 
 export type AdapterChannel = "pinned" | "latest"
@@ -605,17 +609,15 @@ export type AdapterChannel = "pinned" | "latest"
  * (`adapter_channel_is_latest`), which treats the pin as the only default.
  */
 export function adapterChannelFromEnvText(envText: string): AdapterChannel {
-  return parseEnvText(envText)[ADAPTER_CHANNEL_ENV]?.trim() ===
-    ADAPTER_CHANNEL_LATEST
-    ? "latest"
-    : "pinned"
+  return adapterChannelFromEnv(parseEnvText(envText))
 }
 
 /** [`adapterChannelFromEnvText`] over the saved env map the backend reports. */
 export function adapterChannelFromEnv(
   env: Record<string, string>
 ): AdapterChannel {
-  return env[ADAPTER_CHANNEL_ENV]?.trim() === ADAPTER_CHANNEL_LATEST
+  return (env[ADAPTER_CHANNEL_ENV] ?? env.CODEG_ADAPTER_CHANNEL)?.trim() ===
+    ADAPTER_CHANNEL_LATEST
     ? "latest"
     : "pinned"
 }
@@ -631,6 +633,7 @@ export function setAdapterChannel(
   channel: AdapterChannel
 ): string {
   return patchEnvText(envText, {
+    CODEG_ADAPTER_CHANNEL: undefined,
     [ADAPTER_CHANNEL_ENV]:
       channel === "latest" ? ADAPTER_CHANNEL_LATEST : undefined,
   })
@@ -786,7 +789,7 @@ export function toggleGrokReasoningEffort(
  * and `importantEnvKeysByAgent`). */
 const GROK_API_KEY_ENV = "XAI_API_KEY"
 
-/** codeg-side knob recording the chosen authentication method. Read by the
+/** MaxCode-side knob recording the chosen authentication method. Read by the
  * launch path (`apply_grok_env_policy`): in `subscription` mode it clears any
  * inherited XAI_API_KEY so the CLI uses the `grok login` browser credential.
  * The Grok binary itself ignores this var. Mirrors Cursor's CURSOR_AUTH_MODE. */
@@ -794,12 +797,12 @@ const GROK_AUTH_MODE_ENV = "GROK_AUTH_MODE"
 
 /** The subscription sign-in command shown (and copied) in the auth card. Grok's
  * `login` is a root subcommand; a bare `grok login` matches the panel's existing
- * hint wording (codeg doesn't resolve the managed binary path here). */
+ * hint wording (MaxCode doesn't resolve the managed binary path here). */
 const GROK_LOGIN_COMMAND = "grok login"
 
 /** Grok's three authentication methods:
  *  - `subscription` — sign in with `grok login` (SuperGrok / X Premium+),
- *    whose session lives in `~/.grok/auth.json` (untouched by codeg);
+ *    whose session lives in `~/.grok/auth.json` (untouched by MaxCode);
  *  - `api_key` — a non-interactive XAI_API_KEY from the xAI console;
  *  - `custom` — a bring-your-own endpoint: a custom `[model.<id>]` in
  *    ~/.grok/config.toml with its own base_url/api_key (the custom-model card). */
@@ -808,7 +811,7 @@ export type GrokAuthMethod = "subscription" | "api_key" | "custom"
 /** Resolve the persisted Grok authentication method, tolerant of legacy rows:
  * an explicit `GROK_AUTH_MODE` wins; otherwise a configured custom model implies
  * `custom`, a saved XAI_API_KEY implies `api_key`, and an empty env means the
- * user relies on `grok login`. `hasCustomModel` reflects whether a codeg-managed
+ * user relies on `grok login`. `hasCustomModel` reflects whether a maxcode-managed
  * `[model.<id>]` is set (it lives in config.toml, not env). Mirrors
  * `inferCursorMode`. */
 export function inferGrokMode(
@@ -1983,49 +1986,10 @@ function firstRelativeWritableRoot(text: string): string | null {
 
 /** Whether the workspace-write sub-group applies. `sandbox_mode` unset falls
  * back to `workspace-write` for any directory carrying a `[projects]` trust
- * decision (which codeg writes for every folder it opens), so "unset" keeps the
+ * decision (which MaxCode writes for every folder it opens), so "unset" keeps the
  * group live rather than greying out the very knobs the fallback uses. */
 function codexWorkspaceWriteApplies(mode: CodexSandboxModeChoice): boolean {
   return mode === "workspace-write" || mode === CODEX_SANDBOX_UNSET
-}
-
-/**
- * Whether `default_permissions` leaves `sandbox_mode` able to seed the ACP
- * session's starting approval preset. False when it shadows the root keys:
- * codex then resolves everything through that profile, and
- * `codex_initial_agent_mode` (commands/acp.rs) declines to map a shadowed
- * config at all — so no preset is injected and the adapter's own default stands.
- *
- * This is the shadowing gate specifically, not a complete "will a preset be
- * seeded" predicate: an unshadowed but UNSET `sandbox_mode` also maps to
- * `None`. The unset case needs no gate here, because the copy this guards is
- * about what the selected mode does and the select already reads "not set".
- *
- * Every claim the panel makes about the seeded preset has to be gated on this,
- * or it describes an injection that never happens. `sandboxShadowedWarning`
- * above already explains the shadowing itself.
- */
-export function codexSandboxSeedsAcpPreset(shadowed: boolean): boolean {
-  return !shadowed
-}
-
-/**
- * Whether to say that codex-acp 1.7.0–1.13.x cannot honor a read-only sandbox
- * (2.0.0 restored it; an adapter resolved off PATH may still be older).
- *
- * Fires exactly when codeg will inject the `read-only` preset, because the
- * note promises that every escalation reaches the user — true of that preset
- * on every codex-acp since 1.7.0 (`approvalsReviewer: "user"`), and false of
- * the `agent` default a shadowed config falls back to (`auto_review`, where a
- * model forwards only what it judges unsafe). Showing it for a shadowed config
- * would pair "your sandbox key is ignored" with "you will be asked about
- * everything" — the second being a guarantee codeg is not making.
- */
-export function showsCodexReadOnlyAcpWarning(
-  mode: CodexSandboxModeChoice,
-  shadowed: boolean
-): boolean {
-  return mode === "read-only" && codexSandboxSeedsAcpPreset(shadowed)
 }
 
 /** The draft slice the sandbox payload is derived from. */
@@ -2234,17 +2198,15 @@ export function extractCodexImportantValues(
   const authObject = parsedAuth.authObject ?? {}
   const toml = extractCodexTomlImportantValues(configTomlText)
   const hasExplicitProvider = Boolean(toml.modelProvider.trim())
-  const activeProvider = hasExplicitProvider
-    ? toml.modelProvider.trim()
-    : CODEX_DEFAULT_MODEL_PROVIDER
+  const activeProvider = codexProviderForConfig(toml)
   const providerBaseUrl = hasExplicitProvider
     ? (toml.providerBaseUrls[activeProvider] ?? "")
-    : (toml.providerBaseUrls[CODEX_DEFAULT_MODEL_PROVIDER] ??
+    : (toml.providerBaseUrls[activeProvider] ??
       toml.providerBaseUrls.openai ??
       "")
   const providerSupportsWebsockets =
     toml.providerSupportsWebsockets[activeProvider] ??
-    (activeProvider === CODEX_DEFAULT_MODEL_PROVIDER
+    (isManagedCodexProvider(activeProvider)
       ? toml.featureResponsesWebsocketsV2
       : false)
   return {
@@ -2329,7 +2291,7 @@ export function buildGrokStructuredConfig(draft: {
   grokAutoCompactThreshold: string
 }): GrokStructuredConfig {
   // The custom-model group applies only in the `custom` auth method; the
-  // subscription / api_key methods omit the codeg-managed [model.<id>] block
+  // subscription / api_key methods omit the MaxCode-managed [model.<id>] block
   // (an empty id → the backend removes it). Permission mode, reasoning effort
   // and compaction below stay independent of the auth method.
   const modelId =
@@ -2622,7 +2584,7 @@ export function patchEnvByImportantKey(
   value: string
 ): string {
   const keys = importantEnvKeysByAgent(agentType)
-  // The FIRST key of each list is the one codeg writes; the rest are aliases it
+  // The FIRST key of each list is the one MaxCode writes; the rest are aliases it
   // only reads. An agent that has no env var for a slot leaves that list empty,
   // and `[0]` is then `undefined` — which `patchEnvText` would happily write as
   // an env var literally named `undefined`, silently swallowing what the user
@@ -3165,24 +3127,8 @@ function applyVersionExtras(
   return { ...check, status, message, fixes }
 }
 
-/**
- * The explainer card for agents whose codeg entry is a third-party ACP
- * *adapter* rather than the vendor's own CLI — Claude Code and Codex.
- *
- * Ten of the twelve built-ins install the vendor CLI itself, so a user's
- * existing global install is simply detected. These two are the exception:
- * neither `claude` nor `codex` speaks ACP, so codeg installs `claude-agent-acp`
- * / `codex-acp` instead, and the launch gate looks for THAT command. Without
- * this card the user only sees "Not installed" next to an agent they demonstrably
- * have — by far the most-reported confusion.
- *
- * Returns `null` for every non-adapter agent (backend decides, via
- * `PreflightResult.adapter`), and while preflight hasn't resolved yet.
- *
- * Deliberately carries NO install action: the Version Status card directly below
- * already has one, and two install buttons on adjacent cards only breeds doubt
- * about which is the right one.
- */
+/** Explain separately installed ACP bridges when preflight reports one.
+ * Codex uses the native CLI, so it has no adapter card. */
 export function buildAcpAdapterCheck(
   adapter: AdapterInfo | null | undefined
 ): UiCheckItem | null {
@@ -3229,7 +3175,7 @@ export function buildAcpAdapterCheck(
     ? sawNative
       ? [
           "adapter.readyWithNative",
-          `Adapter ${adapter.adapter_cmd} is installed — that is what Codeg launches, not your own ${adapter.native_cmd} at ${adapter.native_path}. They are separate packages that coexist, and both read ${adapter.shared_config_dir}.`,
+          `Adapter ${adapter.adapter_cmd} is installed — that is what MaxCode launches, not your own ${adapter.native_cmd} at ${adapter.native_path}. They are separate packages that coexist, and both read ${adapter.shared_config_dir}.`,
         ]
       : [
           "adapter.ready",
@@ -5554,15 +5500,17 @@ export function AcpAgentSettings() {
         let nextConfigTomlText = patchCodexConfigTomlText(
           selectedDraft.codexConfigTomlText,
           {
-            modelProvider: CODEX_DEFAULT_MODEL_PROVIDER,
+            modelProvider:
+              selectedDraft.codexModelProvider === "gcp"
+                ? CODEX_DEFAULT_MODEL_PROVIDER
+                : selectedDraft.codexModelProvider,
             apiBaseUrl: apiUrl,
             model: codexModel,
           }
         )
-        nextConfigTomlText = updateTomlRootStringKey(
+        nextConfigTomlText = patchCodexCatalogReference(
           nextConfigTomlText,
-          "model_catalog_json",
-          codexHasConfig ? "codeg-model-catalog.json" : ""
+          codexHasConfig
         )
         const synced = extractCodexImportantValues(
           nextAuthJsonText,
@@ -5577,7 +5525,7 @@ export function AcpAgentSettings() {
           codexModelList: codexList,
           codexAuthJsonText: nextAuthJsonText,
           codexConfigTomlText: nextConfigTomlText,
-          codexModelProvider: CODEX_DEFAULT_MODEL_PROVIDER,
+          codexModelProvider: synced.modelProvider,
           codexProviderOptions: synced.providerOptions,
           envText: patchEnvText(current.envText, {
             OPENAI_API_KEY: apiKey,
@@ -6658,14 +6606,12 @@ export function AcpAgentSettings() {
           { authMode: "chatgpt" }
         )
         const nextAuthJsonText = nextAuth.authJsonText
-        let nextConfigTomlText = updateTomlRootStringKey(
+        // Disable the gateway override for official sign-in. Keep its
+        // table, including the ID and custom fields, for switching back.
+        const nextConfigTomlText = updateTomlRootStringKey(
           selectedDraft.codexConfigTomlText,
           "model_provider",
           ""
-        )
-        nextConfigTomlText = removeTomlSection(
-          nextConfigTomlText,
-          `model_providers.${CODEX_DEFAULT_MODEL_PROVIDER}`
         )
         const synced = extractCodexImportantValues(
           nextAuthJsonText,
@@ -6694,10 +6640,15 @@ export function AcpAgentSettings() {
         return
       }
 
-      // "api_key" or "model_provider": ensure model_provider = "codeg" in toml
+      // Reuse the provider ID attached to the existing native history.
       const nextConfigTomlText = patchCodexConfigTomlText(
         selectedDraft.codexConfigTomlText,
-        { modelProvider: CODEX_DEFAULT_MODEL_PROVIDER }
+        {
+          modelProvider:
+            selectedDraft.codexModelProvider === "gcp"
+              ? CODEX_DEFAULT_MODEL_PROVIDER
+              : selectedDraft.codexModelProvider,
+        }
       )
       const nextAuthPatch = patchCodexAuthJsonText(
         selectedDraft.codexAuthJsonText,
@@ -6718,7 +6669,7 @@ export function AcpAgentSettings() {
         apiBaseUrl: synced.apiBaseUrl,
         apiKey: synced.apiKey ?? current.apiKey,
         model: synced.model,
-        codexModelProvider: CODEX_DEFAULT_MODEL_PROVIDER,
+        codexModelProvider: synced.modelProvider,
         codexProviderOptions: synced.providerOptions,
         codexSupportsWebsockets: synced.supportsWebsockets,
         codexSkills: synced.skills,
@@ -6734,7 +6685,7 @@ export function AcpAgentSettings() {
       const defaultSlug = next.default ?? next.customs[0]?.slug ?? ""
       // `next` arrives already pruned of exclusions that no longer name a
       // listable official, so a plain count is the *effective* customization —
-      // codeg only takes over codex's model table when something really deviates.
+      // MaxCode only takes over codex's model table when something really deviates.
       const hasCatalog =
         next.customs.length > 0 || (next.excludedOfficials?.length ?? 0) > 0
       updateSelectedDraft((current) => {
@@ -6743,11 +6694,7 @@ export function AcpAgentSettings() {
           "model",
           defaultSlug
         )
-        toml = updateTomlRootStringKey(
-          toml,
-          "model_catalog_json",
-          hasCatalog ? "codeg-model-catalog.json" : ""
-        )
+        toml = patchCodexCatalogReference(toml, hasCatalog)
         return {
           ...current,
           codexModelList: next,
@@ -7314,7 +7261,7 @@ export function AcpAgentSettings() {
                     <Badge variant="outline" className="shrink-0">
                       {selectedAgent.distribution_type}
                     </Badge>
-                    {/* Names the thing codeg actually installs, right next to
+                    {/* Names the thing MaxCode actually installs, right next to
                         the vendor's name — so the split is visible even before
                         anyone reads the preflight card below. */}
                     {selectedAgent.is_acp_adapter && (
@@ -7899,7 +7846,7 @@ export function AcpAgentSettings() {
 
                     {/* `[features].default_mode_request_user_input` — without
                         it codex refuses its own `request_user_input` tool
-                        outside Plan mode, so codeg's question cards never
+                        outside Plan mode, so MaxCode's question cards never
                         appear in an ordinary turn (openai/codex#24750). */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between rounded-md border px-3 py-2">
@@ -8001,15 +7948,6 @@ export function AcpAgentSettings() {
                             ))}
                           </SelectContent>
                         </Select>
-                        {/* `untrusted` has no equivalent in codex-acp's three
-                            approval presets, so an ACP session cannot honor it
-                            (#442). Say so where the user picks it, rather than
-                            letting it look effective. */}
-                        {selectedDraft.codexApprovalPolicy === "untrusted" ? (
-                          <p className="text-3xs text-yellow-500">
-                            {t("codex.approvalPolicyUntrustedAcpWarning")}
-                          </p>
-                        ) : null}
                       </div>
 
                       {selectedDraft.codexApprovalPolicy === "granular" ? (
@@ -8050,13 +7988,6 @@ export function AcpAgentSettings() {
                           </label>
                           <SettingsHelp label={t("codex.sandboxModeLabel")}>
                             {t("codex.sandboxModeHint")}
-                            {codexSandboxSeedsAcpPreset(
-                              selectedDraft.codexSandboxShadowed
-                            ) ? (
-                              <span className="block">
-                                {t("codex.sandboxModeSeedsPresetHint")}
-                              </span>
-                            ) : null}
                           </SettingsHelp>
                         </div>
                         <Select
@@ -8089,27 +8020,6 @@ export function AcpAgentSettings() {
                             ))}
                           </SelectContent>
                         </Select>
-
-                        {/* Sandbox mode is what codeg maps onto the session's
-                            starting approval preset (#442), so it reaches
-                            ordinary prompts even though approval_policy does
-                            not. Worth stating next to the control that does it. */}
-
-                        {/* codex-acp 1.7.0–1.13.x gave their `read-only`
-                            preset a workspace-write sandbox and re-send that
-                            policy every turn, so an ACP session on one of them
-                            cannot honor a read-only sandbox. 2.0.0 restored it,
-                            but launch prefers an adapter on PATH, which may be
-                            older — so the caveat stays, stated as a version
-                            note rather than a warning about the pinned one. */}
-                        {showsCodexReadOnlyAcpWarning(
-                          selectedDraft.codexSandboxMode,
-                          selectedDraft.codexSandboxShadowed
-                        ) ? (
-                          <p className="text-3xs text-muted-foreground">
-                            {t("codex.sandboxModeReadOnlyAcpWarning")}
-                          </p>
-                        ) : null}
                       </div>
 
                       {codexWorkspaceWriteApplies(
@@ -8209,12 +8119,12 @@ export function AcpAgentSettings() {
                         placeholder={`disable_response_storage = true
 model = "gpt-5"
 model_reasoning_effort = "high"
-model_provider = "codeg"
+model_provider = "maxcode"
 
 [features]
 responses_websockets_v2 = true
 
-[model_providers.codeg]
+[model_providers.maxcode]
 base_url = "https://api.openai.com/v1"
 supports_websockets = true`}
                         className="min-h-40 max-h-80 font-mono text-xs"
@@ -10427,7 +10337,7 @@ supports_websockets = true`}
                     {/* Custom model (BYO endpoint) → [model.<id>] + [models].default.
                         Only shown (and saved) in the `custom` auth method: a model
                         id registers a custom Grok model as the default; the other
-                        methods omit the codeg-managed block. */}
+                        methods omit the MaxCode-managed block. */}
                     {selectedDraft.grokAuthMode === "custom" ? (
                       <div className="space-y-2.5 rounded-md border p-2.5">
                         <div>
@@ -10841,7 +10751,7 @@ supports_websockets = true`}
                   "zcode" ? null : isCustomAgentType(
                     selectedAgent.agent_type
                   ) ? (
-                  // A custom agent is driven purely by the ACP protocol: codeg
+                  // A custom agent is driven purely by the ACP protocol: MaxCode
                   // knows nothing about its config file layout or auth model,
                   // so the generic "config management" editor below would be
                   // offering to write a file that may not exist in a format it

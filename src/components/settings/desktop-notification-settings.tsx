@@ -7,7 +7,7 @@
  *
  * Shaped like its neighbour `notification-sound-settings.tsx` (same section
  * grammar, same localStorage-backed write-through with no Save button) because
- * the two are read as one pair: "how does Codeg get my attention".
+ * the two are read as one pair: "how does MaxCode get my attention".
  *
  * The permission card is where they diverge, and it is the reason this section
  * exists. Permission is only a real, three-valued thing in a browser; on the

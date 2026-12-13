@@ -12,7 +12,7 @@ describe("Session references in assistant replies", () => {
     async (id) => {
       const { container } = render(
         <MessageResponse>
-          {`找到历史对话 [打开「目标与分配」](codeg://session/${id})。`}
+          {`找到历史对话 [打开「目标与分配」](maxcode://session/${id})。`}
         </MessageResponse>
       )
 

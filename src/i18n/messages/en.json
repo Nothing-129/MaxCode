@@ -1195,7 +1195,7 @@
       "enableFast": "Enable Fast",
       "enableFastAria": "Enable Fast service tier for Codex",
       "sandboxGroupTitle": "Sandbox & approvals",
-      "sandboxGroupHint": "Written to the global ~/.codex/config.toml, so codex CLI and IDE sessions see it too. These are thread defaults: they govern the turns codex starts on its own (/goal, /review, /compact). Ordinary prompts use the composer's approval preset instead. Restart a session to pick up changes.",
+      "sandboxGroupHint": "Codex reads the sandbox and approval policy from ~/.codex/config.toml when a session starts. A preset selected in the composer takes precedence for that conversation. Reopen the session after changing these defaults.",
       "sandboxShadowedWarning": "config.toml sets default_permissions, so codex resolves permissions through that profile and ignores sandbox_mode entirely. Remove default_permissions to use the controls below.",
       "sandboxPermissionsTableWarning": "config.toml defines [permissions] profiles but no default_permissions, which makes codex refuse to start. Set one in the raw editor below.",
       "approvalPolicyLabel": "Approval policy",
@@ -1204,7 +1204,6 @@
       "approvalPolicy_untrusted": "Untrusted — only known-safe read-only commands run unattended",
       "approvalPolicy_never": "Never — no approval prompts at all",
       "approvalPolicy_granular": "Granular — choose per prompt type",
-      "approvalPolicyUntrustedAcpWarning": "Untrusted has no equivalent in the ACP adapter's three approval presets, so MaxCode sessions fall back to \"on request\" — the model then decides when to ask, and commands the sandbox already allows stop prompting. Tighten the sandbox mode below instead.",
       "granularHint": "Off means requests of that kind are auto-rejected instead of shown to you.",
       "granular_sandbox_approval": "Shell command escalations",
       "granular_rules": "Execpolicy rule prompts",
@@ -1216,9 +1215,7 @@
       "sandboxMode_read-only": "Read-only",
       "sandboxMode_workspace-write": "Workspace write",
       "sandboxMode_danger-full-access": "Full access (no sandbox)",
-      "sandboxModeReadOnlyAcpWarning": "codex-acp 1.7–1.13 ship no read-only sandbox: on those adapter versions a MaxCode session runs workspace-writable whatever this says, with every escalation still coming to you. codex-acp 2.0 restored it, so update the adapter if an older one is installed. codex CLI and IDE sessions always honor read-only.",
       "sandboxModeHint": "On Windows, workspace write is downgraded to read-only unless codex's experimental Windows sandbox is enabled.",
-      "sandboxModeSeedsPresetHint": "MaxCode also maps this onto the session's starting approval preset, so unlike approval policy it does reach ordinary prompts. read-only starts in \"Read-only\". With approval policy never, danger-full-access starts in \"Full access\" and workspace-write in \"Auto review\", where a model pre-screens escalations and forwards only what it judges unsafe. With any other approval policy, workspace-write and danger-full-access start in \"Workspace access\", which brings every escalation to you, on codex-acp 2.0 and later, and in \"Auto review\" on older adapters. Unset leaves the adapter's default, \"Auto review\". The composer's preset always overrides this.",
       "writableRootsLabel": "Extra writable folders",
       "writableRootsHint": "One absolute path per line, in addition to the working directory.",
       "sandboxRootsRelativeError": "Must be an absolute path — codex resolves relative entries against ~/.codex: {path}",
@@ -1496,7 +1493,7 @@
       "authTypeHint": "Where the API key is written inside config.toml.",
       "rawEditorLabel": "Edit config.toml directly",
       "rawEditorWarning": "Saving here overwrites the entire file verbatim, replacing the structured settings above.",
-      "rawEditorPlaceholder": "[providers.codeg]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
+      "rawEditorPlaceholder": "[providers.maxcode]\ntype = \"kimi\"\nbase_url = \"https://api.moonshot.cn/v1\"\napi_key = \"sk-...\""
     },
     "zcode": {
       "adapterInfo": "MaxCode runs {adapterPackage} as an ACP bridge. Install and sign in to official ZCode first; the bridge uses its runtime and existing configuration.",
@@ -3438,6 +3435,7 @@
         "cancel": "Cancel",
         "send": "Send",
         "queueMessage": "Queue message",
+        "codexSteerPlaceholder": "Send to steer Codex, or use the send menu to queue",
         "steerIntoTurn": "Insert into current turn",
         "steerAsNote": "Send note for next check",
         "steerQueuedInstead": "Queued instead — it will be sent with the next turn.",
@@ -3508,7 +3506,7 @@
           "shortcutsNewSearch": "<shortcut>{newConversation}</shortcut> opens a new conversation, <shortcut>{searchConversations}</shortcut> searches your history.",
           "slashAtMention": "Type / in the input to trigger slash commands, or @ to reference a file from the project.",
           "pasteDropFiles": "Paste a screenshot or drop a file directly onto the input to attach it.",
-          "queueMessage": "While the agent is replying, keep typing — your next message gets queued and auto-sent when it finishes.",
+          "queueMessage": "You can queue a message during a reply. It sends automatically when the reply ends.",
           "draftAutoSave": "Unsent drafts are auto-saved per conversation and restored when you come back.",
           "forkFromTurn": "Any completed reply has Fork from here — branch the conversation at that message into a new tab.",
           "exportConversation": "Right-click inside the conversation to export it as Markdown, HTML, or an image.",
@@ -4131,7 +4129,7 @@
         "collapse": "Collapse",
         "errorTitle": "Feedback check failed"
       },
-      "codegMcpTool": {
+      "maxcodeMcpTool": {
         "getSessionInfo": "Reading session {session}",
         "getSessionInfoNoId": "Reading a session",
         "taskProgress": "Progress: {message}",
@@ -4758,7 +4756,7 @@
     },
     "states": {
       "not_linked": "Not enabled",
-      "linked_to_codeg": "Enabled",
+      "linked_to_maxcode": "Enabled",
       "linked_elsewhere": "Blocked — another link exists",
       "blocked_by_real_directory": "Blocked — a custom skill occupies this name",
       "broken": "Broken link"
@@ -4795,7 +4793,7 @@
     },
     "states": {
       "not_linked": "Not enabled",
-      "linked_to_codeg": "Enabled",
+      "linked_to_maxcode": "Enabled",
       "linked_elsewhere": "Blocked — another link exists",
       "blocked_by_real_directory": "Blocked — a custom skill occupies this name",
       "broken": "Broken link"
@@ -4845,7 +4843,7 @@
     },
     "states": {
       "not_linked": "Not enabled",
-      "linked_to_codeg": "Enabled",
+      "linked_to_maxcode": "Enabled",
       "linked_elsewhere": "Blocked — another link exists",
       "blocked_by_real_directory": "Blocked — a custom skill occupies this name",
       "broken": "Broken link"
@@ -5070,9 +5068,11 @@
   },
   "AgentToolsSettings": {
     "title": "In-conversation tools",
-    "description": "Extra tools MaxCode gives an agent inside a conversation. Each is injected when the agent starts, so a change applies to agents started afterwards.",
-    "feedbackLabel": "Live Feedback",
-    "feedbackHint": "Send notes and corrections to an agent while it's working. When the agent supports instant steering, your note is inserted into the running turn immediately; otherwise the agent gets a tool to check for your feedback — those agents typically only check when you mention it in your prompt, for example add \"check my live feedback regularly\" to your message.",
+    "description": "Codex live feedback takes effect as soon as you save. Changes to other tools apply the next time the agent starts.",
+    "codexFeedbackLabel": "Codex live feedback",
+    "codexFeedbackHint": "While Codex replies, press Enter or select the lightning bolt to add instructions to the current turn. Choose “Queue message” from the menu to send later. Turn this off to queue by default.",
+    "feedbackLabel": "Live feedback for other agents",
+    "feedbackHint": "Send other agents instructions during a reply. Some agents need to check for feedback before they see your message.",
     "questionLabel": "Ask user question",
     "questionHint": "Let agents pause and ask you a multiple-choice question that appears above the conversation input box. The agent waits until you answer (or skip).",
     "sessionInfoLabel": "Get session info",
@@ -5186,9 +5186,9 @@
     "filesEmpty": "No log files yet.",
     "download": "Download",
     "downloadTruncated": "File is large; downloaded the latest {size}. The full file is in the logs directory.",
-    "captureEnvLocked": "Log level is controlled by the RUST_LOG / CODEG_LOG environment variable; change it there to take effect.",
+    "captureEnvLocked": "Log level is controlled by the RUST_LOG / MAXCODE_LOG environment variable; change it there to take effect.",
     "targetsTitle": "Per-module overrides",
-    "targetsDescription": "Set a different level for specific modules (e.g. codeg_lib::acp) without changing the global level.",
+    "targetsDescription": "Set a different level for specific modules (e.g. maxcode_lib::acp) without changing the global level.",
     "targetsAdd": "Add",
     "targetsRemove": "Remove override",
     "toggleDetails": "Toggle details"
@@ -5576,7 +5576,7 @@
     "settingsDeleteWorktreeHint": "Pre-selects the option in the merge dialog; you can still change it there.",
     "settingsWorktreeRoot": "Worktree location",
     "settingsWorktreeRootHint": "Directory new task worktrees are created in — one per task. Leave it empty to keep them next to the project folder; \"~\" is your home directory, and a relative path resolves against the project folder.",
-    "settingsWorktreeRootPlaceholder": "~/codeg-worktrees",
+    "settingsWorktreeRootPlaceholder": "~/maxcode-worktrees",
     "settingsWorktreeRootBrowse": "Choose the worktree directory",
     "settingsPreflight": "Preflight command",
     "settingsPreflightHint": "Runs in the worktree when a task reaches review.",
@@ -5682,7 +5682,7 @@
     "searchPlaceholder": "Search custom skills by name, id, or description",
     "states": {
       "not_linked": "Not enabled",
-      "linked_to_codeg": "Enabled",
+      "linked_to_maxcode": "Enabled",
       "linked_elsewhere": "Linked elsewhere",
       "blocked_by_real_directory": "Blocked by a real folder",
       "broken": "Broken link"
@@ -5705,7 +5705,7 @@
     "editor": {
       "createTitle": "New custom skill",
       "editTitle": "Edit custom skill",
-      "description": "Custom skills live in the shared store (~/.codeg/skills) and can be enabled for any agent.",
+      "description": "Custom skills live in the shared store (~/.maxcode/skills) and can be enabled for any agent.",
       "idLabel": "Skill id",
       "idPlaceholder": "e.g. my-workflow",
       "contentLabel": "SKILL.md",
@@ -5848,7 +5848,7 @@
       "npm_missing": "npm was not found on the app PATH.",
       "not_installed": "This agent does not appear to be installed.",
       "installed_but_unresolved": "The agent is recorded as installed, but the app cannot locate its executable.",
-      "user_prefix_not_on_path": "Installed into the fallback prefix (~/.codeg/npm-global), which is not on the app PATH. Fully restart the app and try again.",
+      "user_prefix_not_on_path": "Installed into the fallback prefix (~/.maxcode/npm-global), which is not on the app PATH. Fully restart the app and try again.",
       "homebrew_bin_not_on_path": "Installed under the Homebrew bin, which is not on the app PATH (Apple Silicon keg split).",
       "terminal_only_path": "The command resolves in your terminal but not in the app — a GUI PATH gap. Launch the app from a terminal, or reinstall from Agent Settings.",
       "npm_prefix_timeout": "npm prefix -g was too slow (over 1.5s), so fallback detection was skipped. Restart the app and try again.",

@@ -25,7 +25,7 @@ fn a_preexisting_symlink_is_never_adopted_as_private_scratch() {
     let holder = tempfile::tempdir_in("/tmp").unwrap();
     let target = holder.path().join("target");
     std::fs::create_dir(&target).unwrap();
-    let root = holder.path().join("codeg-acp");
+    let root = holder.path().join("maxcode-acp");
     std::os::unix::fs::symlink(&target, &root).unwrap();
     assert!(create_root(&root).is_err());
     assert!(read_sweep_root(&root).is_none());
@@ -35,7 +35,7 @@ fn a_preexisting_symlink_is_never_adopted_as_private_scratch() {
 #[test]
 fn adopted_temp_directory_survives_while_unrelated_orphans_are_reclaimed() {
     let holder = tempfile::tempdir_in("/tmp").unwrap();
-    let root = holder.path().join("codeg-acp");
+    let root = holder.path().join("maxcode-acp");
     create_root(&root).unwrap();
     let adopted = root.join(new_dir_name(std::process::id()));
     let orphan = root.join(new_dir_name(std::process::id()));

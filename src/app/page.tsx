@@ -3,7 +3,10 @@
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { isNativeDesktop } from "@/lib/platform"
-import { getCodegToken, redirectToCodegLogin } from "@/lib/transport/web-auth"
+import {
+  getMaxCodeToken,
+  redirectToMaxCodeLogin,
+} from "@/lib/transport/web-auth"
 
 export default function Page() {
   const router = useRouter()
@@ -13,9 +16,9 @@ export default function Page() {
       return
     }
     // Web mode: validate token before entering app
-    const token = getCodegToken()
+    const token = getMaxCodeToken()
     if (!token) {
-      redirectToCodegLogin()
+      redirectToMaxCodeLogin()
       return
     }
     // Verify token is still valid
@@ -34,7 +37,7 @@ export default function Page() {
         }
         if (res.status === 401) {
           // Token genuinely rejected → clear it and re-authenticate.
-          redirectToCodegLogin()
+          redirectToMaxCodeLogin()
           return
         }
         // Server reachable but unhealthy (5xx / proxy error). Keep the token

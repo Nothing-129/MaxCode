@@ -1,4 +1,4 @@
-use crate::acp::temp_reclaim as codeg_temp_reclaim;
+use crate::acp::temp_reclaim as maxcode_temp_reclaim;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -114,7 +114,7 @@ pub async fn acp_connect(
     // Guard: the session page must never trigger a download or install.
     // If the agent isn't ready, return SdkNotInstalled here so the frontend
     // can prompt the user to install it from Agent Settings.
-    acp_commands::verify_agent_installed(params.agent_type)
+    acp_commands::verify_agent_installed_with_env(params.agent_type, &runtime_env)
         .await
         .map_err(|e| AppCommandError::task_execution_failed(e.to_string()))?;
 
@@ -291,7 +291,7 @@ pub async fn acp_clear_binary_cache(
 }
 
 pub async fn acp_scan_leaked_temp(
-) -> Result<Json<codeg_temp_reclaim::LeakedTempScan>, AppCommandError> {
+) -> Result<Json<maxcode_temp_reclaim::LeakedTempScan>, AppCommandError> {
     let result = acp_commands::acp_scan_leaked_temp()
         .await
         .map_err(|e| AppCommandError::task_execution_failed(e.to_string()))?;
@@ -306,7 +306,7 @@ pub struct AcpReclaimLeakedTempParams {
 
 pub async fn acp_reclaim_leaked_temp(
     Json(params): Json<AcpReclaimLeakedTempParams>,
-) -> Result<Json<codeg_temp_reclaim::LeakedTempReclaim>, AppCommandError> {
+) -> Result<Json<maxcode_temp_reclaim::LeakedTempReclaim>, AppCommandError> {
     let result = acp_commands::acp_reclaim_leaked_temp(params.paths)
         .await
         .map_err(|e| AppCommandError::task_execution_failed(e.to_string()))?;
@@ -1145,7 +1145,7 @@ pub async fn acp_pi_project_trust_state(
 #[serde(rename_all = "camelCase")]
 pub struct AcpPiSetProjectTrustParams {
     pub workspace: String,
-    /// `null` clears codeg's entry for this exact folder (revoke), rather than
+    /// `null` clears MaxCode's entry for this exact folder (revoke), rather than
     /// recording a verdict — matching the command's `Option<bool>`.
     #[serde(default)]
     pub trusted: Option<bool>,
@@ -1371,11 +1371,12 @@ pub struct CodexBundledCatalogParams {
 }
 
 pub async fn codex_bundled_catalog(
-    Extension(_state): Extension<Arc<AppState>>,
+    Extension(state): Extension<Arc<AppState>>,
     Json(params): Json<CodexBundledCatalogParams>,
 ) -> Result<Json<Vec<serde_json::Value>>, AppCommandError> {
     Ok(Json(
-        acp_commands::codex_bundled_catalog_core(params.force_refresh.unwrap_or(false)).await,
+        acp_commands::codex_bundled_catalog_core(&state.db, params.force_refresh.unwrap_or(false))
+            .await,
     ))
 }
 

@@ -319,12 +319,12 @@ fn steered_turn_changed(
     !now_in_flight || now_turns_completed != admitted_turns_completed
 }
 
-/// Read the spawn-handshake timeout from `CODEG_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS`,
+/// Read the spawn-handshake timeout from `MAXCODE_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS`,
 /// falling back to `SPAWN_HANDSHAKE_TIMEOUT_SECS`. Returns the configured
 /// `Duration`. Tests can construct the manager with a custom value via
 /// `with_spawn_handshake_timeout` instead of mutating env.
 fn spawn_handshake_timeout_from_env() -> Duration {
-    let secs = std::env::var("CODEG_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS")
+    let secs = std::env::var("MAXCODE_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(SPAWN_HANDSHAKE_TIMEOUT_SECS);
@@ -446,7 +446,7 @@ pub struct ConnectionManager {
     /// Delegation broker + token registry + UDS path installed during app
     /// bootstrap (`install_delegation`). When present, `spawn_agent` propagates
     /// the injection to `spawn_agent_connection`, which makes
-    /// `codeg-mcp` appear in the agent's MCP server list during ACP
+    /// `maxcode-mcp` appear in the agent's MCP server list during ACP
     /// init. `Arc<OnceLock>` so the inner `Self` cloned from `clone_ref` sees
     /// the install too — the lock is set once at startup and never mutated.
     delegation_injection: Arc<std::sync::OnceLock<crate::acp::connection::DelegationInjection>>,
@@ -838,7 +838,7 @@ impl ConnectionManager {
         // SessionStarted has applied (so external_id is populated for the
         // next waiter), aborted (connection died), or the timeout fires.
         // Logged on every wait so production can audit real-world handshake
-        // latencies and tune `CODEG_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS`.
+        // latencies and tune `MAXCODE_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS`.
         if dedup_lock.is_some() {
             let timeout = self.spawn_handshake_timeout;
             let (outcome, elapsed) = wait_for_session_started(session_started_rx, timeout).await;
@@ -916,7 +916,7 @@ impl ConnectionManager {
     /// `pending_permission`, no
     /// launched-but-unresolved background work (async sub-agent / background
     /// shell — disconnecting kills the agent CLI and the background work with
-    /// it), no Claude Remote Control (it runs in the same CLI), no codeg
+    /// it), no Claude Remote Control (it runs in the same CLI), no MaxCode
     /// delegation whose child is still running (ending the parent cancels it),
     /// and no activity (no events, no commands) for at least
     /// `idle_timeout`. `Prompting` connections are always preserved (a turn is
@@ -956,7 +956,7 @@ impl ConnectionManager {
                         }
                     }
                     ConnectionStatus::Connected => {
-                        // A codeg delegation still running. It outlives the turn that
+                        // A MaxCode delegation still running. It outlives the turn that
                         // started it, so its parent is idle by design while the child
                         // works, and ending the parent cancels every child it has in
                         // flight (`cancel_by_parent`). Every delegation is counted, not
@@ -1396,7 +1396,7 @@ impl ConnectionManager {
         // agent all see the full bytes.
         crate::acp::prompt_hydration::hydrate_prompt_blocks(
             &mut blocks,
-            &crate::paths::codeg_uploads_root(),
+            &crate::paths::maxcode_uploads_root(),
         )
         .await?;
 
@@ -1918,7 +1918,7 @@ impl ConnectionManager {
     ///   out.
     ///
     /// Liveness deliberately does NOT gate it. `ConnectionStatus::Prompting`
-    /// (and `turn_in_flight` with it) tracks turns CODEG started, and a goal
+    /// (and `turn_in_flight` with it) tracks turns MaxCode started, and a goal
     /// loop's continuations are started by codex itself — detached turns no host
     /// request owns — so gating on them would skip the interrupt in exactly the
     /// case that motivated this. Any post-hoc read is unsound anyway: by the
@@ -2343,7 +2343,7 @@ impl ConnectionManager {
     /// title lock. Returns the sibling row id.
     ///
     /// Both titles outlive the per-turn auto-title backfill by design: neither
-    /// the user's own name nor codeg's `[Fork] ` marker exists in the session
+    /// the user's own name nor MaxCode's `[Fork] ` marker exists in the session
     /// file the backfill re-parses, so an unlocked row would silently revert to
     /// the parsed title on its next detail load.
     ///
@@ -2468,7 +2468,7 @@ impl ConnectionManager {
                     let mut active: conversation::ActiveModel = current.into();
                     if let Some(ref clean) = clean_title {
                         active.title = Set(Some(format!("[Fork] {clean}")));
-                        // ...and lock it. The `[Fork] ` marker is codeg's own —
+                        // ...and lock it. The `[Fork] ` marker is MaxCode's own —
                         // no parser derives it from a transcript — so on an
                         // unlocked row it survives only until the next detail
                         // load, where the auto-title backfill adopts the
@@ -2627,7 +2627,7 @@ impl ConnectionManager {
     ///
     /// Used by the delegation-settings UI to enumerate the options the user
     /// can override, with the guarantee that what the UI shows is exactly
-    /// what `codeg-mcp` will pass through to `session/set_config_option`
+    /// what `maxcode-mcp` will pass through to `session/set_config_option`
     /// when a delegation actually fires.
     ///
     /// Returns `Ok(snapshot)` even when the agent advertises no options
@@ -3430,7 +3430,7 @@ impl ConnectionManager {
             Some(mut blocks) => {
                 crate::acp::prompt_hydration::hydrate_prompt_blocks(
                     &mut blocks,
-                    &crate::paths::codeg_uploads_root(),
+                    &crate::paths::maxcode_uploads_root(),
                 )
                 .await?;
                 // Hydration is the ONLY await this path puts between admission
@@ -3756,7 +3756,7 @@ impl ConnectionManager {
         // re-check covers the complementary case: a register that lands entirely
         // after the sweep, which this presence check would not catch.)
         if self
-            .compensate_if_question_drained(&question_id, &state, &emitter)
+            .compensate_if_question_drained(&question_id, &state, &emitter, &rx)
             .await
         {
             return None;
@@ -3777,12 +3777,14 @@ impl ConnectionManager {
         question_id: &str,
         state: &std::sync::Arc<tokio::sync::RwLock<crate::acp::SessionState>>,
         emitter: &EventEmitter,
+        answer: &tokio::sync::oneshot::Receiver<QuestionOutcome>,
     ) -> bool {
         if self
             .pending_questions
             .lock()
             .await
             .contains_key(question_id)
+            || !answer.is_empty()
         {
             return false;
         }
@@ -3811,7 +3813,10 @@ impl ConnectionManager {
         answer: QuestionAnswer,
     ) -> Result<(), AcpError> {
         let _ = conn_id;
-        let entry = self.pending_questions.lock().await.remove(question_id);
+        // Removal and delivery must be atomic to registration's post-emit
+        // check. A client can answer as soon as the card is published.
+        let mut registry = self.pending_questions.lock().await;
+        let entry = registry.remove(question_id);
         let Some(entry) = entry else {
             // Already answered / canceled / gone elsewhere — idempotent success.
             return Ok(());
@@ -3821,6 +3826,7 @@ impl ConnectionManager {
         // (peer-close) at the same instant; the resolved-event below still clears
         // the card.
         let _ = entry.sender.send(outcome);
+        drop(registry);
         if let Some((state, emitter)) = self
             .get_state_and_emitter(&entry.parent_connection_id)
             .await
@@ -3950,7 +3956,7 @@ impl ConnectionManager {
         // Emit a compensating `PlanApprovalResolved` (ordered after our request)
         // and decline.
         if self
-            .compensate_if_plan_approval_drained(&approval_id, &state, &emitter)
+            .compensate_if_plan_approval_drained(&approval_id, &state, &emitter, &rx)
             .await
         {
             return None;
@@ -3970,12 +3976,14 @@ impl ConnectionManager {
         approval_id: &str,
         state: &std::sync::Arc<tokio::sync::RwLock<crate::acp::SessionState>>,
         emitter: &EventEmitter,
+        answer: &tokio::sync::oneshot::Receiver<PlanApprovalAnswer>,
     ) -> bool {
         if self
             .pending_plan_approvals
             .lock()
             .await
             .contains_key(approval_id)
+            || !answer.is_empty()
         {
             return false;
         }
@@ -4004,7 +4012,10 @@ impl ConnectionManager {
         answer: PlanApprovalAnswer,
     ) -> Result<(), AcpError> {
         let _ = conn_id;
-        let entry = self.pending_plan_approvals.lock().await.remove(approval_id);
+        // Removal and delivery must be atomic to registration's post-emit
+        // check. A client can answer as soon as the card is published.
+        let mut registry = self.pending_plan_approvals.lock().await;
+        let entry = registry.remove(approval_id);
         let Some(entry) = entry else {
             // Already answered / canceled / gone elsewhere — idempotent success.
             return Ok(());
@@ -4013,6 +4024,7 @@ impl ConnectionManager {
         // (teardown) at the same instant; the resolved event below still clears
         // the card.
         let _ = entry.sender.send(answer);
+        drop(registry);
         if let Some((state, emitter)) = self
             .get_state_and_emitter(&entry.parent_connection_id)
             .await
@@ -4157,7 +4169,7 @@ impl ConnectionManager {
 ///
 /// `data_dir` is required so `spawn` can build a runtime env that
 /// includes the git credential helper — without it, delegated subagents
-/// fail any git command that depends on the codeg-injected helper.
+/// fail any git command that depends on the maxcode-injected helper.
 #[derive(Clone)]
 pub struct ConnectionManagerSpawner {
     pub manager: Arc<ConnectionManager>,
@@ -5455,8 +5467,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_codex_goal_clear_interrupts_even_when_codeg_thinks_it_is_idle() {
-        // Codeg's `Prompting` only covers turns IT started. A goal loop's
+    async fn a_codex_goal_clear_interrupts_even_when_maxcode_thinks_it_is_idle() {
+        // MaxCode's `Prompting` only covers turns IT started. A goal loop's
         // continuations are started by codex — detached turns no host request
         // owns — so the session reads "connected" while the agent is very much
         // working, which is precisely when the user hits Clear. Gating on our
@@ -7996,15 +8008,15 @@ mod tests {
     fn spawn_handshake_timeout_from_env_uses_default_when_unset() {
         // Snapshot env, mutate, restore. Single test owns this var to avoid
         // cross-test contention.
-        let prev = std::env::var("CODEG_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS").ok();
-        std::env::remove_var("CODEG_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS");
+        let prev = std::env::var("MAXCODE_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS").ok();
+        std::env::remove_var("MAXCODE_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS");
         let default = spawn_handshake_timeout_from_env();
         assert_eq!(default, Duration::from_secs(SPAWN_HANDSHAKE_TIMEOUT_SECS));
 
-        std::env::set_var("CODEG_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS", "5");
+        std::env::set_var("MAXCODE_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS", "5");
         assert_eq!(spawn_handshake_timeout_from_env(), Duration::from_secs(5));
 
-        std::env::set_var("CODEG_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS", "garbage");
+        std::env::set_var("MAXCODE_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS", "garbage");
         assert_eq!(
             spawn_handshake_timeout_from_env(),
             Duration::from_secs(SPAWN_HANDSHAKE_TIMEOUT_SECS),
@@ -8013,8 +8025,8 @@ mod tests {
 
         // Restore.
         match prev {
-            Some(v) => std::env::set_var("CODEG_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS", v),
-            None => std::env::remove_var("CODEG_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS"),
+            Some(v) => std::env::set_var("MAXCODE_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS", v),
+            None => std::env::remove_var("MAXCODE_ACP_SPAWN_HANDSHAKE_TIMEOUT_SECS"),
         }
     }
 
@@ -9481,7 +9493,7 @@ mod tests {
             assert_eq!(s.feedback[0].text, "one enormous screenshot");
         }
 
-        // And the wire was never trimmed: the budget governs what codeg KEEPS,
+        // And the wire was never trimmed: the budget governs what MaxCode KEEPS,
         // not what the agent receives.
         let sent = fake_loop.await.unwrap();
         assert!(matches!(
@@ -10169,8 +10181,13 @@ mod tests {
 
         // Missing entry → compensate clears the card and reports decline.
         assert!(
-            mgr.compensate_if_question_drained("q1", &state, &emitter)
-                .await,
+            mgr.compensate_if_question_drained(
+                "q1",
+                &state,
+                &emitter,
+                &tokio::sync::oneshot::channel().1
+            )
+            .await,
             "missing entry is compensated"
         );
         assert!(
@@ -10181,11 +10198,50 @@ mod tests {
         // A genuinely-parked entry is left alone (no false compensation).
         let reg = mgr.register_question("cc", q_spec()).await.unwrap();
         assert!(
-            !mgr.compensate_if_question_drained(&reg.question_id, &state, &emitter)
+            !mgr.compensate_if_question_drained(&reg.question_id, &state, &emitter, &reg.answer_rx)
                 .await,
             "present entry is not compensated"
         );
         assert!(state.read().await.pending_question.is_some());
+
+        // A card answered before registration's post-emit check is absent
+        // from the registry too, but the live caller must receive its answer.
+        mgr.answer_question("cc", &reg.question_id, Default::default())
+            .await
+            .unwrap();
+        assert!(
+            !mgr.compensate_if_question_drained(&reg.question_id, &state, &emitter, &reg.answer_rx)
+                .await
+        );
+        assert!(reg.answer_rx.await.is_ok());
+
+        let plan = mgr
+            .register_plan_approval("cc", "plan".into(), "review".into())
+            .await
+            .unwrap();
+        mgr.answer_plan_approval(
+            "cc",
+            &plan.approval_id,
+            PlanApprovalAnswer {
+                decision: crate::acp::plan_approval::PlanApprovalDecision::RequestChanges,
+                feedback: Some("revise".into()),
+            },
+        )
+        .await
+        .unwrap();
+        assert!(
+            !mgr.compensate_if_plan_approval_drained(
+                &plan.approval_id,
+                &state,
+                &emitter,
+                &plan.answer_rx
+            )
+            .await
+        );
+        assert_eq!(
+            plan.answer_rx.await.unwrap().normalized_feedback(),
+            "revise"
+        );
     }
 
     #[tokio::test]

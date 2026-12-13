@@ -8,6 +8,8 @@ pub enum AcpError {
     ConnectionNotFound(String),
     #[error("ACP protocol error: {0}")]
     Protocol(String),
+    #[error("Codex App Server: {0}")]
+    CodexAppServer(String),
     #[error("agent process exited unexpectedly")]
     ProcessExited,
     /// A prompt arrived while this connection already had a turn in flight.
@@ -37,9 +39,9 @@ pub enum AcpError {
     #[error("invalid feedback: {0}")]
     InvalidFeedback(String),
     /// pi was asked to start in a folder that pi's own trust store already marks
-    /// trusted, without anyone in codeg having confirmed that grant. Trusting a
+    /// trusted, without anyone in MaxCode having confirmed that grant. Trusting a
     /// folder lets the repository execute its `.pi/extensions` at pi startup, and
-    /// older codeg builds wrote those grants automatically for every folder they
+    /// older MaxCode builds wrote those grants automatically for every folder they
     /// opened — so the launch fails closed until the user answers for it. Carries
     /// the explanation shown to the user; the project-trust notice resolves it.
     #[error("{0}")]
@@ -54,23 +56,23 @@ pub enum AcpError {
     InitializeTimeout,
     #[error("Agent did not publish its configurable options within 60 seconds. The probe was aborted; the agent may be slow, idle, or not ACP-compliant — try again or check the agent binary.")]
     ProbeTimedOut,
-    /// `session/new` failed on a **custom** agent that codeg had just handed
+    /// `session/new` failed on a **custom** agent that MaxCode had just handed
     /// MCP servers on the wire. That is the exact failure
     /// `CustomAgentDef::supports_mcp` exists to let the user avoid: an
     /// arbitrary third-party ACP binary may reject a non-empty `mcpServers`
     /// outright and never open a session.
     ///
-    /// codeg cannot distinguish this from an unrelated `session/new` failure,
+    /// MaxCode cannot distinguish this from an unrelated `session/new` failure,
     /// so it is a *hint*, not a diagnosis — the payload stays the agent's own
     /// message and the frontend renders the suggestion alongside it.
     #[error("{0}")]
     McpRejectedByAgent(String),
     /// The agent launched, but its own runtime is too old for the ACP adapter
-    /// codeg pins, so no session can open. pi is the case today: pi-acp asks pi
+    /// MaxCode pins, so no session can open. pi is the case today: pi-acp asks pi
     /// for the current model's thinking levels while opening every session, and
     /// a pi that predates that RPC answers `Unknown command`. Recognised from that
     /// answer rather than predicted from a version string (see
-    /// `acp::connection::pi_runtime_is_outdated`). Carries codeg's upgrade
+    /// `acp::connection::pi_runtime_is_outdated`). Carries MaxCode's upgrade
     /// instructions — which version is needed and how to get it — shown as the
     /// notification's detail under the localized headline.
     #[error("{0}")]
@@ -78,6 +80,10 @@ pub enum AcpError {
 }
 
 impl AcpError {
+    pub(super) fn codex(raw: impl Into<String>) -> Self {
+        Self::CodexAppServer(sanitize_protocol_message(&raw.into()))
+    }
+
     pub fn protocol(raw: impl Into<String>) -> Self {
         let raw = raw.into();
         let sanitized = sanitize_protocol_message(&raw);
@@ -122,7 +128,7 @@ impl AcpError {
             Self::ConnectionNotFound(_) => Some("connection_not_found"),
             Self::McpRejectedByAgent(_) => Some("mcp_rejected_by_agent"),
             Self::AgentRuntimeOutdated(_) => Some("agent_runtime_outdated"),
-            Self::Protocol(_) => None,
+            Self::Protocol(_) | Self::CodexAppServer(_) => None,
         }
     }
 }
@@ -139,9 +145,9 @@ impl Serialize for AcpError {
 /// Drops the spawn metadata (`"spawned_at": "…"`) an error's JSON can carry,
 /// which tells the user nothing.
 ///
-/// Local paths are kept. codeg is run by the person whose machine it runs on,
+/// Local paths are kept. MaxCode is run by the person whose machine it runs on,
 /// and the path is often the part of the message they act on: Claude Code's
-/// `config_file_invalid` names the settings file to fix, and codeg's own
+/// `config_file_invalid` names the settings file to fix, and MaxCode's own
 /// messages name the file they could not lock or write. These paths used to be
 /// replaced with `<local-path>`, which hid exactly that, swallowed the
 /// punctuation after each path, and only ever caught `/Users/` and `/home/`
@@ -200,7 +206,7 @@ mod tests {
     fn the_agent_worded_errors_keep_their_paths_too() {
         let raw = "Please run 'agent login' first (reading /Users/me/.cursor/cli-config.json)";
         assert_eq!(payload(AcpError::protocol(raw)), raw);
-        let raw = "cannot start MCP server /home/me/bin/codeg-mcp: permission denied";
+        let raw = "cannot start MCP server /home/me/bin/maxcode-mcp: permission denied";
         assert_eq!(payload(AcpError::mcp_rejected(raw)), raw);
     }
 

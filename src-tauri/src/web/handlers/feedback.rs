@@ -18,7 +18,7 @@ use crate::acp::feedback::FeedbackItem;
 use crate::app_error::{AppCommandError, AppErrorCode};
 use crate::app_state::AppState;
 use crate::commands::feedback::{
-    load_feedback_settings, set_feedback_settings_core, FeedbackSettings,
+    load_feedback_settings, set_feedback_settings_core, FeedbackSettings, FeedbackSettingsUpdate,
 };
 
 pub async fn get_feedback_settings(
@@ -29,7 +29,7 @@ pub async fn get_feedback_settings(
 
 #[derive(Deserialize)]
 pub struct SetFeedbackSettingsParams {
-    pub settings: FeedbackSettings,
+    pub settings: FeedbackSettingsUpdate,
 }
 
 pub async fn set_feedback_settings(

@@ -10,7 +10,7 @@ function Harness() {
     <>
       <button>Conversation</button>
       <input aria-label="Search" />
-      <div className="codeg-composer">
+      <div className="maxcode-composer">
         <div contentEditable suppressContentEditableWarning tabIndex={0} />
       </div>
       <button>Full access</button>

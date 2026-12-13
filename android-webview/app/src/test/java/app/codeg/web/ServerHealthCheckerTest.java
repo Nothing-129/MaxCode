@@ -88,7 +88,7 @@ public final class ServerHealthCheckerTest {
             this.status = status;
             this.responseHeaders = responseHeaders;
             serverSocket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
-            thread = new Thread(this::serveOnce, "codeg-health-test-server");
+            thread = new Thread(this::serveOnce, "maxcode-health-test-server");
             thread.setDaemon(true);
             thread.start();
         }

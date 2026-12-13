@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {})
   Socket.instances = []
   vi.stubGlobal("WebSocket", Socket)
-  localStorage.setItem("codeg_token", "mobile-token")
+  localStorage.setItem("maxcode_token", "mobile-token")
   Object.defineProperty(document, "visibilityState", {
     configurable: true,
     value: "visible",
@@ -88,7 +88,7 @@ describe("mobile WebSocket health", () => {
       expect(socket()).not.toBe(stalled)
       healthy()
       expect(transport.getConnectionSnapshot()).toBe("connected")
-      expect(localStorage.getItem("codeg_token")).toBe("mobile-token")
+      expect(localStorage.getItem("maxcode_token")).toBe("mobile-token")
     }
   )
 
@@ -146,7 +146,7 @@ describe("mobile WebSocket health", () => {
     healthy()
     window.dispatchEvent(new Event("offline"))
     expect(transport.getConnectionSnapshot()).toBe("reconnecting")
-    expect(localStorage.getItem("codeg_token")).toBe("mobile-token")
+    expect(localStorage.getItem("maxcode_token")).toBe("mobile-token")
   })
 
   it("cancels connection watchdogs and wake listeners on teardown", async () => {
