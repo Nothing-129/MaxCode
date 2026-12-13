@@ -492,6 +492,48 @@ describe("MaxCode pending steering draft preservation", () => {
     expect(onEnqueue).not.toHaveBeenCalled()
   })
 
+  it("keeps send locked if the Codex turn ends before steering is acknowledged", async () => {
+    let acknowledge!: () => void
+    const delivery = new Promise<void>((resolve) => {
+      acknowledge = resolve
+    })
+    const onSteer = vi.fn(() => delivery)
+    const onSend = vi.fn()
+    const onEnqueue = vi.fn()
+    const props = { agentType: "codex" as const, onSend, onEnqueue }
+    const view = renderInput({
+      ...props,
+      isPrompting: true,
+      disabled: true,
+      onCancel: vi.fn(),
+      steerChannel: "native",
+      onSteer,
+    })
+    await waitFor(() =>
+      expect(composerHandle.current?.getEditor()).toBeTruthy()
+    )
+    const editor = composerHandle.current!.getEditor()!
+    typeDraft(editor, "one instruction")
+    enter(editor)
+    expect(onSteer).toHaveBeenCalledTimes(1)
+
+    view.rerender(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <MessageInput promptCapabilities={CAPS} {...props} />
+      </NextIntlClientProvider>
+    )
+    const send = screen.getByTitle(MI.send)
+    expect(send).toBeDisabled()
+    enter(editor)
+    expect(onSend).not.toHaveBeenCalled()
+    expect(onEnqueue).not.toHaveBeenCalled()
+    typeDraft(editor, " edited")
+    await act(async () => acknowledge())
+    expect(send).toBeEnabled()
+    expect(serializeDocToText(editor.state.doc)).toBe("one instruction edited")
+    expect(onSteer).toHaveBeenCalledTimes(1)
+  })
+
   it.each([true, false])(
     "Codex Enter preserves attachments on rejection (turn ended: %s)",
     async (turnEnded) => {

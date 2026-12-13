@@ -36,6 +36,24 @@ fn title(root: &Path) -> String {
         .query_row("SELECT title FROM conversation WHERE id=7 AND folder_id=42 AND external_id='original-session'", [], |row| row.get(0)).unwrap()
 }
 
+// Recreate the on-disk state of the next launch without maxcode.db. On
+// Windows a SQLite worker can still hold the original file after pool close.
+// Carry over the real upgrade markers and the stale fallback database.
+fn after_database_loss(mut plan: Layout) -> Layout {
+    let data = plan.data.with_file_name("after-loss");
+    private_dir(&data).unwrap();
+    for name in [COMPLETE, IMPORTED, LEGACY_DB] {
+        fs::copy(plan.data.join(name), data.join(name)).unwrap();
+    }
+    if let Some((_, home)) = &mut plan.home {
+        if *home == plan.data {
+            *home = data.clone();
+        }
+    }
+    plan.data = data;
+    plan
+}
+
 #[tokio::test]
 async fn upgrades_wal_settings_and_sessions_even_after_the_reverted_import() {
     let tmp = tempfile::tempdir().unwrap();
@@ -122,11 +140,12 @@ async fn upgrades_wal_settings_and_sessions_even_after_the_reverted_import() {
         fs::read(new_home.join("preferences.json")).unwrap(),
         b"edited"
     );
-    fs::remove_file(plan.data.join(database_file_name())).unwrap();
+    let plan = after_database_loss(plan);
     assert!(
-        plan.prepare().await.is_err(),
+        matches!(plan.prepare().await, Err(DbError::Migration(message)) if message.contains("missing after a previous successful launch")),
         "must not re-import a stale DB after losing the new one"
     );
+    assert!(!plan.data.join(database_file_name()).exists());
 }
 
 #[tokio::test]
@@ -435,8 +454,8 @@ async fn shared_config_and_data_root_uses_one_lock_and_rejects_an_unrelated_data
         fs::read(plan.data.join("preferences.json")).unwrap(),
         b"shared"
     );
+    let plan = after_database_loss(plan);
     let path = plan.data.join(database_file_name());
-    fs::remove_file(&path).unwrap();
     Connection::open(&path)
         .unwrap()
         .execute_batch("CREATE TABLE unrelated(id INTEGER);")

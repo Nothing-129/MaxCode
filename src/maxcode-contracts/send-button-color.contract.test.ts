@@ -33,8 +33,8 @@ describe("MaxCode send button color", () => {
     expect(send).not.toContain("disabled:bg-secondary")
     expect(send).toContain("disabled:text-muted-foreground")
     expect(send).toContain("disabled={sendDisabled}")
-    expect(input).toContain(
-      "(disabled && !(queueWhileUnavailable && onEnqueue)) || !hasSendableContent"
+    expect(input.replace(/\s+/g, " ")).toContain(
+      "const sendDisabled = steering || (disabled && !(queueWhileUnavailable && onEnqueue)) || !hasSendableContent"
     )
   })
   it("uses a blue update icon and retains error red", () => {
