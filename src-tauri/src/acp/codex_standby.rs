@@ -249,7 +249,7 @@ fn is_chat_draft(cwd: &Path, data: &Path) -> bool {
             })
 }
 
-fn stamp(hash: &mut Sha256, path: &Path) {
+pub(super) fn stamp(hash: &mut Sha256, path: &Path) {
     hash.update(path.as_os_str().as_encoded_bytes());
     if let Ok(meta) = path.metadata() {
         #[cfg(unix)]

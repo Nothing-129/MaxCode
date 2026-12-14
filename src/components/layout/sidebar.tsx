@@ -500,7 +500,7 @@ export function Sidebar({
       {/* Fixed action buttons stay above the scrollable conversation list. */}
       <div className="flex shrink-0 flex-col px-1.5 pt-1.5">
         {!compactHeader && (
-          <div className="mb-0.5 flex h-11 items-center justify-between gap-2 px-2 text-base font-semibold text-sidebar-foreground">
+          <div className="mb-0.5 flex h-11 items-center justify-between gap-2 ps-2.75 pe-0.5 text-base font-semibold text-sidebar-foreground">
             <span className="flex min-w-0 overflow-hidden">
               <SidebarWordmark />
             </span>
@@ -581,7 +581,10 @@ export function Sidebar({
           {/* On touch layouts, clicking a conversation card auto-closes the sidebar
           (mobile Drawer, or a coarse-pointer device in the desktop shell). */}
           <div
-            className="flex flex-col flex-1 min-h-0 overflow-hidden pt-1.5"
+            className={cn(
+              "flex flex-col flex-1 min-h-0 overflow-hidden",
+              isMobile ? "pt-1.5" : "pt-3"
+            )}
             onClick={
               collapseOnNavigate
                 ? (e) => {

@@ -27,7 +27,7 @@ import {
 import enMessages from "@/i18n/messages/en.json"
 
 // ── Probes ────────────────────────────────────────────────────────────────
-// AgentIcon renders once per card body → counts card re-renders. The Folder /
+// ConversationDeleteDialog renders once per card body → counts card re-renders. The Folder /
 // FolderOpen lucide icon renders once per FolderHeader body → counts folder
 // re-renders. Both increment only when the owning memoized component does NOT
 // bail out, so they measure exactly the production memo path.
@@ -102,12 +102,19 @@ const copyMocks = vi.hoisted(() => ({
   toastError: vi.fn(),
 }))
 
-vi.mock("@/components/agent-icon", () => ({
-  AgentIcon: () => {
-    probes.card++
-    return null
-  },
-}))
+vi.mock("./conversation-delete-dialog", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("./conversation-delete-dialog")>()
+  return {
+    ...actual,
+    ConversationDeleteDialog: (
+      props: React.ComponentProps<typeof actual.ConversationDeleteDialog>
+    ) => {
+      probes.card++
+      return <actual.ConversationDeleteDialog {...props} />
+    },
+  }
+})
 
 // Controllable virtua geometry for the sticky-overlay tests. All rows are 32px
 // (h-[2rem]), so offsets are index*32 and findItemIndex is floor(offset/32).
@@ -433,7 +440,7 @@ describe("SidebarConversationList — single status event re-render scope", () =
       expect(card.querySelectorAll("[data-subsession-rail]")).toHaveLength(0)
       expect(
         (card as HTMLElement).style.getPropertyValue("--conv-rail-axis")
-      ).toBe("calc(0.875rem + 1 * 1.25rem)")
+      ).toBe("calc(0.375rem + 1 * 1.25rem)")
     }
   })
 
@@ -1480,7 +1487,8 @@ describe("SidebarConversationList — Recent section", () => {
     ).toHaveTextContent("Repo")
     expect(
       recentChat.querySelector("[data-mobile-conversation-meta]")
-    ).toHaveTextContent("Chat")
+    ).not.toHaveTextContent("Chat")
+    expect(recentChat.querySelector("time")).toBeInTheDocument()
     expect(recentFolder).not.toHaveClass("h-[1.9375rem]")
     expect(recentChat).not.toHaveClass("h-[1.9375rem]")
     expect(folder).toHaveClass("h-[1.9375rem]")

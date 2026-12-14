@@ -1,8 +1,13 @@
 "use client"
 
-import { memo } from "react"
+import { memo, useId } from "react"
 import {
   ChevronRight,
+  Clock,
+  Folders,
+  ListTodo,
+  MessageSquare,
+  Pin,
   Download,
   Ellipsis,
   FolderGit2,
@@ -27,22 +32,18 @@ import {
 } from "@/lib/sidebar-view-mode-storage"
 import { cn } from "@/lib/utils"
 
-/**
- * Collapsible heading for one of the top-level sidebar sections: "pinned"
- * (shown only when there are pinned conversations), "folders" (wraps the whole
- * folder list), "chats", and "recent". One flat row in the virtualized list,
- * height-matched to every other row (`h-[2rem]`) so `virtua`'s fixed item-size
- * estimate stays accurate.
- *
- * The label sits first and the disclosure chevron trails it, revealed only on
- * hover/focus (and always on touch, which has no hover). The chevron rotates via
- * the React `expanded` prop, not a Radix `data-*` variant — this repo's Radix
- * only emits `data-state`, so a bare `data-open:` style would be a no-op. Own
- * the translations here (rather than receiving `t`) so next-intl's
- * fresh-per-render `t` never defeats the memo.
- */
+const homeIcons = {
+  pinned: Pin,
+  todos: ListTodo,
+  recent: Clock,
+  folders: Folders,
+  chats: MessageSquare,
+} satisfies Record<SidebarSectionKey, typeof Pin>
+
 export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   section,
+  homeCount,
+  followsHeader,
   expanded,
   onToggle,
   onNewChat,
@@ -57,6 +58,8 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
   topGap = false,
 }: {
   section: SidebarSectionKey
+  homeCount?: number
+  followsHeader?: boolean
   expanded: boolean
   onToggle: (section: SidebarSectionKey) => void
   groupByFolder?: boolean
@@ -113,6 +116,12 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
    */
   topGap?: boolean
 }) {
+  const countId = useId()
+  const home = homeCount !== undefined
+  const Icon = homeIcons[section]
+  const actionsClass = home
+    ? "relative ms-auto flex shrink-0 items-center gap-px"
+    : "absolute top-1/2 right-[0.375rem] flex -translate-y-1/2 items-center gap-px"
   const t = useTranslations("Folder.sidebar")
   // Tooltips/aria-labels for the folders-section actions reuse the existing
   // top-of-page dropdown strings (Open Folder / Clone Repository), so no new
@@ -174,49 +183,94 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
   )
   return (
-    <div className={cn(topGap && "pt-[0.75rem]")}>
-      <div className="group/header relative h-[2rem]">
-        <button
-          type="button"
-          onClick={() => onToggle(section)}
-          aria-expanded={expanded}
-          className={cn(
-            "group flex h-full w-full items-center gap-[0.375rem] px-[0.5rem]",
-            "rounded-md outline-none select-none",
-            // Lighter than the folder name, but on the SAME base token
-            // (`sidebar-foreground`) — not `muted-foreground`. Both labels are
-            // 0.875rem/normal, so an earlier "looks a different size" was pure
-            // contrast: a lighter/lower-contrast token reads as smaller. Same
-            // family keeps perceived size matched.
-            //
-            // /50 ≈ 3.7:1 (light) / ~5.1:1 (dark). In light mode this is BELOW the
-            // 4.5:1 WCAG AA bar for 14px body text, but clears the 3:1 large-text /
-            // UI-component bar. Deliberate, user-approved: these are redundant
-            // secondary section labels (the list beneath them is self-evident), so
-            // the 3:1 bar is the one held here. /60 was the AA floor; the user
-            // asked for lighter still and accepted the 3:1 tradeoff. Don't drop
-            // below /45 (~3.1:1) without revisiting — that breaches 3:1 too. Hover
-            // deepens to /80 for a clear interactive affordance.
-            "text-sidebar-foreground/50 transition-colors duration-150",
-            "hover:text-sidebar-foreground/80",
-            "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          )}
-        >
-          <span className="text-xs leading-5 font-normal">{label}</span>
-          <ChevronRight
-            aria-hidden
+    <div
+      className={cn(
+        topGap && (home && followsHeader ? "pt-1" : "pt-[0.75rem]")
+      )}
+    >
+      <div
+        className={cn(
+          "group/header relative h-[2rem]",
+          home &&
+            "flex items-center gap-2 rounded-md px-2 text-xs text-muted-foreground hover:bg-interaction-hover"
+        )}
+      >
+        {home ? (
+          <>
+            {/* Stretch the toggle over the row. The later positioned actions stay above it. */}
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-describedby={countId}
+              onClick={() => onToggle(section)}
+              className="flex min-w-0 cursor-pointer items-center gap-2 font-semibold outline-none before:absolute before:inset-0 before:rounded-md focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-inset"
+            >
+              <Icon aria-hidden="true" className="size-4 shrink-0" />
+              <span className="truncate">{label}</span>
+            </button>
+            <span
+              id={countId}
+              className="pointer-events-none shrink-0 font-normal tabular-nums"
+            >
+              {homeCount}
+            </span>
+            <ChevronRight
+              aria-hidden="true"
+              className={cn(
+                "maxcode-disclosure-chevron pointer-events-none order-last size-3 shrink-0 transition-transform",
+                !(
+                  showNewChat ||
+                  showRecentFilter ||
+                  showGrouping ||
+                  showFolderActions
+                ) && "ms-auto",
+                expanded ? "rotate-90" : "rtl:rotate-180"
+              )}
+            />
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onToggle(section)}
+            aria-expanded={expanded}
             className={cn(
-              "maxcode-disclosure-chevron h-3 w-3 shrink-0 transition-[transform,opacity] duration-200 ease-out",
-              // Collapsed: always show the chevron (the only affordance that the
-              // section can be reopened). Expanded: reveal on hover/focus only.
-              expanded
-                ? "rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-                : "opacity-100"
+              "group flex h-full w-full items-center gap-[0.375rem] px-[0.5rem]",
+              "rounded-md outline-none select-none",
+              // Lighter than the folder name, but on the SAME base token
+              // (`sidebar-foreground`) — not `muted-foreground`. Both labels are
+              // 0.875rem/normal, so an earlier "looks a different size" was pure
+              // contrast: a lighter/lower-contrast token reads as smaller. Same
+              // family keeps perceived size matched.
+              //
+              // /50 ≈ 3.7:1 (light) / ~5.1:1 (dark). In light mode this is BELOW the
+              // 4.5:1 WCAG AA bar for 14px body text, but clears the 3:1 large-text /
+              // UI-component bar. Deliberate, user-approved: these are redundant
+              // secondary section labels (the list beneath them is self-evident), so
+              // the 3:1 bar is the one held here. /60 was the AA floor; the user
+              // asked for lighter still and accepted the 3:1 tradeoff. Don't drop
+              // below /45 (~3.1:1) without revisiting — that breaches 3:1 too. Hover
+              // deepens to /80 for a clear interactive affordance.
+              "text-sidebar-foreground/50 transition-colors duration-150",
+              "hover:text-sidebar-foreground/80",
+              "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             )}
-          />
-        </button>
+          >
+            <span className="text-xs leading-5 font-normal">{label}</span>
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                "maxcode-disclosure-chevron h-3 w-3 shrink-0 transition-[transform,opacity] duration-200 ease-out",
+                // Collapsed: always show the chevron (the only affordance that the
+                // section can be reopened). Expanded: reveal on hover/focus only.
+                expanded
+                  ? "rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                  : "opacity-100"
+              )}
+            />
+          </button>
+        )}
         {(showNewChat || showRecentFilter || showGrouping) && (
-          <div className="absolute top-1/2 right-[0.375rem] flex -translate-y-1/2 items-center gap-px">
+          <div className={actionsClass}>
             {showRecentFilter && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -299,7 +353,7 @@ export const SidebarSectionHeader = memo(function SidebarSectionHeader({
           </div>
         )}
         {showFolderActions && (
-          <div className="absolute top-1/2 right-[0.375rem] flex -translate-y-1/2 items-center gap-px">
+          <div className={actionsClass}>
             {onNewFolderGroup != null && (
               <button
                 type="button"

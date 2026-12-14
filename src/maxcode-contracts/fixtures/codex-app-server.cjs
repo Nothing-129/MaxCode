@@ -22,6 +22,8 @@ let sequence = 0
 let terminal
 let objective
 let delayedSample
+let lateCatalog
+let lateGoal
 let cancelAck
 let provider = process.env.MAXCODE_TEST_CODEX_PROVIDER || "original"
 let initialized = false
@@ -93,6 +95,8 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       return ok(thread())
     case "thread/read":
       threadId = params.threadId
+      if (threadId === "other-provider" || threadId === "slow-catalog")
+        provider = "other"
       if (threadId === "missing") return fail("no rollout found")
       return ok(thread())
     case "thread/resume":
@@ -100,6 +104,11 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       if (threadId === "wrong-id") threadId = "new"
       return ok(thread())
     case "model/list":
+      if (threadId === "broken-page" && params.cursor) return fail("offline")
+      if (threadId === "slow-catalog" && !params.cursor) {
+        lateCatalog = () => ok({ data: [model("one")], nextCursor: "p2" })
+        return
+      }
       return ok(
         params.cursor
           ? { data: [model("two")] }
@@ -108,6 +117,10 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     case "thread/settings/update":
       return ok()
     case "turn/start": {
+      // A slow optional reply can arrive ahead of the first turn ack.
+      lateCatalog?.()
+      lateGoal?.()
+      lateCatalog = lateGoal = undefined
       const text = params.input[0].text
       if (text === "rejected") return fail("Test rejection")
       if (text === "malformed") return ok({})
@@ -272,6 +285,11 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     case "thread/unsubscribe":
       return ok({ status: "unsubscribed" })
     case "thread/goal/get":
+      if (threadId === "slow-goal") {
+        lateGoal = () =>
+          ok({ goal: { objective: "remember", status: "active" } })
+        return
+      }
       return ok({ goal: objective ? { objective, status: "paused" } : null })
     case "thread/goal/set": {
       objective = params.objective || objective

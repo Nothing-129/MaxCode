@@ -14,17 +14,34 @@ export async function verifyComposerSuggestion(page, evidenceDir) {
   const root = '[data-layout-e2e="true"]'
   const editor = `${root} [contenteditable="true"]`
   const read = () =>
-    page.evaluate(() => {
+    page.evaluate(async () => {
       const box = document.querySelector('[data-layout-e2e="true"]')
+      // A wrapped preview and its adopted draft can have different heights.
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      )
+      await Promise.allSettled(
+        box
+          .querySelector(".maxcode-composer")
+          .getAnimations()
+          .map((a) => a.finished)
+      )
       const actions = box.querySelector(".maxcode-composer-actions")
       const toolbar = actions.parentElement
-      const add = toolbar.querySelector("button")
       const r = box.getBoundingClientRect()
+      const hint = box.querySelector(
+        ".maxcode-composer-suggestion-preview > span"
+      )
       return {
+        hint: hint?.textContent,
+        hintWidth: hint?.clientWidth,
+        contentWidth: hint?.scrollWidth,
+        hintHeight: hint?.clientHeight,
+        contentHeight: hint?.scrollHeight,
         boxHeight: r.height,
         toolbarHeight: toolbar.getBoundingClientRect().height,
         actionsHeight: actions.getBoundingClientRect().height,
-        addBottomGap: r.bottom - add.getBoundingClientRect().bottom,
+        actionsBottomGap: r.bottom - actions.getBoundingClientRect().bottom,
         text: box.querySelector("[contenteditable]").textContent,
         suggestionVisible: !!box.querySelector('button[aria-label="采纳建议"]'),
       }
@@ -48,10 +65,13 @@ export async function verifyComposerSuggestion(page, evidenceDir) {
     await page.waitForSelector(`${root} ${offer}`, { state: "visible" })
     const before = await read()
     assert.equal(before.text, "")
-    assert.equal(before.boxHeight, 104)
-    assert.equal(before.toolbarHeight, 36)
+    assert.ok(before.boxHeight >= 108)
+    assert.ok(before.hint?.trim())
+    assert.equal(before.contentWidth, before.hintWidth)
+    assert.equal(before.contentHeight, before.hintHeight)
+    assert.equal(before.toolbarHeight, 40)
     assert.equal(before.actionsHeight, 32)
-    assert.equal(before.addBottomGap, 9)
+    assert.equal(before.actionsBottomGap, 9)
     await page.screenshot({ path: `${evidenceDir}/${width}-suggestion.png` })
     if (width < 500) {
       await page.click(`${root} ${offer}`)
@@ -61,14 +81,9 @@ export async function verifyComposerSuggestion(page, evidenceDir) {
     }
     await page.waitForSelector(`${root} ${offer}`, { state: "hidden" })
     const adopted = await read()
-    assert.ok(adopted.text.trim(), "adoption must fill the actual editor")
+    assert.equal(adopted.text, before.hint)
     assert.equal(adopted.suggestionVisible, false)
-    for (const key of [
-      "boxHeight",
-      "toolbarHeight",
-      "actionsHeight",
-      "addBottomGap",
-    ]) {
+    for (const key of ["toolbarHeight", "actionsHeight", "actionsBottomGap"]) {
       assert.equal(
         adopted[key],
         before[key],

@@ -295,6 +295,58 @@ describe("functional sidebar navigation", () => {
     )
   })
 
+  it.each([
+    ["pinned", "sectionPinned", "pin"],
+    ["todos", "sectionTodos", "list-todo"],
+    ["recent", "sectionRecent", "clock"],
+    ["folders", "sectionFolders", "folders"],
+    ["chats", "sectionChats", "message-square"],
+  ] as const)(
+    "keeps the Home %s count and trailing arrow visible",
+    (section, key, icon) => {
+      const onToggle = vi.fn()
+      const onNewChat = vi.fn()
+      const header = (expanded: boolean) => (
+        <NextIntlClientProvider locale="zh-CN" messages={zhCN}>
+          <SidebarSectionHeader
+            section={section}
+            expanded={expanded}
+            onToggle={onToggle}
+            homeCount={0}
+            topGap
+            followsHeader
+            onNewChat={onNewChat}
+          />
+        </NextIntlClientProvider>
+      )
+      const { rerender } = render(header(false))
+      const toggle = screen.getByRole("button", {
+        name: zhCN.Folder.sidebar[key],
+      })
+      expect(toggle).toHaveAccessibleDescription("0")
+      expect(toggle.querySelector(".lucide-" + icon)).toHaveClass("size-4")
+      expect(toggle.parentElement?.parentElement).toHaveClass("pt-1")
+      const arrow = toggle.parentElement?.querySelector(
+        ".maxcode-disclosure-chevron"
+      )
+      expect(arrow).toHaveClass("order-last", "size-3")
+      if (section === "chats") {
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: zhCN.Folder.sidebar.newChatAction,
+          })
+        )
+        expect(onNewChat).toHaveBeenCalledOnce()
+        expect(onToggle).not.toHaveBeenCalled()
+      }
+      fireEvent.click(toggle)
+      expect(onToggle).toHaveBeenCalledWith(section)
+      rerender(header(true))
+      expect(arrow).toHaveClass("rotate-90")
+      expect(arrow).not.toHaveClass("opacity-0")
+    }
+  )
+
   it("places the grouping toggle last on Recent and keeps disclosure independent", () => {
     const onToggle = vi.fn()
     const changeGrouping = vi.fn()
@@ -400,8 +452,13 @@ describe("functional sidebar navigation", () => {
         /<SidebarNavButton\s+icon="compose"\s+variant="ghost"/
       )
     }
-    expect(source("src/components/layout/sidebar-nav-button.tsx")).toContain(
-      'variant === "ghost" && "justify-start gap-2.5 bg-transparent px-2.5"'
+    expect(
+      source("src/components/layout/sidebar-nav-button.tsx").replace(
+        /\s+/g,
+        " "
+      )
+    ).toContain(
+      'variant === "ghost" && "justify-start gap-2 border-0 bg-transparent px-2.5"'
     )
   })
 

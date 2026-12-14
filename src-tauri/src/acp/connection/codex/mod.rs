@@ -1,6 +1,8 @@
 //! Native Codex driver. Only the process owner, commands, event stream and
 //! session snapshot are shared with ACP. No ACP messages cross this boundary.
+mod catalog;
 mod events;
+mod metadata;
 mod requests;
 mod rpc;
 mod settings;
@@ -84,6 +86,7 @@ struct Driver {
     provider: Option<String>,
     open: Value,
     settings: Settings,
+    metadata: metadata::Metadata,
     active: Option<turns::ActiveTurn>,
     requests: requests::Requests,
     events: events::Events,
@@ -116,6 +119,7 @@ pub(super) async fn run(
         emitter,
         injection,
     };
+    let catalog_scope = catalog::scope(&agent, &cwd, env);
     let io = agent
         .open_stdio()
         .map_err(|e| AcpError::SpawnFailed(agent_error_text(&e)))?;
@@ -189,8 +193,7 @@ pub(super) async fn run(
         };
         let sid = thread_id(&response)?.to_owned();
         let provider = provider_id(&response).map(str::to_owned);
-        let models = load_models(&mut rpc, provider.as_deref()).await?;
-        let settings = Settings::new(&response, models, &values);
+        let settings = Settings::new(&response, vec![], &values);
         let mut driver = Driver {
             suggestions: suggestions::Suggestions::new(suggestions),
             session,
@@ -199,6 +202,7 @@ pub(super) async fn run(
             provider,
             open,
             settings,
+            metadata: Default::default(),
             active: None,
             requests: Default::default(),
             events: Default::default(),
@@ -206,24 +210,7 @@ pub(super) async fn run(
             goal_seq: 0,
             last_goal: None,
         };
-        if driver.open.get("threadId").is_some() {
-            match driver
-                .rpc
-                .call("thread/goal/get", json!({"threadId":driver.sid}))
-                .await
-            {
-                Ok(current) => {
-                    // Restore controls without adding a duplicate card to history.
-                    crate::acp::codex_goal::next_goal_marker(
-                        &mut driver.open_goal,
-                        &current["goal"],
-                    );
-                    driver.session.state.write().await.goal_active = driver.open_goal.is_some();
-                }
-                Err(error) if driver.rpc.broken => return Err(error),
-                Err(_) => {}
-            }
-        }
+        driver.load_metadata(catalog_scope).await?;
         driver.ready().await;
         let result = driver.listen(commands).await;
         driver.clear_requests().await;
@@ -311,33 +298,6 @@ async fn open_thread(
     Ok(response)
 }
 
-async fn load_models(rpc: &mut rpc::Rpc, provider: Option<&str>) -> Result<Vec<Value>, AcpError> {
-    let mut models = vec![];
-    let mut seen = HashSet::new();
-    let mut params = json!({"modelProvider":provider, "limit":100});
-    loop {
-        let mut page = match rpc.call("model/list", params.clone()).await {
-            Ok(page) => page,
-            Err(error) if !rpc.broken => {
-                tracing::warn!("Codex model list unavailable: {error}");
-                break;
-            }
-            Err(error) => return Err(error),
-        };
-        if let Some(data) = page["data"].as_array_mut() {
-            models.append(data);
-        }
-        let Some(next) = page["nextCursor"].as_str().filter(|s| !s.is_empty()) else {
-            break;
-        };
-        if !seen.insert(next.to_owned()) || seen.len() >= 50 {
-            break;
-        }
-        params["cursor"] = json!(next);
-    }
-    Ok(models)
-}
-
 impl Driver {
     async fn ready(&self) {
         self.session
@@ -415,6 +375,9 @@ impl Driver {
                 continue;
             }
             tokio::select! {
+                models=self.metadata.lookup.shared(), if self.metadata.lookup.following() => {
+                    self.accept_shared_models(models, true).await?;
+                },
                 msg=self.rpc.next()=> self.frame(msg?).await?,
                 cmd=commands.recv()=>match cmd {
                     None|Some(ConnectionCommand::Disconnect)=>{
@@ -439,6 +402,9 @@ impl Driver {
     async fn frame(&mut self, mut frame: Value) -> Result<(), AcpError> {
         let params = frame["params"].take();
         let Some(method) = frame["method"].as_str() else {
+            if self.metadata.matches(&frame) {
+                return self.metadata_reply(frame, true).await;
+            }
             return self.suggestion_response(&frame).await;
         };
         let other = params["threadId"].as_str().is_some_and(|id| id != self.sid);

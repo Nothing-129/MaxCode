@@ -283,6 +283,12 @@ if (process.argv[2] !== "--worker") {
     mkdirSync(join(legacy, "uploads"), { recursive: true })
     const oldFile = join(legacy, "codeg.db")
     const seedPath = join(seed, previous ? "codeg.db" : "maxcode.db")
+    assert.ok(
+      existsSync(seedPath),
+      previous
+        ? "MAXCODE_PREVIOUS_BACKEND must create a legacy codeg.db"
+        : "The backend did not create the expected maxcode.db"
+    )
     for (const suffix of ["", "-wal", "-shm"]) {
       if (existsSync(seedPath + suffix))
         renameSync(seedPath + suffix, oldFile + suffix)
@@ -356,6 +362,7 @@ if (process.argv[2] !== "--worker") {
     writeFileSync(join(legacy, "uploads/retained.txt"), "retained attachment")
     const before = readFileSync(join(legacy, "codeg.db"))
 
+    const phases = []
     async function ordinaryStart() {
       let resolveReady, rejectReady
       const ready = new Promise((resolve, reject) => {
@@ -395,6 +402,10 @@ if (process.argv[2] !== "--worker") {
                   assert.equal(options.dataDir, target)
                   backend = await runtime.startBackend({
                     ...options,
+                    onProgress(phase, entries) {
+                      phases.push(phase)
+                      options.onProgress(phase, entries)
+                    },
                     // Windows resolves Known Folders outside HOME. Keep this
                     // process isolated even on a non-disposable development PC.
                     ...(process.platform === "win32"
@@ -434,6 +445,10 @@ if (process.argv[2] !== "--worker") {
     }
     writeFileSync(profileFile, JSON.stringify(originalProfile))
     await ordinaryStart()
+    assert.equal(phases[0], "database")
+    assert.ok(phases.includes("files"))
+    assert.equal(phases.at(-1), "ready")
+    phases.length = 0
     const saved = JSON.parse(readFileSync(profileFile, "utf8"))
     assert.deepEqual(saved, {
       "maxcode-theme-color": "neutral",
@@ -578,6 +593,7 @@ if (process.argv[2] !== "--worker") {
     saved["maxcode-theme-color"] = "teal"
     writeFileSync(profileFile, JSON.stringify(saved))
     await ordinaryStart()
+    assert.deepEqual(phases, [], "completed upgrades must not run again")
     assert.deepEqual(JSON.parse(readFileSync(profileFile, "utf8")), saved)
     assert.deepEqual(
       JSON.parse(readFileSync(backupFile, "utf8")),

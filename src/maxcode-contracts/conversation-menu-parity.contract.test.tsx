@@ -26,7 +26,6 @@ function setup(status: "pending" | "completed" = "pending", pinned = false) {
     onDelete: vi.fn(async () => {}),
 
     onTogglePin: vi.fn(),
-    onNewConversation: vi.fn(),
     onLinkTodo: vi.fn(),
   }
   const conversation = {
@@ -78,27 +77,26 @@ describe("conversation title menu entry points", () => {
       expect(fromRightClick.slot).toBe("context-menu-content")
       expect(fromRightClick.items.map((item) => item.icons)).toEqual(
         fromRightClick.items.map((item) =>
-          item.label === enMessages.Folder.sidebar.lab.snooze ? 2 : 1
+          item.label === enMessages.Folder.sidebar.lab.snooze ||
+          item.label === enMessages.Todos.title
+            ? 2
+            : 1
         )
       )
       expect(fromRightClick.items.map((item) => item.label)).toEqual([
         enMessages.Folder.chat.conversationFind.title,
-        enMessages.Folder.conversationCard.newConversation,
         enMessages.Folder.conversationCard.rename,
         pinned
           ? enMessages.Folder.conversationCard.unpin
           : enMessages.Folder.conversationCard.pin,
         enMessages.Folder.sessionDetails.menuLabel,
         enMessages.Folder.conversationCard.shareConversation,
-        enMessages.Todos.addConversation,
-        enMessages.Todos.linkConversation,
-        enMessages.Folder.conversationCard.attachToCurrentSession,
+        enMessages.Todos.title,
         enMessages.Folder.sidebar.lab[
           status === "completed" ? "unsettle" : "finish"
         ],
         enMessages.Folder.sidebar.lab.snooze,
         enMessages.Folder.conversationCard.closePane,
-        enMessages.Folder.conversationCard.restorePaneDraft,
         enMessages.Folder.conversationCard.delete,
       ])
       await user.keyboard("{Escape}")
@@ -119,6 +117,12 @@ describe("conversation title menu entry points", () => {
         await user.click(screen.getByRole("button", { name: "More actions" }))
       }
       await user.click(
+        screen.getByRole("menuitem", { name: enMessages.Todos.title })
+      )
+      expect(
+        screen.getByRole("menuitem", { name: enMessages.Todos.addConversation })
+      ).toBeVisible()
+      fireEvent.click(
         screen.getByRole("menuitem", {
           name: enMessages.Todos.linkConversation,
         })
@@ -141,7 +145,7 @@ describe("conversation title menu entry points", () => {
   })
 })
 
-it("keeps the sidebar and lab menus aligned and omits three actions from the title menu", async () => {
+it("omits draft recovery from sidebar, lab and title menus", async () => {
   const user = userEvent.setup()
   const preview = vi
     .spyOn(api, "getConversationSharePreview")
@@ -157,6 +161,12 @@ it("keeps the sidebar and lab menus aligned and omits three actions from the tit
   const labels = () =>
     screen.getAllByRole("menuitem").map((item) => item.textContent)
   const expected = labels()
+  expect(expected).not.toContain(
+    enMessages.Folder.conversationCard.restorePaneDraft
+  )
+  expect(expected).not.toContain(
+    enMessages.Folder.conversationCard.attachToCurrentSession
+  )
   await user.keyboard("{Escape}")
   cleanup()
   render(
@@ -204,21 +214,13 @@ it("keeps the sidebar and lab menus aligned and omits three actions from the tit
       name: enMessages.Folder.conversation.moreActions,
     })
   )
-  const { newConversation, attachToCurrentSession, restorePaneDraft } =
-    enMessages.Folder.conversationCard
   const find = enMessages.Folder.chat.conversationFind.title
   const titleItems = labels()
   expect(titleItems.filter((label) => label !== find)).toEqual(
-    expected.filter(
-      (label) =>
-        label !== newConversation &&
-        label !== attachToCurrentSession &&
-        label !== restorePaneDraft &&
-        label !== find
-    )
+    expected.filter((label) => label !== find)
   )
-  const linkTodo = titleItems.indexOf(enMessages.Todos.linkConversation)
-  expect(titleItems[linkTodo + 1]).toBe(find)
+  const todoMenu = titleItems.indexOf(enMessages.Todos.title)
+  expect(titleItems[todoMenu + 1]).toBe(find)
   expect(screen.getByRole("menu").firstElementChild).toHaveTextContent(
     enMessages.Folder.conversationCard.rename
   )

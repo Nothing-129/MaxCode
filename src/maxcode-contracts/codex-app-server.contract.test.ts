@@ -126,6 +126,10 @@ describe("Codex App Server", () => {
     const rust = source("src/maxcode-contracts/codex-app-server.contract.rs")
     for (const scenario of [
       "failed_resume_never_substitutes_a_new_thread",
+      "resumed_thread_can_send_before_optional_metadata_arrives",
+      "codex_reuses_complete_catalog_across_threads_without_sharing_selections",
+      "codex_retries_incomplete_pages_and_shares_concurrent_catalog_reads",
+      "catalog_refresh_keeps_last_good_result_until_expiry",
       "real_codex_roundtrip_and_provider_change",
       "approvals_are_serialized_and_withdrawn_requests_stay_closed",
       "turn_steering_is_scoped_and_interrupt_releases_the_gate",

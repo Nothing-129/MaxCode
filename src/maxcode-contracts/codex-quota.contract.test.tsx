@@ -97,7 +97,16 @@ describe("inline sidebar official Codex quota", () => {
       expect(
         quotaButton().querySelector("[data-quota-remaining]")
       ).toHaveAttribute("stroke-dasharray", `${text} 100`)
-      expect(quotaButton()).toHaveClass("hover:bg-sidebar-foreground/5")
+      expect(quotaButton()).toHaveClass(
+        "hover:bg-sidebar-foreground/5",
+        "text-[#a0a0a0]",
+        "enabled:hover:text-[#404040]"
+      )
+      expect(quotaButton()).not.toHaveClass("enabled:hover:text-foreground")
+      expect(
+        quotaButton().querySelector("[data-quota-remaining]")
+      ).toHaveAttribute("stroke", "currentColor")
+      expect(screen.getByText(text).style.color).toBe("")
       expect(quotaButton()).not.toHaveClass("hover:bg-sidebar-accent")
       await openDetails()
       expect(screen.getByRole("dialog")).toBeVisible()

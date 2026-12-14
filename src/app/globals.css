@@ -1231,6 +1231,23 @@
 .ws-surface-muted {
   background-color: var(--muted);
 }
+/* Keep the cool gray palette local to the desktop shell. The sidebar and
+   the backing behind the conversation's rounded corners share one color. */
+:root[data-theme="neutral"]:not(.dark) [data-desktop-workspace],
+:root.light:not([data-theme]) [data-desktop-workspace] {
+  --conversation-sidebar: #f6f7f9;
+  --conversation-selected: #e8ecf2;
+
+  & > [data-workspace-navigation] {
+    background-color: #f3f5f7;
+    border-right-color: transparent;
+
+    & button[aria-current="page"] {
+      background-color: #e3e7ed;
+    }
+  }
+}
+
 .ws-surface-sidebar {
   --sidebar: var(--conversation-sidebar);
   background-color: var(--sidebar);
@@ -2676,14 +2693,23 @@ div.monaco-diff-editor.side-by-side .editor.modified {
   pointer-events: none;
 }
 
-/* The preview sits over the first editor line and contributes no height. */
+/* Share one cell so wrapped hints size the scrollable area without adding
+   an extra blank editor line or putting the hint in the document. */
+.maxcode-composer [data-composer-suggestion] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.maxcode-composer [data-composer-suggestion] > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.maxcode-composer [data-composer-suggestion] .ProseMirror {
+  min-height: 100%;
+}
 .maxcode-composer .maxcode-composer-suggestion-preview {
   color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   pointer-events: none;
   user-select: none;
 }

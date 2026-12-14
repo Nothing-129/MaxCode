@@ -180,7 +180,7 @@ describe("pane close and replacement without hidden tab stacks", () => {
     }
   )
 
-  it("routes closing controls through pane semantics and exposes draft recovery", () => {
+  it("routes closing controls through pane semantics and keeps draft recovery on reopen", () => {
     expect(
       source("src/components/layout/workspace-chrome-controller.tsx")
     ).toContain("closePane(activeTabId)")
@@ -188,7 +188,7 @@ describe("pane close and replacement without hidden tab stacks", () => {
       source("src/components/conversations/conversation-detail-panel.tsx")
     ).toContain("closePane(activeTabId)")
     expect(
-      source("src/components/conversations/conversation-actions-menu.tsx")
-    ).toContain('t("restorePaneDraft")')
+      source("src/components/layout/workspace-chrome-controller.tsx")
+    ).toContain("restorePaneDraft(closed.key)")
   })
 })

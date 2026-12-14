@@ -127,12 +127,32 @@ async fn create_inner(
     Ok(model.insert(conn).await?)
 }
 
+#[derive(PartialEq, Eq)]
+enum StatusSource {
+    Runtime,
+    Manual,
+    AgentInitiated,
+}
+
+pub(crate) async fn record_agent_initiated_reply(
+    conn: &DatabaseConnection,
+    conversation_id: i32,
+) -> Result<(), DbError> {
+    write_status(
+        conn,
+        conversation_id,
+        conversation::ConversationStatus::PendingReview,
+        StatusSource::AgentInitiated,
+    )
+    .await
+}
+
 pub async fn update_status(
     conn: &DatabaseConnection,
     conversation_id: i32,
     status: conversation::ConversationStatus,
 ) -> Result<(), DbError> {
-    write_status(conn, conversation_id, status, false).await
+    write_status(conn, conversation_id, status, StatusSource::Runtime).await
 }
 
 pub async fn update_manual_status(
@@ -140,14 +160,14 @@ pub async fn update_manual_status(
     conversation_id: i32,
     status: conversation::ConversationStatus,
 ) -> Result<(), DbError> {
-    write_status(conn, conversation_id, status, true).await
+    write_status(conn, conversation_id, status, StatusSource::Manual).await
 }
 
 async fn write_status(
     conn: &DatabaseConnection,
     conversation_id: i32,
     status: conversation::ConversationStatus,
-    manual: bool,
+    source: StatusSource,
 ) -> Result<(), DbError> {
     use conversation::{Column, ConversationStatus};
 
@@ -166,6 +186,7 @@ async fn write_status(
         }
         Ok(())
     };
+    let manual = source == StatusSource::Manual;
     let completed_turn = !manual && status == ConversationStatus::PendingReview;
     let manual_finish = manual && status == ConversationStatus::Completed;
     if !completed_turn && !manual_finish {
@@ -181,7 +202,22 @@ async fn write_status(
         .filter(Column::ParentId.is_null())
         .filter(Column::DeletedAt.is_null());
     let transition = if completed_turn {
-        root.filter(Column::Status.ne(ConversationStatus::PendingReview))
+        // Reopen on the same transition that creates the unread receipt.
+        // Duplicate completions must not undo a later manual settlement.
+        let mut changed =
+            sea_orm::Condition::any().add(Column::Status.ne(ConversationStatus::PendingReview));
+        // A proactive reply has no preceding user prompt to set InProgress.
+        // Use the settlement itself as the one-shot transition in that case.
+        if source == StatusSource::AgentInitiated {
+            changed = changed.add(Column::LabSettledAt.gt(0_i64));
+        }
+        root.filter(changed).col_expr(
+            Column::LabSettledAt,
+            Expr::cust(
+                "CASE WHEN lab_settled_at > 0 AND kind IN ('regular', 'chat')
+                 THEN 0 ELSE lab_settled_at END",
+            ),
+        )
     } else {
         root.filter(Column::Kind.is_in([ConversationKind::Regular, ConversationKind::Chat]))
             .filter(
@@ -678,6 +714,17 @@ pub async fn refresh_external_activity(
     use sea_orm::sea_query::Expr;
     let res = conversation::Entity::update_many()
         .col_expr(conversation::Column::UpdatedAt, Expr::value(activity_at))
+        // A newer file timestamp alone can be a title or metadata change.
+        // SQLite evaluates this against the old count in the same UPDATE.
+        .col_expr(
+            conversation::Column::LabSettledAt,
+            Expr::cust_with_values(
+                "CASE WHEN lab_settled_at > 0 AND lab_settled_at < ?
+                    AND message_count < ? AND kind IN ('regular', 'chat')
+                 THEN 0 ELSE lab_settled_at END",
+                [activity_at.timestamp_millis(), i64::from(message_count)],
+            ),
+        )
         .col_expr(
             conversation::Column::MessageCount,
             Expr::value(message_count as i32),
@@ -711,6 +758,23 @@ pub async fn update_pin(
     active.pinned_at = Set(pinned.then(Utc::now));
     active.update(conn).await?;
     Ok(())
+}
+
+/// Only an accepted message may undo settlement. Zero also prevents a
+/// legacy client's pending migration from reinstating the old mark.
+pub(crate) async fn reopen_settled(conn: &DatabaseConnection, id: i32) -> Result<bool, DbError> {
+    use conversation::Column;
+    let result = conversation::Entity::update_many()
+        .col_expr(Column::LabSettledAt, Expr::value(0_i64))
+        .col_expr(Column::UpdatedAt, Expr::value(Utc::now()))
+        .filter(Column::Id.eq(id))
+        .filter(Column::LabSettledAt.gt(0_i64))
+        .filter(Column::ParentId.is_null())
+        .filter(Column::DeletedAt.is_null())
+        .filter(Column::Kind.is_in([ConversationKind::Regular, ConversationKind::Chat]))
+        .exec(conn)
+        .await?;
+    Ok(result.rows_affected > 0)
 }
 
 pub async fn update_lab_settlement(

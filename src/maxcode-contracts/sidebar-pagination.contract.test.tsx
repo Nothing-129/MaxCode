@@ -376,15 +376,24 @@ describe("MaxCode contract: project folder history", () => {
 
   it("keeps Home pins separate and its settled filter intact", () => {
     const home = mount("home")
-    expect(screen.getAllByTestId("agent-icon").length).toBeGreaterThan(0)
+    const title = screen.getByText(sessionTitle(0))
+    expect(title).toHaveClass("font-normal")
+    expect(
+      title
+        .closest<HTMLElement>("[data-conv-key]")!
+        .style.getPropertyValue("--conv-rail-axis")
+    ).toBe("calc(0.375rem + 1 * 1.25rem)")
+    expect(screen.queryByTestId("agent-icon")).toBeNull()
     expect(screen.getByText(sessionTitle(1))).toBeVisible()
     expect(screen.queryByText(sessionTitle(2))).toBeNull()
     expect(screen.queryByText(messages.lab.finished)).toBeNull()
     home.unmount()
     mount("home", true)
     expect(screen.getByText(sessionTitle(1))).toBeVisible()
-    expect(screen.getByText(sessionTitle(2))).toBeVisible()
-    expect(screen.queryByText(messages.lab.finished)).toBeNull()
+    const settledRow = screen
+      .getByText(sessionTitle(2))
+      .closest<HTMLElement>("[data-conv-key]")!
+    expect(within(settledRow).getByTitle(messages.lab.finished)).toBeVisible()
   })
 })
 

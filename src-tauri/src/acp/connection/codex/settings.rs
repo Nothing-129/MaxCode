@@ -240,6 +240,11 @@ impl Settings {
         true
     }
 
+    pub(super) fn install_models(&mut self, models: Arc<Vec<Value>>) {
+        self.models = models;
+        self.normalize_effort();
+    }
+
     fn descriptor(&self) -> Option<&Value> {
         self.models
             .iter()

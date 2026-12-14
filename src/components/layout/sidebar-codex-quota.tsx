@@ -1,7 +1,10 @@
 "use client"
 
 import { Progress } from "@/components/ui/progress"
-import { statusBarActionClassName } from "./status-bar-action"
+import {
+  railUtilityClassName,
+  statusBarActionClassName,
+} from "./status-bar-action"
 
 import { Gauge, RefreshCw } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
@@ -93,7 +96,11 @@ export function SidebarCodexQuota({
             className={cn(
               statusBarActionClassName,
               compact
-                ? "flex size-10 shrink-0 items-center justify-center rounded-xl hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground"
+                ? cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-xl",
+                    railUtilityClassName,
+                    "dark:enabled:hover:text-foreground"
+                  )
                 : "flex min-w-0 items-center gap-1.5 whitespace-nowrap font-mono text-xs font-normal"
             )}
           >

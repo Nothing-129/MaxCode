@@ -802,7 +802,9 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
               >
                 {suggestionPreview && (
                   <div className="maxcode-composer-suggestion-preview">
-                    <span className="truncate">{suggestionPreview}</span>
+                    <span className="min-w-0 wrap-anywhere">
+                      {suggestionPreview}
+                    </span>
                     {suggestionAction}
                   </div>
                 )}

@@ -177,7 +177,7 @@ function LabShelf({
           <span className="font-normal tabular-nums">{count}</span>
           <ChevronDown
             aria-hidden="true"
-            className="ms-auto size-3.5 shrink-0 -rotate-90 rtl:rotate-90 group-open/section:rotate-0 rtl:group-open/section:rotate-0"
+            className="ms-auto size-3 shrink-0 -rotate-90 rtl:rotate-90 group-open/section:rotate-0 rtl:group-open/section:rotate-0"
           />
         </summary>
         {open && children(true)}
@@ -462,21 +462,32 @@ export function ConversationLab({
       <div
         data-sidebar-actions
         className={cn(
-          "flex shrink-0 items-center gap-1.5 ps-1.5 pe-2",
-          mobile ? "pb-2.5" : "pb-2"
+          "relative flex shrink-0 items-center gap-1.5 ps-1.5 pe-2",
+          mobile ? "pe-1.5 pb-2.5" : "pb-3",
+          mobile && groups.pinned.length > 0 && "pb-3.5"
         )}
       >
         <LabComposeButton composeProjects={composeProjects} start={start} />
         {/* Center the 40px touch target without stretching the 32px action row. */}
         <button
           type="button"
-          className={cn(labTool, mobile && "-my-1 h-10 w-7.5")}
+          className={cn(labTool, mobile && "-my-1 h-10 w-8")}
           aria-label={switchLabel}
           title={switchLabel}
           onClick={() => setLayout(layout === "time" ? "project" : "time")}
         >
           <LayoutIcon aria-hidden="true" className="size-4" />
         </button>
+        {groups.pinned.length > 0 && (
+          <hr
+            aria-hidden="true"
+            data-lab-toolbar-divider=""
+            className={cn(
+              "pointer-events-none absolute inset-x-4 border-sidebar-border/60",
+              mobile ? "bottom-1.75" : "bottom-1.5"
+            )}
+          />
+        )}
       </div>
       {history.error && (
         <button

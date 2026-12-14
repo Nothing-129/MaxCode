@@ -13,6 +13,7 @@ import { useOptionalTodosView } from "@/contexts/todos-view-context"
 import { openSettingsWindow } from "@/lib/api"
 import { SidebarCodexQuota } from "./sidebar-codex-quota"
 import { SidebarRailIcon } from "./sidebar-navigation-icon"
+import { railUtilityClassName } from "./status-bar-action"
 import { StatusBarAlerts } from "./status-bar-alerts"
 import { useAppUpdate } from "@/components/providers/update-provider"
 import { SettingsAbout } from "@/components/settings/settings-about"
@@ -130,7 +131,7 @@ export function WorkspaceNavigationRail({
             railDestinationClassName,
             statisticsSelected
               ? selectedDestinationClassName
-              : unselectedDestinationClassName
+              : railUtilityClassName
           )}
         >
           <ChartNoAxesColumn
@@ -149,7 +150,10 @@ export function WorkspaceNavigationRail({
             if (mobile) close()
             void openSettingsWindow().catch(console.error)
           }}
-          className="relative flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "relative flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            railUtilityClassName
+          )}
         >
           <Settings className="size-[1.125rem]" strokeWidth={1.7} />
         </button>

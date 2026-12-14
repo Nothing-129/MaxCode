@@ -28,7 +28,7 @@ MaxCode 通过标准输入输出直连官方 [Codex App Server 协议](https://d
 
 ## 下一句建议
 
-Codex 正常回复后，MaxCode 可以在空输入框显示一行灰字。按 Tab 或点箭头会把它填进输入框，用户仍可编辑和决定是否发送。没有合适的建议时不显示。自动化任务、聊天渠道、取消或失败的回复都跳过预测。环境变量 `CODEX_ACP_PROMPT_SUGGESTIONS=false` 可关闭这项功能。
+Codex 正常回复后，MaxCode 可以在空输入框显示灰色建议。长建议自动换行，超过输入框高度上限时可滚动查看全文。按 Tab 或点箭头会把它填进输入框，用户仍可编辑和决定是否发送。没有合适的建议时不显示。自动化任务、聊天渠道、取消或失败的回复都跳过预测。环境变量 `CODEX_ACP_PROMPT_SUGGESTIONS=false` 可关闭这项功能。
 
 [建议生成逻辑](../../src-tauri/src/acp/connection/codex/suggestions.rs) 优先请求 `thread/prediction/request`。实测 CLI 0.177.1 在协议中列出了这个方法，但调用会返回 `-32601`。只有收到这个错误才改用 [`thread/sample`](https://github.com/openai/codex/pull/55339)，同一连接会记住结果。该方法沿用会话的提供商和模型，额外消耗一次模型请求。它只读取已完成的对话，不启动新一轮、不执行工具，也不会把预测写入对话历史。
 

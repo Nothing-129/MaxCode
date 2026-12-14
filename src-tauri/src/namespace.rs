@@ -588,9 +588,15 @@ fn import_tree(old: &Path, new: &Path, data: bool) -> io::Result<()> {
     }
     let files = stage.path().join("files");
     private_dir(&files)?;
-    copy_tree(&canonical, &files, &canonical, new)?;
+    let mut progress = ImportProgress::new();
+    copy_tree(&canonical, &files, &canonical, new, &mut progress)?;
     let recovery = new.join(format!(".maxcode-before-upgrade-{}", uuid::Uuid::new_v4()));
-    publish_tree(&files, new, prior.then_some(recovery.as_path()))?;
+    publish_tree(
+        &files,
+        new,
+        prior.then_some(recovery.as_path()),
+        &mut progress,
+    )?;
     drop(stage);
     if !data {
         remove_abandoned_stages(new);
@@ -599,7 +605,62 @@ fn import_tree(old: &Path, new: &Path, data: bool) -> io::Result<()> {
     Ok(())
 }
 
-fn copy_tree(src: &Path, dst: &Path, root: &Path, final_root: &Path) -> io::Result<()> {
+// Renew the desktop startup deadline only while work actually advances.
+// Never include filenames, user settings or conversation text in progress events.
+struct ImportProgress {
+    last: std::time::Instant,
+    entries: u64,
+}
+
+impl ImportProgress {
+    fn new() -> Self {
+        Self {
+            last: std::time::Instant::now(),
+            entries: 0,
+        }
+    }
+
+    fn advance(&mut self) {
+        self.entries += 1;
+        if self.last.elapsed() >= std::time::Duration::from_secs(5) {
+            eprintln!("[maxcode-upgrade] progress {}", self.entries);
+            self.last = std::time::Instant::now();
+        }
+    }
+}
+
+// Windows scanners can hold a newly written file briefly. Retry only sharing
+// and lock violations, never a missing source or an access-control failure.
+fn transfer<T>(from: &Path, to: &Path, mut action: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let mut result = action();
+    if cfg!(windows) {
+        for ms in [50, 100, 200, 400, 800] {
+            if !matches!(&result, Err(e) if matches!(e.raw_os_error(), Some(32 | 33))) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            result = action();
+        }
+    }
+    result.map_err(|err| {
+        io::Error::new(
+            err.kind(),
+            format!(
+                "Cannot migrate {} to {}: {err}",
+                from.display(),
+                to.display()
+            ),
+        )
+    })
+}
+
+fn copy_tree(
+    src: &Path,
+    dst: &Path,
+    root: &Path,
+    final_root: &Path,
+    progress: &mut ImportProgress,
+) -> io::Result<()> {
     for item in fs::read_dir(src)? {
         let item = item?;
         let name = item.file_name();
@@ -657,18 +718,24 @@ fn copy_tree(src: &Path, dst: &Path, root: &Path, final_root: &Path) -> io::Resu
             }
         } else if meta.is_dir() {
             private_dir(&to)?;
-            copy_tree(&from, &to, root, final_root)?;
-        } else if meta.is_file() && fs::copy(&from, &to)? != meta.len() {
+            copy_tree(&from, &to, root, final_root, progress)?;
+        } else if meta.is_file() && transfer(&from, &to, || fs::copy(&from, &to))? != meta.len() {
             return Err(io::Error::other(format!(
                 "File changed during migration: {}",
                 from.display()
             )));
         }
+        progress.advance();
     }
     Ok(())
 }
 
-fn publish_tree(staged: &Path, target: &Path, recovery: Option<&Path>) -> io::Result<()> {
+fn publish_tree(
+    staged: &Path,
+    target: &Path,
+    recovery: Option<&Path>,
+    progress: &mut ImportProgress,
+) -> io::Result<()> {
     for item in fs::read_dir(staged)? {
         let item = item?;
         let name = item.file_name();
@@ -684,6 +751,7 @@ fn publish_tree(staged: &Path, target: &Path, recovery: Option<&Path>) -> io::Re
                     &item.path(),
                     &dest,
                     recovery.map(|r| r.join(&name)).as_deref(),
+                    progress,
                 )?;
                 continue;
             }
@@ -692,9 +760,11 @@ fn publish_tree(staged: &Path, target: &Path, recovery: Option<&Path>) -> io::Re
                 continue;
             };
             private_dir(backup)?;
-            fs::rename(&dest, backup.join(&name))?;
+            let saved = backup.join(&name);
+            transfer(&dest, &saved, || fs::rename(&dest, &saved))?;
         }
-        fs::rename(item.path(), dest)?;
+        transfer(&item.path(), &dest, || fs::rename(item.path(), &dest))?;
+        progress.advance();
     }
     sync_dir(target)
 }

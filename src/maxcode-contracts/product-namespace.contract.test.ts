@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events"
 import { runInNewContext } from "node:vm"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { source } from "./contract-source"
 
 const require = createRequire(import.meta.url)
@@ -137,4 +137,143 @@ describe("MaxCode first-launch storage upgrade", () => {
       "DEFAULT_WEB_SERVICE_PORT: u16 = 3080"
     )
   })
+})
+
+describe("desktop migration while the workspace is hidden", () => {
+  const { startupWatch, upgradeNotice } = require("../../electron/startup.cjs")
+  afterEach(() => vi.useRealTimers())
+
+  it("survives split Windows pipe output and renews only on progress", () => {
+    vi.useFakeTimers()
+    const report = vi.fn()
+    const watch = startupWatch(report)
+    watch.feed("[maxcode-up")
+    watch.feed("grade] begin SQLite snapshot\r\n")
+    vi.advanceTimersByTime(29 * 60000)
+    expect(watch.waiting()).toBe(true)
+    watch.feed("[maxcode-upgrade] progress 100\r\n")
+    vi.advanceTimersByTime(29 * 60000)
+    expect(watch.waiting()).toBe(true)
+    watch.feed("random log [maxcode-upgrade] progress 200\n")
+    vi.advanceTimersByTime(60000)
+    expect(watch.waiting()).toBe(false)
+    expect(report.mock.calls).toEqual([
+      ["database", 0],
+      ["files", 100],
+    ])
+    const fresh = startupWatch()
+    fresh.feed("[maxcode-upgrade] begin file copy\n[maxcode-upgrade] ready\n")
+    vi.advanceTimersByTime(45001)
+    expect(fresh.waiting()).toBe(false)
+  })
+
+  it("shows one sandboxed progress window only during slow imports", async () => {
+    vi.useFakeTimers()
+    const shown = vi.fn()
+    const destroyed = vi.fn()
+    const title = vi.fn()
+    const options = vi.fn()
+    class Notice {
+      constructor(opts: unknown) {
+        options(opts)
+      }
+      on = vi.fn()
+      setMenu = vi.fn()
+      setProgressBar = vi.fn()
+      setTitle = title
+      loadURL = vi.fn().mockResolvedValue(undefined)
+      isMinimized = () => false
+      isDestroyed = () => false
+      show = shown
+      focus = vi.fn()
+      destroy = destroyed
+    }
+    const quick = upgradeNotice(Notice, true, vi.fn())
+    quick.progress("database", 0)
+    quick.finish()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(options).not.toHaveBeenCalled()
+    const slow = upgradeNotice(Notice, true, vi.fn())
+    slow.progress("database", 0)
+    await vi.advanceTimersByTimeAsync(1500)
+    slow.progress("files", 128)
+    expect(title).toHaveBeenLastCalledWith(expect.stringContaining("128"))
+    expect(options.mock.calls[0][0].webPreferences).toEqual({
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    })
+    expect(shown).toHaveBeenCalledTimes(1)
+    slow.focus()
+    expect(shown).toHaveBeenCalledTimes(2)
+    slow.progress("ready", 0)
+    slow.finish()
+    expect(destroyed).toHaveBeenCalledTimes(1)
+  })
+})
+
+it("waits out Windows sharing errors on ready.json before the authenticated health probe", async () => {
+  const file = join(process.cwd(), "electron/runtime.cjs")
+  const localRequire = createRequire(file)
+  const ready = vi
+    .fn()
+    .mockRejectedValueOnce(Object.assign(new Error("busy"), { code: "EBUSY" }))
+    .mockRejectedValueOnce(
+      Object.assign(new Error("scanner"), { code: "EPERM" })
+    )
+    .mockResolvedValue(JSON.stringify({ port: 54321 }))
+  const child = Object.assign(new EventEmitter(), {
+    stdout: new EventEmitter(),
+    stderr: new EventEmitter(),
+    stdin: new EventEmitter(),
+  })
+  const onProgress = vi.fn()
+  const health = vi.fn((_url, _options, callback) =>
+    Object.assign(new EventEmitter(), {
+      end: () => callback({ statusCode: 200, resume() {} }),
+    })
+  )
+  const runtime = runInNewContext(
+    readFileSync(file, "utf8") + "\nmodule.exports",
+    {
+      module: { exports: {} },
+      setTimeout,
+      AbortSignal,
+      process: { platform: "win32", env: {}, stderr: { write() {} } },
+      require: (id: string) => {
+        if (id === "node:child_process") return { spawn: () => child }
+        if (id === "node:http") return { request: health }
+        if (id === "node:fs")
+          return {
+            constants: localRequire("node:fs").constants,
+            promises: {
+              access: async () => {},
+              mkdtemp: async () => "temp",
+              chmod: async () => {},
+              readFile: ready,
+              rm: async () => {},
+            },
+          }
+        return localRequire(id)
+      },
+    }
+  )
+  const result = await runtime.startBackend({
+    executable: "maxcode-server.exe",
+    dataDir: "app.maxcode",
+    staticDir: "web",
+    onProgress,
+    onSpawn() {
+      child.stderr.emit("data", "[maxcode-up")
+      child.stderr.emit("data", "grade] begin file copy\r\n")
+    },
+  })
+  try {
+    expect(ready).toHaveBeenCalledTimes(3)
+    expect(onProgress).toHaveBeenCalledWith("files", 0)
+    expect(health).toHaveBeenCalledTimes(1)
+    expect(result.backendUrl).toBe("http://127.0.0.1:54321")
+  } finally {
+    await result.stop()
+  }
 })

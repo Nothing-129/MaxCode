@@ -51,6 +51,7 @@ if (smokeDir) {
 let mainWindow = null
 let backend = null
 let backendStartup = null
+let notice = null
 const startupAbort = new AbortController()
 const windows = new Set()
 let restoredStorage = false
@@ -446,6 +447,7 @@ async function shutdown() {
   windowState.save(mainWindow)
   quitting = true
   startupAbort.abort()
+  notice?.finish()
   shutdownPromise = (async () => {
     for (const notification of notifications) notification.close()
     const runningBackend = backend || (await backendStartup?.catch(() => null))
@@ -483,6 +485,7 @@ function fatalError(error) {
     backend?.token || "__no_token__",
     "[redacted]"
   )
+  notice?.finish()
   desktopLog("fatal-error", { message })
   if (smokeTest) {
     process.stderr.write(`[electron smoke] FAIL: ${message}\n`)
@@ -559,8 +562,15 @@ async function startDesktop() {
     : desktopPaths(app)
   preferences = loadPreferences(preferencesFile)
   const launched = Promise.withResolvers()
+  let progress
+  function onProgress(phase, entries) {
+    desktopLog("storage-upgrade", { phase, entries })
+    progress = [phase, entries]
+    notice?.progress(...progress)
+  }
   backendStartup = startBackend({
     onSpawn: launched.resolve,
+    onProgress,
     executable: path.resolve(executable),
     staticDir: path.resolve(staticDir),
     ...paths,
@@ -573,11 +583,24 @@ async function startDesktop() {
   // Let the server initialize while Electron builds the hidden native
   // window. Navigation still requires the healthy backend and all guards.
   const [prepared, runningBackend] = await Promise.all([
-    Promise.all([app.whenReady(), launched.promise]).then(() =>
-      quitting ? null : prepareWindow()
-    ),
+    Promise.all([app.whenReady(), launched.promise]).then(() => {
+      if (quitting) return null
+      const window = prepareWindow()
+      if (!smokeTest) {
+        const { upgradeNotice } = require("./startup.cjs")
+        notice = upgradeNotice(
+          BrowserWindow,
+          app.getLocale().startsWith("zh"),
+          desktopLog
+        )
+        if (progress) notice.progress(...progress)
+      }
+      return window
+    }),
     backendStartup,
   ])
+  notice?.finish()
+  notice = null
   backend = runningBackend
   starting = false
   if (quitting) {
@@ -733,6 +756,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.on("second-instance", () => {
+    notice?.focus()
     if (!mainWindow || mainWindow.isDestroyed()) {
       if (backend && !quitting) createWindow().catch(fatalError)
       return

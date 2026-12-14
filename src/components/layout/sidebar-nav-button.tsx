@@ -32,7 +32,8 @@ export function SidebarNavButton({
         "text-[0.875rem] leading-5 text-sidebar-foreground outline-none",
         "transition-colors duration-150 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]",
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-        variant === "ghost" && "justify-start gap-2.5 bg-transparent px-2.5",
+        variant === "ghost" &&
+          "justify-start gap-2 border-0 bg-transparent px-2.5",
         active && "bg-sidebar-primary/10",
         icon !== "clock" &&
           "text-[0.8125rem] font-medium leading-5 tracking-normal text-[#404040] dark:text-sidebar-foreground",

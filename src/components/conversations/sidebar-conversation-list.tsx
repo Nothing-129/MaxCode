@@ -1736,7 +1736,8 @@ export function SidebarConversationList({
   // pins and honors its own "Show settled conversations" preference.
   const projectView = view === "projects"
   // Mobile uses the same 8px inset under the section label as Todos.
-  const alignWithSessions = projectView && !isMobile
+  const projectLayout = view === "home" || projectView
+  const alignWithSessions = projectLayout && !isMobile
   const folderSessions = useMemo(
     () =>
       conversations.filter(
@@ -2109,7 +2110,7 @@ export function SidebarConversationList({
         childrenByParent,
         childrenLoading,
         containerChildren,
-        indentWorktreeSessions: projectView,
+        indentWorktreeSessions: projectLayout,
         rootGroupCollapsed,
         layout,
         groupExpanded: folderGroupExpanded,
@@ -2143,7 +2144,7 @@ export function SidebarConversationList({
       childrenByParent,
       childrenLoading,
       containerChildren,
-      projectView,
+      projectLayout,
       rootGroupCollapsed,
       layout,
       folderGroupExpanded,
@@ -3526,7 +3527,7 @@ export function SidebarConversationList({
         suppressed={opts.suppressed ?? false}
         depth={alignWithSessions ? depth + 1 : depth}
         alignWithSessions={alignWithSessions}
-        projectView={projectView}
+        projectView={projectLayout}
         variant={variant}
         worktreeBranch={folderEntry?.gitBranch ?? null}
         // The container's live HEAD (the root sub-group shares its repo's id).
@@ -3541,12 +3542,14 @@ export function SidebarConversationList({
     )
   }
 
-  const renderRow = (row: SidebarRow) => {
+  const renderRow = (row: SidebarRow, index: number) => {
     if (row.kind === "section") {
       // Section headers are not folder-scoped, so they skip themeWrap.
       return (
         <SidebarSectionHeader
           section={row.section}
+          homeCount={view === "home" ? row.count : undefined}
+          followsHeader={rows[index - 1]?.kind === "section"}
           expanded={row.expanded}
           onToggle={toggleSection}
           groupByFolder={groupByFolder}
@@ -3586,12 +3589,8 @@ export function SidebarConversationList({
               ? changeRecentFilter
               : undefined
           }
-          // Every section header carries a top gap: it separates "Folders" from
-          // the "Pinned" section above it, and — now that a fixed New chat /
-          // Search region sits above the scrolled list — gives the first section
-          // (Pinned, or Folders when nothing is pinned) the same breathing room
-          // below that region instead of butting right up against it.
-          topGap
+          // The desktop action row already separates the first section.
+          topGap={isMobile || row !== rows[0]}
         />
       )
     }
@@ -3714,7 +3713,7 @@ export function SidebarConversationList({
         <div
           className="flex h-[2rem] items-center text-[0.75rem] text-muted-foreground/70"
           style={{
-            paddingLeft: `calc(${conversationRailAxis(projectView ? 2 : 1, projectView)} + 0.875rem)`,
+            paddingLeft: `calc(${conversationRailAxis(projectLayout ? 2 : 1, projectLayout)} + 0.875rem)`,
           }}
         >
           <span className="truncate">{t("folderGroup.empty")}</span>
@@ -3759,7 +3758,7 @@ export function SidebarConversationList({
         showWorktrees &&
         (childToParent.has(row.folderId) || containerRepoIds.has(row.folderId))
       const depth =
-        (nested ? 1 : 0) + groupDepth(row.folderId) + Number(projectView)
+        (nested ? 1 : 0) + groupDepth(row.folderId) + Number(projectLayout)
       return themeWrap(
         row.folderId,
         // Full row height (h-[2rem], the fixed virtua item size) so the container
@@ -3770,14 +3769,14 @@ export function SidebarConversationList({
         <div
           className="relative flex h-[2rem] items-center text-[0.75rem] text-muted-foreground/70"
           style={{
-            paddingLeft: `calc(${conversationRailAxis(depth, projectView)} + 0.875rem)`,
+            paddingLeft: `calc(${conversationRailAxis(depth, projectLayout)} + 0.875rem)`,
           }}
         >
           {nested && (
             <SubsessionAncestorRails
               depth={depth}
-              from={projectView ? depth - 1 : 0}
-              projectRow={projectView}
+              from={projectLayout ? depth - 1 : 0}
+              projectRow={projectLayout}
             />
           )}
           <span className="relative truncate">
@@ -3939,7 +3938,7 @@ export function SidebarConversationList({
       )
     }
     if (row.kind === "folder-more") {
-      const axis = conversationRailAxis(row.depth, projectView)
+      const axis = conversationRailAxis(row.depth, projectLayout)
       // Same row as Recent's "show more", but indented with the folder's
       // conversation cards and themed as that folder. Nested worktree /
       // root-group bodies keep the container spine through this footer.
@@ -3952,8 +3951,8 @@ export function SidebarConversationList({
           {nested && (
             <SubsessionAncestorRails
               depth={row.depth}
-              from={projectView ? row.depth - 1 : 0}
-              projectRow={projectView}
+              from={projectLayout ? row.depth - 1 : 0}
+              projectRow={projectLayout}
             />
           )}
           <button
@@ -3984,6 +3983,7 @@ export function SidebarConversationList({
       )
     }
     if (row.kind === "subsession-loading") {
+      const projectRow = projectLayout && isFolderSectionContent(row)
       // Transient spinner at the child indent while children are fetched. The
       // left inset matches the child card's text start.
       // Ancestor guide rails keep each parent's vertical line continuous through
@@ -3992,13 +3992,13 @@ export function SidebarConversationList({
         <div
           className="relative py-[0.375rem] text-[0.75rem] text-muted-foreground/70"
           style={{
-            paddingLeft: `calc(${conversationRailAxis(row.depth, projectView)} + 0.875rem)`,
+            paddingLeft: `calc(${conversationRailAxis(row.depth, projectRow)} + 0.875rem)`,
           }}
         >
           <SubsessionAncestorRails
             depth={row.depth}
             from={row.depth - row.subsessionDepth}
-            projectRow={projectView}
+            projectRow={projectRow}
           />
           <span className="relative flex items-center gap-1.5">
             <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden />
@@ -4008,6 +4008,7 @@ export function SidebarConversationList({
       )
     }
     const conv = row.conversation
+    const timeStamp = sortMode === "updated" ? conv.updated_at : conv.created_at
     const inFolderSection = isFolderConversationRow(row)
     const isPinnedRow =
       conv.pinned_at != null && !row.todoId && !inFolderSection
@@ -4024,7 +4025,7 @@ export function SidebarConversationList({
     return (
       <SidebarConversationCard
         conversation={conv}
-        projectRow={projectView && inFolderSection}
+        projectRow={projectLayout && inFolderSection}
         isMobile={isMobile}
         compactMobile={Boolean(row.todoId) || inFolderSection || groupedRecent}
         stackMetadata={stackMetadata}
@@ -4034,16 +4035,13 @@ export function SidebarConversationList({
           selectedConversation?.id === conv.id
         }
         isOpenInTab={openTabKeys.has(`${conv.agent_type}:${conv.id}`)}
-        timeLabel={formatRelative(
-          sortMode === "updated" ? conv.updated_at : conv.created_at,
-          now
-        )}
+        timeStamp={timeStamp}
+        timeLabel={formatRelative(timeStamp, now)}
         onSelect={handleSelect}
         onConversationPointerDown={handleConversationPointerDown}
         onDoubleClick={handleSelect}
         onRename={handleRename}
         onDelete={handleDelete}
-        onNewConversation={handleNewConversationForFolder}
         onTogglePin={handleTogglePin}
         onLinkTodo={
           todoView?.state &&
@@ -4220,7 +4218,7 @@ export function SidebarConversationList({
                         bufferSize={400}
                         onScroll={handleVirtuaScroll}
                       >
-                        {(row: SidebarRow) => (
+                        {(row: SidebarRow, index: number) => (
                           <div
                             key={rowKey(row)}
                             data-sidebar-disclosure-row={rowKey(row)}
@@ -4228,7 +4226,7 @@ export function SidebarConversationList({
                               isFolderSectionContent(row) && "pl-2.5"
                             )}
                           >
-                            {renderRow(row)}
+                            {renderRow(row, index)}
                           </div>
                         )}
                       </Virtualizer>

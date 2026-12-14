@@ -114,7 +114,7 @@
         "worktree-2026-12-12",
         "worktree-2026-12-13"
       ],
-      "description": "The Chats sidebar defers manually settled conversations at startup and on refresh. Only the count is requested when collapsed, then 10 summaries on expansion and 25 more per click. Chats uses its saved range or inherits the legacy conversation range on first use. All time and Clear remove the update-time limit for all sections, leaving only a calendar icon in the header. Choosing a preset or custom range restores filtering, with pins always exempt. The view has a compose palette, compact snoozed and settled shelves, and local snooze schedules. Snooze presets and custom date inputs calculate and display Beijing time (Asia/Shanghai), regardless of device or provider timezone. The compose picker offers Chat mode and open root projects, omitting shortcut hints and local chat/project creation hotkeys. One icon-only toolbar button toggles the layout directly at every width. A clock indicates time order (default) and folders indicate project groups. The tooltip and accessible name describe both the current and next layout. The client remembers this choice across restarts. Time view shows the title above the project and localized relative update time, omitting redundant Chat labels. At default zoom, regular time rows are 48px tall with 5px vertical padding per side. Pinned and running rows retain their 52px height. Project view groups only the recent rows by root project ID, including worktrees, with a separate Chat group. Both groups and their single-line rows follow latest update first. Group headers and compact shelves use neutral 12px folder or chat outlines regardless of folder color. Hover or keyboard focus on a project header reveals a trailing plus button, always visible on non-hover devices. It opens a draft directly in the displayed root folder, including for grouped worktrees, without toggling the group or opening the project picker. The folderless Chat group has no such button. The pinned section appears above the divider only when populated. It opens by default, shows its count and remembers manual collapse across layouts and reloads. Collapse hides all pinned rows including the selected one. Global search includes collapsed pins. The divider and all three status shelves stay in place when switching layouts. The list has no drag-and-drop actions. In time and project layouts, mobile and non-hover devices hide row agent icons without reserving space, including after selection. Hover-capable desktops show them at 70% opacity on hover or visible keyboard focus. Selection, mouse focus and mixed agents do not keep them visible. Compact snoozed and settled rows omit agent icons. The selected experimental conversation has a persistent neutral background without a leading stripe, distinct from neutral hover. Experimental conversation titles use regular weight, including unread and running conversations; section headings use semibold weight. The running header keeps its blue (#1677FF) icon, label and count on a transparent background, including on hover. Snoozed and settled headers have neutral hover backgrounds, with an archive icon for settled. The first running row sits directly below its header. Counts follow their labels and the status cues remain visible when collapsed. The repeated Running label on running rows is for screen readers. Unread results remain in update order within the time or project list, with pinned results still under Pinned. A green (#52C41A) dot replaces the timestamp until viewed. Reading restores the time in place without changing project expansion. The standard conversation list retains its unread dot. Runtime requests, including delegated approval and input, and terminal failures can wake snoozed threads early. Connection setup preserves the existing conversation row time or reminder and keeps the conversation out of the running shelf. An executing turn takes priority over a second connection preparing. The settled shelf continues to track manual settlement. Upgrade migrates legacy completed top-level regular and chat conversations using their previous update timestamp, preserving existing settlements and explicit undos. The running shelf opens with every matching conversation visible and hides all its rows when collapsed. Settlement and undo sync across clients, and legacy local settlements import only into untouched rows. The settled shelf starts collapsed and remembers manual toggles. Mobile keeps the settled shelf visible with a zero count when no sessions match. Running rows keep the #1677FF 10px arc and medium-weight tabular MM:SS or H:MM:SS timer that ticks each second. Outside the running shelf they also show the Running label. Automation conversations use the active run’s persisted start time, including unopened and reused chats, and clear it when the conversation stops running. Goal rows keep their goal label. Runtime status takes priority over the individually dismissible wake badge and unread completion. Manual wake clears the snooze. Inactive conversations can show their unsent draft. Running rows keep their activity status visible on hover and omit the inline snooze and settle controls. On other rows inline actions share the row background and appear on hover or while their menu is open. On two-line rows they share the metadata line and leave the title, draft, pin and status in place. On single-line rows they replace the compact timestamp. Tab skips the inline actions. The list and shelves use the standard conversation view's edge-aligned overlay scrollbar and eased wheel motion. The only search control in Chats is the shared header magnifier. It opens global search directly, independent of the date filter and settled pages. Mobile closes the drawer. Web keeps the wordmark and calendar on the same row as the magnifier. Native macOS keeps window controls and draggable space clear with the wordmark and calendar below. The next row uses the same left-aligned New chat button as Home and Projects, with a separate icon-only layout toggle on the right. Mobile Chats matches the 32px Home and Projects New chat button, including its 13px semibold label, color and position. The layout toggle keeps its 40px touch target and Pinned retains its 40px header. Context actions and snooze choices have leading icons. The context menu supports settlement and undo, scoped todo linking, session details and confirmed deletion.",
+      "description": "The Chats sidebar defers manually settled conversations at startup and on refresh. Only the count is requested when collapsed, then 10 summaries on expansion and 25 more per click. Chats uses its saved range or inherits the legacy conversation range on first use. All time and Clear remove the update-time limit for all sections, leaving only a calendar icon in the header. Choosing a preset or custom range restores filtering, with pins always exempt. The view has a compose palette, compact snoozed and settled shelves, and local snooze schedules. Snooze presets and custom date inputs calculate and display Beijing time (Asia/Shanghai), regardless of device or provider timezone. The compose picker offers Chat mode and open root projects, omitting shortcut hints and local chat/project creation hotkeys. One icon-only toolbar button toggles the layout directly at every width. A clock indicates time order (default) and folders indicate project groups. The tooltip and accessible name describe both the current and next layout. The client remembers this choice across restarts. Time view shows the title above the project and compact English relative update time (now, 9m, 2h, 3d, 1mo, 1y) in every locale, omitting redundant Chat labels. At default zoom, regular time rows are 48px tall with 5px vertical padding per side. Pinned and running rows retain their 52px height. Project view groups only the recent rows by root project ID, including worktrees, with a separate Chat group. Both groups and their single-line rows follow latest update first. Group headers and compact shelves use neutral 12px folder or chat outlines regardless of folder color. Hover or keyboard focus on a project header reveals a trailing plus button, always visible on non-hover devices. It opens a draft directly in the displayed root folder, including for grouped worktrees, without toggling the group or opening the project picker. The folderless Chat group has no such button. The pinned section appears above the divider only when populated. It opens by default, shows its count and remembers manual collapse across layouts and reloads. Collapse hides all pinned rows including the selected one. Global search includes collapsed pins. The divider and all three status shelves stay in place when switching layouts. The list has no drag-and-drop actions. Conversation rows omit agent icons and reserve no space for them in either layout, including on hover and keyboard focus. The selected experimental conversation has a persistent neutral background without a leading stripe, distinct from neutral hover. Experimental conversation titles use regular weight, including unread and running conversations; section headings use semibold weight. The running header keeps its blue (#1677FF) icon, label and count on a transparent background, including on hover. Snoozed and settled headers have neutral hover backgrounds, with an archive icon for settled. The first running row sits directly below its header. Counts follow their labels and the status cues remain visible when collapsed. The repeated Running label on running rows is for screen readers. Unread results remain in update order within the time or project list, with pinned results still under Pinned. A green (#52C41A) dot replaces the timestamp until viewed. Reading restores the time in place without changing project expansion. The standard conversation list retains its unread dot. Runtime requests, including delegated approval and input, and terminal failures can wake snoozed threads early. Connection setup preserves the existing conversation row time or reminder and keeps the conversation out of the running shelf. An executing turn takes priority over a second connection preparing. The settled shelf continues to track manual settlement. Upgrade migrates legacy completed top-level regular and chat conversations using their previous update timestamp, preserving existing settlements and explicit undos. The running shelf opens with every matching conversation visible and hides all its rows when collapsed. Settlement and undo sync across clients, and legacy local settlements import only into untouched rows. The settled shelf starts collapsed and remembers manual toggles. Mobile keeps the settled shelf visible with a zero count when no sessions match. Running rows keep the #1677FF 10px arc and medium-weight tabular MM:SS or H:MM:SS timer that ticks each second. Outside the running shelf they also show the Running label. Automation conversations use the active run’s persisted start time, including unopened and reused chats, and clear it when the conversation stops running. Goal rows keep their goal label. Runtime status takes priority over the individually dismissible wake badge and unread completion. Manual wake clears the snooze. Inactive conversations can show their unsent draft. Running rows keep their activity status visible on hover and omit the inline snooze and settle controls. On other rows inline actions share the row background and appear on hover or while their menu is open. On two-line rows they share the metadata line and leave the title, draft, pin and status in place. On single-line rows they replace the compact timestamp. Tab skips the inline actions. The list and shelves use the standard conversation view's edge-aligned overlay scrollbar and eased wheel motion. The only search control in Chats is the shared header magnifier. It opens global search directly, independent of the date filter and settled pages. Mobile closes the drawer. Web keeps the wordmark and calendar on the same row as the magnifier. Native macOS keeps window controls and draggable space clear with the wordmark and calendar below. The next row uses the same left-aligned New chat button as Home and Projects, with a separate icon-only layout toggle on the right. Mobile Chats matches the 32px Home and Projects New chat button, including its 13px semibold label, color and position. The macOS brand, compose and pinned heading share icon and text columns. The icon-only calendar, layout toggle, disclosure and row pin align at the trailing edge. Both Pinned dividers use the sidebar border color at 60% opacity. When pins exist, an inset hairline separates the toolbar from Pinned centered in a 12px desktop or 14px mobile gap. The layout toggle keeps its 40px touch target and Pinned retains its 40px header. Context actions and snooze choices have leading icons. The context menu supports settlement and undo, scoped todo linking, session details and confirmed deletion.",
       "paths": [
         "src/components/layout/sidebar-nav-button.tsx",
         "src/components/conversations/use-settled-history.ts",
@@ -568,8 +568,10 @@
       "origins": [
         "worktree-2026-11-13"
       ],
-      "description": "Pinned and Recent conversation rows on mobile and desktop share a minimal two-line layout: topic above a combined folder and compact relative-time line (3m, 10h, 2d, now) shared across locales and matching folder sessions, with a 12px agent icon inline before the folder on the second line and no date; the title starts at the text inset without a leading icon column. Conversation, folder and folder-group hover use neutral black/white overlays rather than tinted theme accents; selection remains a stronger neutral gray. Other stacked rows align metadata time and trailing status at a shared 16px right inset. Status and menu controls are vertically centered within the whole row. Actions share the trailing status position and are absent while an unread dot is present in stacked rows, without reserving a column beside metadata; running agent animation remains intact.",
+      "description": "Pinned and Recent conversation rows on mobile and desktop share a minimal two-line layout: topic above a combined folder and compact relative-time line (3m, 10h, 2d, now) shared across locales and matching folder sessions, without agent icons, redundant Chat labels or dates. Home Recent and Pinned share the Chats metadata renderer and regular-weight titles (48px regular rows, 52px pins); the title starts at the text inset without a leading icon column. Conversation, folder and folder-group hover use neutral black/white overlays rather than tinted theme accents; selection remains a stronger neutral gray. Other stacked rows align metadata time and trailing status at a shared 16px right inset. Status and menu controls are vertically centered within the whole row. Actions share the trailing status position and are absent while an unread dot is present in stacked rows, without reserving a column beside metadata; running agent animation remains intact.",
       "paths": [
+        "src/components/conversations/conversation-row-metadata.tsx",
+        "src/components/conversations/conversation-lab-row.tsx",
         "src/components/conversations/sidebar-conversation-card.tsx",
         "src/components/conversations/sidebar-conversation-list.tsx"
       ],
@@ -764,13 +766,15 @@
       "id": "sidebar.rail-utilities",
       "category": "product",
       "origins": [
-        "worktree-2026-11-09"
+        "worktree-2026-11-09",
+        "worktree-2026-12-14"
       ],
-      "description": "Desktop conversation lists have no utility footer. The persistent function rail owns an always-available statistics entry, Codex quota ring with centered remaining-percentage number (Pro weekly, otherwise prefer 5-hour, then use the first available window shown in details) with the same neutral rail hover and click-to-open details placed above Statistics, conditional alerts with a neutral 18px icon and corner count badge below Settings, and an update-only icon above Settings, hidden when up to date; the current version appears in the Settings tooltip and About. The update icon appears as an arrow when available and directly restarts when the package is ready; otherwise it checks/retries and shows a disabled spinner while busy; Settings About also retains it; mobile uses these utilities inside the drawer rail and hides the duplicate list footer.",
+      "description": "In light mode the quota ring and number, inactive Statistics and Settings share #A0A0A0 at rest and #404040 on hover. Desktop conversation lists have no utility footer. The persistent function rail owns an always-available statistics entry, Codex quota ring with centered remaining-percentage number (Pro weekly, otherwise prefer 5-hour, then use the first available window shown in details) with the same neutral rail hover and click-to-open details placed above Statistics, conditional alerts with a neutral 18px icon and corner count badge below Settings, and an update-only icon above Settings, hidden when up to date; the current version appears in the Settings tooltip and About. The update icon appears as an arrow when available and directly restarts when the package is ready; otherwise it checks/retries and shows a disabled spinner while busy; Settings About also retains it; mobile uses these utilities inside the drawer rail and hides the duplicate list footer.",
       "paths": [
         "src/components/layout/sidebar.tsx",
         "src/components/layout/workspace-navigation-rail.tsx",
         "src/components/layout/sidebar-codex-quota.tsx",
+        "src/components/layout/status-bar-action.ts",
         "src/components/layout/status-bar-alerts.tsx",
         "src/components/settings/settings-about.tsx",
         "src/components/settings/settings-shell.tsx"
@@ -944,9 +948,10 @@
       "category": "product",
       "origins": [
         "worktree-2026-11-05",
-        "worktree-2026-12-08"
+        "worktree-2026-12-08",
+        "worktree-2026-12-13"
       ],
-      "description": "Showing or dismissing any prompt suggestion preserves the editor and toolbar height. A single-line draft stays at the same height, and typed or adopted multiline content grows with the document. The inline suggestion action leaves the 32px toolbar and its 4px bottom inset intact; motion CSS must not override that floor. Compact and tall editable floors include the action row and padding.",
+      "description": "Long suggestions wrap and grow the scrollable editor up to its existing height limit. The toolbar keeps its height. A single-line draft stays at the same height, and typed or adopted multiline content grows with the document. The inline suggestion action leaves the 32px controls and their 8px bottom inset intact; motion CSS must not override that floor. Compact and tall editable floors include the action row and padding.",
       "paths": [
         "src/app/interaction-motion.css",
         "src/app/globals.css",
@@ -984,9 +989,10 @@
         "worktree-2026-11-02",
         "worktree-2026-11-20",
         "worktree-2026-11-27",
-        "worktree-2026-12-08"
+        "worktree-2026-12-08",
+        "worktree-2026-12-13"
       ],
-      "description": "Empty composers show one bent-arrow adoption button after the suggestion on desktop and phones. The icon is centered within the suggestion line and stays outside the editable document. Suggestions overlay the first line with visual ellipsis while keeping the full text available for adoption. Placeholder taps only focus; adopting fills and focuses without submitting or overwriting a live draft. An unmodified Tab in the empty editor still adopts the suggestion.",
+      "description": "Empty composers show one bent-arrow adoption button after the suggestion on desktop and phones. The icon is centered within the suggestion line and stays outside the editable document. Suggestions wrap without ellipsis, including long URLs. The arrow aligns with the final line. Placeholder taps only focus; adopting fills and focuses without submitting or overwriting a live draft. An unmodified Tab in the empty editor still adopts the suggestion.",
       "paths": [
         "src/components/chat/message-input.tsx",
         "src/components/chat/composer/rich-composer.tsx",
@@ -1639,7 +1645,7 @@
       "origins": [
         "worktree-2026-10-27"
       ],
-      "description": "Explicit folder, folder-group, todo-group and section toggles reveal visible rows and move following rows in 260ms; removed rows fade in inert, inaccessible snapshots for 180ms. Virtual row dimensions, scroll-before-collapse pinning, focus and toggle semantics remain immediate. Initial loads and status updates do not animate; scrolling, repeated toggles and unmount cancel transitions.",
+      "description": "Home section headings use a leading icon, semibold label, item count and persistent trailing disclosure arrow. Adjacent headings have a 4px gap and shortcuts remain separate from the toggle. Explicit folder, folder-group, todo-group and section toggles reveal visible rows and move following rows in 260ms; removed rows fade in inert, inaccessible snapshots for 180ms. Virtual row dimensions, scroll-before-collapse pinning, focus and toggle semantics remain immediate. Initial loads and status updates do not animate; scrolling, repeated toggles and unmount cancel transitions.",
       "paths": [
         "src/hooks/use-sidebar-disclosure-motion.ts",
         "src/components/conversations/sidebar-conversation-list.tsx",
@@ -1649,7 +1655,8 @@
         "src/app/interaction-motion.css"
       ],
       "contracts": [
-        "src/maxcode-contracts/sidebar-disclosure-motion.contract.test.tsx"
+        "src/maxcode-contracts/sidebar-disclosure-motion.contract.test.tsx",
+        "src/maxcode-contracts/sidebar-functional-navigation.contract.test.tsx"
       ]
     },
     {
@@ -2844,13 +2851,14 @@
     {
       "id": "desktop.maxcode-storage-upgrade",
       "category": "platform",
-      "description": "First launch copies the active legacy SQLite snapshot including WAL into maxcode.db after validating schema and session bindings. Preserve original data, settings, credentials, Web access, old backups and native agent histories. Never treat a pre-existing directory or reverted import marker as success.",
+      "description": "First launch copies the active legacy SQLite snapshot including WAL into maxcode.db after validating schema and session bindings. Preserve original data, settings, credentials, Web access, old backups and native agent histories. Never treat a pre-existing directory or reverted import marker as success. Show progress during long imports, renew the desktop timeout on progress and retry transient Windows sharing violations.",
       "origins": [
         "worktree-2026-12-13"
       ],
       "paths": [
         "electron/main.cjs",
         "electron/runtime.cjs",
+        "electron/startup.cjs",
         "electron/scripts/upgrade-smoke.mjs",
         "electron/scripts/upgrade-codex.mjs",
         "docker-compose.yml",
@@ -3032,9 +3040,10 @@
     {
       "id": "runtime.codex-app-server",
       "category": "runtime",
-      "description": "Codex uses the official CLI App Server v2 over stdio for desktop and server conversations. Preserve the recorded thread id and provider on resume, keep native defaults until an explicit choice, and share the existing MaxCode event stream, approvals, goal controls, model selectors and task lifecycle. Capitalize the first letter of reasoning effort labels and preserve the lowercase protocol values. Other agents retain their own transports.",
+      "description": "Codex uses the official CLI App Server v2 over stdio for desktop and server conversations. Preserve the recorded thread id and provider on resume, keep native defaults until an explicit choice, and share the existing MaxCode event stream, approvals, goal controls, model selectors and task lifecycle. Capitalize the first letter of reasoning effort labels and preserve the lowercase protocol values. After thread and provider verification, give model pages and the saved goal a shared 750 ms grace period. Accept late metadata without blocking or replaying the first turn. Share only complete live model catalogs across matching CLI, account, config and provider scopes for ten minutes. Coalesce concurrent loads, refresh stale entries in the background and keep per-thread choices separate. Other agents retain their own transports.",
       "origins": [
-        "worktree-2026-12-13"
+        "worktree-2026-12-13",
+        "worktree-2026-12-14"
       ],
       "paths": [
         "src-tauri/src/acp/connection/codex/",
@@ -3239,9 +3248,10 @@
     {
       "id": "sidebar.conversation-menu-parity",
       "category": "product",
-      "description": "Title ellipsis, Lab rows and sidebar rows share the conversation menu, with target-specific availability and deletion last. The desktop and mobile title menus place Find in conversation after the two todo actions and omit new conversation, attach to conversation, and restore unsent draft. A successful single deletion opens a fresh conversation draft. An open deleted conversation is replaced in its own pane.",
+      "description": "Title ellipsis, Lab rows and sidebar rows share the conversation menu, with target-specific availability and deletion last. All menus omit new conversation, add to session and draft recovery. They group add and link under Todos. Row menus keep Find first. Desktop and mobile title menus place Find after Todos. A successful single deletion opens a fresh conversation draft. An open deleted conversation is replaced in its own pane.",
       "origins": [
-        "worktree-2026-10-16"
+        "worktree-2026-10-16",
+        "worktree-2026-12-14"
       ],
       "paths": [
         "src/components/conversations/conversation-actions-menu.tsx",
@@ -4894,7 +4904,7 @@
     {
       "id": "sidebar.project-folder-history",
       "category": "product",
-      "description": "Projects keeps pinned and manually settled sessions in their project folders regardless of the Home settled filter. Normal folder ordering and pagination apply. In Projects, omit agent icons even on hover or in mixed-agent folders. On desktop align each semibold folder label and its regular-weight session titles to a shared text column, including root and worktree subgroups. On mobile inset top-level folder icons 8px from the section label to match Todo items. Preserve the session marker gutter and nested folder steps. Use normal-weight titles with a leading pin and keep child disclosure controls separate. Settled sessions use muted text and a non-interactive archive marker before the title, alongside any pin. The pin and archive outlines have equal bounds in a 12px icon box with a shared 1.75-unit stroke and rounded joins. The right side keeps relative time or running/unread status and the existing menu. Home keeps its separate pins and settled filter. Chats keeps its on-demand archive.",
+      "description": "Projects keeps pinned and manually settled sessions in their project folders regardless of the Home settled filter. Normal folder ordering and pagination apply. Home folders use the same folder layout and status markers as Projects. Both omit agent icons even on hover or in mixed-agent folders. On desktop align each semibold folder label and its regular-weight session titles to a shared text column, including root and worktree subgroups. On mobile inset top-level folder icons 8px from the section label to match Todo items. Preserve the session marker gutter and nested folder steps. Use normal-weight titles with a leading pin and keep child disclosure controls separate. Settled sessions use muted text and a non-interactive archive marker before the title, alongside any pin. The pin and archive outlines have equal bounds in a 12px icon box with a shared 1.75-unit stroke and rounded joins. The right side keeps relative time or running/unread status and the existing menu. Home keeps its separate pins and settled filter. Chats keeps its on-demand archive.",
       "origins": [
         "worktree-2026-12-12",
         "worktree-2026-12-13"
@@ -5305,10 +5315,11 @@
     {
       "id": "conversations.cross-device-read",
       "category": "runtime",
-      "description": "Completion and read state persist transactionally on the backend, broadcast across desktop and mobile, and reconcile on reconnect/wake. Revision ordering and completion-specific acknowledgements protect new results from stale reads. Parallel tabs update status with a write first. Only the first qualifying transition creates an unread receipt, and a manual completion keeps the original settlement time.",
+      "description": "Completion and read state persist transactionally on the backend, broadcast across desktop and mobile, and reconcile on reconnect/wake. Revision ordering and completion-specific acknowledgements protect new results from stale reads. Parallel tabs update status with a write first. Only the first qualifying transition creates an unread receipt, and a manual completion keeps the original settlement time. Accepted prompts, new replies and imported messages after settlement return a conversation to the inbox across clients. Failed sends, repeated completion and metadata-only updates keep settlement.",
       "origins": [
         "worktree-2026-09-10",
-        "worktree-2026-12-12"
+        "worktree-2026-12-12",
+        "worktree-2026-12-14"
       ],
       "paths": [
         "src/lib/conversation-read-sync.ts",
@@ -5316,6 +5327,9 @@
         "src/components/conversations/conversation-unread-sync.tsx",
         "src-tauri/src/commands/conversation_read.rs",
         "src-tauri/src/acp/lifecycle.rs",
+        "src-tauri/src/acp/manager.rs",
+        "src-tauri/src/chat_channel/session_commands.rs",
+        "src-tauri/src/db/service/import_service.rs",
         "src-tauri/src/db/service/conversation_service.rs",
         "src/maxcode-contracts/conversation-status-concurrency.contract.rs",
         "src-tauri/src/commands/conversations.rs",
@@ -5324,7 +5338,8 @@
         "src-tauri/src/lib.rs"
       ],
       "contracts": [
-        "src/maxcode-contracts/conversation-read-sync.contract.test.ts"
+        "src/maxcode-contracts/conversation-read-sync.contract.test.ts",
+        "src/maxcode-contracts/conversation-lab.contract.test.tsx"
       ]
     },
     {
@@ -8121,9 +8136,10 @@
       "id": "workspace.rounded-conversation-surface",
       "category": "product",
       "origins": [
-        "worktree-2026-11-17"
+        "worktree-2026-11-17",
+        "worktree-2026-12-14"
       ],
-      "description": "Desktop conversation surface has clipped 16px left corners against a sidebar-colored backing while the sidebar is open. Closed-sidebar and full-page utility routes remain flush; workspace background transparency remains intact. The desktop conversation sidebar and its corner backing use #f8f8f8 in light mode and #181818 in dark mode independently of the navigation rail and main canvas, including the no-theme fallback, to make the conversation corners visible.",
+      "description": "Desktop conversation surface has clipped 16px left corners against a sidebar-colored backing while the sidebar is open. Closed-sidebar and full-page utility routes remain flush; workspace background transparency remains intact. The desktop conversation sidebar and its corner backing share #f6f7f9 in neutral desktop light mode and #181818 in neutral dark mode.",
       "paths": [
         "src/app/workspace/layout.tsx",
         "src/app/globals.css"
@@ -8136,10 +8152,13 @@
       "id": "sidebar.reference-gray-selection",
       "category": "product",
       "origins": [
-        "worktree-2026-11-17"
+        "worktree-2026-11-17",
+        "worktree-2026-12-14"
       ],
-      "description": "Light workspace navigation rail uses #f8f8f8, sidebar uses #f5f5f5, main conversation uses #ffffff and selected conversation/navigation surfaces use exact #eaeaea. Current rail destinations show a 36px rounded highlight inside a 40px hit area and retain that highlight on hover. All five destination glyphs (Home, Chats, Projects, Tasks and Automations) are solid while selected and outlined otherwise. Dark selection surfaces retain existing contrast.",
+      "description": "Neutral light desktop uses a #f3f5f7 navigation rail with no visible divider, a #f6f7f9 conversation sidebar and a #ffffff canvas. Selected destinations use #e3e7ed and selected conversation rows use #e8ecf2. Mobile and other palettes retain their existing colors. Current rail destinations show a 36px rounded highlight inside a 40px hit area and retain that highlight on hover. All five destination glyphs (Home, Chats, Projects, Tasks and Automations) are solid while selected and outlined otherwise. Dark selection surfaces retain existing contrast.",
       "paths": [
+        "src/app/workspace/layout.tsx",
+        "src/components/conversations/conversation-lab-row.tsx",
         "src/app/globals.css",
         "src/components/conversations/sidebar-conversation-card.tsx",
         "src/components/layout/sidebar.tsx",
@@ -8147,6 +8166,7 @@
         "src/components/layout/sidebar-navigation-icon.tsx"
       ],
       "contracts": [
+        "src/maxcode-contracts/conversation-lab.contract.test.tsx",
         "src/maxcode-contracts/conversation-selection-static.contract.test.ts",
         "src/maxcode-contracts/conversation-surface-corners.contract.test.ts",
         "src/maxcode-contracts/sidebar-functional-navigation.contract.test.tsx"
@@ -8159,14 +8179,16 @@
         "worktree-2026-11-17",
         "worktree-2026-12-13"
       ],
-      "description": "New conversation and Todo board entries use 13px/20px text, normal letter spacing and #404040 light-mode ink. Both occupy the same horizontal action row at 32px default height, use 600 weight and their original edit/checklist icons at 16px with a 1.75 stroke. Opening the Todo board closes the navigation sidebar on mobile/coarse-pointer layouts and preserves desktop sidebar visibility. Desktop entries are left-aligned icon/text actions with transparent resting backgrounds, retaining the same hover color as conversation rows (black at 4% in light mode, white at 6% in dark mode) and keyboard focus. Home, Chats and Projects use the same left-aligned transparent New chat button on desktop and mobile. The Chats layout toggle remains a separate button on its right. Mobile Todo board keeps its compact filled action.",
+      "description": "New conversation and Todo board entries use 13px/20px text, normal letter spacing and #404040 light-mode ink. Both occupy the same horizontal action row at 32px default height, use 600 weight and their original edit/checklist icons at 16px with a 1.75 stroke. Opening the Todo board closes the navigation sidebar on mobile/coarse-pointer layouts and preserves desktop sidebar visibility. Desktop entries are left-aligned icon/text actions with transparent resting backgrounds, retaining the same hover color as conversation rows (black at 4% in light mode, white at 6% in dark mode) and keyboard focus. Home, Chats and Projects use the same left-aligned transparent New chat button on desktop and mobile. The Chats layout toggle remains a separate button on its right. Mobile Todo board keeps its compact filled action. Desktop Home, Projects, Chats and Tasks leave a single 12px gap below New chat or Todo board, including when there are no pins. Subsequent sections keep their own spacing.",
       "paths": [
+        "src/components/conversations/sidebar-conversation-list.tsx",
         "src/components/layout/sidebar-nav-button.tsx",
         "src/components/layout/sidebar.tsx",
         "src/components/conversations/conversation-lab.tsx",
         "src/components/conversations/conversation-lab-projects.tsx"
       ],
       "contracts": [
+        "src/maxcode-contracts/web-sidebar-header.contract.test.ts",
         "src/maxcode-contracts/sidebar-tools.contract.test.tsx",
         "src/maxcode-contracts/sidebar-desktop-compose.contract.test.ts",
         "src/maxcode-contracts/sidebar-functional-navigation.contract.test.tsx"

@@ -54,6 +54,10 @@ const snoozeBackend = vi.hoisted(() => ({
     { conversation_id: number; mark: unknown; revision: number }
   >(),
 }))
+vi.mock("@/components/agent-icon", () => ({
+  AgentIcon: () => <span data-testid="row-agent-icon" />,
+}))
+
 vi.mock("@/lib/transport", () => ({
   getTransport: () => ({
     subscribe: async () => () => {},
@@ -250,10 +254,12 @@ vi.mock("@/contexts/workbench-route-context", () => ({
 
 it.each([
   ["2026-11-24T10:01:30Z", "now"],
-  ["2026-11-24T10:00:00Z", "2 minutes ago"],
-  ["2026-10-24T10:02:00Z", "1 month ago"],
+  ["2026-11-24T10:00:00Z", "2m"],
+  ["2026-11-24T09:53:00Z", "9m"],
+  ["2026-11-24T08:02:00Z", "2h"],
+  ["2026-10-24T10:02:00Z", "1mo"],
 ])(
-  "shows localized update time for %s while connecting",
+  "shows compact English update time for %s while connecting",
   (updatedAt, label) => {
     const row = {
       c: {
@@ -275,7 +281,7 @@ it.each([
       remove: vi.fn(),
     }
     const { rerender } = render(
-      <NextIntlClientProvider locale="en" messages={en}>
+      <NextIntlClientProvider locale="zh-CN" messages={en}>
         <LabRow {...row} signal={{ kind: "preparing" }} />
       </NextIntlClientProvider>
     )
@@ -284,7 +290,7 @@ it.each([
     expect(screen.queryByText("Chat")).toBeNull()
 
     rerender(
-      <NextIntlClientProvider locale="en" messages={en}>
+      <NextIntlClientProvider locale="zh-CN" messages={en}>
         <LabRow {...row} signal={{ kind: "working" }} />
       </NextIntlClientProvider>
     )
@@ -345,10 +351,10 @@ it("replaces the time with a green dot only for unread results, including pins",
       )
       expect(dot.closest("button")!.querySelector("time")).toBeNull()
     }
-    expect(screen.getAllByText("2 minutes ago")).toHaveLength(1)
+    expect(screen.getAllByText("2m")).toHaveLength(1)
     act(() => useConversationUnreadStore.getState().setViewed([9003, 9004]))
     expect(container.querySelector("[data-unread-dot]")).toBeNull()
-    expect(screen.getAllByText("2 minutes ago")).toHaveLength(3)
+    expect(screen.getAllByText("2m")).toHaveLength(3)
   } finally {
     act(() => useConversationUnreadStore.setState(previous))
   }
@@ -556,7 +562,7 @@ it("keeps unread results in time order without a completed shelf", () => {
     ).toEqual([en.Folder.sidebar.lab.running + "2"])
     const current = container.querySelector('button[aria-current="page"]')
     expect(current?.parentElement).toHaveClass(
-      "bg-black/[0.065]",
+      "bg-[var(--conversation-selected,rgba(0,0,0,0.065))]",
       "dark:bg-white/[0.12]"
     )
     expect(current?.parentElement).not.toHaveClass("hover:bg-interaction-hover")
@@ -629,6 +635,7 @@ it("keeps unread results in time order without a completed shelf", () => {
       "Thread 2",
     ])
     expect(container.querySelector("[data-lab-pinned-divider]")).toBeNull()
+    expect(container.querySelector("[data-lab-toolbar-divider]")).toBeNull()
     act(() =>
       useAppWorkspaceStore.getState().updateConversationLocal(4, {
         pinned_at: "2026-11-24T10:00:00Z",
@@ -639,7 +646,13 @@ it("keeps unread results in time order without a completed shelf", () => {
       .closest("button")
       ?.querySelector(".lucide-pin")
     expect(pin?.parentElement).toContainElement(screen.getByText("Thread 0"))
+    expect(container.querySelector("[data-sidebar-actions] > hr")).toHaveClass(
+      "absolute",
+      "inset-x-4",
+      "border-sidebar-border/60"
+    )
     const divider = container.querySelector("[data-lab-pinned-divider]")
+    expect(divider).toHaveClass("border-sidebar-border/60")
     expect(divider?.previousElementSibling).toHaveTextContent("Thread 0")
     expect(divider?.nextElementSibling).toHaveTextContent("Thread 1")
     act(() =>
@@ -648,6 +661,7 @@ it("keeps unread results in time order without a completed shelf", () => {
       })
     )
     expect(container.querySelector("[data-lab-pinned-divider]")).toBeNull()
+    expect(container.querySelector("[data-lab-toolbar-divider]")).toBeNull()
     expect(screen.queryByRole("searchbox")).toBeNull()
     expect(container).not.toHaveTextContent(/1124｜|自动｜/)
     expect(container.querySelector("summary")).not.toBeNull()
@@ -1136,12 +1150,18 @@ it("remembers a collapsed pinned section across layouts and remounts", () => {
     expect(compose).toHaveClass(
       "h-8",
       "px-2.5",
-      "gap-2.5",
+      "gap-2",
+      "border-0",
       "text-[0.8125rem]",
       "text-[#404040]"
     )
-    expect(compose.closest("[data-sidebar-actions]")).toHaveClass("ps-1.5")
-    expect(compose.nextElementSibling).toHaveClass("h-10", "-my-1")
+    expect(compose.closest("[data-sidebar-actions]")).toHaveClass(
+      "ps-1.5",
+      "pe-1.5",
+      "pb-3.5"
+    )
+    expect(compose.nextElementSibling).toHaveClass("h-10", "-my-1", "w-8")
+    expect(header().lastElementChild).toHaveClass("size-3")
     expect(header()).toHaveClass(
       "min-h-10",
       "px-2",
@@ -1150,6 +1170,13 @@ it("remembers a collapsed pinned section across layouts and remounts", () => {
       "text-muted-foreground"
     )
     rerender(view)
+    expect(compose.closest("[data-sidebar-actions]")).toHaveClass(
+      "pe-2",
+      "pb-3"
+    )
+    expect(compose.nextElementSibling?.nextElementSibling).toHaveClass(
+      "bottom-1.5"
+    )
     expect(header()).not.toHaveClass("min-h-10")
     expect(header()).toHaveTextContent("Pinned2")
     expect(header().closest("details")).toHaveAttribute("open")
@@ -1309,7 +1336,7 @@ it("offers standard conversation actions and confirms deletion on the selected r
       expect(item.firstElementChild?.tagName).toBe("svg")
     for (const name of [
       en.Folder.sidebar.lab.finish,
-      en.Todos.linkConversation,
+      en.Todos.title,
       en.Folder.sessionDetails.menuLabel,
     ]) {
       expect(await screen.findByRole("menuitem", { name })).toBeTruthy()
@@ -1650,6 +1677,7 @@ it("switches only recent rows between title-first time order and collapsible roo
     const grouped = screen.getByText("Thread root").closest("button")!
     expect(grouped.parentElement).toHaveClass("[--lab-row-inset:0.4375rem]")
     expect(grouped).not.toHaveTextContent("MaxCode")
+    expect(within(grouped).queryByTestId("row-agent-icon")).toBeNull()
     expect(grouped.querySelector("time")).toHaveAttribute(
       "datetime",
       "2026-11-02"
@@ -1698,7 +1726,7 @@ it("switches only recent rows between title-first time order and collapsible roo
   }
 })
 
-it("hides agents on mobile and only reveals them on desktop hover or keyboard focus", () => {
+it("omits agent icons even on hover and focus in mixed-agent conversations", () => {
   const workspace = useAppWorkspaceStore.getState()
   const row = {
     id: 91,
@@ -1727,24 +1755,20 @@ it("hides agents on mobile and only reveals them on desktop hover or keyboard fo
         <ConversationLab />
       </NextIntlClientProvider>
     )
-    const expectHiddenAgent = (title: string) => {
+    const expectNoAgent = (title: string) => {
       const row = screen.getByText(title).closest("button")!
-      const icon = row.querySelector(".opacity-70")
-      expect(icon).toHaveClass(
-        "invisible",
-        "max-md:hidden",
-        "[@media(hover:none)]:hidden",
-        "group-hover/row:visible",
-        "group-has-[:focus-visible]/row:visible"
-      )
-      expect(icon).not.toHaveClass("group-focus-within/row:visible")
+      fireEvent.mouseEnter(row)
+      fireEvent.focus(row)
+      expect(within(row).queryByTestId("row-agent-icon")).toBeNull()
+      fireEvent.blur(row)
+      fireEvent.mouseLeave(row)
     }
     expect(screen.getByText("Selected").closest("button")).toHaveAttribute(
       "aria-current",
       "page"
     )
-    expectHiddenAgent("Selected")
-    expectHiddenAgent("Idle")
+    expectNoAgent("Selected")
+    expectNoAgent("Idle")
     act(() =>
       workspace.applyConversationUpsert({
         ...other,
@@ -1752,9 +1776,9 @@ it("hides agents on mobile and only reveals them on desktop hover or keyboard fo
         lab_settled_at: 0,
       })
     )
-    expectHiddenAgent("Selected")
-    expectHiddenAgent("Idle")
-    expectHiddenAgent("Different agent")
+    expectNoAgent("Selected")
+    expectNoAgent("Idle")
+    expectNoAgent("Different agent")
   } finally {
     live.selected = null
     act(() => useAppWorkspaceStore.setState(workspace))
@@ -1908,6 +1932,49 @@ it("loads only the settled count until expanded, then 10 and 25 without loading 
   } finally {
     pages.mockRestore()
     list.mockRestore()
+    localStorage.removeItem(key)
+    act(() => useAppWorkspaceStore.setState(workspace))
+  }
+})
+
+it("returns a conversation to the main list on a new message while Settled stays collapsed", async () => {
+  const workspace = useAppWorkspaceStore.getState()
+  const key = "maxcode:lab-shelf:finished"
+  localStorage.removeItem(key)
+  const pages = vi
+    .spyOn(api, "listSettledPage")
+    .mockResolvedValueOnce({ total: 2, items: [] })
+    .mockResolvedValue({ total: 1, items: [] })
+  useAppWorkspaceStore.setState({
+    conversations: [],
+    conversationsLoading: false,
+    deferSettled: true,
+  })
+  try {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ConversationLab />
+      </NextIntlClientProvider>
+    )
+    const header = await screen.findByText("Settled", { selector: "summary" })
+    expect(header).toHaveTextContent("Settled2")
+    const reopened = {
+      id: 8177,
+      title: "Fresh reply",
+      kind: "chat",
+      agent_type: "codex",
+      status: "pending_review",
+      lab_settled_at: 0,
+      created_at: "2026-10-10",
+      updated_at: new Date().toISOString(),
+    } as DbConversationSummary
+    act(() => workspace.applyConversationUpsert(reopened))
+    await waitFor(() => expect(header).toHaveTextContent("Settled1"))
+    expect(screen.getAllByText("Fresh reply")).toHaveLength(1)
+    expect(header.closest("details")).not.toHaveAttribute("open")
+    expect(pages.mock.calls.every(([args]) => args.limit === 0)).toBe(true)
+  } finally {
+    pages.mockRestore()
     localStorage.removeItem(key)
     act(() => useAppWorkspaceStore.setState(workspace))
   }

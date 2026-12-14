@@ -71,6 +71,7 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
         assert_eq!(log.matches(r#""method":"turn/steer""#).count(), 1);
         assert_eq!(log.matches(r#""method":"thread/sample""#).count(), 1);
         assert!(log.contains(r#""expectedTurnId":"t-2""#));
+        assert_eq!(log.matches(r#""method":"thread/resume""#).count(), 1);
         assert!(!log.contains(r#""method":"session/"#));
         return;
     }
@@ -220,4 +221,29 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
     assert_eq!(snapshot["external_id"], "parent");
     post(&server, "acp_cancel", connection.clone()).await;
     post(&server, "acp_disconnect", connection).await;
+
+    // Both desktop clients wait for SessionStarted inside acp_connect.
+    // Neither should wait on a catalog which never replies, or open a second writer.
+    let resume = json!({"agentType":"codex","workingDir":cwd,"sessionId":"slow-catalog"});
+    timeout(Duration::from_secs(5), async {
+        let (a, b) = tokio::join!(
+            post(&server, "acp_connect", resume.clone()),
+            post(&server, "acp_connect", resume.clone())
+        );
+        assert!(a.is_string());
+        assert_eq!(a, b);
+        let connection = json!({"connectionId":a});
+        loop {
+            let snapshot = post(&server, "acp_get_session_snapshot", connection.clone()).await;
+            assert_eq!(snapshot["external_id"], "slow-catalog");
+            if snapshot["selectors_ready"] == true {
+                assert_eq!(snapshot["status"], "connected");
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        post(&server, "acp_disconnect", connection).await;
+    })
+    .await
+    .expect("slow catalog blocked concurrent resume");
 }

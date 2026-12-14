@@ -7,18 +7,16 @@ import { formatConversationTitle } from "@/lib/conversation-title"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useNow, useTranslations } from "next-intl"
 import {
-  AtSign,
   Check,
   ClipboardPlus,
   Clock,
   Info,
   Link2,
+  ListTodo,
   Pencil,
   Pin,
   PinOff,
-  RotateCcw,
   Search,
-  SquarePen,
   Trash2,
   Undo2,
   X,
@@ -30,7 +28,6 @@ import { useOptionalWorkbenchRoute } from "@/contexts/workbench-route-context"
 import { useOptionalTodosView } from "@/contexts/todos-view-context"
 import { useTabStore } from "@/contexts/tab-context"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
-import { emitAttachSessionToSession } from "@/lib/session-attachment-events"
 import { labGroup, labKey, type LabMark } from "@/lib/conversation-lab"
 import type { DbConversationSummary } from "@/lib/types"
 import { useOptionalLabState } from "./conversation-lab-context"
@@ -52,7 +49,6 @@ interface Props {
   share?: Action
   addTodo?: Action
   linkTodo?: Action
-  newConversation?: Action
   closePane?: Action
 }
 
@@ -70,7 +66,6 @@ export function ConversationActionsMenu({
   share,
   addTodo,
   linkTodo,
-  newConversation,
   closePane,
 }: Props) {
   const t = useTranslations("Folder.conversationCard")
@@ -86,15 +81,6 @@ export function ConversationActionsMenu({
     s.tabs?.find((t) =>
       tabId ? t.id === tabId : c && t.conversationId === c.id
     )
-  )
-  const active = useTabStore(
-    (s) =>
-      s.tabs?.find((t) => t.id === s.activeTabId && t.kind === "conversation")
-        ?.id
-  )
-  const archived = useTabStore((s) => (s.archivedPaneDrafts?.length ?? 0) > 0)
-  const folder = useAppWorkspaceStore((s) =>
-    s.allFolders?.find((f) => f.id === folderId)
   )
   const mark = c && lab?.marks.get(labKey(c))
   const signal = c && lab?.signals.get(c.id)
@@ -174,19 +160,6 @@ export function ConversationActionsMenu({
       {context && (
         <>
           {findItem}
-          {item(
-            t("newConversation"),
-            <SquarePen />,
-            newConversation ??
-              (folder
-                ? () => {
-                    const store = useTabStore.getState()
-                    if (folder.kind === "chat") store.openChatModeTab()
-                    else store.openNewConversationTab(folder.id, folder.path)
-                    route?.openConversations()
-                  }
-                : undefined)
-          )}
           <Separator />
         </>
       )}
@@ -202,40 +175,34 @@ export function ConversationActionsMenu({
         <DesktopChromeIcon name="share" />,
         share ?? (c && context ? () => request("share") : undefined)
       )}
-      {item(
-        tTodos("addConversation"),
-        <ClipboardPlus />,
-        addTodo ?? (c && context && route ? () => request("todo") : undefined)
-      )}
-      {item(
-        tTodos("linkConversation"),
-        <Link2 />,
-        c?.parent_id != null
-          ? undefined
-          : (linkTodo ??
-              (c &&
-              context &&
-              todos &&
-              (todos.mode === "personal" || todos.active_team_id)
-                ? () => request("link")
-                : undefined))
-      )}
+      <Sub>
+        <Trigger>
+          <ListTodo />
+          {tTodos("title")}
+        </Trigger>
+        <Content>
+          {item(
+            tTodos("addConversation"),
+            <ClipboardPlus />,
+            addTodo ??
+              (c && context && route ? () => request("todo") : undefined)
+          )}
+          {item(
+            tTodos("linkConversation"),
+            <Link2 />,
+            c?.parent_id != null
+              ? undefined
+              : (linkTodo ??
+                  (c &&
+                  context &&
+                  todos &&
+                  (todos.mode === "personal" || todos.active_team_id)
+                    ? () => request("link")
+                    : undefined))
+          )}
+        </Content>
+      </Sub>
       {!context && findItem}
-      {context &&
-        item(
-          t("attachToCurrentSession"),
-          <AtSign />,
-          active && c
-            ? () => {
-                const { tabs, activeTabId } = useTabStore.getState()
-                const target = tabs.find(
-                  (t) => t.id === activeTabId && t.kind === "conversation"
-                )?.id
-                if (target)
-                  emitAttachSessionToSession({ tabId: target, conversation: c })
-              }
-            : undefined
-        )}
       <Separator />
       <Item disabled={!c || !lab} onSelect={toggleSettlement}>
         {group === "finished" ? <Undo2 /> : <Check />}
@@ -273,12 +240,6 @@ export function ConversationActionsMenu({
         closePane ??
           (tab ? () => useTabStore.getState().closePane(tab.id) : undefined)
       )}
-      {context &&
-        item(
-          t("restorePaneDraft"),
-          <RotateCcw />,
-          archived ? () => useTabStore.getState().restorePaneDraft() : undefined
-        )}
       <Separator />
       {item(t("delete"), <Trash2 />, remove, true)}
     </>

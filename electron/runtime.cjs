@@ -255,6 +255,7 @@ async function startBackend({
   legacyBackend = /^codeg-server(?:\.exe)?$/i.test(path.basename(executable)),
   maxcodeHome,
   onSpawn,
+  onProgress,
   onExit,
   signal,
 }) {
@@ -299,18 +300,18 @@ async function startBackend({
     stdio: ["pipe", "pipe", "pipe"],
     env,
   })
-  let deadline = Date.now() + 45000
+  const startup = require("./startup.cjs").startupWatch(onProgress)
+  let started = false
   const record = (chunk) => {
     const safe = chunk.toString().replaceAll(token, "[redacted]")
     output = (output + safe).slice(-12000)
-    // Large SQLite snapshots and first-time file copies can exceed 45s.
-    if (safe.includes("[maxcode-upgrade] begin"))
-      deadline = Date.now() + 30 * 60_000
-    if (safe.includes("[maxcode-upgrade] ready")) deadline = Date.now() + 45000
     process.stderr.write(safe)
   }
   child.stdout.on("data", record)
-  child.stderr.on("data", record)
+  child.stderr.on("data", (chunk) => {
+    record(chunk)
+    if (!started) startup.feed(chunk.toString())
+  })
   child.stdin.on("error", () => {})
   child.on("error", (error) => {
     failure = error
@@ -372,7 +373,7 @@ async function startBackend({
     } catch {
       // Timed reads below still work when the directory cannot be watched.
     }
-    while (Date.now() < deadline) {
+    while (startup.waiting()) {
       if (signal?.aborted) throw new Error("Backend startup canceled")
       if (failure) throw failure
       try {
@@ -386,10 +387,19 @@ async function startBackend({
         }
         const backendUrl = `http://127.0.0.1:${ready.port}`
         if (await backendHealthy(backendUrl, token)) {
+          started = true
           return { backendUrl, token, stop }
         }
       } catch (error) {
-        if (error.code !== "ENOENT") throw error
+        // A scanner can briefly deny access after Windows publishes ready.json.
+        if (
+          error.code !== "ENOENT" &&
+          !(
+            process.platform === "win32" &&
+            ["EBUSY", "EPERM", "EACCES"].includes(error.code)
+          )
+        )
+          throw error
       }
       await Promise.race([changed.promise, wait(100)])
       changed = Promise.withResolvers()

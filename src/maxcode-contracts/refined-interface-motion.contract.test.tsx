@@ -228,7 +228,9 @@ describe("refined interface motion", () => {
       ".maxcode-sidebar-virtual-row:has([data-motion-selection]) {\n  z-index: 1;"
     )
     expect(card).not.toContain("<SelectionIndicator")
-    expect(card).toContain("bg-[#eaeaea] dark:bg-white/[0.1]")
+    expect(card).toContain(
+      "bg-[var(--conversation-selected,#eaeaea)] dark:bg-white/[0.1]"
+    )
     const indicator = source("src/components/shared/selection-indicator.tsx")
     expect(indicator).toContain("duration: durationMs / 1000")
   })

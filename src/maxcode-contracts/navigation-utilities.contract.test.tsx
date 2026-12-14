@@ -88,12 +88,22 @@ describe("navigation utilities", () => {
       </NextIntlClientProvider>
     )
     const stats = screen.getByRole("button", { name: "Statistics" })
+    for (const button of [
+      stats,
+      screen.getByRole("button", { name: "Settings" }),
+    ]) {
+      expect(button).toHaveClass(
+        "text-[#a0a0a0]",
+        "enabled:hover:text-[#404040]"
+      )
+    }
     expect(stats.closest("[data-navigation-utilities]")).toBeTruthy()
     fireEvent.click(stats)
     expect(screen.getByTestId("route")).toHaveTextContent("tokenUsage")
     expect(stats).toHaveAttribute("aria-current", "page")
     expect(stats).not.toHaveClass("bg-sidebar-accent")
-    expect(stats).toHaveClass("bg-[#eaeaea]")
+    expect(stats).toHaveClass("bg-[#eaeaea]", "text-sidebar-foreground")
+    expect(stats).not.toHaveClass("text-[#a0a0a0]")
     expect(stats.querySelector("[data-navigation-active]")).toBeNull()
     const quota = screen.getByRole("button", { name: "Quota icon" })
     expect(

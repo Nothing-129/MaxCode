@@ -478,6 +478,7 @@ impl Driver {
             return Err(AcpError::codex("Invalid Codex fork identity"));
         }
         let parent = std::mem::replace(&mut self.sid, child.clone());
+        self.metadata.goal = None;
         self.open_goal = None;
         self.last_goal = None;
         self.session.state.write().await.goal_active = false;

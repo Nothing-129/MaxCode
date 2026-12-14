@@ -1308,7 +1308,7 @@ function FolderLayoutShell({ children }: { children: React.ReactNode }) {
             <MobileFolderWorkspaceShell>{children}</MobileFolderWorkspaceShell>
           </MobileHeaderProvider>
         ) : (
-          <div className="flex min-h-0 flex-1">
+          <div data-desktop-workspace className="flex min-h-0 flex-1">
             <WorkspaceNavigationRail />
             <FolderWorkspaceShell>{children}</FolderWorkspaceShell>
           </div>

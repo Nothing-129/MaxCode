@@ -471,3 +471,42 @@ async fn shared_config_and_data_root_uses_one_lock_and_rejects_an_unrelated_data
         .unwrap();
     assert_eq!(count, 1);
 }
+
+#[test]
+fn missing_import_source_is_not_retried_or_silently_ignored() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("missing-file");
+    let dst = tmp.path().join("target");
+    let mut attempts = 0;
+    let error = transfer(&src, &dst, || {
+        attempts += 1;
+        fs::copy(&src, &dst)
+    })
+    .unwrap_err();
+    assert_eq!(attempts, 1);
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert!(error.to_string().contains("missing-file"));
+    assert!(!dst.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_recovers_when_an_exclusive_handle_is_released_during_upgrade() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("旧资料 attachment.json");
+    let dst = tmp.path().join("new attachment.json");
+    fs::write(&src, b"kept").unwrap();
+    let mut exclusive = Some(File::options().read(true).share_mode(0).open(&src).unwrap());
+    let mut attempts = 0;
+    transfer(&src, &dst, || {
+        attempts += 1;
+        let result = fs::copy(&src, &dst);
+        drop(exclusive.take());
+        result
+    })
+    .unwrap();
+    assert_eq!(attempts, 2);
+    assert_eq!(fs::read(&src).unwrap(), b"kept");
+    assert_eq!(fs::read(&dst).unwrap(), b"kept");
+}

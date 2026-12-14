@@ -39,6 +39,7 @@ import {
 import { ConversationDeleteDialog } from "./conversation-delete-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { ConversationRowMetadata } from "./conversation-row-metadata"
 import { ConversationTitleLabel } from "./conversation-title-label"
 import { ConversationUnreadDot } from "./conversation-unread-dot"
 import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
@@ -163,6 +164,7 @@ interface SidebarConversationCardProps {
   selectionId?: string
   isOpenInTab?: boolean
   timeLabel?: string
+  timeStamp?: string
   isMobile?: boolean
   compactMobile?: boolean
   stackMetadata?: boolean
@@ -175,7 +177,6 @@ interface SidebarConversationCardProps {
   onDoubleClick?: (id: number, agentType: string, folderId: number) => void
   onRename: (id: number, newTitle: string) => Promise<void>
   onDelete: (id: number, agentType: string, folderId: number) => Promise<void>
-  onNewConversation?: (folderId: number) => void
   onTogglePin?: (id: number, nextPinned: boolean) => void
   onLinkTodo?: (id: number, title: string) => void
   /** Delegation-tree nesting depth (0 = root). Drives the per-level indent. */
@@ -207,6 +208,7 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
   isSelected,
   isOpenInTab = false,
   timeLabel,
+  timeStamp,
   isMobile = false,
   compactMobile = false,
   stackMetadata = false,
@@ -216,7 +218,6 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
   onDoubleClick,
   onRename,
   onDelete,
-  onNewConversation,
   onTogglePin,
   onLinkTodo,
   depth = 0,
@@ -345,10 +346,10 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                 // Compact history rows from the supplied desktop reference.
                 "group relative flex h-full w-full items-center isolate",
                 "text-sidebar-foreground",
-                stackMetadata ? "rounded-md" : "rounded-[0.625rem]",
+                stackMetadata ? "rounded-lg" : "rounded-[0.625rem]",
                 "transition-colors duration-[120ms]",
                 isSelected
-                  ? "bg-[#eaeaea] dark:bg-white/[0.1]"
+                  ? "bg-[var(--conversation-selected,#eaeaea)] dark:bg-white/[0.1]"
                   : "hover:bg-black/[0.02] dark:hover:bg-white/[0.04]"
               )}
             >
@@ -360,6 +361,7 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                 className={cn(
                   "relative flex h-full min-w-0 flex-1 items-center gap-[0.625rem] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sidebar-foreground",
                   stackedLayout && "py-[0.375rem]",
+                  stackMetadata && !isPinned && "py-1",
                   onConversationPointerDown &&
                     "md:cursor-default md:active:cursor-grabbing",
                   "rounded-[0.625rem]",
@@ -369,7 +371,7 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                 style={{
                   paddingLeft:
                     stackMetadata && !hasChildren
-                      ? `calc(1rem + ${depth} * ${CONV_RAIL_DEPTH_STEP})`
+                      ? `calc(0.5rem + ${depth} * ${CONV_RAIL_DEPTH_STEP})`
                       : "calc(var(--conv-rail-axis, 0.875rem) + 0.875rem)",
                 }}
               >
@@ -457,40 +459,28 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                       data-open-in-tab={isOpenInTab || undefined}
                       className={cn(
                         "maxcode-sidebar-label min-w-0 truncate text-[0.875rem] leading-[1.25rem] font-[430]",
-                        stackMetadata ? "pr-6" : "pr-12"
+                        stackMetadata ? "pr-6 font-normal" : "pr-12"
                       )}
                     >
                       {stackedTitle || t("untitledConversation")}
                     </span>
                     {(showFolderMeta || timeLabel || conversation.origin_cwd) &&
                       (stackMetadata ? (
-                        <span
-                          data-mobile-conversation-meta
-                          className="flex min-w-0 items-center gap-1 text-xs leading-[0.875rem] text-muted-foreground"
+                        <ConversationRowMetadata
+                          project={folderLabel}
+                          hasProject={
+                            showFolderMeta && conversation.kind !== "chat"
+                          }
+                          time={timeLabel}
+                          dateTime={timeStamp ?? conversation.updated_at}
                         >
-                          <AgentIcon
-                            agentType={conversation.agent_type}
-                            className="size-3 shrink-0"
-                          />
-                          {showFolderMeta && (
-                            <span
-                              title={folderLabel}
-                              className="min-w-0 truncate"
-                            >
-                              {folderLabel}
-                            </span>
-                          )}
-                          {showFolderMeta && timeLabel && (
-                            <span aria-hidden>·</span>
-                          )}
-                          <span className="shrink-0">{timeLabel}</span>
                           {conversation.origin_cwd && (
                             <FolderX
                               className="size-3 shrink-0"
                               aria-label={tSidebar("worktreeRemovedBadge")}
                             />
                           )}
-                        </span>
+                        </ConversationRowMetadata>
                       ) : (
                         <span
                           data-mobile-conversation-meta
@@ -750,10 +740,6 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
             details={() => setDetailsOpen(true)}
             remove={() => setDeleteOpen(true)}
             pin={onTogglePin && (() => onTogglePin(conversation.id, !isPinned))}
-            newConversation={
-              onNewConversation &&
-              (() => onNewConversation(conversation.folder_id))
-            }
             linkTodo={
               !isSubsession && onLinkTodo
                 ? () =>

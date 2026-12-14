@@ -393,6 +393,190 @@ async fn resume_and_fork_keep_saved_identity_and_provider() {
     c.close().await;
 }
 
+#[tokio::test(start_paused = true)]
+async fn catalog_refresh_keeps_last_good_result_until_expiry() {
+    use catalog::Lookup;
+    let scope = Some([73; 32]);
+    let provider = Some("test-refresh");
+    let models = Arc::new(vec![json!({"model":"first"})]);
+    let mut cold = Lookup::default();
+    assert_eq!(cold.start(scope, provider), (None, true));
+    cold.finish(Some(models.clone()));
+    tokio::time::advance(Duration::from_secs(599)).await;
+    assert_eq!(
+        Lookup::default().start(scope, provider),
+        (Some(models.clone()), false)
+    );
+    tokio::time::advance(Duration::from_secs(2)).await;
+    let mut refresh = Lookup::default();
+    assert_eq!(refresh.start(scope, provider), (Some(models.clone()), true));
+    let mut waiting = Lookup::default();
+    assert_eq!(
+        waiting.start(scope, provider),
+        (Some(models.clone()), false)
+    );
+    refresh.finish(None);
+    assert!(waiting.shared().await.is_none());
+    let mut retry = Lookup::default();
+    assert_eq!(retry.start(scope, provider), (Some(models), true));
+    let mut peer = Lookup::default();
+    assert!(!peer.start(scope, provider).1);
+    let newer = Arc::new(vec![json!({"model":"second"})]);
+    retry.finish(Some(newer.clone()));
+    assert_eq!(peer.shared().await, Some(newer.clone()));
+    assert_eq!(
+        Lookup::default().start(scope, provider),
+        (Some(newer), false)
+    );
+    tokio::time::advance(Duration::from_secs(3601)).await;
+    assert_eq!(Lookup::default().start(scope, provider), (None, true));
+}
+
+#[tokio::test]
+async fn codex_reuses_complete_catalog_across_threads_without_sharing_selections() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let binary = Client::fixture_binary(root);
+    let mut first = Client::scripted(root, &binary, None).await;
+    first.ready().await;
+    first
+        .manager
+        .set_config_option(&first.id, "model".into(), "two".into())
+        .await
+        .unwrap();
+    first.send("select two").await;
+    first.turn("end_turn").await;
+    assert!(first
+        .wire()
+        .iter()
+        .any(|m| m["method"] == "turn/start" && m["params"]["model"] == "two"));
+    first.close().await;
+
+    for (sid, expected_pages) in [
+        ("saved", 2),
+        ("other-effort", 2),
+        ("other-provider", 4),
+        ("saved", 4),
+        ("config-change", 6),
+        ("account-change", 8),
+    ] {
+        if sid == "config-change" {
+            fs::write(root.join("config.toml"), "# changed").unwrap();
+        }
+        if sid == "account-change" {
+            fs::write(root.join("auth.json"), "{}").unwrap();
+        }
+        let mut c = if sid == "other-effort" {
+            Client::launch_for(
+                root,
+                &binary,
+                Some(sid),
+                r#"{"model":"one","model_reasoning_effort":"high"}"#,
+                "web",
+                false,
+            )
+            .await
+        } else {
+            Client::scripted(root, &binary, Some(sid)).await
+        };
+        assert_eq!(c.ready().await, sid);
+        let log = c.wire();
+        assert_eq!(
+            log.iter().filter(|f| f["method"] == "model/list").count(),
+            expected_pages,
+            "{sid}"
+        );
+        assert!(c
+            .state
+            .read()
+            .await
+            .config_options
+            .iter()
+            .flatten()
+            .any(|option| {
+                matches!(&option.kind, SessionConfigKindInfo::Select(sel)
+                if option.id == "model" && sel.current_value == "one"
+                    && sel.options.iter().any(|m| m.value == "two"))
+            }));
+        c.close().await;
+    }
+}
+
+#[tokio::test]
+async fn codex_retries_incomplete_pages_and_shares_concurrent_catalog_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let binary = Client::fixture_binary(root);
+    let mut failed = Client::scripted(root, &binary, Some("broken-page")).await;
+    failed.ready().await;
+    failed.close().await;
+    let (mut a, mut b) = tokio::join!(
+        Client::scripted(root, &binary, Some("a")),
+        Client::scripted(root, &binary, Some("b"))
+    );
+    assert_eq!(tokio::join!(a.ready(), b.ready()), ("a".into(), "b".into()));
+    for c in [a, b] {
+        assert_eq!(
+            c.wire()
+                .iter()
+                .filter(|f| f["method"] == "model/list")
+                .count(),
+            4
+        );
+        assert!(c
+            .state
+            .read()
+            .await
+            .config_options
+            .iter()
+            .flatten()
+            .any(|option| {
+                matches!(&option.kind, SessionConfigKindInfo::Select(sel)
+                if option.id == "model" && sel.options.iter().any(|m| m.value == "two"))
+            }));
+        c.close().await;
+    }
+}
+
+#[tokio::test]
+async fn resumed_thread_can_send_before_optional_metadata_arrives() {
+    for sid in ["slow-catalog", "slow-goal"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = Client::fake(dir.path(), Some(sid)).await;
+        let ready = timeout(Duration::from_secs(3), c.ready())
+            .await
+            .unwrap_or_else(|_| panic!("resume blocked by {sid}"));
+        assert_eq!(ready, sid);
+        c.send("continue").await;
+        c.turn("end_turn").await;
+        timeout(Duration::from_secs(3), async {
+            loop {
+                let s = c.state.read().await;
+                let has_catalog = s.config_options.iter().flatten().any(|option| {
+                    matches!(&option.kind, SessionConfigKindInfo::Select(sel)
+                        if option.id == "model" && sel.current_value == "one"
+                            && sel.options.iter().any(|m| m.value == "two"))
+                });
+                if has_catalog && (sid != "slow-goal" || s.goal_active) {
+                    break;
+                }
+                drop(s);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("late metadata was not restored");
+        let log = c.wire();
+        assert!(!log.iter().any(|f| f["method"] == "thread/start"));
+        let turns: Vec<_> = log.iter().filter(|f| f["method"] == "turn/start").collect();
+        assert_eq!(turns.len(), 1);
+        assert_eq!(turns[0]["params"]["threadId"], sid);
+        assert_eq!(turns[0]["params"]["model"], "one");
+        assert_eq!(turns[0]["params"]["effort"], "medium");
+        c.close().await;
+    }
+}
+
 #[tokio::test]
 async fn failed_resume_never_substitutes_a_new_thread() {
     for sid in ["missing", "wrong-provider", "wrong-id"] {

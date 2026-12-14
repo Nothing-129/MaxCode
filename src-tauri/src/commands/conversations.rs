@@ -2535,6 +2535,23 @@ pub async fn sync_conversation_title_to_channels_core(
     }
 }
 
+/// A collapsed archive may not have a local row to patch. Broadcast the
+/// full summary only when its membership changed. The prompt is already
+/// accepted, so a storage error must never tell the sender to retry it.
+pub(crate) async fn reopen_after_message(
+    conn: &sea_orm::DatabaseConnection,
+    emitter: &EventEmitter,
+    conversation_id: i32,
+) {
+    match conversation_service::reopen_settled(conn, conversation_id).await {
+        Ok(true) => emit_conversation_upsert(emitter, conn, conversation_id).await,
+        Ok(false) => {}
+        Err(error) => {
+            tracing::warn!(conversation_id, %error, "Failed to reopen settled conversation")
+        }
+    }
+}
+
 pub async fn update_lab_settlement_core(
     conn: &sea_orm::DatabaseConnection,
     emitter: &EventEmitter,

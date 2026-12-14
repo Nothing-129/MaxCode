@@ -7,6 +7,8 @@ describe("conversation selection", () => {
       "src/components/conversations/sidebar-conversation-card.tsx"
     )
     expect(card).not.toContain("<SelectionIndicator")
-    expect(card).toContain('? "bg-[#eaeaea] dark:bg-white/[0.1]"')
+    expect(card).toContain(
+      '? "bg-[var(--conversation-selected,#eaeaea)] dark:bg-white/[0.1]"'
+    )
   })
 })

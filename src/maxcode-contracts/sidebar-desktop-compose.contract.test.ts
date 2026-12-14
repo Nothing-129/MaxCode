@@ -31,7 +31,7 @@ describe("desktop sidebar compose action", () => {
       /icon="tasks"\s+variant=\{isMobile \? "filled" : "ghost"\}/
     )
     expect(sidebar.replace(/\s+/g, " ")).toContain(
-      'variant === "ghost" && "justify-start gap-2.5 bg-transparent px-2.5"'
+      'variant === "ghost" && "justify-start gap-2 border-0 bg-transparent px-2.5"'
     )
     expect(sidebar).not.toContain("conversationSurface")
   })

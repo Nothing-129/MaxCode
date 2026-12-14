@@ -92,7 +92,7 @@ describe("desktop Recent conversation layout", () => {
   })
 
   it.each(["pending", "running", "unread"] as const)(
-    "shows topic and combined source/time with an agent icon and no date while preserving %s status",
+    "shows topic and combined source/time without an agent icon or date while preserving %s status",
     (state) => {
       if (state === "unread")
         useConversationUnreadStore.setState({ unreadIds: new Set([42]) })
@@ -105,14 +105,18 @@ describe("desktop Recent conversation layout", () => {
         "[data-mobile-conversation-meta]"
       )!
       expect(within(meta).queryByText("1112")).toBeNull()
-      expect(within(meta).getByTestId("agent-icon")).toHaveClass("size-3")
-      expect(screen.getAllByTestId("agent-icon")).toHaveLength(1)
+      expect(screen.queryByTestId("agent-icon")).toBeNull()
+      expect(title).toHaveClass("font-normal")
+      expect(meta.querySelector("time")).toHaveAttribute(
+        "datetime",
+        conversation.updated_at
+      )
       expect(within(meta).getByText("maxcode")).toBeInTheDocument()
       expect(within(meta).getByText("3m")).toBeInTheDocument()
       expect(meta).toHaveTextContent("maxcode·3m")
       expect(meta).toHaveClass("flex", "text-xs", "text-muted-foreground")
       const selectButton = container.querySelector("[data-conversation-id]")!
-      expect(selectButton).toHaveClass("pr-4")
+      expect(selectButton).toHaveClass("pr-4", "py-1")
       expect(selectButton.parentElement).toHaveClass(
         "hover:bg-black/[0.02]",
         "dark:hover:bg-white/[0.04]"

@@ -48,7 +48,7 @@ describe("desktop and touch composer suggestion adoption", () => {
     expect(focus).not.toHaveBeenCalled()
   })
 
-  it("keeps the full suggestion in the single-line preview until the user enters text", async () => {
+  it("wraps the full suggestion until the user enters text", async () => {
     const editorRef = createRef<RichComposerHandle>()
     const suggestion =
       "请先整理这次讨论里的待办事项，再按负责人列出每一项，并标出还需要确认的细节。"
@@ -62,7 +62,8 @@ describe("desktop and touch composer suggestion adoption", () => {
     )
 
     const preview = await screen.findByText(suggestion)
-    expect(preview).toHaveClass("truncate")
+    expect(preview).not.toHaveClass("truncate")
+    expect(preview).toHaveClass("min-w-0", "wrap-anywhere")
     expect(
       container.querySelector(".maxcode-composer-scroll")
     ).toContainElement(preview)

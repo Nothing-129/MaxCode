@@ -90,8 +90,8 @@ impl Rpc {
         self.read().await.map(|(frame, _)| frame)
     }
 
-    // A sample can run for seconds. Give it a separate JSON-RPC id namespace
-    // so it never holds up turn/start, approvals, or the foreground timeout.
+    // Samples and metadata may arrive late. Give them a separate id namespace
+    // so they never hold up turn/start or interfere with foreground replies.
     pub async fn background(&mut self, method: &str, params: Value) -> Result<String, AcpError> {
         if self.broken {
             return Err(AcpError::ProcessExited);
@@ -107,6 +107,7 @@ impl Rpc {
         if self.broken {
             return Err(AcpError::ProcessExited);
         }
+        let started = std::time::Instant::now();
         let id = self.next_id;
         self.next_id += 1;
         self.write(json!({"method":method,"id":id,"params":params}))
@@ -117,37 +118,26 @@ impl Rpc {
             "turn/interrupt" | "thread/goal/clear" | "thread/goal/set" => 10,
             _ => 30,
         };
-        let mut response = timeout(Duration::from_secs(deadline), async {
-            let mut bytes = 0;
-            loop {
-                let (frame, size) = self.read().await?;
-                // Preserve wire order even when a background reply (including
-                // a late cancellation) arrives before this acknowledgement.
-                if frame["method"].is_string()
-                    || frame["id"]
-                        .as_str()
-                        .is_some_and(|id| id.starts_with(BACKGROUND_ID))
-                {
-                    bytes += size;
-                    if self.pending.len() >= MAX_PENDING || bytes > MAX_FRAME {
-                        return Err(AcpError::codex("Too many pending Codex notifications"));
-                    }
-                    self.pending.push_back(frame);
-                } else if frame["id"] == id {
-                    break Ok(frame);
+        let mut response = timeout(Duration::from_secs(deadline), self.read_reply(Some(id)))
+            .await
+            .map_err(|_| {
+                if method == "initialize" {
+                    AcpError::InitializeTimeout
                 } else {
-                    return Err(AcpError::codex("Unexpected Codex response id"));
+                    AcpError::codex(format!("Codex {method} timed out"))
                 }
-            }
-        })
-        .await
-        .map_err(|_| {
-            if method == "initialize" {
-                AcpError::InitializeTimeout
-            } else {
-                AcpError::codex(format!("Codex {method} timed out"))
-            }
-        })??;
+            })??;
+        if matches!(
+            method,
+            "initialize" | "thread/read" | "thread/start" | "thread/resume"
+        ) && started.elapsed() >= Duration::from_secs(2)
+        {
+            tracing::info!(
+                method,
+                elapsed_ms = started.elapsed().as_millis(),
+                "Slow Codex startup RPC"
+            );
+        }
         if let Some(error) = response.get("error").filter(|v| !v.is_null()) {
             self.broken = false;
             let message = error["message"].as_str().unwrap_or("Request failed");
@@ -158,5 +148,31 @@ impl Rpc {
             .ok_or_else(|| AcpError::codex("Missing Codex result"))?;
         self.broken = false;
         Ok(result.take())
+    }
+
+    // During startup only background queries are outstanding. During a
+    // foreground RPC defer their replies in wire order alongside notifications.
+    // read() retains a partial frame when the startup grace period expires.
+    pub(super) async fn read_reply(&mut self, foreground: Option<u64>) -> Result<Value, AcpError> {
+        let mut bytes = 0;
+        loop {
+            let (frame, size) = self.read().await?;
+            if !frame["method"].is_string() {
+                let background = frame["id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with(BACKGROUND_ID));
+                if foreground.map_or(background, |id| frame["id"] == id) {
+                    return Ok(frame);
+                }
+                if !background {
+                    return Err(AcpError::codex("Unexpected Codex response id"));
+                }
+            }
+            bytes += size;
+            if self.pending.len() >= MAX_PENDING || bytes > MAX_FRAME {
+                return Err(AcpError::codex("Too many pending Codex notifications"));
+            }
+            self.pending.push_back(frame);
+        }
     }
 }

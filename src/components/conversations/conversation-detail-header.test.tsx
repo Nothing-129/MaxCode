@@ -334,6 +334,19 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
     expect(
       view.queryByRole("menuitem", { name: "Mark as completed" })
     ).toBeNull()
+    const todoItems = [
+      "Add conversation to todo",
+      enMessages.Todos.linkConversation,
+    ]
+    for (const name of todoItems) {
+      expect(view.queryByRole("menuitem", { name })).toBeNull()
+    }
+    await user.click(
+      view.getByRole("menuitem", { name: enMessages.Todos.title })
+    )
+    for (const name of todoItems) {
+      expect(view.getByRole("menuitem", { name })).toBeVisible()
+    }
     await user.keyboard("{Escape}")
 
     h.activeTabId = "tab-b"
@@ -657,9 +670,8 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
       withIntl(<ConversationDetailHeader {...A} />)
     )
     await user.click(getByLabelText("More actions"))
-    await user.click(
-      getByRole("menuitem", { name: "Add conversation to todo" })
-    )
+    await user.click(getByRole("menuitem", { name: enMessages.Todos.title }))
+    fireEvent.click(getByRole("menuitem", { name: "Add conversation to todo" }))
     await waitFor(() =>
       expect(h.createConversationShare).toHaveBeenCalledWith(1, {})
     )
@@ -763,17 +775,15 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
     )
     h.createConversationShare.mockRejectedValueOnce(new Error("Offline"))
     await user.click(getByLabelText("More actions"))
-    await user.click(
-      getByRole("menuitem", { name: "Add conversation to todo" })
-    )
+    await user.click(getByRole("menuitem", { name: enMessages.Todos.title }))
+    fireEvent.click(getByRole("menuitem", { name: "Add conversation to todo" }))
     await waitFor(() =>
       expect(h.createConversationShare).toHaveBeenCalledTimes(1)
     )
     expect(h.requestCreateTodo).not.toHaveBeenCalled()
     await user.click(getByLabelText("More actions"))
-    await user.click(
-      getByRole("menuitem", { name: "Add conversation to todo" })
-    )
+    await user.click(getByRole("menuitem", { name: enMessages.Todos.title }))
+    fireEvent.click(getByRole("menuitem", { name: "Add conversation to todo" }))
     await waitFor(() => expect(h.requestCreateTodo).toHaveBeenCalledTimes(1))
   })
 

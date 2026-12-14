@@ -3,7 +3,7 @@ import { ConversationActionsMenu } from "./conversation-actions-menu"
 
 import { formatConversationTitle } from "@/lib/conversation-title"
 import { useState } from "react"
-import { useFormatter, useLocale, useNow, useTranslations } from "next-intl"
+import { useLocale, useNow, useTranslations } from "next-intl"
 import {
   AlarmClock,
   CircleCheck,
@@ -17,7 +17,6 @@ import {
   Undo2,
 } from "lucide-react"
 import { toast } from "sonner"
-import { AgentIcon } from "@/components/agent-icon"
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -57,6 +56,7 @@ import {
   buildConversationDraftStorageKey,
   loadMessageInputDraftV2,
 } from "@/lib/message-input-draft"
+import { ConversationRowMetadata } from "./conversation-row-metadata"
 import { formatRelative } from "./sidebar-conversation-grouping"
 import { labTool } from "./conversation-lab-projects"
 
@@ -84,50 +84,6 @@ function LabActivityIcon({ className }: { className?: string }) {
         className
       )}
     />
-  )
-}
-
-function LabAgent({ agent }: { agent: DbConversationSummary["agent_type"] }) {
-  return (
-    <AgentIcon
-      agentType={agent}
-      className="invisible size-3.5 opacity-70 group-hover/row:visible group-has-[:focus-visible]/row:visible max-md:hidden [@media(hover:none)]:hidden"
-    />
-  )
-}
-
-export function LabRowMetadata({
-  c,
-  project,
-  hasProject,
-  now,
-}: {
-  c: DbConversationSummary
-  project: string
-  hasProject: boolean
-  now?: number
-}) {
-  const format = useFormatter()
-  const updated = Date.parse(c.updated_at)
-  const time =
-    now !== undefined && Number.isFinite(updated)
-      ? format.relativeTime(now - updated < 60_000 ? now : updated, now)
-      : undefined
-  return (
-    <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground">
-      {(hasProject || !time) && (
-        <span className="truncate" title={project}>
-          {project}
-        </span>
-      )}
-      {hasProject && time && <span aria-hidden="true">·</span>}
-      {time && (
-        <time dateTime={c.updated_at} className="shrink-0 tabular-nums">
-          {time}
-        </time>
-      )}
-      <LabAgent agent={c.agent_type} />
-    </span>
   )
 }
 
@@ -251,7 +207,7 @@ export function LabRow({
                 ? "[--lab-row-inset:0.3125rem]"
                 : "[--lab-row-inset:0.4375rem]",
               selected
-                ? "bg-black/[0.065] dark:bg-white/[0.12]"
+                ? "bg-[var(--conversation-selected,rgba(0,0,0,0.065))] dark:bg-white/[0.12]"
                 : "hover:bg-interaction-hover dark:hover:bg-interaction-hover/50"
             )}
           >
@@ -308,14 +264,11 @@ export function LabRow({
                       !grouped && "col-span-full"
                     )}
                   >
-                    <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                      <span
-                        className="truncate text-sm font-normal text-sidebar-foreground"
-                        title={title}
-                      >
-                        {title}
-                      </span>
-                      {grouped && <LabAgent agent={c.agent_type} />}
+                    <span
+                      className="min-w-0 flex-1 truncate text-sm font-normal text-sidebar-foreground"
+                      title={title}
+                    >
+                      {title}
                     </span>
                     {hasDraft && (
                       <SquarePen
@@ -366,14 +319,14 @@ export function LabRow({
                     ) : null}
                   </span>
                   {!grouped && (
-                    <LabRowMetadata
-                      c={c}
+                    <ConversationRowMetadata
+                      dateTime={c.updated_at}
                       project={project}
                       hasProject={hasProject}
-                      now={
+                      time={
                         group === "running" || isWorking || showCompletion
                           ? undefined
-                          : now
+                          : formatRelative(c.updated_at, now)
                       }
                     />
                   )}

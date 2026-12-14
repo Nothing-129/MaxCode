@@ -325,7 +325,13 @@ pub(crate) async fn handle_event(
                 // DB write before emit so any downstream subscriber that observes
                 // the ConversationStatusChanged event can assume the row is
                 // already at the target status.
-                conversation_service::update_status(db_conn, cid, ts.clone()).await?;
+                if *origin == TurnCompletionOrigin::AgentInitiated
+                    && ts == ConversationStatus::PendingReview
+                {
+                    conversation_service::record_agent_initiated_reply(db_conn, cid).await?;
+                } else {
+                    conversation_service::update_status(db_conn, cid, ts.clone()).await?;
+                }
                 emit_with_state(
                     &state_arc,
                     &emitter,

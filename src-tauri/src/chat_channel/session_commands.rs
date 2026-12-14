@@ -1165,7 +1165,7 @@ pub async fn handle_followup(req: FollowupRequest<'_>) -> RichMessage {
     }
 
     // Send prompt to agent
-    if let Err(e) = send_chat_prompt(req.conn_mgr, &connection_id, req.text).await {
+    if let Err(e) = send_chat_prompt(&req, &connection_id, session_ref.conversation_id).await {
         // A turn is already in flight on this (shared) connection — another
         // client, or a previous prompt still running. This is transient: the
         // connection is alive, so do NOT tear down the bridge/session. Tell the
@@ -1263,7 +1263,7 @@ async fn send_followup_to_session(
         }
     }
 
-    if let Err(e) = send_chat_prompt(req.conn_mgr, &connection_id, req.text).await {
+    if let Err(e) = send_chat_prompt(&req, &connection_id, session_ref.conversation_id).await {
         if matches!(e, crate::acp::error::AcpError::TurnInProgress) {
             return RichMessage::info(i18n::agent_busy_retry(req.lang).to_string());
         }
@@ -1556,18 +1556,22 @@ async fn spawn_chat_connection_for_conversation(
 }
 
 async fn send_chat_prompt(
-    conn_mgr: &ConnectionManager,
+    req: &FollowupRequest<'_>,
     connection_id: &str,
-    text: &str,
+    conversation_id: Option<i32>,
 ) -> Result<(), crate::acp::error::AcpError> {
-    conn_mgr
+    req.conn_mgr
         .send_prompt(
             connection_id,
             vec![PromptInputBlock::Text {
-                text: text.to_string(),
+                text: req.text.to_string(),
             }],
         )
-        .await
+        .await?;
+    if let Some(id) = conversation_id {
+        crate::commands::conversations::reopen_after_message(req.db, req.emitter, id).await;
+    }
+    Ok(())
 }
 
 async fn send_chat_prompt_linked(
@@ -2119,6 +2123,9 @@ mod tests {
             },
         );
 
+        conversation_service::update_lab_settlement(&db.conn, conv_id, 100, false)
+            .await
+            .unwrap();
         let message = handle_followup(FollowupRequest {
             db: &db.conn,
             text: "continue task",
@@ -2135,6 +2142,13 @@ mod tests {
         .await;
 
         assert_eq!(message.body, i18n::message_sent(Lang::En));
+        assert_eq!(
+            conversation_service::get_by_id(&db.conn, conv_id)
+                .await
+                .unwrap()
+                .lab_settled_at,
+            Some(0)
+        );
         let command = rx.recv().await.expect("prompt command");
         let ConnectionCommand::Prompt { blocks, .. } = command else {
             panic!("expected prompt command");

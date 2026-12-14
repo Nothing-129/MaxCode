@@ -2,16 +2,19 @@ import { describe, expect, it } from "vitest"
 import { COMPOSER_SIZING } from "@/components/chat/composer/composer-sizing"
 import { source } from "./contract-source"
 
-describe("suggestion visibility preserves the composer height", () => {
-  it("lays the preview over the first line without reserving document height", () => {
+describe("suggestions share the editor's scrollable area", () => {
+  it("sizes one shared grid row to the wrapped preview and aligns the arrow with its last line", () => {
     const css = source("src/app/globals.css")
     const preview = css.match(
       /\.maxcode-composer \.maxcode-composer-suggestion-preview\s*\{([^}]+)\}/
     )?.[1]
 
-    expect(preview).toContain("position: absolute")
-    expect(preview).toContain("inset-block-start: 0")
-    expect(preview).toContain("inset-inline: 0")
+    expect(css).toMatch(/\[data-composer-suggestion\]\s*\{\s*display: grid;/)
+    expect(css).toMatch(
+      /\[data-composer-suggestion\] > \*\s*\{\s*grid-area: 1 \/ 1;/
+    )
+    expect(preview).not.toContain("position: absolute")
+    expect(preview).toContain("align-items: flex-end")
   })
 
   it("keeps suggestion adoption outside the 32px action row", () => {

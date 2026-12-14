@@ -1766,6 +1766,11 @@ impl ConnectionManager {
         }
         match self.send_prompt_inner(conn_id, blocks, user_message).await {
             Ok(()) => {
+                // InProgress is speculative until the command channel accepts the prompt.
+                if let Some(cid) = conversation_id_for_status {
+                    crate::commands::conversations::reopen_after_message(&db.conn, &emitter, cid)
+                        .await;
+                }
                 // The prompt reached the agent: surface it to the chat-channel
                 // "user message" event feed. Notification-only — never gates the
                 // send result.

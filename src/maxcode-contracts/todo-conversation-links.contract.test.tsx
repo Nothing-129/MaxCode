@@ -193,6 +193,9 @@ describe("existing conversation links remain local and target the captured todo 
       })
     )
     await user.click(
+      screen.getByRole("menuitem", { name: enMessages.Todos.title })
+    )
+    fireEvent.click(
       screen.getByRole("menuitem", { name: enMessages.Todos.linkConversation })
     )
     await screen.findByText("My claimed task")
@@ -399,11 +402,17 @@ describe("existing conversation links remain local and target the captured todo 
       })
     )
     await user.click(
+      screen.getByRole("menuitem", { name: enMessages.Todos.title })
+    )
+    fireEvent.click(
       screen.getByRole("menuitem", { name: enMessages.Todos.linkConversation })
     )
     expect(callback).toHaveBeenCalledWith(9, "Completed conversation")
     fireEvent.contextMenu(document.querySelector('[data-conversation-id="9"]')!)
     await user.click(
+      screen.getByRole("menuitem", { name: enMessages.Todos.title })
+    )
+    fireEvent.click(
       screen.getByRole("menuitem", { name: enMessages.Todos.linkConversation })
     )
     expect(callback).toHaveBeenCalledTimes(2)

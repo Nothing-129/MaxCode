@@ -40,6 +40,29 @@ describe("sidebar header", () => {
     }
   })
 
+  it("aligns the macOS brand and calendar with the Chats toolbar", () => {
+    // Slash center 6 + 11 + 7 = 24, label starts at 24 + 7 + 9 = 40.
+    // Calendar center 6 + 2 + 14 = 22 from the end, like the layout toggle.
+    expect(source("src/components/layout/sidebar.tsx")).toContain(
+      "h-11 items-center justify-between gap-2 ps-2.75 pe-0.5"
+    )
+    expect(source("src/components/layout/sidebar-wordmark.tsx")).toContain(
+      'compact ? "gap-1.5" : "gap-2.25"'
+    )
+  })
+
+  it("keeps a single 12px desktop gap below New chat and Todo board", () => {
+    expect(source("src/components/layout/sidebar.tsx")).toContain(
+      'isMobile ? "pt-1.5" : "pt-3"'
+    )
+    expect(
+      source("src/components/conversations/sidebar-conversation-list.tsx")
+    ).toContain("topGap={isMobile || row !== rows[0]}")
+    expect(
+      source("src/components/conversations/conversation-lab.tsx")
+    ).toContain('mobile ? "pe-1.5 pb-2.5" : "pb-3"')
+  })
+
   it("aligns the conversation filter at the tools end of the compact header", () => {
     const sidebar = source("src/components/layout/sidebar.tsx")
     expect(sidebar).toMatch(
