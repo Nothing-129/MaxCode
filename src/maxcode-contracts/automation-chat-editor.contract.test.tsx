@@ -5,6 +5,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { NextIntlClientProvider } from "next-intl"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AutomationEditor } from "@/components/automations/automation-editor"
@@ -32,9 +33,9 @@ vi.mock("@/components/automations/composer-invocations", () => ({
   useComposerInvocations: () => ({}),
 }))
 vi.mock("@/components/automations/use-agent-options", () => ({
-  useAgentOptions: () => ({
+  useAgentOptions: (agent: string) => ({
     snapshot: getSnapshot(),
-    snapshotAgentType: "codex",
+    snapshotAgentType: agent,
     ensure: async () => getSnapshot(),
   }),
 }))
@@ -170,6 +171,151 @@ describe("Chat automation editor", () => {
     }
   )
 
+  it("lets non-Codex jobs choose permission without replacing a block-only prompt", async () => {
+    getSnapshot.mockReturnValue({
+      modes: null,
+      available_commands: [],
+      config_options: [
+        configOption("model", "Model", [
+          { value: "sonnet", name: "Sonnet" },
+          { value: "opus", name: "Opus" },
+        ]),
+        configOption("permission_mode", "Permission", [
+          { value: "default", name: "Default" },
+          { value: "acceptEdits", name: "Accept edits" },
+        ]),
+      ],
+    })
+    const blocks = [{ type: "text" as const, text: "Read the report" }]
+    const submit = mount({
+      ...draft,
+      agent_type: "claude_code",
+      config: { ...draft.config, display_text: "", prompt_blocks: blocks },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Permission: Default" }))
+    fireEvent.click(screen.getByRole("button", { name: "Accept edits" }))
+    fireEvent.click(screen.getByRole("button", { name: "Sonnet" }))
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Agent settings" })).getByRole(
+        "button",
+        { name: "Opus" }
+      )
+    )
+    fireEvent.click(screen.getByRole("button", { name: en.Automations.save }))
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            display_text: "Read the report",
+            prompt_blocks: blocks,
+            config_values: { model: "opus", permission_mode: "acceptEdits" },
+          }),
+        })
+      )
+    )
+  })
+
+  it("shows separate agent modes alongside models and persists the selection", async () => {
+    getSnapshot.mockReturnValue({
+      modes: {
+        current_mode_id: "ask",
+        available_modes: [
+          { id: "ask", name: "Ask" },
+          { id: "auto", name: "Auto" },
+        ],
+      },
+      available_commands: [],
+      config_options: [
+        configOption("model", "Model", [{ value: "gem", name: "Gem" }]),
+      ],
+    })
+    const submit = mount({ ...draft, agent_type: "grok" })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: /Ask/ }))
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: /^Auto/ })
+    )
+    fireEvent.click(screen.getByRole("button", { name: en.Automations.save }))
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({ mode_id: "auto" }),
+        })
+      )
+    )
+  })
+
+  it("keeps a saved Full access preset when editing an existing scheduled task", async () => {
+    getSnapshot.mockReturnValue({
+      modes: null,
+      available_commands: [],
+      config_options: [
+        configOption("model", "Model", [{ value: "astra", name: "Astra" }]),
+        configOption("mode", "Approval Preset", [
+          { value: "read-only", name: "Read-only" },
+          { value: "agent-full-access", name: "Full access" },
+        ]),
+      ],
+    })
+    const submit = mount({
+      ...draft,
+      trigger_kind: "schedule",
+      cron: "30 18 * * *",
+      config: { ...draft.config, config_values: { mode: "agent-full-access" } },
+    })
+    expect(
+      screen.getByRole("button", { name: "Approval Preset: Full access" })
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: en.Automations.save }))
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            config_values: { model: "astra", mode: "agent-full-access" },
+          }),
+        })
+      )
+    )
+  })
+
+  it("switches between Codex Fast and Ultrafast without saving both", async () => {
+    getSnapshot.mockReturnValue({
+      modes: null,
+      available_commands: [],
+      config_options: [
+        configOption("model", "Model", [{ value: "astra", name: "Astra" }]),
+        ...["fast-mode", "ultrafast-mode"].map((id) => ({
+          id,
+          name: id,
+          kind: { type: "boolean", current_value: false },
+        })),
+      ],
+    })
+    const submit = mount({
+      ...draft,
+      config: { ...draft.config, config_values: { "ultrafast-mode": "true" } },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Astra · Ultrafast" }))
+    fireEvent.click(screen.getByRole("button", { name: "Fast" }))
+    expect(
+      screen.getByRole("button", { name: "Astra · Fast" })
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: en.Automations.save }))
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            config_values: {
+              model: "astra",
+              "fast-mode": "true",
+              "ultrafast-mode": "false",
+            },
+          }),
+        })
+      )
+    )
+  })
+
   it("uses the Codex chat picker and saves changes with the automation", async () => {
     const snapshot: AgentOptionsSnapshot = {
       modes: null,
@@ -204,7 +350,9 @@ describe("Chat automation editor", () => {
       config: { ...draft.config, config_values: { model: "gpt-6.1" } },
     })
     expect(screen.queryByRole("button", { name: /^Reasoning:/ })).toBeNull()
-    expect(screen.queryByRole("button", { name: /^Permission:/ })).toBeNull()
+    expect(
+      screen.getByRole("button", { name: "Permission: Workspace" })
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "6.1 · Low" }))
     const panel = within(screen.getByRole("dialog", { name: "Agent settings" }))
     expect(panel.getByRole("button", { name: "6.1" })).toHaveAttribute(

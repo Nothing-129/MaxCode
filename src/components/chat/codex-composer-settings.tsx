@@ -410,7 +410,7 @@ export function ComposerModelSettings({
   )
 }
 
-function PermissionPicker({
+export function PermissionPicker({
   setting,
   readOnly,
   className,

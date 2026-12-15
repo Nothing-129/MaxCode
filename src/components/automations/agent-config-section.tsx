@@ -3,7 +3,10 @@
 import { useTranslations } from "next-intl"
 import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { CodexComposerSettings } from "@/components/chat/codex-composer-settings"
+import {
+  ComposerModelSettings,
+  PermissionPicker,
+} from "@/components/chat/codex-composer-settings"
 import type { SessionSelectorSetting } from "@/components/chat/session-selectors-panel"
 import {
   AgentModePicker,
@@ -13,7 +16,11 @@ import {
   ModelFastMode,
   isFastModeEnabled,
 } from "@/components/chat/model-fast-mode"
-import { isModelConfigOption, modelListGroups } from "@/lib/model-config-groups"
+import {
+  isModelConfigOption,
+  modelListGroups,
+  shouldSearchModelOptions,
+} from "@/lib/model-config-groups"
 import {
   isReasoningConfigOption,
   isServiceTierConfigOption,
@@ -23,7 +30,12 @@ import {
   isPermissionConfigCategory,
   isPermissionConfigId,
 } from "@/lib/permission-config"
-import { CODEX_FAST_OPTIONS, codexSpeedOverride } from "@/lib/codex-speed"
+import {
+  CODEX_FAST_OPTIONS,
+  CODEX_ULTRAFAST_OPTION,
+  codexSpeedOverride,
+  speedEnabled,
+} from "@/lib/codex-speed"
 import { cn } from "@/lib/utils"
 import type {
   AgentOptionsSnapshot,
@@ -51,7 +63,17 @@ interface AgentConfigSectionProps {
    *  "inline" renders compact label-less select chips that sit in the
    *  composer-style editor's bottom bar. */
   layout?: "stacked" | "inline"
-  codexComposerPicker?: boolean
+  composerPicker?: boolean
+}
+
+function isPermissionOption(option: SessionConfigOptionInfo) {
+  return (
+    !isModelConfigOption(option) &&
+    !isReasoningConfigOption(option) &&
+    !secondaryComposerConfig(option) &&
+    (isPermissionConfigId(option.id) ||
+      isPermissionConfigCategory(option.category))
+  )
 }
 
 function modelFastOption(snapshot: AgentOptionsSnapshot) {
@@ -110,7 +132,7 @@ export function AgentConfigSection({
   onModeChange,
   onConfigChange,
   layout = "stacked",
-  codexComposerPicker,
+  composerPicker,
   agentType,
 }: AgentConfigSectionProps) {
   const t = useTranslations("Automations")
@@ -176,9 +198,6 @@ export function AgentConfigSection({
     if (inline) return null
     return <p className="text-xs text-muted-foreground">{t("configNone")}</p>
   }
-  // Mirror the composer: when an agent exposes both modes AND config options,
-  // hide the standalone mode row (some agents surface mode as a config option).
-  const showMode = hasModes && !hasOptions
   const fastOption = inline ? modelFastOption(snapshot) : undefined
   const configValues = resolveFastValues(agentType, fastOption, savedValues)
   const fastEnabled =
@@ -187,7 +206,7 @@ export function AgentConfigSection({
     (option) => option.kind.type === "select"
   )
   const modelOption =
-    inline && codexComposerPicker && agentType === "codex"
+    inline && composerPicker
       ? selectOptions.find(isModelConfigOption)
       : undefined
   const reasoningOption = modelOption
@@ -196,20 +215,24 @@ export function AgentConfigSection({
   const speedOption = modelOption
     ? (selectOptions.find(isServiceTierConfigOption) ?? fastOption)
     : undefined
-  const permissionOption = modelOption
-    ? selectOptions.find(
-        (option) =>
-          isPermissionConfigId(option.id) ||
-          isPermissionConfigCategory(option.category)
-      )
-    : undefined
+  const permissionOption = snapshot.config_options.find(isPermissionOption)
+  const showMode =
+    hasModes && (!hasOptions || (composerPicker && !permissionOption))
+  const ultra =
+    modelOption && agentType === "codex"
+      ? snapshot.config_options.find(
+          (option) => option.id === CODEX_ULTRAFAST_OPTION
+        )
+      : undefined
 
   const settingFor = (
     rawOption: SessionConfigOptionInfo
   ): SessionSelectorSetting => {
     const option = vocabulary.configOption(rawOption)
     const currentValue =
-      configValues[option.id] ?? String(option.kind.current_value)
+      configValues[option.id] ??
+      (composerPicker && option.id === "mode" ? modeId : null) ??
+      String(option.kind.current_value)
     const groups =
       option.kind.type === "select"
         ? modelListGroups(option)
@@ -233,10 +256,40 @@ export function AgentConfigSection({
       currentLabel: current?.name ?? currentValue,
       groups,
       recommendedValue: option.recommended_value,
-      onSelect: (value) => onConfigChange(option.id, value),
+      search: shouldSearchModelOptions(option)
+        ? {
+            placeholder: tComposer("searchModel"),
+            inputLabel: tComposer("searchModelAria"),
+            listLabel: tComposer("modelListLabel"),
+            empty: tComposer("noModels"),
+          }
+        : undefined,
+      onSelect: (value) => {
+        if (ultra && fastOption && speedEnabled(value)) {
+          const other =
+            rawOption === ultra
+              ? fastOption
+              : rawOption === fastOption
+                ? ultra
+                : null
+          if (other)
+            onConfigChange(
+              other.id,
+              codexSpeedOverride(other, {}, "false") ?? "false"
+            )
+        }
+        onConfigChange(option.id, value)
+      },
     }
   }
 
+  const permission =
+    composerPicker && permissionOption
+      ? settingFor(permissionOption)
+      : undefined
+  if (permission && permissionOption?.kind.type === "boolean") {
+    permission.currentLabel = permission.title + " · " + permission.currentLabel
+  }
   return (
     <div
       className={cn(
@@ -265,18 +318,21 @@ export function AgentConfigSection({
             option !== fastOption &&
             option !== reasoningOption &&
             option !== speedOption &&
-            option !== permissionOption
+            option !== ultra &&
+            (!permission || option !== permissionOption)
         )
         .map((option) => {
           if (option === modelOption) {
             return (
-              <CodexComposerSettings
+              <ComposerModelSettings
+                codex={agentType === "codex"}
                 key={option.id}
                 model={settingFor(option)}
                 reasoning={reasoningOption && settingFor(reasoningOption)}
                 speed={speedOption && settingFor(speedOption)}
                 legacyFast={speedOption != null && speedOption === fastOption}
-                permission={permissionOption && settingFor(permissionOption)}
+                ultrafast={ultra && settingFor(ultra)}
+                permission={permission}
               />
             )
           }
@@ -311,6 +367,9 @@ export function AgentConfigSection({
             </div>
           )
         })}
+      {permission && (
+        <PermissionPicker setting={permission} className="max-w-full" />
+      )}
     </div>
   )
 }
@@ -326,7 +385,8 @@ export function effectiveSelections(
   snapshot: AgentOptionsSnapshot | null,
   modeId: string | null,
   savedValues: Record<string, string>,
-  agentType?: AgentType | null
+  agentType?: AgentType | null,
+  composerPicker = false
 ): { mode_id: string | null; config_values: Record<string, string> } {
   // No probe landed → nothing concrete was ever shown; persist the raw overrides.
   if (!snapshot) return { mode_id: modeId, config_values: savedValues }
@@ -337,8 +397,20 @@ export function effectiveSelections(
   if (fast?.kind.type === "boolean")
     config[fast.id] = configValues[fast.id] ?? String(fast.kind.current_value)
   for (const option of snapshot.config_options) {
+    if (
+      composerPicker &&
+      option.kind.type === "boolean" &&
+      (isPermissionOption(option) ||
+        (agentType === "codex" && option.id === CODEX_ULTRAFAST_OPTION))
+    ) {
+      config[option.id] =
+        configValues[option.id] ?? String(option.kind.current_value)
+    }
     if (option.kind.type !== "select") continue
-    const effective = configValues[option.id] ?? option.kind.current_value
+    const effective =
+      configValues[option.id] ??
+      (composerPicker && option.id === "mode" ? modeId : null) ??
+      option.kind.current_value
     if (effective != null && effective !== "") config[option.id] = effective
   }
   // Defensive: never drop a user override for an option this snapshot doesn't
@@ -347,13 +419,14 @@ export function effectiveSelections(
     if (!(id in config)) config[id] = value
   }
 
-  // Mirror `showMode = hasModes && !hasOptions`: the standalone mode row is only
-  // shown — and thus only pinnable — when the agent has modes but no config
-  // options; otherwise leave the user's mode choice (incl. null) untouched.
+  // Pin a standalone mode only when the editor actually showed it.
   const hasModes = !!snapshot.modes && snapshot.modes.available_modes.length > 0
-  const hasOptions = snapshot.config_options.length > 0
+  const standaloneMode =
+    !snapshot.config_options.length ||
+    (composerPicker && !snapshot.config_options.some(isPermissionOption))
   const mode_id =
-    modeId ?? (hasModes && !hasOptions ? snapshot.modes!.current_mode_id : null)
+    modeId ??
+    (hasModes && standaloneMode ? snapshot.modes!.current_mode_id : null)
 
   return { mode_id, config_values: config }
 }

@@ -127,7 +127,15 @@ export function AutomationEditor({
   // Mirrors the composer's plain text for live validation; the authoritative
   // value is read from the editor ref at submit (so a prefilled edit validates
   // even before the user types — defaultText applies without firing onChange).
-  const [prompt, setPrompt] = useState(automation?.config?.display_text ?? "")
+  // MCP-created tasks may contain only prompt blocks.
+  const initialPrompt =
+    automation?.config?.display_text ||
+    automation?.config?.prompt_blocks
+      ?.filter((block) => block.type === "text")
+      .map((block) => block.text)
+      .join("\n") ||
+    ""
+  const [prompt, setPrompt] = useState(initialPrompt)
   const [folderId, setFolderId] = useState<number | null>(
     automation
       ? automation.root_folder_id
@@ -272,9 +280,13 @@ export function AutomationEditor({
     // bail silently and let it re-enable once the path resolves.
     if (folderPathResolving) return
 
-    const blocks: PromptInputBlock[] = editor
-      ? docToPromptBlocks(editor)
-      : [{ type: "text", text: displayText }]
+    const originalBlocks = automation?.config?.prompt_blocks
+    const blocks: PromptInputBlock[] =
+      originalBlocks?.length && displayText === initialPrompt.trim()
+        ? originalBlocks
+        : editor
+          ? docToPromptBlocks(editor)
+          : [{ type: "text", text: displayText }]
 
     setSaving(true)
     try {
@@ -288,7 +300,8 @@ export function AutomationEditor({
         snapshot,
         modeId,
         configValues,
-        agentType
+        agentType,
+        true
       )
       // Capture friendly labels for the chosen agent/folder/mode/options so the
       // detail page renders names, not raw value ids — and keeps doing so if the
@@ -453,7 +466,7 @@ export function AutomationEditor({
           <ComposerInvocationsPopup inv={invocations} />
           <RichComposer
             ref={editorRef}
-            defaultText={automation?.config?.display_text ?? ""}
+            defaultText={initialPrompt}
             placeholder={t("promptPlaceholder")}
             ariaLabel={t("prompt")}
             knownInvocations={invocations.knownInvocations}
@@ -475,7 +488,7 @@ export function AutomationEditor({
               modeId={modeId}
               configValues={configValues}
               layout="inline"
-              codexComposerPicker
+              composerPicker
               onModeChange={setModeId}
               onConfigChange={(optionId, valueId) =>
                 setConfigValues((prev) => {
