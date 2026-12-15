@@ -550,20 +550,18 @@ export function ConversationLab({
                           )}
                         />
                       </button>
-                      {projectFolder && (
-                        <button
-                          type="button"
-                          aria-label={composeLabel}
-                          title={composeLabel}
-                          className={cn(
-                            labTool,
-                            "opacity-0 group-hover/project:opacity-100 group-focus-within/project:opacity-100 [@media(hover:none)]:opacity-100"
-                          )}
-                          onClick={() => start(projectFolder)}
-                        >
-                          <Plus aria-hidden="true" className="size-4" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        aria-label={composeLabel}
+                        title={composeLabel}
+                        className={cn(
+                          labTool,
+                          "opacity-0 group-hover/project:opacity-100 group-focus-within/project:opacity-100 [@media(hover:none)]:opacity-100"
+                        )}
+                        onClick={() => start(projectFolder ?? undefined)}
+                      >
+                        <Plus aria-hidden="true" className="size-4" />
+                      </button>
                     </div>
                     {expanded && renderRows("main", true, items)}
                   </div>

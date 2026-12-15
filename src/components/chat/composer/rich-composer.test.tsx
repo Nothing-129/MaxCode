@@ -23,6 +23,22 @@ describe("RichComposer", () => {
     expect(ref.current?.getText()).toBe("")
   })
 
+  it("disconnects retained editor handlers from the host on unmount", async () => {
+    const onKey = vi.fn(() => true)
+    const { ref, unmount } = await mount({
+      isExternalMenuOpen: true,
+      onExternalMenuKeyDown: onKey,
+    })
+    const view = ref.current!.getEditor()!.view
+    const props = view.props
+    const event = new KeyboardEvent("keydown", { key: "ArrowDown" })
+    expect(props.handleKeyDown?.(view, event)).toBe(true)
+    unmount()
+    // A retained ProseMirror view must no longer reach the host callbacks.
+    expect(props.handleKeyDown?.(view, event)).toBe(false)
+    expect(onKey).toHaveBeenCalledTimes(1)
+  })
+
   it("paints the placeholder on the empty document", async () => {
     const { ref, container } = await mount({ placeholder: "Ask anything" })
     expect(ref.current).not.toBeNull()

@@ -113,6 +113,25 @@ const ok200 = () => ({ status: 200, ok: true, json: async () => ({}) })
 const resp401 = () => ({ status: 401, ok: false, json: async () => ({}) })
 
 describe("WebTransport connection state machine", () => {
+  it("cancels an obsolete search without reporting a request timeout", async () => {
+    const t = makeTransport()
+    const controller = new AbortController()
+    fetchMock.mockImplementation(
+      (_url, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason))
+        })
+    )
+    const pending = t.call(
+      "search_workspace_files",
+      {},
+      { signal: controller.signal }
+    )
+    controller.abort()
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+  })
+
   it("does not arm a ready timer or let a stale unsubscribe remove a reopened channel", async () => {
     const { t, ws } = connectReady()
     const before = vi.getTimerCount()

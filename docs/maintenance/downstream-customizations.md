@@ -1,5 +1,13 @@
 # MaxCode 下游功能清单
 
+2026-12-15 打开或切换输入框不扫描项目。输入 `@` 或打开文件搜索时，后端按现有忽略规则遍历，支持用项目内的 `.ignore` 排除大型目录。引用列表显示最多 50 项，额外取 1 项判断是否截断，文件搜索保留排名前 100 项。同一窗口内相同的并发查询共享请求，最后一个使用者离开时取消请求，编辑器卸载时释放回调。热点 `chat.workspace-file-search`，契约 `workspace-file-search.contract.test.tsx` 和 `workspace-file-search.contract.rs`。
+
+2026-12-15 对话侧栏按项目分组时，「聊天」和文件夹一样在悬停或键盘聚焦时显示「＋」，无悬停设备常显。点击直接新建不关联文件夹的聊天，不改变分组折叠状态。热点 `sidebar.experimental-conversation-inbox`，契约 `conversation-lab.contract.test.tsx`。
+
+2026-12-14 桌面端粘贴 PNG 截图时，Electron 把粘贴时取得的原图直接写入本机附件目录，保存成功即可发送。缩略图沿用原文件，生成消息草稿、复制或标注时按需转换 Base64。设置上传总配额、旧版桌面桥接及其他图片格式沿用 HTTP 上传。热点 `chat.composer-attachment-layout`，契约 `composer-picker-return.contract.test.tsx`、`electron-runtime.contract.test.ts`、`composer-file-paste.contract.test.tsx`。
+
+2026-12-14 桌面端优先上传附件和连接智能体。技能状态与 Git 分支查询合计最多同时执行 3 个。窗口重新获得焦点后延迟 750 毫秒刷新技能，连续切换只刷新一次。热点 `transport.delivery-resilience`，契约 `desktop-request-priority.contract.test.ts`。
+
 2026-12-14 主页五个分区沿用对话页折叠样式，左侧图标、半粗标题和数量，右侧常显箭头。相邻标题间距 4px，快捷操作独立于折叠按钮。热点 `sidebar.group-disclosure-motion`，契约 `sidebar-functional-navigation.contract.test.tsx`。
 
 2026-12-14 主页「最近」及「已置顶」与对话页共用第二行，显示项目名和英文短时间，省略智能体图标与重复的聊天标签。普通行 48px，置顶行 52px。「文件夹」沿用项目页的加粗标题、层级缩进和收尾标记。主页仍单独展示置顶，保留自己的排序和收尾筛选。热点 `sidebar.stacked-time-right-alignment`、`sidebar.project-folder-history`，契约 `desktop-recent-conversation-layout.contract.test.tsx`、`sidebar-pagination.contract.test.tsx`。
@@ -16,7 +24,7 @@
 
 2026-12-13 [Codex 改用官方 App Server](codex-app-server.md)。默认安装官方 CLI 0.177.1，复用原提供商和会话文件。热点 `runtime.codex-app-server`，契约 `codex-app-server.contract.rs`。
 
-2026-12-13 [MaxCode 存储升级](maxcode-storage-upgrade.md)。桌面和服务器首次启动自动迁移旧数据库、配置与附件，校验会话绑定后启用新库，保留原件。兼容上次撤回的迁移、旧备份与原有环境变量。长时间迁移显示进度，按实际进展延长启动等待，Windows 文件短暂占用时有限重试。热点 `desktop.maxcode-storage-upgrade`，契约 `product-namespace.contract.test.ts`、`product-namespace.contract.rs`、`product-credentials.contract.rs`。
+2026-12-13 [MaxCode 存储升级](maxcode-storage-upgrade.md)。桌面和服务器首次启动自动迁移旧数据库、配置与附件，校验会话绑定后启用新库，保留原件。兼容上次撤回的迁移、旧备份与原有环境变量。长时间迁移显示进度，按实际进展延长启动等待，Windows 文件短暂占用时有限重试。迁移时按启用标记筛选智能体程序，保留一个备用副本，重试前回收已确认归属的智能体缓存临时目录。热点 `desktop.maxcode-storage-upgrade`，契约 `product-namespace.contract.test.ts`、`product-namespace.contract.rs`、`product-credentials.contract.rs`。
 
 2026-12-12 长会话只渲染可见区及附近的消息，复用未变化的行。加载更早记录时保持阅读位置。正文增量不触发会话详情刷新或外层滚动条测量。输入框旁的速度数字仍实时更新，文字宽度或周围控件变化时才重新测量布局。由热点 `chat.hidden-conversation-performance`、`composer.metric-layout` 和契约 `streaming-scroll-interaction.contract.test.tsx`、`streaming-thread-performance.contract.test.ts`、`scrollbar-visibility.contract.test.tsx`、`composer-metric-layout.contract.test.tsx` 覆盖。
 
@@ -129,7 +137,7 @@
 
 2026-10-27 输入框统一滚动：图片、文件附件与文字共用一个浮层滚动区域，图片采用正常流布局并自动换行，避免独立横向图片栏与文件卡片重叠；聊天和待办输入框共用布局，底部操作区保持固定；内容溢出时显示中性 4px 浮动滑块，轨道上下留 12px 内边距、距侧边 6px，并在圆角内裁切，避免组件重置顶端位置造成外冒；隐藏原生回退滚动条。滚动条按高度动画开始前的最终布局判断溢出，前几行换行扩高时不因临时溢出闪现；其他共用滚动区域保留原有默认行为，编辑器和文档状态保持。契约：`composer-unified-scroll.contract.test.tsx`；热点：`chat.composer-unified-scroll`。
 
-2026-10-27 附件与文字分区：输入框文件原子节点映射到文字上方的独立换行托盘，提供本地化移除按钮和选中反馈；仅隐藏原来的文件节点视图及插入空白，保留编辑器文档、提示词顺序、复制和历史记录。移除按最新文档位置执行，可撤销，退出卡片立即禁用交互。本地文件上传时托盘先显示文件名和「上传中」，成功后换成普通文件卡片，失败时移除上传状态卡片并提示错误。桌面端用临时对象 URL 预览原图，同时上传原文件和准备草稿，两者完成后才能发送，不压缩图片。网页端选择图片后，托盘先显示文件名与移除按钮，若系统选择器交回文件时页面仍隐藏，则从聊天页可见时开始等候首次绘制，再分批读取图片并在原位显示预览。文件状态和图片预览均在上传前获得绘制机会。契约：`composer-picker-return.contract.test.tsx`、`composer-attachment-layout.contract.test.tsx`、`upstream-second-batch.contract.test.tsx`；热点：`chat.composer-attachment-layout`。
+2026-10-27 附件与文字分区：输入框文件原子节点映射到文字上方的独立换行托盘，提供本地化移除按钮和选中反馈；仅隐藏原来的文件节点视图及插入空白，保留编辑器文档、提示词顺序、复制和历史记录。移除按最新文档位置执行，可撤销，退出卡片立即禁用交互。本地文件上传时托盘先显示文件名和「上传中」，成功后换成普通文件卡片，失败时移除上传状态卡片并提示错误。桌面端通过文件选择器添加图片时，用临时对象 URL 预览原图，同时上传原文件和准备草稿，两者完成后才能发送，不压缩图片。网页端选择图片后，托盘先显示文件名与移除按钮，若系统选择器交回文件时页面仍隐藏，则从聊天页可见时开始等候首次绘制，再分批读取图片并在原位显示预览。文件状态和图片预览均在上传前获得绘制机会。契约：`composer-picker-return.contract.test.tsx`、`composer-attachment-layout.contract.test.tsx`、`upstream-second-batch.contract.test.tsx`；热点：`chat.composer-attachment-layout`。
 
 2026-10-27 输入框文件附件卡片：文件引用改为中性圆角卡片，按文件类型显示图标，文件名截断、扩展名作次级标签，悬停显示完整路径，多文件之间留出间距；正文文件链接及其他引用类型保持原样，沿用引用原子节点，发送内容、复制和编辑语义不变。契约：`composer-file-card.contract.test.tsx`；热点：`chat.composer-file-cards`。
 
@@ -291,8 +299,9 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 全局会话搜索 | 默认搜索所有文件夹，标题旁的紧凑文件夹下拉框可缩小范围。标题只用于筛选，结果按最后更新时间倒序，右侧显示最后更新时间。 | `worktree-2026-10-15`、`worktree-2026-11-19`、`worktree-2026-11-23` | `search.global-default-scope` |
 | 会话状态常驻 | 悬停和打开操作菜单时保持运行中、未读及时间提示；置顶收进独立菜单，支持键盘与触屏且不误选会话。手机双行会话的运行图标独占右侧位置，可从行菜单打开操作。 | `worktree-2026-10-11` | `conversations.persistent-sidebar-status` |
 | Codex 聊天设置 | 桌面和手机都使用新版选择器。两端均按思考等级数量自动增高，空间不足时整体滚动。左栏默认最多显示七行模型，更多模型可滚动查看。面板上限为 480 像素（默认字号），手机端按屏幕宽度缩放。聊天框底栏的摘要显示当前会话的模型短名（如 6.2 Sol）和推理强度，沿用旧版选择器的灰色和中字重。权限从模型面板里的按钮打开浮层，只显示权限名、旧版 Full access 图标和选中勾，展开时不撑高外层面板，空间不足时仅滚动权限列表。点开摘要后，左侧搜索和选择模型，右侧选推理强度，右栏顶部仅显示当前模型名。手机或触屏端打开模型选择器时，点搜索框后才弹出键盘。桌面端搜索框和右侧模型名在面板顶边与分隔线之间垂直居中。两列标题分割线使用同一颜色，搜索聚焦时不加深。底部以紧凑间距排列无边框的速度和权限控件，桌面端底栏上下留白相等。模型、推理档位和推荐标签沿用原选择器文案；模型和推理档位的选项行无边框，选中时显示浅底和勾标。历史模型直接列出，左列滚动条默认隐藏，滚动时出现。速度保留 Standard 和 Fast 横排选择，Fast 选项带细线闪电图标，选中后底栏摘要仅用同样的闪电表示 Fast。Standard 仅在选择器内显示。Codex 提供 Ultrafast 时，聊天选择器将其放在 Fast 右边，并按适配器支持的值切换速度。Ultrafast 选项和选中后的聊天框摘要共用一个双闪电图标，左下是大闪电，右上是小闪电。单独切换 Fast 或 Ultrafast 时，收到确认后同步更新速度选项和输入框摘要。恢复旧对话时区分速度和思考等级，兼容旧版开关值。新草稿按最近选择显示速度，避免同时选中 Fast 和 Ultrafast。 | `worktree-2026-11-26`、`worktree-2026-12-10`、`worktree-2026-12-11` | `composer.unified-selector-menus` |
+| 七种智能体的聊天模型选择器 | Claude Code、Grok、Pi、DeepSeek、Google Antigravity 和 ZCode 在桌面和手机上复用 Codex 的聊天选择器。按会话提供的配置显示推理、速度和权限；只有模型时显示单栏搜索。保留提供商、原始模型名和配置值，长列表支持虚拟滚动和键盘选择。仅 Codex 缩写 GPT 模型名。 | `worktree-2026-12-15` | `composer.maintained-agent-model-picker` |
 | Codex 自动化设置 | 自动任务编辑器复用聊天的选择器，在同一个面板里搜索模型、选择推理强度、速度和权限。打开时显示任务已保存的值，未设置的选项显示智能体当前默认值。自动化和任务编辑器按当前目录识别旧版 Fast 名称和开关值，保存时与界面一致。 | `worktree-2026-11-28` | `composer.unified-selector-menus` |
-| Codex 新对话预热 | 同一项目和启动配置最多保留一个备用官方 CLI。备用进程只执行 App Server 的 `initialize`。前台会话和备用握手都成功后才可独占领用，领用后发送 `initialized` 和创建线程请求。无文件夹聊天跳过预热，空闲清理按现有设置执行。 | `runtime.codex-draft-standby` |
+| Codex 新对话预热 | 同一项目和启动配置最多保留一个备用官方 CLI。备用进程只执行 App Server 的 `initialize`。前台会话和备用握手都成功后才可独占领用，领用后发送 `initialized` 和创建线程请求。备用进程尚未就绪时最多等 100 毫秒。无文件夹聊天跳过预热，空闲清理按现有设置执行。 | `runtime.codex-draft-standby` |
 | 连接中提交 | 欢迎页或会话中按发送，正文和附件立即出现在对话里。智能体选择栏只显示在新建会话的欢迎页。点击发送满 2 秒仍在等待时居中显示「正在连接中」和持续旋转的图标，慢连接和失败提示也在会话栏内居中，待发送气泡下方不显示操作按钮，慢连接或失败时可重连。智能体、工作目录和模型就绪后按顺序发送一次。回复期间可在输入框选择排队，预览标签自动固定 | `worktree-2026-10-10`、`worktree-2026-12-04` | `chat.connection-submit-queue` |
 | 设置加载 | 七种智能体并发检查版本，卡住的 npm 元数据命令会超时终止。打开对话和设置同时检查同一 CLI 时共用一次结果。探测成功后按程序修改时间复用，失败结果在 5 秒后过期。Electron 安装包冒烟验证设置子窗口加载智能体目录。 | `worktree-2026-10-10`、`worktree-2026-12-04` | `settings.agent-probe-deadline` |
 | 文件标签 | 桌面 Word 等文件标签菜单提供“在访达中打开”，定位并选中文件；Windows/Linux 使用对应文件管理器文案，网页及无路径标签隐藏入口，失败显示提示 | `worktree-2026-10-08` | `files.tab-file-manager` |
@@ -366,7 +375,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 旧版对话按文件夹分组（已隐藏） | 对话页可在「最近」标题行最右侧通过分组列表图标切换并记住分组视图，按项目或聊天归类，支持独立折叠，保持置顶、日期过滤及最近活动顺序。 | `worktree-2026-11-18` | `sidebar.functional-navigation-preview` |
 | 新对话启动与模型缓存 | 已确定智能体的草稿可在其他 CLI 检查期间启动，直接复用本轮列表已确认的安装状态。无文件夹草稿等工作目录创建后启动。连接期间持续显示已缓存的模型和思考等级，拿到新会话编号时仍可选择。就绪的新会话更新目录，旧会话快照只补缺项。遇到选项名称或分组损坏时，跳过受影响的智能体缓存，保留其他智能体的目录。首条消息在选中的智能体和工作目录就绪后投递。 | `worktree-2026-11-24`、`worktree-2026-12-04` | `chat.draft-selector-cache` |
 | 旧版文件夹分组新对话（已隐藏） | 对话页的「最近」按文件夹分组时，文件夹行最右侧的新增图标在鼠标悬停或键盘聚焦时显示，在无法悬停的设备上常显。点击后在对应文件夹打开新对话草稿，保持原有展开状态。 | `worktree-2026-11-19` | `sidebar.recent-folder-new-conversation` |
-| 桌面工作区微冷一体配色 | 默认浅色功能栏为 `#F3F5F7`，不显示右分隔线。会话列表和主区圆角背衬为 `#F6F7F9`，对话区为白色。功能入口选中为 `#E3E7ED`，会话选中为 `#E8ECF2`。保留深色、其他配色和手机抽屉样式。 | `worktree-2026-12-14` | `sidebar.reference-gray-selection`、`workspace.rounded-conversation-surface` |
+| 桌面与手机工作区微冷一体配色 | 默认浅色功能栏为 `#EEF1F5`，不显示右分隔线。会话列表和主区圆角背衬为 `#F6F7F9`，对话区为白色。功能入口选中为 `#E3E7ED`，会话选中为 `#E8ECF2`。手机抽屉与桌面共用这些色值。深色与其他主题保持原样。 | `worktree-2026-12-14` | `sidebar.reference-gray-selection`、`workspace.rounded-conversation-surface` |
 | 新建会话弹窗 | 新建会话弹窗只列出工作区中已打开的顶层项目，不再显示或处理该菜单的聊天模式与数字新建快捷键。 | `worktree-2026-11-24` | `sidebar.experimental-conversation-inbox` |
 | 会话搜索 | 顶栏只保留一个放大镜，点击或使用原有快捷键直接打开全局搜索。搜索范围不受侧栏日期、折叠和分页影响。手机点击后收起抽屉。Web 端的标志和日期与放大镜同排，macOS 桌面端保留窗口控制区和拖动区，标志和日期另起一行。 | `worktree-2026-12-12` | `sidebar.experimental-conversation-inbox` |
 | 在项目中新建会话 | 按项目分组时，鼠标移到文件夹标题或用键盘聚焦时，右侧显示「＋」，不支持悬停的触屏设备常显。点击直接在该分组的根目录新建会话，保留分组展开或折叠状态。工作树归入根项目，「聊天」组不显示此按钮。 | `worktree-2026-12-12` | `sidebar.experimental-conversation-inbox` |
@@ -377,10 +386,11 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 会话视图切换 | 列表上方左侧为「新建会话」，右侧为视图切换图标。时钟表示按时间排列，文件夹表示按项目分组。点击直接切换，悬停提示和读屏名称说明当前视图与切换方向。默认按时间，本机记住选择。切换只重排普通会话，置顶与底部各分区保持原位。项目按根目录 ID 分组，可单独折叠。打开已完成会话会展开对应项目。 | `worktree-2026-12-12` | `sidebar.experimental-conversation-inbox` |
 | 会话时间筛选 | 顶栏按钮在所有预设和自定义范围下默认使用透明底色，悬停和展开时显示反馈。 | `worktree-2026-11-25` | `sidebar.functional-navigation-preview` |
 | 桌面侧栏对齐 | macOS 桌面端保留顶部窗口拖动区。普通侧栏和自动化侧栏的 MaxCode 标识与左侧首个功能图标水平对齐，默认首项为主页。 | `worktree-2026-12-12` | `sidebar.web-compact-header` |
+| 侧栏标志 | 普通和紧凑侧栏的 MaxCode 标志保持静止。有会话运行时，斜杠显示固定的蓝青紫渐变，全部结束后恢复蓝色。 | `worktree-2026-12-15` | `sidebar.product-wordmark` |
 | 项目文件夹会话 | 「项目」按原顺序和分页展示置顶、已收尾会话。会话和子会话不显示智能体图标，悬停时也不显示。文件夹名加粗。电脑端文件夹名与常规字重的会话标题左对齐，图标与状态标记共用一列。手机端顶层文件夹图标相对栏头缩进 8px（默认缩放），与待办列表项一致，分组和工作树保留层级，会话状态标记位置不变。置顶图钉位于标题左侧，与子会话展开箭头分开。已收尾会话保留灰色标题，标题前的归档图标仅表示状态，可与置顶图钉同时显示。图钉和收尾盒在 12px 图标框内等宽等高，统一使用 1.75 单位描边和圆角。右侧显示相对时间、运行中或未读状态，保留原有更多菜单。主页仍单列置顶并沿用已收尾显示偏好，「会话」页仍按需加载已收尾记录。 | `worktree-2026-12-12`、`worktree-2026-12-13` | `sidebar.project-folder-history` |
 | 侧栏新对话 | 桌面和手机的主页、会话、项目共用左对齐的「新对话」按钮。默认高度 32px，图标 16px，文字 13px 半粗体，背景透明。主页和项目沿用当前文件夹，会话保留聊天模式和项目选择菜单，右侧图标独立切换按时间或按项目排列。 | `worktree-2026-12-13` | `sidebar.lightweight-primary-actions`、`sidebar.neutral-action-backgrounds`、`sidebar.experimental-conversation-inbox` |
 | 会话导航入口 | 默认顺序为主页、会话、项目、待办、自动化、个人助理。桌面和手机只保留带消息线的单气泡入口。个人助理机器人在描边和实心状态下共用放大的脸部轮廓，图标框保持 20px，点击区域保持 40px。上次停在旧版的用户直接进入新版，已收尾会话仍按需加载。自定义排序优先保留新版位置，只有旧入口时沿用旧位置。 | `worktree-2026-11-27`、`worktree-2026-12-12` | `sidebar.functional-navigation-preview`、`appearance.sidebar-reference-icons`、`ui.workspace-navigation-order`、`workspace.navigation-reentry` |
-| 会话列表 | 双行会话先显示标题，第二行显示项目与英文短时间（如 9m、2h）。默认缩放下，按时间排列的普通会话每条高 48px，上下各留 5px。置顶和运行中会话仍为 52px。按项目分组时，普通会话只显示单行标题与短时间。按时间排列和按项目分组时，会话行均不显示智能体图标，也不为它留空，悬停或键盘聚焦时同样如此。主列表和底部分区保留贴边滚动条和滚轮缓动。「运行中」保留蓝色旋转亮弧和本轮计时。取消「已完成」分区。执行结束的会话按更新时间排列，置顶会话留在置顶区。未读结果用右侧绿点代替时间，查看后原位恢复时间，项目折叠状态不变。「已暂缓」「已收尾」保留紧凑行和原有操作，分区标题悬停时使用中性灰底。置顶和普通会话保留运行状态文字。 | `worktree-2026-11-25`、`worktree-2026-12-02`、`worktree-2026-12-12`、`worktree-2026-12-13` | `sidebar.experimental-conversation-inbox` |
+| 会话列表 | 双行会话先显示标题，第二行显示项目与英文短时间（如 9m、2h）。默认缩放下，按时间排列的普通会话每条高 48px，上下各留 5px。置顶和运行中会话仍为 52px。按项目分组时，普通会话只显示单行标题与短时间。按时间排列和按项目分组时，会话行均不显示智能体图标，也不为它留空，悬停或键盘聚焦时同样如此。主列表和底部分区保留贴边滚动条和滚轮缓动。「运行中」保留蓝色旋转亮弧和本轮计时。取消「已完成」分区。执行结束的会话按更新时间排列，置顶会话留在置顶区。未读结果用右侧绿点代替时间，悬停时不显示暂缓和收尾按钮，绿点保持原位。查看后恢复时间与悬停操作，项目折叠状态不变。「已暂缓」「已收尾」保留紧凑行和原有操作，分区标题悬停时使用中性灰底。置顶和普通会话保留运行状态文字。 | `worktree-2026-11-25`、`worktree-2026-12-02`、`worktree-2026-12-12`、`worktree-2026-12-13` | `sidebar.experimental-conversation-inbox` |
 | 会话标题 | 实验区、详情、顶部标题及悬浮提示、搜索结果等位置只显示主题。所有侧栏会话省去标题日期，保留相对时间。 | `worktree-2026-11-19`、`worktree-2026-11-20` | `conversation.date-topic-titles`、`sidebar.mobile-title-topic-only` |
 | 工作区启动语言 | 静态网页共用语言包，先用本机保存的语言或系统语言打开，后台同步设置时保留当前输入 | `worktree-2026-12-04` | `workspace.language-startup` |
 | 待办同步 | 待办变动后通知对应团队，成员重新读取待办和侧栏分组。重连补刷，通知连接不可用时每分钟兼容刷新一次。安卓同一次回到前台只刷新一次。待办页右上角可手动刷新待办和侧栏分组 | `worktree-2026-11-18`、`worktree-2026-12-04` | `todo.live-team-sync` |
@@ -539,7 +549,7 @@ Electron 从 Finder 启动时恢复登录 shell 的 PATH，并兜底标准 Node 
 | 范围 | 保留的下游行为 | 保护项 |
 | --- | --- | --- |
 | Codex 限流重试可见性 | 当前 Codex prompt 内只读跟踪原生日志中本会话、本轮开始后的重试记录，弥补 app-server 等待 Retry-After 时不发事件的缺口。显示限流原因、HTTP 状态、次数与绝对截止时间倒计时；刷新可恢复，输出恢复或轮次退出清除；不因等待时间猜测重试、不重发消息、不写原生日志。来源：`worktree-2026-10-26`。 | `chat.codex-retry-status` |
-| Codex 官方 App Server | 桌面和服务器均由 Rust 后端通过标准输入输出直连官方 `codex app-server`。每个连接独占进程，使用原生模型、权限、流式消息、审批、目标和分叉协议。恢复先读取原线程的提供商，核对线程与提供商后才可继续。恢复失败保留原会话。核验成功后，同一 CLI、账号、配置及提供商的完整模型列表在后端复用 10 分钟。并发加载合并为一次，过期后优先显示一小时内的旧列表并后台刷新。每个会话独立选择模型和思考等级。首次加载模型列表和目标共用 750 毫秒等待时间，超时转入后台，首条消息只发送一次（来源 `worktree-2026-12-14`）。未指定权限预设时沿用 Codex 配置。思考等级首字母大写（如 Xhigh），提交给 Codex 的值保持小写。来源 `worktree-2026-12-13`。 | `runtime.codex-app-server` |
+| Codex 官方 App Server | 桌面和服务器均由 Rust 后端通过标准输入输出直连官方 `codex app-server`。每个连接独占进程，使用原生模型、权限、流式消息、审批、目标和分叉协议。恢复先读取原线程的提供商，核对线程与提供商后才可继续。恢复失败保留原会话。核验成功后，同一 CLI、账号、配置及提供商的完整模型列表在后端复用 10 分钟。并发加载合并为一次，过期后优先显示一小时内的旧列表并后台刷新。每个会话独立选择模型和思考等级。托管版首次连接复用安装时验证的版本，其他路径仍执行版本检查。首次加载模型列表最多等 75 毫秒，剩余分页和未返回的目标转入后台，首条消息只发送一次（来源 `worktree-2026-12-14`）。未指定权限预设时沿用 Codex 配置。思考等级首字母大写（如 Xhigh），提交给 Codex 的值保持小写。来源 `worktree-2026-12-13`。 | `runtime.codex-app-server` |
 | Codex 原生插话 | `feedback.codex_enabled` 默认开启，独立于其他智能体。回复中确认原生通道后，发送快捷键和闪电按钮使用 `turn/steer` 追加文字与附件，菜单可选择「加入队列」。回合刚结束或有权限待确认时转入队列。投递结果不明时保留草稿，不自动重发。 | `chat.codex-native-steering` |
 | 实时反馈回执 | 回执位于输入框外侧上方。状态与留言摘要靠左显示在同一行，无底色和边框。悬停摘要可查看全文。 | `composer.feedback-receipt` |
 | 排队消息恢复 | 已有会话将排队消息、附件、模式和顺序保存到工作区。刷新或手机重新进入后可继续发送。多个客户端同时就绪时，同一条消息只由一个客户端投递。发送结果待确认时保留原文，供核对和编辑。 | `conversation.queued-task-retention` |
@@ -645,7 +655,7 @@ Codex 目标自动续跑（`chat.codex-goal-continuation`）：后台自主启�
 
 ### 流式输出平滑跟随（2026-10-28）
 
-`chat.streaming-scroll`：生成期间正文换行与视口高度变化共用滚动弹簧（stiffness 0.04、damping 0.7、mass 1.2），消除逐行即时贴底；只跟随已在底部的用户，手动上翻历史不拉回。发送和生成状态切换时连续监听视口高度，回复结束时统计栏收起引发的浏览器滚动位置调整不会中断跟随。历史首次定位、后台视图保持即时，发送滚动参数独立保留。回归契约：`conversation-entry-mount.contract.test.tsx`。
+`chat.streaming-scroll`：生成期间正文换行与视口高度变化共用滚动弹簧（stiffness 0.04、damping 0.7、mass 1.2），消除逐行即时贴底；触屏设备的键盘改变屏幕可视高度时，已贴底的消息列表在同一帧对齐输入框；只跟随已在底部的用户，手动上翻历史不拉回。发送和生成状态切换时连续监听视口高度，回复结束时统计栏收起引发的浏览器滚动位置调整不会中断跟随。历史首次定位、后台视图保持即时，发送滚动参数独立保留。回归契约：`conversation-entry-mount.contract.test.tsx`。
 
 ### 工具摘要出现过渡（2026-10-28）
 

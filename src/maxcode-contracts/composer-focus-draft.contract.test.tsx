@@ -200,6 +200,101 @@ function renderInput(
   )
 }
 
+describe("shared chat model picker", () => {
+  const model = {
+    id: "model",
+    name: "Model",
+    kind: {
+      type: "select" as const,
+      current_value: "a/gpt-test",
+      groups: [],
+      options: [
+        { value: "a/gpt-test", name: "a/gpt-test" },
+        { value: "b/gpt-test", name: "b/gpt-test" },
+      ],
+    },
+  }
+
+  it.each([
+    ["claude_code", "effort"],
+    ["pi", "thinking-level"],
+    ["grok", "reasoning_effort"],
+    ["deepseek", "reasoning"],
+    ["antigravity", "thought_level"],
+    ["zcode", "thinking"],
+  ] as const)(
+    "combines %s settings and sends native values",
+    (agentType, id) => {
+      const change = vi.fn()
+      renderInput({
+        agentType,
+        onConfigOptionChange: change,
+        configOptions: [
+          model,
+          {
+            id,
+            name: "Thinking",
+            kind: {
+              type: "select",
+              current_value: "basic",
+              groups: [],
+              options: [
+                { value: "basic", name: "Basic" },
+                { value: "extended", name: "Extended" },
+              ],
+            },
+          },
+          { ...model, id: "permission_mode", name: "Permissions" },
+        ],
+      })
+      fireEvent.click(screen.getByRole("button", { name: "gpt-test · Basic" }))
+      fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: "b/gpt-test" },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "gpt-test b" }))
+      fireEvent.click(screen.getByRole("button", { name: "Extended" }))
+      expect(screen.getByRole("button", { name: /Permissions:/ })).toBeVisible()
+      expect(screen.queryByRole("button", { name: "Fast" })).toBeNull()
+      expect(change.mock.calls).toEqual([
+        ["model", "b/gpt-test"],
+        [id, "extended"],
+      ])
+    }
+  )
+
+  it("keeps a model-only catalog searchable without a second column or footer", () => {
+    const change = vi.fn()
+    renderInput({
+      agentType: "pi",
+      onConfigOptionChange: change,
+      configOptions: [
+        {
+          ...model,
+          kind: {
+            ...model.kind,
+            options: Array.from({ length: 30 }, (_, i) => ({
+              value: `id-${i}`,
+              name: `Model ${i}`,
+            })),
+            current_value: "id-0",
+          },
+        },
+      ],
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Model 0" }))
+    const input = screen.getByLabelText(
+      enMessages.Folder.chat.messageInput.searchModelAria
+    )
+    fireEvent.change(input, { target: { value: "Model 29" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(change).toHaveBeenCalledWith("model", "id-29")
+    expect(screen.getByRole("dialog").querySelectorAll("section")).toHaveLength(
+      1
+    )
+    expect(screen.queryByRole("button", { name: "Standard" })).toBeNull()
+  })
+})
+
 describe("editing a sent message", () => {
   it("replaces the draft immediately even while the connection is unavailable", async () => {
     const draftKey = "test:edit-sent-message"

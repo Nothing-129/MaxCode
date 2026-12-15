@@ -1036,7 +1036,7 @@
    global light-mode token override here: it masks the neutral GPT colors.
    Guarded by workspace-surface-colors.contract.test.ts. */
 
-/* The mobile navigation lives in a white popover drawer, unlike the desktop
+/* The mobile navigation lives in a popover drawer, unlike the desktop
    sidebar whose entire surface is --sidebar. Conversation rows carry
    bg-sidebar to occlude desktop scroll/rail content; inside the mobile drawer
    that produced separate grey rectangular bands. Let the drawer show through
@@ -1231,15 +1231,20 @@
 .ws-surface-muted {
   background-color: var(--muted);
 }
-/* Keep the cool gray palette local to the desktop shell. The sidebar and
-   the backing behind the conversation's rounded corners share one color. */
-:root[data-theme="neutral"]:not(.dark) [data-desktop-workspace],
-:root.light:not([data-theme]) [data-desktop-workspace] {
+/* The mobile drawer is portaled outside the desktop workspace. */
+:root[data-theme="neutral"]:not(.dark)
+  :is([data-desktop-workspace], [data-mobile-function-drawer]),
+:root.light:not([data-theme])
+  :is([data-desktop-workspace], [data-mobile-function-drawer]) {
   --conversation-sidebar: #f6f7f9;
   --conversation-selected: #e8ecf2;
 
+  &[data-mobile-function-drawer] {
+    background-color: var(--conversation-sidebar);
+  }
+
   & > [data-workspace-navigation] {
-    background-color: #f3f5f7;
+    background-color: #eef1f5;
     border-right-color: transparent;
 
     & button[aria-current="page"] {

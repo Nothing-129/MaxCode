@@ -258,3 +258,40 @@ it("keeps a settled transcript near the bottom from snapping during row remeasur
   expect(viewport.scrollTop).toBe(9429)
   expect(viewport).toHaveClass("overscroll-y-none")
 })
+
+it.each(["overlay", "resized window"])(
+  "pins a streaming phone conversation in the keyboard resize frame (%s)",
+  (mode) => {
+    const keyboardViewport = { height: 800 }
+    vi.stubGlobal("visualViewport", keyboardViewport)
+    vi.stubGlobal("innerHeight", 800)
+    const matchMedia = window.matchMedia
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...matchMedia(query),
+      matches: query === "(pointer: coarse)",
+    }))
+    const context = createRef<StickToBottomContext>()
+    render(
+      <MessageThread entryKey="phone" streaming contextRef={context}>
+        <MessageThreadContent>Latest reply</MessageThreadContent>
+      </MessageThread>
+    )
+    const viewport = context.current!.scrollRef.current!
+    const clientHeight = vi.spyOn(HTMLElement.prototype, "clientHeight", "get")
+    const resize = (screenHeight: number, threadHeight: number) => {
+      if (mode === "overlay") keyboardViewport.height = screenHeight
+      else vi.stubGlobal("innerHeight", screenHeight)
+      clientHeight.mockReturnValue(threadHeight)
+      resizeElement(viewport, threadHeight)
+    }
+    resize(800, 500)
+    resize(500, 200)
+    expect(viewport.scrollTop).toBe(9799)
+    resize(800, 500)
+    expect(viewport.scrollTop).toBe(9499)
+    act(() => context.current!.stopScroll())
+    viewport.scrollTop = 400
+    resize(500, 200)
+    expect(viewport.scrollTop).toBe(400)
+  }
+)

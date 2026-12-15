@@ -496,8 +496,8 @@ fn staging(root: &Path) -> io::Result<tempfile::TempDir> {
 }
 
 // TempDir handles ordinary errors. After a hard kill, reclaim only our own
-// scratch copies under the store lock and only AFTER a successful retry.
-// An interrupted migration may still need those files for recovery.
+// scratch copies under the store lock. Only the reproducible agent cache
+// can reclaim scratch space before retrying. Keep data stages until commit.
 fn remove_abandoned_stages(root: &Path) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
@@ -580,12 +580,19 @@ fn import_tree(old: &Path, new: &Path, data: bool) -> io::Result<()> {
     }
     eprintln!("[maxcode-upgrade] begin file copy");
     let prior = regular(&new.join(PREVIOUS_IMPORT))? || (data && regular(&old.join(LEGACY_DB))?);
-    let stage = staging(new)?;
     let canonical = old.canonicalize()?;
     let target = new.canonicalize()?;
     if target.starts_with(&canonical) || canonical.starts_with(&target) {
         return Err(io::Error::other("Overlapping old and new data directories"));
     }
+    if !data
+        && old.ends_with("app.codeg/agent-updates")
+        && new.ends_with("app.maxcode/agent-updates")
+    {
+        eprintln!("[maxcode-upgrade] begin agent cache");
+        remove_abandoned_stages(new);
+    }
+    let stage = staging(new)?;
     let files = stage.path().join("files");
     private_dir(&files)?;
     let mut progress = ImportProgress::new();
@@ -654,6 +661,62 @@ fn transfer<T>(from: &Path, to: &Path, mut action: impl FnMut() -> io::Result<T>
     })
 }
 
+// Immutable UUID prefixes are managed by agent_auto_updates. The old
+// profile remains the authoritative rollback copy. Keep one additional
+// launchable candidate, never select the active version by timestamp.
+struct AgentImport {
+    marker: Vec<u8>,
+    skip: std::collections::HashSet<std::ffi::OsString>,
+}
+
+fn agent_import(src: &Path, root: &Path) -> io::Result<Option<AgentImport>> {
+    let Some(parent) = src.parent() else {
+        return Ok(None);
+    };
+    if !(parent == root && root.ends_with("app.codeg/agent-updates")
+        || parent.parent() == Some(root)
+            && root.ends_with("app.codeg")
+            && parent.ends_with("agent-updates"))
+    {
+        return Ok(None);
+    }
+    let marker_path = src.join("active.json");
+    if !regular(&marker_path).unwrap_or(false) {
+        return Ok(None);
+    }
+    let marker = fs::read(marker_path)?;
+    let Some((active, executable)) =
+        crate::commands::agent_auto_updates::migration_entry(src, &marker)
+    else {
+        return Ok(None);
+    };
+    let prefix = src.join(&active);
+    if !real_directory(&prefix)? || !prefix.join(&executable).is_file() {
+        return Ok(None);
+    }
+    let mut candidates = Vec::new();
+    for item in fs::read_dir(src)? {
+        let item = item?;
+        let name = item.file_name();
+        let Some(id) = name.to_str().and_then(|s| uuid::Uuid::parse_str(s).ok()) else {
+            continue;
+        };
+        if id.to_string() != name.to_string_lossy() || name.eq_ignore_ascii_case(&active) {
+            continue;
+        }
+        let meta = fs::symlink_metadata(item.path())?;
+        if meta.is_dir() && !link_like(&meta) && item.path().join(&executable).is_file() {
+            candidates.push((meta.modified()?, name));
+        }
+    }
+    candidates.sort_unstable();
+    candidates.pop();
+    Ok(Some(AgentImport {
+        marker,
+        skip: candidates.into_iter().map(|(_, name)| name).collect(),
+    }))
+}
+
 fn copy_tree(
     src: &Path,
     dst: &Path,
@@ -661,9 +724,13 @@ fn copy_tree(
     final_root: &Path,
     progress: &mut ImportProgress,
 ) -> io::Result<()> {
+    let agent = agent_import(src, root)?;
     for item in fs::read_dir(src)? {
         let item = item?;
         let name = item.file_name();
+        if agent.as_ref().is_some_and(|plan| plan.skip.contains(&name)) {
+            continue;
+        }
         let text = name.to_string_lossy();
         if src == root
             && (matches!(
@@ -717,6 +784,9 @@ fn copy_tree(
                 fs::copy(resolved, to)?;
             }
         } else if meta.is_dir() {
+            if src == root && root.ends_with("app.codeg") && from.ends_with("agent-updates") {
+                eprintln!("[maxcode-upgrade] begin agent cache");
+            }
             private_dir(&to)?;
             copy_tree(&from, &to, root, final_root, progress)?;
         } else if meta.is_file() && transfer(&from, &to, || fs::copy(&from, &to))? != meta.len() {
@@ -726,6 +796,15 @@ fn copy_tree(
             )));
         }
         progress.advance();
+    }
+    if let Some(plan) = agent {
+        if fs::read(src.join("active.json"))? != plan.marker
+            || fs::read(dst.join("active.json"))? != plan.marker
+        {
+            return Err(io::Error::other(
+                "Active agent changed during upgrade. Close the old application and retry.",
+            ));
+        }
     }
     Ok(())
 }

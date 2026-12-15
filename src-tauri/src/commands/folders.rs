@@ -4511,29 +4511,49 @@ fn build_file_tree(
     Ok(nodes)
 }
 
-/// Flat, gitignore-aware listing of every file and directory under `path`, for
-/// fuzzy file search. Unlike [`get_file_tree`], ignored directories
-/// (`node_modules`, `target`, `dist`, …) are pruned *during* the walk, so no
-/// depth cap is needed: deep files stay reachable while the heavy trees are
-/// never descended and the payload stays small. Gitignore handling that used to
-/// run client-side now happens here at native speed in a single pass.
+/// Legacy endpoint for callers that explicitly request a complete listing.
+/// Neither picker needs to materialize this list.
 pub async fn list_workspace_files(
     path: String,
 ) -> Result<Vec<WorkspaceFileEntry>, AppCommandError> {
-    let root = PathBuf::from(&path);
-    // Linked directories are walked separately below, rooted at the link so
-    // their own `.gitignore` applies. Excluded from the main pass because the
-    // walker reports a symlink as a leaf file.
-    let linked = authorized_links_in(&root);
-    let linked_names: HashSet<String> = linked.iter().map(|(name, _)| name.clone()).collect();
+    run_file_io(move || {
+        let mut entries = Vec::new();
+        visit_workspace_files(Path::new(&path), |entry| {
+            entries.push(entry);
+            true
+        });
+        Ok(entries)
+    })
+    .await
+}
 
-    // Conservative gitignore parity with the previous client-side pass: respect
-    // in-tree `.gitignore`/`.ignore`/`.git/info/exclude`, but not the global
-    // gitignore or parent-directory ignores (the workspace root is the
-    // boundary). `require_git(false)` keeps `.gitignore` effective even outside
-    // a git repo. `hidden(false)` keeps dotfiles visible. The `filter_entry`
-    // mirrors `get_file_tree`'s hardcoded ignores exactly.
-    let walker = WalkBuilder::new(&root)
+/// Stop as soon as the visitor has enough matches. Only traverse authorized
+/// top-level links, using each target's own ignore rules as before.
+fn visit_workspace_files(root: &Path, mut visit: impl FnMut(WorkspaceFileEntry) -> bool) {
+    let linked = authorized_links_in(root);
+    let linked_names: HashSet<_> = linked.iter().map(|(name, _)| name.clone()).collect();
+    if !visit_files_under(root, "", linked_names, &mut visit) {
+        return;
+    }
+    for (name, target) in linked {
+        if !visit(WorkspaceFileEntry {
+            name: name.clone(),
+            path: name.clone(),
+            kind: WorkspaceEntryKind::Dir,
+        }) || !visit_files_under(&target, &name, HashSet::new(), &mut visit)
+        {
+            break;
+        }
+    }
+}
+
+fn visit_files_under(
+    root: &Path,
+    prefix: &str,
+    linked_names: HashSet<String>,
+    visit: &mut impl FnMut(WorkspaceFileEntry) -> bool,
+) -> bool {
+    let walker = WalkBuilder::new(root)
         .hidden(false)
         .parents(false)
         .ignore(true)
@@ -4557,106 +4577,127 @@ pub async fn list_workspace_files(
         })
         .build();
 
-    let mut entries: Vec<WorkspaceFileEntry> = Vec::new();
-    for result in walker {
-        // Skip unreadable entries (permission errors, transient races) rather
-        // than failing the whole search.
-        let Ok(entry) = result else { continue };
-        let entry_path = entry.path();
-
-        // Skip the root directory itself.
-        if entry_path == root {
+    for entry in walker.flatten() {
+        if entry.depth() == 0 {
             continue;
         }
-
-        // A symlinked directory is reported as a directory (the walker is not
-        // following it — only its own contents stay out of the index).
-        let is_dir = entry
-            .file_type()
-            .is_some_and(|t| entry_presents_as_dir(&t, entry_path));
-        let name = entry.file_name().to_string_lossy().to_string();
-        let rel_path = entry_path
-            .strip_prefix(&root)
-            .unwrap_or(entry_path)
-            .to_string_lossy()
-            .replace('\\', "/");
-
-        entries.push(WorkspaceFileEntry {
-            name,
-            path: rel_path,
-            kind: if is_dir {
-                WorkspaceEntryKind::Dir
-            } else {
-                WorkspaceEntryKind::File
-            },
-        });
-    }
-
-    for (link_name, target) in linked {
-        entries.push(WorkspaceFileEntry {
-            name: link_name.clone(),
-            path: link_name.clone(),
-            kind: WorkspaceEntryKind::Dir,
-        });
-        // Rooted at the resolved target so the linked project's own ignore
-        // files apply, then re-prefixed with the link name so every path stays
-        // relative to the workspace root and resolves back through the link.
-        entries.extend(list_files_under(&target, &link_name));
-    }
-
-    Ok(entries)
-}
-
-/// Flat listing of `root`, with every path prefixed by `prefix/`. Shares the
-/// ignore configuration of [`list_workspace_files`]; nested symlinks are not
-/// followed, so this cannot recurse.
-fn list_files_under(root: &Path, prefix: &str) -> Vec<WorkspaceFileEntry> {
-    let walker = WalkBuilder::new(root)
-        .hidden(false)
-        .parents(false)
-        .ignore(true)
-        .git_ignore(true)
-        .git_exclude(true)
-        .git_global(false)
-        .require_git(false)
-        .sort_by_file_name(|a, b| a.cmp(b))
-        .filter_entry(|e| {
-            let name = e.file_name().to_string_lossy();
-            if e.file_type()
-                .is_some_and(|t| entry_presents_as_dir(&t, e.path()))
-            {
-                !FILE_TREE_IGNORED_DIRS.contains(&name.as_ref())
-            } else {
-                name != ".DS_Store"
-            }
-        })
-        .build();
-
-    let mut entries = Vec::new();
-    for result in walker {
-        let Ok(entry) = result else { continue };
-        let entry_path = entry.path();
-        if entry_path == root {
-            continue;
-        }
-        let Ok(rel) = entry_path.strip_prefix(root) else {
+        let Ok(rel) = entry.path().strip_prefix(root) else {
             continue;
         };
         let is_dir = entry
             .file_type()
-            .is_some_and(|t| entry_presents_as_dir(&t, entry_path));
-        entries.push(WorkspaceFileEntry {
-            name: entry.file_name().to_string_lossy().to_string(),
-            path: format!("{prefix}/{}", rel.to_string_lossy().replace('\\', "/")),
+            .is_some_and(|t| entry_presents_as_dir(&t, entry.path()));
+        let path = rel.to_string_lossy().replace('\\', "/");
+        if !visit(WorkspaceFileEntry {
+            name: entry.file_name().to_string_lossy().into_owned(),
+            path: if prefix.is_empty() {
+                path
+            } else {
+                format!("{prefix}/{path}")
+            },
             kind: if is_dir {
                 WorkspaceEntryKind::Dir
             } else {
                 WorkspaceEntryKind::File
             },
-        });
+        }) {
+            return false;
+        }
     }
-    entries
+    true
 }
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkspaceSearchMode {
+    Mention,
+    Ranked,
+}
+
+/// Match file-search-match.ts, including UTF-16 position and length tie breaks.
+fn workspace_score(query: &str, name: &str, path: &str) -> Option<usize> {
+    fn score(tier: usize, text: &str, pos: usize) -> usize {
+        tier * 100_000_000
+            - text[..pos].encode_utf16().count().min(9999) * 1000
+            - text.encode_utf16().count().min(999)
+    }
+    fn subsequence(query: &str, text: &str) -> Option<usize> {
+        let mut chars = text.char_indices();
+        let mut first = None;
+        for ch in query.chars() {
+            let (pos, _) = chars.find(|(_, c)| *c == ch)?;
+            first.get_or_insert(pos);
+        }
+        first
+    }
+    if let Some(pos) = name.find(query) {
+        let tier = if name == query {
+            6
+        } else if pos == 0 {
+            5
+        } else {
+            4
+        };
+        return Some(score(tier, name, pos));
+    }
+    if let Some(pos) = path.find(query) {
+        return Some(score(3, path, pos));
+    }
+    subsequence(query, name)
+        .map(|pos| score(2, name, pos))
+        .or_else(|| subsequence(query, path).map(|pos| score(1, path, pos)))
+}
+
+pub async fn search_workspace_files(
+    path: String,
+    query: String,
+    mode: WorkspaceSearchMode,
+) -> Result<Vec<WorkspaceFileEntry>, AppCommandError> {
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let _guard = cancel.clone().drop_guard();
+    run_file_io(move || {
+        let query = query.trim().to_lowercase();
+        // The extra mention result tells the popup to display its truncation hint.
+        let limit = match mode {
+            WorkspaceSearchMode::Mention => 51,
+            WorkspaceSearchMode::Ranked => 100,
+        };
+        let mut hits: Vec<(usize, WorkspaceFileEntry)> = Vec::with_capacity(limit);
+        visit_workspace_files(Path::new(&path), |entry| {
+            if cancel.is_cancelled() {
+                return false;
+            }
+            if query.is_empty() || matches!(mode, WorkspaceSearchMode::Mention) {
+                if query.is_empty() || entry.path.to_lowercase().contains(&query) {
+                    hits.push((0, entry));
+                }
+                return hits.len() < limit;
+            }
+            let Some(score) = workspace_score(
+                &query,
+                &entry.name.to_lowercase(),
+                &entry.path.to_lowercase(),
+            ) else {
+                return true;
+            };
+            // Equal scores retain walk order. Even the last file can win.
+            let index = hits.partition_point(|(prior, _)| *prior >= score);
+            if index < limit {
+                if hits.len() == limit {
+                    hits.pop();
+                }
+                hits.insert(index, (score, entry));
+            }
+            true
+        });
+        Ok(hits.into_iter().map(|(_, entry)| entry).collect())
+    })
+    .await
+}
+
+#[cfg(test)]
+#[path = "../../../src/maxcode-contracts/workspace-file-search.contract.rs"]
+mod workspace_file_search_contract;
 
 pub async fn read_file_base64(
     path: String,

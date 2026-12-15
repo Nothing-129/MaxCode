@@ -8,6 +8,7 @@ import {
   scienceListAllInstallStatuses,
 } from "@/lib/api"
 import { useAcpAgents } from "@/hooks/use-acp-agents"
+import { isElectron } from "@/lib/electron"
 import { piUsesCustomAgentDir } from "@/lib/pi-config"
 import type { AgentType, ExpertInstallStatus } from "@/lib/types"
 
@@ -77,6 +78,16 @@ async function loadSnapshot(): Promise<ExpertInstallStatus[] | null> {
 let focusRefcount = 0
 let focusListener: (() => void) | null = null
 
+let focusTimer: number | undefined
+
+function scheduleFocusRefresh(): void {
+  // Returning from a file picker or screenshot tool also focuses Electron.
+  // Let the paste/upload start first and collapse rapid focus changes.
+  if (!isElectron()) return refreshSnapshotOnFocus()
+  window.clearTimeout(focusTimer)
+  focusTimer = window.setTimeout(refreshSnapshotOnFocus, 750)
+}
+
 function refreshSnapshotOnFocus(): void {
   // Force a fresh load even if one is in flight: it may have started before the
   // settings change we just returned from. The generation bump makes any stale
@@ -91,7 +102,7 @@ function acquireFocusRefresh(): void {
   if (typeof window === "undefined") return
   focusRefcount += 1
   if (focusListener) return
-  focusListener = refreshSnapshotOnFocus
+  focusListener = scheduleFocusRefresh
   window.addEventListener("focus", focusListener)
 }
 
@@ -100,6 +111,7 @@ function releaseFocusRefresh(): void {
   focusRefcount = Math.max(0, focusRefcount - 1)
   if (focusRefcount > 0 || !focusListener) return
   window.removeEventListener("focus", focusListener)
+  window.clearTimeout(focusTimer)
   focusListener = null
 }
 

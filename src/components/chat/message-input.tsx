@@ -120,7 +120,8 @@ import {
   InlineSessionConfigToggle,
 } from "@/components/chat/session-config-selector"
 import { ModelOptionPicker } from "@/components/chat/model-option-picker"
-import { CodexComposerSettings } from "@/components/chat/codex-composer-settings"
+import { ComposerModelSettings } from "@/components/chat/codex-composer-settings"
+import { isMaintainedAgent } from "@/lib/maintained-agents"
 import {
   isPermissionConfigCategory,
   isPermissionConfigId,
@@ -614,8 +615,7 @@ export function MessageInput({
   const { groupLabels: referenceGroupLabels, uiLabels: mentionUiLabels } =
     useComposerMentionLabels()
 
-  // Live data sources for the unified `@` mention panel. Pre-warmed only while
-  // this composer is the active one (`enabled`). Referentially stable.
+  // Only the active composer can request files, and only on a mention query.
   const referenceSearch = useReferenceSearch({
     defaultPath: defaultPath ?? null,
     enabled: isActive,
@@ -1428,7 +1428,7 @@ export function MessageInput({
     try {
       const imageFiles = await imageFilesFromClipboardApi()
       if (imageFiles.length > 0) {
-        await attach.appendFilesFromInput(imageFiles)
+        await attach.appendFilesFromInput(imageFiles, "paste")
         return
       }
     } catch (error) {
@@ -2137,38 +2137,48 @@ export function MessageInput({
   const settingFor = (option?: SessionConfigOptionInfo) =>
     option &&
     collapsedSettings.find((setting) => setting.key === `config:${option.id}`)
-  const codexModel =
-    agentType === "codex"
-      ? settingFor(configFor(isModelConfigOption))
+  const modelSetting =
+    agentType && isMaintainedAgent(agentType)
+      ? settingFor(
+          configFor(
+            (option) =>
+              option.kind.type === "select" && isModelConfigOption(option)
+          )
+        )
       : undefined
-  const codexReasoning =
-    codexModel && settingFor(configFor(isReasoningConfigOption))
-  const codexSpeed =
-    codexModel && settingFor(configFor(isServiceTierConfigOption) ?? fastOption)
-  const codexUltrafast =
-    codexModel &&
-    settingFor(configFor((option) => option.id === "ultrafast-mode"))
-  const codexPermission =
-    codexModel &&
+  const reasoningSetting =
+    modelSetting && settingFor(configFor(isReasoningConfigOption))
+  const speedSetting =
+    modelSetting &&
+    settingFor(configFor(isServiceTierConfigOption) ?? fastOption)
+  const ultrafastSetting =
+    agentType === "codex" && modelSetting
+      ? settingFor(configFor((option) => option.id === "ultrafast-mode"))
+      : undefined
+  const permissionSetting =
+    modelSetting &&
     settingFor(
       configFor(
         (option) =>
           option.kind.type === "select" &&
+          !isModelConfigOption(option) &&
+          !isReasoningConfigOption(option) &&
+          !secondaryComposerConfig(option) &&
           (isPermissionConfigId(option.id) ||
             isPermissionConfigCategory(option.category))
       )
     )
   const bundledKeys = new Set(
     [
-      codexModel,
-      codexReasoning,
-      codexSpeed,
-      codexUltrafast,
-      codexPermission,
+      modelSetting,
+      reasoningSetting,
+      speedSetting,
+      ultrafastSetting,
+      permissionSetting,
     ].map((setting) => setting?.key)
   )
   // When a distinct tier selector exists it replaces the legacy Fast toggle.
-  if (codexSpeed && fastOption) bundledKeys.add(`config:${fastOption.id}`)
+  if (speedSetting && fastOption) bundledKeys.add(`config:${fastOption.id}`)
   const inlineOptions = availableConfigOptions
     .filter(showComposerConfigInline)
     .filter((option) => !bundledKeys.has(`config:${option.id}`))
@@ -2549,18 +2559,19 @@ export function MessageInput({
                     shortcuts={menuShortcuts}
                     slashCommands={slashCommands}
                   />
-                  {codexModel && (
-                    <CodexComposerSettings
+                  {modelSetting && (
+                    <ComposerModelSettings
                       key={attachmentTabId}
-                      model={codexModel}
-                      reasoning={codexReasoning}
-                      speed={codexSpeed}
-                      ultrafast={codexUltrafast}
+                      codex={agentType === "codex"}
+                      model={modelSetting}
+                      reasoning={reasoningSetting}
+                      speed={speedSetting}
+                      ultrafast={ultrafastSetting}
                       legacyFast={Boolean(
                         fastOption &&
-                        codexSpeed?.key === `config:${fastOption.id}`
+                        speedSetting?.key === `config:${fastOption.id}`
                       )}
-                      permission={codexPermission}
+                      permission={permissionSetting}
                       readOnly={configOptionsReadOnly || !onConfigOptionChange}
                     />
                   )}

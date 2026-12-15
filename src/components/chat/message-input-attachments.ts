@@ -45,9 +45,9 @@ export interface ImageInputAttachment {
   /** Transient: true while the web/remote upload for this image is still in
    *  flight (`uri` not yet assigned). Sends are blocked while any image is
    *  uploading; never serialized into prompt blocks. */
-  /** Electron thumbnail source during parallel upload and draft preparation. */
-  previewFile?: File
   uploading?: boolean
+  /** Electron keeps the original file for previews of locally saved screenshots. */
+  previewFile?: File
   markupText?: string
   markupSource?: { data: string; mime: string; marks: MarkupMark[] }
 }

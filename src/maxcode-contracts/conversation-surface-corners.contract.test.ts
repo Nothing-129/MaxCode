@@ -2,36 +2,42 @@ import postcss from "postcss"
 import { describe, expect, it } from "vitest"
 import { source } from "./contract-source"
 
-describe("desktop conversation surface beside the sidebar", () => {
-  const desktopScope =
-    ':root[data-theme="neutral"]:not(.dark) [data-desktop-workspace],\n:root.light:not([data-theme]) [data-desktop-workspace]'
+describe("conversation surfaces beside the sidebar", () => {
+  const workspaceScope =
+    ':root[data-theme="neutral"]:not(.dark)\n  :is([data-desktop-workspace], [data-mobile-function-drawer]),\n:root.light:not([data-theme])\n  :is([data-desktop-workspace], [data-mobile-function-drawer])'
 
-  it("uses the cool gray desktop palette without a visible rail divider", () => {
+  it("shares the cool gray palette and borderless rail on desktop and mobile", () => {
     expect(source("src/app/workspace/layout.tsx")).toMatch(
       /<div data-desktop-workspace[^>]*>\s*<WorkspaceNavigationRail \/>/
     )
+    expect(source("src/app/workspace/layout.tsx")).toMatch(
+      /<div\s+data-mobile-function-drawer[^>]*>\s*<WorkspaceNavigationRail mobile \/>/
+    )
     const rules = new Map<string, Record<string, string>>()
     postcss.parse(source("src/app/globals.css")).walkRules((rule) => {
-      if (rule.selector !== desktopScope) return
+      if (rule.selector !== workspaceScope) return
       rule.walkDecls((decl) => {
         if (decl.parent?.type !== "rule") return
         const key = decl.parent.selector
         rules.set(key, { ...rules.get(key), [decl.prop]: decl.value })
       })
     })
-    expect(rules.get(desktopScope)).toMatchObject({
+    expect(rules.get(workspaceScope)).toMatchObject({
       "--conversation-sidebar": "#f6f7f9",
       "--conversation-selected": "#e8ecf2",
     })
+    expect(rules.get("&[data-mobile-function-drawer]")).toMatchObject({
+      "background-color": "var(--conversation-sidebar)",
+    })
     expect(rules.get("& > [data-workspace-navigation]")).toMatchObject({
-      "background-color": "#f3f5f7",
+      "background-color": "#eef1f5",
       "border-right-color": "transparent",
     })
     expect(rules.get('& button[aria-current="page"]')).toMatchObject({
       "background-color": "#e3e7ed",
     })
   })
-  it("keeps the shared fallback colors outside the light desktop workspace", () => {
+  it("keeps the shared fallback colors outside neutral light workspaces", () => {
     expect(
       source("src/components/layout/workspace-navigation-rail.tsx")
     ).toContain("bg-[#f8f8f8] dark:bg-sidebar/80")
@@ -49,7 +55,7 @@ describe("desktop conversation surface beside the sidebar", () => {
       /\[data-theme="neutral"\]\.dark\s*\{[^}]*--sidebar: #141414;/
     )
   })
-  it("keeps shared sidebar colors intact outside the desktop shell", () => {
+  it("keeps shared sidebar colors intact outside the workspace and drawer", () => {
     const css = source("src/app/globals.css")
     const tokens = new Map<string, string>()
     postcss.parse(css).walkDecls("--conversation-sidebar", (decl) => {
@@ -58,7 +64,7 @@ describe("desktop conversation surface beside the sidebar", () => {
     })
     expect(Object.fromEntries(tokens)).toEqual({
       ":root": "var(--sidebar)",
-      [desktopScope]: "#f6f7f9",
+      [workspaceScope]: "#f6f7f9",
       '[data-theme="neutral"]': "#f8f8f8",
       ":root:not([data-theme])": "#f8f8f8",
       '[data-theme="neutral"].dark': "#181818",

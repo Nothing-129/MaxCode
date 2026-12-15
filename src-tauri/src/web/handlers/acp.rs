@@ -38,9 +38,16 @@ pub async fn acp_get_agent_status(
     Json(params): Json<AgentTypeParams>,
 ) -> Result<Json<AcpAgentStatus>, AppCommandError> {
     let db = &state.db;
+    let started = std::time::Instant::now();
     let result = acp_commands::acp_get_agent_status_core(params.agent_type, db)
         .await
         .map_err(|e| AppCommandError::task_execution_failed(e.to_string()))?;
+    if params.agent_type == AgentType::Codex {
+        tracing::info!(
+            elapsed_ms = started.elapsed().as_millis(),
+            "Codex status check"
+        );
+    }
     Ok(Json(result))
 }
 
@@ -99,6 +106,7 @@ pub async fn acp_connect(
     Extension(state): Extension<Arc<AppState>>,
     Json(params): Json<AcpConnectParams>,
 ) -> Result<Json<String>, AppCommandError> {
+    let started = std::time::Instant::now();
     let db = &state.db;
     let manager = &state.connection_manager;
 
@@ -135,6 +143,7 @@ pub async fn acp_connect(
         &mut preferred_config_values,
     );
 
+    let checked = std::time::Instant::now();
     let emitter = state.emitter.clone();
     let connection_id = manager
         .spawn_agent(
@@ -173,6 +182,14 @@ pub async fn acp_connect(
             .map_err(|e| AppCommandError::task_execution_failed(e.to_string()))?;
     }
 
+    if params.agent_type == AgentType::Codex {
+        tracing::info!(
+            %connection_id,
+            preflight_ms = checked.duration_since(started).as_millis(),
+            spawn_and_bind_ms = checked.elapsed().as_millis(),
+            "Codex connection request"
+        );
+    }
     Ok(Json(connection_id))
 }
 

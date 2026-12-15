@@ -15,6 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { isImeCompositionKey } from "@/lib/ime-composition"
 import { useScrollbarSafeDismiss } from "@/hooks/use-scrollbar-safe-dismiss"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { ModelOptionList } from "./model-option-list"
 import type { SessionSelectorSetting } from "./session-selectors-panel"
 
 const composerControlTone =
@@ -86,7 +87,12 @@ interface Props {
   readOnly?: boolean
 }
 
-export function CodexComposerSettings({
+export function CodexComposerSettings(props: Props) {
+  return <ComposerModelSettings {...props} codex />
+}
+
+export function ComposerModelSettings({
+  codex,
   model,
   reasoning,
   speed,
@@ -94,25 +100,37 @@ export function CodexComposerSettings({
   ultrafast,
   permission,
   readOnly,
-}: Props) {
+}: Props & { codex: boolean }) {
   const t = useTranslations("Folder.chat.messageInput")
   const isMobile = useIsMobile()
   const { contentRef, onPointerDownOutside, onFocusOutside } =
     useScrollbarSafeDismiss()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
-  const models = settingOptions(model)
+  // Large provider catalogs keep their virtualized list and keyboard navigation.
+  const virtualSearch = !codex && model.search
   const search = query.trim().toLowerCase()
-  const visible = search
-    ? models.filter((item) =>
-        [item.name, modelDisplayLabel(item.name), item.value].some((text) =>
-          text.toLowerCase().includes(search)
-        )
+  const visible = virtualSearch
+    ? []
+    : model.groups.flatMap((group) =>
+        group.options.flatMap((item) => {
+          const label = codex ? modelDisplayLabel(item.name) : item.name
+          const provider = codex ? null : group.name
+          if (
+            search &&
+            ![label, item.name, item.value, provider].some((text) =>
+              text?.toLowerCase().includes(search)
+            )
+          )
+            return []
+          return [{ ...item, label, provider }]
+        })
       )
-    : models
-  const modelShortLabel = modelDisplayLabel(model.currentLabel)
+  const modelShortLabel = codex
+    ? modelDisplayLabel(model.currentLabel)
+    : model.currentLabel
   const visibleSpeeds = settingOptions(speed).filter(
-    (item) => !isUltrafast(item.value) && !isUltrafast(item.name)
+    (item) => !codex || (!isUltrafast(item.value) && !isUltrafast(item.name))
   )
   if (legacyFast) {
     visibleSpeeds.sort(
@@ -128,8 +146,8 @@ export function CodexComposerSettings({
       : label
   const speedLabel =
     speed &&
-    !isUltrafast(speed.currentValue) &&
-    !isUltrafast(speed.currentLabel)
+    (!codex ||
+      (!isUltrafast(speed.currentValue) && !isUltrafast(speed.currentLabel)))
       ? speedLabelFor(speed.currentValue, speed.currentLabel)
       : undefined
   const ultrafastOptions = settingOptions(ultrafast)
@@ -178,11 +196,12 @@ export function CodexComposerSettings({
     })
   }
   const hasFooter = speeds.length > 0 || !!permission
-  const activeSpeed = ultrafastEnabled
-    ? "Ultrafast"
-    : speedLabel?.toLowerCase() === "fast"
-      ? speedLabel
-      : undefined
+  const activeSpeed =
+    ultrafastEnabled || (!codex && isUltrafast(speedLabel ?? ""))
+      ? "Ultrafast"
+      : speedLabel?.toLowerCase() === "fast"
+        ? speedLabel
+        : undefined
   const summary = [modelShortLabel, reasoning?.currentLabel]
     .filter(Boolean)
     .join(" · ")
@@ -200,7 +219,8 @@ export function CodexComposerSettings({
       <PopoverTrigger asChild>
         <button
           type="button"
-          data-codex-composer-summary=""
+          data-codex-composer-summary={codex ? "" : undefined}
+          data-composer-model-summary=""
           data-selector-control=""
           className={cn(
             "inline-flex h-7 min-w-0 items-center gap-1 rounded-md bg-transparent px-1.5 text-xs hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-ring",
@@ -242,58 +262,79 @@ export function CodexComposerSettings({
             aria-label={t("modelListLabel")}
             className={cn("min-w-0", reasoning && "pe-2 sm:pe-4")}
           >
-            <label
-              className={cn(
-                pickerColumnHeading,
-                "group/search gap-2 text-muted-foreground"
-              )}
-            >
-              <Search
-                aria-hidden
-                className="size-3.5 shrink-0 group-focus-within/search:text-foreground"
-              />
-              <input
-                type="search"
-                className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-                aria-label={t("searchModelAria")}
-                placeholder={t("searchModel")}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" || isImeCompositionKey(event))
-                    return
-                  event.preventDefault()
-                  event.stopPropagation()
-                  if (search && visible[0] && !readOnly)
-                    model.onSelect(visible[0].value)
-                }}
-              />
-            </label>
-            {/* Seven rows plus the six gaps between them. */}
-            <ScrollArea className="max-h-65" autoHide="scroll">
-              <div className="space-y-1.5">
-                {visible.map((item) => (
-                  <SettingsRow
-                    key={item.value}
-                    label={modelDisplayLabel(item.name)}
-                    hint={
-                      item.value === model.recommendedValue
-                        ? t("recommendedBadge")
-                        : undefined
-                    }
-                    description={item.description}
-                    selected={item.value === model.currentValue}
-                    disabled={readOnly}
-                    onSelect={() => model.onSelect(item.value)}
-                  />
-                ))}
-                {visible.length === 0 && (
-                  <p className="px-2 py-3 text-sm text-muted-foreground">
-                    {t("noModels")}
-                  </p>
-                )}
+            {virtualSearch ? (
+              <div inert={readOnly}>
+                <ModelOptionList
+                  groups={model.groups}
+                  currentValue={model.currentValue}
+                  recommendedValue={model.recommendedValue}
+                  recommendedLabel={t("recommendedBadge")}
+                  onSelect={(value) => {
+                    if (!readOnly) model.onSelect(value)
+                  }}
+                  searchPlaceholder={virtualSearch.placeholder}
+                  searchAriaLabel={virtualSearch.inputLabel}
+                  listAriaLabel={virtualSearch.listLabel}
+                  emptyLabel={virtualSearch.empty}
+                />
               </div>
-            </ScrollArea>
+            ) : (
+              <>
+                <label
+                  className={cn(
+                    pickerColumnHeading,
+                    "group/search gap-2 text-muted-foreground"
+                  )}
+                >
+                  <Search
+                    aria-hidden
+                    className="size-3.5 shrink-0 group-focus-within/search:text-foreground"
+                  />
+                  <input
+                    type="search"
+                    className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                    aria-label={t("searchModelAria")}
+                    placeholder={t("searchModel")}
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter" || isImeCompositionKey(event))
+                        return
+                      event.preventDefault()
+                      event.stopPropagation()
+                      if (search && visible[0] && !readOnly)
+                        model.onSelect(visible[0].value)
+                    }}
+                  />
+                </label>
+                {/* Seven rows plus the six gaps between them. */}
+                <ScrollArea className="max-h-65" autoHide="scroll">
+                  <div className="space-y-1.5">
+                    {visible.map((item) => (
+                      <SettingsRow
+                        key={item.value}
+                        label={item.label}
+                        provider={item.provider}
+                        hint={
+                          item.value === model.recommendedValue
+                            ? t("recommendedBadge")
+                            : undefined
+                        }
+                        description={item.description}
+                        selected={item.value === model.currentValue}
+                        disabled={readOnly}
+                        onSelect={() => model.onSelect(item.value)}
+                      />
+                    ))}
+                    {visible.length === 0 && (
+                      <p className="px-2 py-3 text-sm text-muted-foreground">
+                        {t("noModels")}
+                      </p>
+                    )}
+                  </div>
+                </ScrollArea>
+              </>
+            )}
           </section>
           {reasoning && (
             <section
@@ -445,6 +486,7 @@ function PermissionPicker({
 
 function SettingsRow({
   label,
+  provider,
   description,
   selected,
   hint,
@@ -452,6 +494,7 @@ function SettingsRow({
   onSelect,
 }: {
   label: string
+  provider?: string | null
   description?: string | null
   selected: boolean
   hint?: string
@@ -467,7 +510,14 @@ function SettingsRow({
       className="flex min-h-8 w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-start text-sm hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-accent aria-pressed:font-medium disabled:cursor-default"
       onClick={onSelect}
     >
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {label}
+        {provider && (
+          <span className="block truncate text-xs font-normal text-muted-foreground">
+            {provider}
+          </span>
+        )}
+      </span>
       {hint && (
         <span className="shrink-0 text-xs font-normal text-muted-foreground">
           {hint}

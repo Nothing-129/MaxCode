@@ -30,9 +30,9 @@ async fn pending_handshake_after_head_start(
     }
 }
 
-// A local handshake usually takes a few hundred milliseconds. Never wait for
+// Give a nearly ready spare a chance to finish. Never wait for
 // a prior session to open, or inherit the speculative 60s initialize timeout.
-const REFILL_GRACE: std::time::Duration = std::time::Duration::from_millis(650);
+const REFILL_GRACE: std::time::Duration = std::time::Duration::from_millis(100);
 struct Starting {
     key: [u8; 32],
     finished: tokio::sync::watch::Receiver<()>,

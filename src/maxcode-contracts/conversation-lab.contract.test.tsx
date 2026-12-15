@@ -240,6 +240,7 @@ vi.mock("@/contexts/delegation-context", () => ({
 vi.mock("@/contexts/tab-context", () => ({
   useTabActions: () => ({
     openTab: () => true,
+    openChatModeTab: () => tabStore.getState().openChatModeTab(),
     openNewConversationTab: (folderId: number, path: string) =>
       tabStore
         .getState()
@@ -327,7 +328,7 @@ it("replaces the time with a green dot only for unread results, including pins",
     })
     const { container } = render(
       <NextIntlClientProvider locale="en" messages={en}>
-        <LabRow {...row} c={conversation} group="main" />
+        <LabRow {...row} c={conversation} group="main" grouped />
         <LabRow
           {...row}
           c={{ ...conversation, id: 9004, pinned_at: conversation.updated_at }}
@@ -351,8 +352,20 @@ it("replaces the time with a green dot only for unread results, including pins",
       )
       expect(dot.closest("button")!.querySelector("time")).toBeNull()
     }
+    const rows = Array.from(dots, (dot) =>
+      within(dot.closest("button")!.parentElement!)
+    )
+    const { snooze, finish } = en.Folder.sidebar.lab
+    for (const entry of rows) {
+      expect(entry.queryByLabelText(snooze)).toBeNull()
+      expect(entry.queryByLabelText(finish)).toBeNull()
+    }
     expect(screen.getAllByText("2m")).toHaveLength(1)
     act(() => useConversationUnreadStore.getState().setViewed([9003, 9004]))
+    for (const entry of rows) {
+      expect(entry.getByLabelText(snooze)).toBeInTheDocument()
+      expect(entry.getByLabelText(finish)).toBeInTheDocument()
+    }
     expect(container.querySelector("[data-unread-dot]")).toBeNull()
     expect(screen.getAllByText("2m")).toHaveLength(3)
   } finally {
@@ -1495,7 +1508,7 @@ it("shows recent sessions in update order without draggable rows", () => {
   }
 })
 
-it("creates a draft in the hovered root without opening the picker or expanding the group", () => {
+it("starts project and chat drafts without opening the picker or expanding the group", () => {
   const workspace = useAppWorkspaceStore.getState()
   const tabs = tabStore.getState()
   const key = "maxcode:lab-layout"
@@ -1533,7 +1546,7 @@ it("creates a draft in the hovered root without opening the picker or expanding 
     fireEvent.click(button(en.Folder.sidebar.lab.switchToProject))
     expect(
       screen.getAllByRole("button", { name: /New thread in/ })
-    ).toHaveLength(2)
+    ).toHaveLength(3)
     const header = button("MaxCode")
     fireEvent.click(header)
     expect(header).toHaveAttribute("aria-expanded", "false")
@@ -1556,9 +1569,21 @@ it("creates a draft in the hovered root without opening the picker or expanding 
       conversationId: null,
     })
     expect(button("Other")).toHaveAttribute("aria-expanded", "true")
+    const chatHeader = button("Chat")
+    fireEvent.click(chatHeader)
+    const chatAdd = button("New thread in Chat")
+    expect(chatAdd.querySelector(".lucide-plus")).not.toBeNull()
+    fireEvent.click(chatAdd)
+    expect(chatHeader).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByRole("combobox")).toBeNull()
+    const state = tabStore.getState()
     expect(
-      screen.queryByRole("button", { name: "New thread in Chat" })
-    ).toBeNull()
+      state.rawTabs.find((tab) => tab.id === state.activeTabId)
+    ).toMatchObject({
+      folderId: 0,
+      isChat: true,
+      conversationId: null,
+    })
   } finally {
     act(() => {
       useAppWorkspaceStore.setState(workspace)

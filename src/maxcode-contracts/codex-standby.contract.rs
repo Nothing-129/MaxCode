@@ -106,7 +106,7 @@ async fn only_wait_for_an_active_matching_refill_and_bound_the_wait() {
     assert_eq!(pool.wait_for_matching_start([2; 32]).await, None);
     assert!(start.elapsed().is_zero());
     assert_eq!(pool.wait_for_matching_start([1; 32]).await, Some(0));
-    assert_eq!(start.elapsed(), REFILL_GRACE);
+    assert_eq!(start.elapsed(), std::time::Duration::from_millis(100));
     drop(producer);
     assert_eq!(pool.wait_for_matching_start([1; 32]).await, Some(0));
     assert_eq!(start.elapsed(), REFILL_GRACE);
@@ -129,6 +129,73 @@ async fn invalidation_during_checkout_keeps_the_next_generation_separate() {
     assert_ne!(generation, Some(pool.0.lock().unwrap().generation));
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn managed_fixture_bin(data: &Path) -> std::path::PathBuf {
+    use std::fs;
+    let root = data
+        .join(crate::namespace::APP_DIR)
+        .join("agent-updates")
+        .join(AgentType::Codex.to_string());
+    let directory = uuid::Uuid::new_v4().to_string();
+    let bin = root.join(&directory).join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    fs::write(
+        root.join("active.json"),
+        serde_json::json!({
+            "directory": directory, "version": "0.0.0-test",
+            "identity": "npm:@openai/codex:codex"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    bin
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[tokio::test]
+async fn managed_codex_connect_skips_version_process_but_still_checks_overrides() {
+    use crate::commands::acp::verify_agent_installed_with_env;
+    use std::{fs, os::unix::fs::PermissionsExt};
+    if std::env::var_os("MAXCODE_TEST_MANAGED_CHECK").is_some() {
+        verify_agent_installed_with_env(AgentType::Codex, &BTreeMap::new())
+            .await
+            .unwrap();
+        assert!(!Path::new("probed").exists());
+        let env = BTreeMap::from([(
+            "CODEX_PATH".to_string(),
+            std::env::current_dir()
+                .unwrap()
+                .join("override")
+                .to_string_lossy()
+                .into_owned(),
+        )]);
+        assert!(verify_agent_installed_with_env(AgentType::Codex, &env)
+            .await
+            .is_err());
+        assert!(Path::new("probed").exists());
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().canonicalize().unwrap();
+    let data = home.join("Library/Application Support");
+    let bin = managed_fixture_bin(&data);
+    for path in [bin.join("codex"), home.join("override")] {
+        fs::write(&path, "#!/bin/sh\n: > probed\nexit 1\n").unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let status = tokio::process::Command::new(std::env::current_exe().unwrap())
+        .arg("managed_codex_connect_skips_version_process_but_still_checks_overrides")
+        .env_clear()
+        .env("HOME", &home)
+        .env("XDG_DATA_HOME", data)
+        .env("MAXCODE_TEST_MANAGED_CHECK", "1")
+        .current_dir(&home)
+        .status()
+        .await
+        .unwrap();
+    assert!(status.success());
+}
+
 // Exercise the real managed-install lookup without installing anything into
 // the user's data directory. Run the measurement in a child because HOME and
 // dirs::data_local_dir() are process-wide. The child receives no API keys.
@@ -140,23 +207,8 @@ async fn isolated_codex_drafts(binary: std::path::PathBuf) {
     let home = temp.path().canonicalize().unwrap();
     let data = home.join("Library/Application Support");
     let codex = home.join(".codex");
-    let root = data
-        .join(crate::namespace::APP_DIR)
-        .join("agent-updates")
-        .join(AgentType::Codex.to_string());
-    let directory = uuid::Uuid::new_v4().to_string();
-    let bin = root.join(&directory).join("bin");
-    fs::create_dir_all(&bin).unwrap();
+    let bin = managed_fixture_bin(&data);
     symlink(binary, bin.join("codex")).unwrap();
-    fs::write(
-        root.join("active.json"),
-        serde_json::json!({
-            "directory": directory, "version": "0.0.0-test",
-            "identity": "npm:@openai/codex:codex"
-        })
-        .to_string(),
-    )
-    .unwrap();
     fs::create_dir(&codex).unwrap();
     fs::write(
         codex.join("config.toml"),

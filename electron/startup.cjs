@@ -2,6 +2,7 @@
 // A pipe can split a single line, or deliver several phases at once.
 function startupWatch(onProgress) {
   let pending = ""
+  let filePhase = "files"
   let deadline = Date.now() + 45000
   return {
     waiting: () => Date.now() < deadline,
@@ -10,16 +11,15 @@ function startupWatch(onProgress) {
       pending = lines.pop().slice(-256)
       for (const line of lines) {
         const match =
-          /^\[maxcode-upgrade\] (begin SQLite snapshot|begin file copy|progress (\d+)|ready)$/.exec(
+          /^\[maxcode-upgrade\] (begin SQLite snapshot|begin file copy|begin agent cache|progress (\d+)|ready)$/.exec(
             line
           )
         if (!match) continue
-        const phase =
-          match[1] === "ready"
-            ? "ready"
-            : match[1] === "begin SQLite snapshot"
-              ? "database"
-              : "files"
+        if (match[1] === "begin agent cache") filePhase = "agents"
+        if (match[1] === "begin file copy") filePhase = "files"
+        let phase = filePhase
+        if (match[1] === "begin SQLite snapshot") phase = "database"
+        if (match[1] === "ready") phase = "ready"
         deadline = Date.now() + (phase === "ready" ? 45000 : 30 * 60_000)
         onProgress?.(phase, Number(match[2] || 0))
       }
@@ -33,6 +33,7 @@ function upgradeNotice(BrowserWindow, chinese, log) {
   let timer
   let done = false
   let count = 0
+  let stage = "files"
   function focus() {
     if (!window || window.isDestroyed()) return
     if (window.isMinimized()) window.restore()
@@ -47,7 +48,11 @@ function upgradeNotice(BrowserWindow, chinese, log) {
   }
   function updateTitle() {
     if (!window || window.isDestroyed()) return
-    const label = chinese ? "正在迁移数据" : "Migrating data"
+    const label = {
+      database: chinese ? "正在校验会话数据库" : "Checking session database",
+      agents: chinese ? "正在迁移智能体程序" : "Migrating agent programs",
+      files: chinese ? "正在迁移数据和设置" : "Migrating data and settings",
+    }[stage]
     window.setTitle(
       "MaxCode · " + label + (count ? " · " + count.toLocaleString() : "")
     )
@@ -97,6 +102,7 @@ function upgradeNotice(BrowserWindow, chinese, log) {
     progress(phase, entries) {
       if (done) return
       if (phase === "ready") return finish()
+      stage = phase
       count = entries
       if (!timer) timer = setTimeout(show, 1200)
       updateTitle()

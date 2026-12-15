@@ -75,6 +75,7 @@ export interface EventStream {
 }
 
 export interface CallOptions {
+  signal?: AbortSignal
   /**
    * Override the transport's default request timeout instead of `WEB_CALL_TIMEOUT_MS` for this single call.
    *

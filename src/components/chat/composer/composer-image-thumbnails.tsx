@@ -27,13 +27,15 @@ import { cn } from "@/lib/utils"
 function toDisplay(attachment: ImageInputAttachment): UserImageDisplay {
   return {
     name: attachment.name,
-    data: attachment.data,
+    get data() {
+      return attachment.data
+    },
     mime_type: attachment.mimeType,
     uri: attachment.uri,
   }
 }
 
-function PendingImage({ file }: { file: File }) {
+function FileThumbnail({ file }: { file: File }) {
   const bind = useCallback(
     (node: HTMLImageElement | null) => {
       if (!node || !URL.createObjectURL) return
@@ -43,7 +45,7 @@ function PendingImage({ file }: { file: File }) {
     },
     [file]
   )
-  // A local object URL lives exactly as long as the pending tile.
+  // A local object URL lives exactly as long as the tile.
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -128,19 +130,27 @@ export function ComposerImageThumbnails({
             <AttachmentInteraction>
               <ImageActions
                 image={toDisplay(attachment)}
-                disabled={!attachment.data}
+                disabled={
+                  attachment.previewFile
+                    ? !!attachment.uploading
+                    : !attachment.data
+                }
                 className={cn("relative", ATTACHMENT_CARD_CLASS)}
               >
                 <button
                   type="button"
-                  disabled={!attachment.data}
+                  disabled={
+                    attachment.previewFile
+                      ? !!attachment.uploading
+                      : !attachment.data
+                  }
                   onClick={() => setPreviewId(attachment.id)}
                   className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg text-left transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   title={attachment.name}
                   aria-label={attachment.name}
                 >
                   {attachment.previewFile ? (
-                    <PendingImage file={attachment.previewFile} />
+                    <FileThumbnail file={attachment.previewFile} />
                   ) : attachment.data ? (
                     <Image
                       src={`data:${attachment.mimeType};base64,${attachment.data}`}

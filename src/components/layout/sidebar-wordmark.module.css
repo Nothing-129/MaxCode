@@ -1,33 +1,15 @@
 .slash {
   overflow: visible;
-  transform-origin: center;
 }
 
-/* Only the slash breathes; the wordmark letters stay still. */
+/* The static gradient indicates that a conversation is running. */
 .glow {
   opacity: 0;
-  transition: opacity 300ms ease;
   pointer-events: none;
 }
 
 .slash[data-working="true"] .glow {
   opacity: 1;
-}
-
-.slash[data-working="true"] {
-  animation: blueBreath 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-}
-
-@keyframes blueBreath {
-  0%,
-  100% {
-    transform: scaleY(0.82);
-    opacity: 0.5;
-  }
-  50% {
-    transform: scaleY(1.08);
-    opacity: 1;
-  }
 }
 
 .blue {
@@ -40,29 +22,4 @@
 
 .purple {
   stop-color: #a855f7;
-}
-
-.slash[data-working="true"] stop {
-  animation: gradientFlow 3.6s linear infinite;
-}
-
-.slash[data-working="true"] .cyan {
-  animation-delay: -1.2s;
-}
-
-.slash[data-working="true"] .purple {
-  animation-delay: -2.4s;
-}
-
-@keyframes gradientFlow {
-  0%,
-  100% {
-    stop-color: #285ee1;
-  }
-  33.333% {
-    stop-color: #06b6d4;
-  }
-  66.667% {
-    stop-color: #a855f7;
-  }
 }

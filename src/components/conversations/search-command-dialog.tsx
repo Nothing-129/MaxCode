@@ -20,7 +20,6 @@ import type {
   DbConversationSummary,
 } from "@/lib/types"
 import { useFileTree, type FlatFileEntry } from "@/hooks/use-file-tree"
-import { rankFileMatches } from "@/lib/file-search-match"
 import { compareAgentType } from "@/lib/types"
 import { getAgentLabel } from "@/lib/custom-agents"
 import { AgentIcon } from "@/components/agent-icon"
@@ -87,14 +86,10 @@ export function SearchCommandDialog({
 
   const folderPath = folder?.path ?? ""
 
-  // File search via shared hook (lazy-loaded when files tab is active)
-  const {
-    allFiles,
-    loading: filesLoading,
-    reset: resetFileTree,
-  } = useFileTree({
-    folderPath: folderPath || undefined,
-    enabled: activeTab === "files",
+  const { allFiles: filteredFiles, loading: filesLoading } = useFileTree({
+    folderPath,
+    enabled: open && activeTab === "files",
+    query,
   })
 
   // A collapsed archive may contain the only sessions for an agent. Fetch
@@ -119,13 +114,6 @@ export function SearchCommandDialog({
   const availableAgents = Array.from(
     new Set(agents ?? conversations.map((c) => c.agent_type))
   ).sort(compareAgentType)
-
-  // Rank files by relevance (name/path tiers + fuzzy subsequence), scanning the
-  // full list so a deeply nested match isn't crowded out by shallower ones.
-  const filteredFiles = useMemo(
-    () => rankFileMatches(query, allFiles, 100),
-    [allFiles, query]
-  )
 
   // Cancel obsolete searches when the scope, query, tab or dialog changes.
   useEffect(() => {
@@ -162,9 +150,8 @@ export function SearchCommandDialog({
       setAgentFilter(null)
       setResults([])
       setActiveTab("conversations")
-      resetFileTree()
     }
-  }, [open, resetFileTree])
+  }, [open])
 
   const handleSelectConversation = useCallback(
     (conv: DbConversationSummary) => {

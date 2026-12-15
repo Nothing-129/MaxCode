@@ -161,6 +161,13 @@ describe("desktop migration while the workspace is hidden", () => {
       ["database", 0],
       ["files", 100],
     ])
+    const cache = startupWatch(report)
+    cache.feed(
+      "[maxcode-upgrade] begin agent cache\r\n[maxcode-upgrade] progress 24\n"
+    )
+    expect(report).toHaveBeenLastCalledWith("agents", 24)
+    cache.feed("[maxcode-upgrade] begin file copy\n")
+    expect(report).toHaveBeenLastCalledWith("files", 0)
     const fresh = startupWatch()
     fresh.feed("[maxcode-upgrade] begin file copy\n[maxcode-upgrade] ready\n")
     vi.advanceTimersByTime(45001)
@@ -196,6 +203,10 @@ describe("desktop migration while the workspace is hidden", () => {
     const slow = upgradeNotice(Notice, true, vi.fn())
     slow.progress("database", 0)
     await vi.advanceTimersByTimeAsync(1500)
+    slow.progress("agents", 24)
+    expect(title).toHaveBeenLastCalledWith(
+      expect.stringContaining("正在迁移智能体程序")
+    )
     slow.progress("files", 128)
     expect(title).toHaveBeenLastCalledWith(expect.stringContaining("128"))
     expect(options.mock.calls[0][0].webPreferences).toEqual({

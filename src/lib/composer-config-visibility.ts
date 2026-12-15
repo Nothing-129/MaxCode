@@ -3,9 +3,14 @@ import type { SessionConfigOptionInfo } from "@/lib/types"
 export function isReasoningConfigOption(option: SessionConfigOptionInfo) {
   return (
     option.category === "thought_level" ||
-    ["reasoning_effort", "thought_level", "reasoning"].includes(
-      option.id.replace(/-/g, "_")
-    )
+    [
+      "reasoning_effort",
+      "thought_level",
+      "reasoning",
+      "thinking_level",
+      "effort",
+      "thinking",
+    ].includes(option.id.replace(/-/g, "_"))
   )
 }
 

@@ -173,7 +173,8 @@ export function LabRow({
   const showCompletion = !status && unread && isLabCompletionStatus(c.status)
   const isWorking = status === "working" || status === "goal"
   const hideRowActions =
-    !compact && (group === "running" || isWorking || status === "waiting")
+    !compact &&
+    (showCompletion || group === "running" || isWorking || status === "waiting")
   const BadgeIcon = status ? badgeStyles[status][0] : undefined
   const automationStart = c.automation_started_at
     ? Date.parse(c.automation_started_at)

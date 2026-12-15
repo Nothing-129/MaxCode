@@ -387,6 +387,21 @@ pub async fn list_workspace_files(
 }
 
 #[derive(Deserialize)]
+pub struct SearchWorkspaceFilesParams {
+    pub path: String,
+    pub query: String,
+    pub mode: folder_commands::WorkspaceSearchMode,
+}
+
+pub async fn search_workspace_files(
+    Json(params): Json<SearchWorkspaceFilesParams>,
+) -> Result<Json<Vec<folder_commands::WorkspaceFileEntry>>, AppCommandError> {
+    folder_commands::search_workspace_files(params.path, params.query, params.mode)
+        .await
+        .map(Json)
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenSettingsWindowParams {
     pub section: Option<String>,

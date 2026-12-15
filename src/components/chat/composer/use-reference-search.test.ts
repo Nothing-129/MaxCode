@@ -291,12 +291,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@/hooks/use-file-tree", () => ({
-  useFileTree: () => ({
-    allFiles: mocks.files.allFiles,
-    loaded: mocks.files.loaded,
-    loading: false,
-    reset: () => {},
-  }),
+  findWorkspaceFiles: async () => mocks.files.allFiles,
 }))
 vi.mock("@/hooks/use-acp-agents", () => ({
   useAcpAgents: () => ({ agents: mocks.agents, fresh: true, refresh: vi.fn() }),

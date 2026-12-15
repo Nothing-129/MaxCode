@@ -69,6 +69,8 @@ if (bootstrap) {
     ...config,
     readClipboardImage: () =>
       ipcRenderer.invoke("maxcode:read-clipboard-image"),
+    saveClipboardPng: (bytes, sessionId) =>
+      ipcRenderer.invoke("maxcode:save-clipboard-png", bytes, sessionId),
     openExternal: (url) => ipcRenderer.invoke("maxcode:open-external", url),
     openPath: (filePath) => ipcRenderer.invoke("maxcode:open-path", filePath),
     revealItemInDir: (filePath) =>

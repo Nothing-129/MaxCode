@@ -510,3 +510,75 @@ fn windows_recovers_when_an_exclusive_handle_is_released_during_upgrade() {
     assert_eq!(fs::read(&src).unwrap(), b"kept");
     assert_eq!(fs::read(&dst).unwrap(), b"kept");
 }
+
+#[test]
+fn managed_agent_cache_keeps_active_and_one_spare_without_touching_originals() {
+    for separate in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let old = tmp.path().join("app.codeg");
+        let new = tmp.path().join(APP_DIR);
+        let src = old.join("agent-updates/Codex CLI");
+        let dst = new.join("agent-updates/Codex CLI");
+        let cli = if cfg!(windows) {
+            "runtime/codex.cmd"
+        } else {
+            "runtime/bin/codex"
+        };
+        let ids: Vec<_> = (0..24).map(|_| uuid::Uuid::new_v4().to_string()).collect();
+        for (i, id) in ids.iter().enumerate() {
+            let exe = src.join(id).join(cli);
+            fs::create_dir_all(exe.parent().unwrap()).unwrap();
+            fs::write(exe, [i as u8]).unwrap();
+        }
+        let marker = serde_json::json!({
+            "directory": ids[0], "version": "0.3.0", "runtime_version": "0.177.4",
+            "identity": "npm:@agentclientprotocol/codex-acp:codex-acp"
+        })
+        .to_string();
+        fs::write(src.join("active.json"), &marker).unwrap();
+        fs::create_dir_all(src.join("notes")).unwrap();
+        fs::write(src.join("notes/keep"), "user file").unwrap();
+        if separate {
+            let cache = new.join("agent-updates");
+            fs::create_dir_all(&cache).unwrap();
+            let scratch = staging(&cache).unwrap().keep();
+            let unrelated = cache.join(".maxcode-upgrade-v2-foreign");
+            fs::create_dir(&unrelated).unwrap();
+            fs::write(unrelated.join(STAGE_OWNER), "wrong").unwrap();
+            import_tree(&old.join("agent-updates"), &cache, false).unwrap();
+            assert!(!scratch.exists());
+            assert!(unrelated.is_dir());
+        } else {
+            import_tree(&old, &new, true).unwrap();
+        }
+        assert_eq!(fs::read(dst.join(&ids[0]).join(cli)).unwrap(), [0]);
+        assert_eq!(fs::read_to_string(dst.join("active.json")).unwrap(), marker);
+        assert!(dst.join("notes/keep").is_file());
+        assert_eq!(
+            ids.iter()
+                .filter(|id| dst.join(id).join(cli).is_file())
+                .count(),
+            2
+        );
+        assert!(ids.iter().all(|id| src.join(id).join(cli).is_file()));
+    }
+}
+
+#[test]
+fn untrusted_or_missing_active_marker_never_filters_the_cache() {
+    let tmp = tempfile::tempdir().unwrap();
+    let old = tmp.path().join("app.codeg/agent-updates");
+    let src = old.join("Codex CLI");
+    fs::create_dir_all(&src).unwrap();
+    let id = uuid::Uuid::new_v4().to_string();
+    for marker in [
+        None,
+        Some("bad".to_string()),
+        Some(serde_json::json!({"directory":id,"version":"1.0","entry":"missing"}).to_string()),
+    ] {
+        if let Some(text) = marker {
+            fs::write(src.join("active.json"), text).unwrap();
+        }
+        assert!(agent_import(&src, &old).unwrap().is_none());
+    }
+}

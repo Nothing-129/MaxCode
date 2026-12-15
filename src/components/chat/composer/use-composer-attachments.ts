@@ -36,7 +36,7 @@ import {
   formatFileRangeLabel,
 } from "@/lib/reference-link"
 import type { MarkupMark } from "@/lib/image-markup"
-import { isElectron } from "@/lib/electron"
+import { getElectronBridge, isElectron } from "@/lib/electron"
 import { randomUUID } from "@/lib/utils"
 import type { PromptCapabilitiesInfo, PromptInputBlock } from "@/lib/types"
 import type { Editor } from "@tiptap/core"
@@ -81,9 +81,34 @@ import {
 /** Console prefix, so a log line still names the surface it came from. */
 type LogLabel = string
 
-// Keep the draft bytes for undo, markup and optimistic messages. Neither
-// operation depends on the other or on the mobile picker's paint barrier.
-async function prepareDesktopImage(file: File, sessionId: string | null) {
+// Preserve the exact paste event bytes even if another screenshot replaces
+// the clipboard before IPC runs. Older shells and quota-managed uploads use HTTP.
+async function prepareDesktopImage(
+  file: File,
+  sessionId: string | null,
+  pasted: boolean
+) {
+  const save =
+    pasted && file.type === "image/png" && getElectronBridge()?.saveClipboardPng
+  if (save && typeof file.arrayBuffer === "function") {
+    const bytes = new Uint8Array(await file.arrayBuffer()) as Uint8Array & {
+      toBase64?: () => string
+    }
+    const encode = bytes.toBase64?.bind(bytes)
+    if (encode) {
+      const path = await save(bytes, sessionId)
+      if (path) {
+        // Draft serialization, markup and copy still require the original
+        // base64. Keep it off the paste path and compute it at most once.
+        let cached: string | undefined
+        return {
+          path,
+          previewFile: file,
+          readData: () => (cached ??= encode()),
+        }
+      }
+    }
+  }
   const start = performance.now()
   const elapsed = () => Math.round(performance.now() - start)
   const [upload, draft] = await Promise.allSettled([
@@ -101,7 +126,11 @@ async function prepareDesktopImage(file: File, sessionId: string | null) {
     uploadMs: upload.value.uploadMs,
     draftMs: draft.value.draftMs,
   })
-  return { path: upload.value.path, data: draft.value.data }
+  return {
+    path: upload.value.path,
+    previewFile: undefined,
+    readData: () => draft.value.data,
+  }
 }
 
 async function waitForAttachmentPaint(waitForVisible = false): Promise<void> {
@@ -181,7 +210,7 @@ export interface ComposerAttachments {
     range: { start: number; end: number },
     opts?: { atCaret?: boolean }
   ) => void
-  appendFilesFromInput: (files: File[]) => Promise<void>
+  appendFilesFromInput: (files: File[], source?: "paste") => Promise<void>
 
   /** Routed from RichComposer's `onPasteFiles`; true = the paste was consumed. */
   handlePasteFiles: (event: ClipboardEvent) => boolean
@@ -533,7 +562,7 @@ export function useComposerAttachments({
   )
 
   const appendImageAttachments = useCallback(
-    async (files: File[]) => {
+    async (files: File[], pasted: boolean) => {
       if (files.length === 0) return
       // Web / remote-workspace mode: the prompt request runs through the
       // HTTP API, whose body must stay small (axum's 2 MiB default limit —
@@ -628,11 +657,12 @@ export function useComposerAttachments({
             const { attachment, file } = parsed[idx]
             try {
               const sessionId = attachmentTabId ?? null
-              const { path, data } = desktop
-                ? await prepareDesktopImage(file, sessionId)
+              const { path, readData, previewFile } = desktop
+                ? await prepareDesktopImage(file, sessionId, pasted)
                 : {
                     path: (await uploadAttachment(file, sessionId)).path,
-                    data: undefined,
+                    readData: undefined,
+                    previewFile: undefined,
                   }
               const uri = buildFileUri(path)
               setAttachments((prev) =>
@@ -640,8 +670,10 @@ export function useComposerAttachments({
                   a.id === attachment.id && a.type === "image"
                     ? {
                         ...a,
-                        data: data ?? a.data,
-                        previewFile: undefined,
+                        get data() {
+                          return readData ? readData() : a.data
+                        },
+                        previewFile,
                         uri,
                         uploading: false,
                       }
@@ -695,7 +727,7 @@ export function useComposerAttachments({
   )
 
   const appendFilesFromInput = useCallback(
-    async (files: File[]) => {
+    async (files: File[], source?: "paste") => {
       if (files.length === 0) return
       const imageFiles: File[] = []
       const resourceFiles: File[] = []
@@ -709,7 +741,7 @@ export function useComposerAttachments({
       }
 
       if (imageFiles.length > 0) {
-        await appendImageAttachments(imageFiles)
+        await appendImageAttachments(imageFiles, source === "paste")
       }
       if (resourceFiles.length > 0) {
         await appendFilesAsResources(resourceFiles)
@@ -732,7 +764,7 @@ export function useComposerAttachments({
       if (!event.clipboardData) return false
       const files = filesFromClipboard(event.clipboardData)
       if (files.length > 0) {
-        void appendFilesFromInput(files).catch((error) => {
+        void appendFilesFromInput(files, "paste").catch((error) => {
           console.error(`[${logLabel}] paste files failed:`, error)
         })
         return true
@@ -749,7 +781,7 @@ export function useComposerAttachments({
       void imageFilesFromClipboardApi()
         .then((imageFiles) => {
           if (imageFiles.length === 0) return
-          return appendFilesFromInput(imageFiles)
+          return appendFilesFromInput(imageFiles, "paste")
         })
         .catch((error) => {
           console.error(`[${logLabel}] clipboard image paste failed:`, error)
@@ -962,6 +994,7 @@ export function useComposerAttachments({
               ? {
                   ...original,
                   data,
+                  previewFile: undefined,
                   uri: buildFileUri(uploaded.path),
                   mimeType: image.type,
                   name: file.name,

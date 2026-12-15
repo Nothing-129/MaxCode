@@ -67,15 +67,15 @@ impl Driver {
             // The goal belongs to this thread. Refresh it independently.
             return Ok(());
         }
-        // Give fast local replies a single budget across both requests and
-        // all pages, so the initial picker normally has its entire catalog.
-        let deadline = Instant::now() + Duration::from_millis(750);
+        // A local catalog usually arrives within a few milliseconds. Give
+        // all pages one short budget. Never wait solely for the saved goal.
+        let deadline = Instant::now() + Duration::from_millis(75);
         if self.metadata.lookup.following() {
             if let Ok(models) = timeout_at(deadline, self.metadata.lookup.shared()).await {
                 self.accept_shared_models(models, false).await?;
             }
         }
-        while self.metadata.catalog.is_some() || self.metadata.goal.is_some() {
+        while self.metadata.catalog.is_some() {
             let Ok(reply) = timeout_at(deadline, self.rpc.read_reply(None)).await else {
                 tracing::info!(
                     connection_id = %self.session.id,

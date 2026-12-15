@@ -53,17 +53,16 @@ describe("MaxCode contract: sidebar wordmark", () => {
     expect(working()).toBe("false")
   })
 
-  it("keeps the gradient active and fades the slash overlay", () => {
+  it("switches the slash to a static gradient without motion while work is running", () => {
     const css = source("src/components/layout/sidebar-wordmark.module.css")
-    expect(css).toContain("gradientFlow 3.6s linear infinite")
-    expect(css).toContain(
-      "blueBreath 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite"
+    expect(css).toMatch(/\.glow\s*\{[^}]*opacity:\s*0;/)
+    expect(css).toMatch(/\[data-working="true"\] \.glow\s*\{[^}]*opacity:\s*1;/)
+    expect(css).not.toMatch(
+      /@keyframes|\b(?:animation|transition)(?:-[\w-]+)?\s*:/
     )
-    expect(css).toContain("transition: opacity 300ms ease")
-    expect(css).not.toContain("prefers-reduced-motion")
   })
 
-  it("enlarges the wordmark and keeps the breathing gradient free of glow or light bands", () => {
+  it("keeps the wordmark size and the gradient free of glow or light bands", () => {
     setStatuses("in_progress")
     const { container } = render(<SidebarWordmark />)
     const slash = container.querySelector("svg")!
@@ -76,8 +75,7 @@ describe("MaxCode contract: sidebar wordmark", () => {
     expect(container.querySelector("path[stroke-dasharray]")).toBeNull()
     const css = source("src/components/layout/sidebar-wordmark.module.css")
     expect(css).not.toContain("drop-shadow")
-    expect(css).toContain("transform: scaleY(0.82)")
-    expect(css).toContain("transform: scaleY(1.08)")
+    expect(css).not.toContain("scaleY")
   })
 
   it("gives each wordmark its own three-color gradient without changing the base stroke", () => {

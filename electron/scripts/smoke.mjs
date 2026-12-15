@@ -46,6 +46,8 @@ writeFileSync(
 // an isolated home in addition to its private database and Electron profile.
 const home = join(smokeDir, "home")
 mkdirSync(home)
+// Codex exits before initialize when an explicit CODEX_HOME is missing.
+mkdirSync(join(home, ".codex"))
 const env = {
   ...process.env,
   HOME: home,

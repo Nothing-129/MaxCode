@@ -1,5 +1,6 @@
 import { filterMaintainedAgents } from "@/lib/maintained-agents"
 import { requestInAppSettings } from "./in-app-settings"
+import { isElectron } from "./electron"
 import { getTransport } from "./transport"
 import { getMaxCodeToken } from "./transport/web-auth"
 import { notifyWebUnauthorized } from "./transport/web-connection-store"
@@ -3903,6 +3904,7 @@ export async function uploadAttachment(
   if (sessionId) form.append("session_id", sessionId)
 
   const res = await fetch(`${window.location.origin}/api/upload_attachment`, {
+    ...(isElectron() && { priority: "high" as const }),
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
     body: form,
@@ -4158,6 +4160,20 @@ export async function listWorkspaceFiles(
   path: string
 ): Promise<WorkspaceFileEntry[]> {
   return getTransport().call("list_workspace_files", { path })
+}
+
+/** Search in the backend so a picker never loads the full workspace index. */
+export async function searchWorkspaceFiles(
+  path: string,
+  query: string,
+  mode: "mention" | "ranked",
+  signal: AbortSignal
+): Promise<WorkspaceFileEntry[]> {
+  return getTransport().call(
+    "search_workspace_files",
+    { path, query, mode },
+    { signal }
+  )
 }
 
 export async function startWorkspaceStateStream(

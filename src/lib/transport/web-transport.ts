@@ -10,6 +10,26 @@ import type {
 import { buildMaxCodeWebSocketProtocols } from "./ws-auth"
 import { parseJsonOrThrow } from "../json-parse-error"
 import { getMaxCodeToken } from "./web-auth"
+import { isElectron } from "../electron"
+
+// Focus refreshes and per-repository reads share the loopback HTTP pool
+// with the composer. Only queue independent reads, never writes or RPCs
+// that another in-flight command could be waiting for.
+const desktopScans = new Set([
+  "experts_list_all_install_statuses",
+  "officecli_skill_list_all_install_statuses",
+  "science_list_all_install_statuses",
+  "get_git_head",
+])
+const connectionRequests = new Set([
+  "acp_list_enabled_agents",
+  "acp_get_agent_status",
+  "acp_find_connection_for_conversation",
+  "acp_probe_connection",
+  "acp_connect",
+  "acp_get_session_snapshot",
+])
+const MAX_DESKTOP_SCANS = 3
 
 // 60s covers the worst-case ACP probe path: some agents (Gemini in
 // particular) burn 8–10s on the Initialize handshake before session/new
@@ -177,6 +197,35 @@ export class WebTransport implements Transport {
     }
   }
 
+  private activeScans = 0
+  private waitingScans = new Map<AbortController, () => void>()
+
+  private acquireScan(controller: AbortController): Promise<void> | undefined {
+    if (this.activeScans < MAX_DESKTOP_SCANS) {
+      this.activeScans++
+      return
+    }
+    return new Promise((resolve, reject) => {
+      const abort = () => {
+        this.waitingScans.delete(controller)
+        reject(controller.signal.reason)
+      }
+      controller.signal.addEventListener("abort", abort, { once: true })
+      this.waitingScans.set(controller, () => {
+        controller.signal.removeEventListener("abort", abort)
+        this.waitingScans.delete(controller)
+        resolve()
+      })
+    })
+  }
+
+  private releaseScan() {
+    // Transfer the slot directly so new arrivals cannot jump the queue.
+    const next = this.waitingScans.values().next().value
+    if (next) next()
+    else this.activeScans--
+  }
+
   async call<T>(
     command: string,
     args?: Record<string, unknown>,
@@ -194,15 +243,27 @@ export class WebTransport implements Transport {
       () => controller.abort(),
       effectiveTimeoutMs
     )
+    const desktop = isElectron()
+    let acquired = false
     try {
+      if (desktop && desktopScans.has(command)) {
+        const waiting = this.acquireScan(controller)
+        if (waiting) await waiting
+        acquired = true
+        if (this.destroyed) throw new Error("Transport destroyed")
+      }
       const res = await fetch(`${this.baseUrl}/api/${command}`, {
+        ...(desktop &&
+          connectionRequests.has(command) && { priority: "high" as const }),
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(args ?? {}),
-        signal: controller.signal,
+        signal: options?.signal
+          ? AbortSignal.any([controller.signal, options.signal])
+          : controller.signal,
       })
       if (res.status === 401) {
         // A rejected credential is a definitive auth failure; an empty token is
@@ -228,12 +289,17 @@ export class WebTransport implements Transport {
       const body = await res.text()
       return parseJsonOrThrow<T>(body, `API ${command}`)
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
+      if (options?.signal?.aborted) throw err
+      if (
+        controller.signal.reason?.name === "AbortError" ||
+        (err instanceof DOMException && err.name === "AbortError")
+      ) {
         throw new Error("Request timed out")
       }
       throw err
     } finally {
       window.clearTimeout(timeout)
+      if (acquired) this.releaseScan()
     }
   }
 
@@ -779,6 +845,9 @@ export class WebTransport implements Transport {
 
   destroy() {
     this.destroyed = true
+    for (const controller of this.waitingScans.keys()) {
+      controller.abort(new Error("Transport destroyed"))
+    }
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer)
       this.reconnectTimer = null

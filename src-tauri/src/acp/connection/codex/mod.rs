@@ -119,6 +119,8 @@ pub(super) async fn run(
         emitter,
         injection,
     };
+    let started = std::time::Instant::now();
+    let restoring = session_id.is_some();
     let catalog_scope = catalog::scope(&agent, &cwd, env);
     let io = agent
         .open_stdio()
@@ -140,6 +142,7 @@ pub(super) async fn run(
             }
         }
         rpc.write(json!({"method":"initialized"})).await?;
+        let initialized = std::time::Instant::now();
         if let Some(kickoff) = refill {
             let _ = kickoff.send(());
         }
@@ -173,6 +176,7 @@ pub(super) async fn run(
         session.configure(&cwd, policy, &mut config).await;
         let mode = preferred_mode.or_else(|| setting("INITIAL_AGENT_MODE"));
         let mut open = settings::open_params(&cwd, &config, &values, mode.as_deref());
+        let opening = std::time::Instant::now();
         let response = match open_thread(&mut rpc, session_id.as_deref(), &mut open).await {
             Ok(v) => v,
             Err(e) => {
@@ -210,8 +214,20 @@ pub(super) async fn run(
             goal_seq: 0,
             last_goal: None,
         };
+        let opened = std::time::Instant::now();
         driver.load_metadata(catalog_scope).await?;
         driver.ready().await;
+        tracing::info!(
+            connection_id = %driver.session.id,
+            restoring,
+            warmed = io.initialized,
+            handshake_ms = initialized.duration_since(started).as_millis(),
+            configure_ms = opening.duration_since(initialized).as_millis(),
+            open_ms = opened.duration_since(opening).as_millis(),
+            selectors_ms = opened.elapsed().as_millis(),
+            total_ms = started.elapsed().as_millis(),
+            "Codex session ready"
+        );
         let result = driver.listen(commands).await;
         driver.clear_requests().await;
         result

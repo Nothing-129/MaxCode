@@ -51,6 +51,16 @@ export async function imageFilesFromClipboardApi(): Promise<File[]> {
     try {
       const dataUrl = await bridge.readClipboardImage()
       if (!dataUrl) return []
+      if (typeof dataUrl !== "string") {
+        return [
+          new File(
+            [dataUrl as Uint8Array<ArrayBuffer>],
+            "clipboard-image-1.png",
+            { type: "image/png" }
+          ),
+        ]
+      }
+      // Compatibility with earlier Electron preloads.
       const prefix = "data:image/png;base64,"
       if (!dataUrl.startsWith(prefix)) return []
       const bytes = Uint8Array.from(

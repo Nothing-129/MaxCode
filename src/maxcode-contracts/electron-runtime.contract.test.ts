@@ -556,3 +556,51 @@ process.stdin.on('end', () => server.close(() => process.exit(0)))
     15000
   )
 })
+
+describe("desktop clipboard image storage", () => {
+  const { saveClipboardPng } = require("../../electron/clipboard-image.cjs")
+  const png = readFileSync(resolve("public/icon-32x32.png"))
+  function root() {
+    const directory = mkdtempSync(join(tmpdir(), "maxcode-clipboard-"))
+    directories.push(directory)
+    return directory
+  }
+
+  it("saves separate original PNGs under a sanitized session bucket", async () => {
+    const dir = root()
+    const first = await saveClipboardPng(dir, png, "../session", {})
+    const second = await saveClipboardPng(dir, png, "../session", {})
+    expect(first).not.toBe(second)
+    expect(first).toMatch(new RegExp("image-[a-f0-9-]+\\.png$"))
+    expect(
+      first.startsWith(
+        join(dir, "uploads", "session") +
+          (process.platform === "win32" ? "\\" : "/")
+      )
+    ).toBe(true)
+    expect(readFileSync(first)).toEqual(png)
+    expect(readFileSync(second)).toEqual(png)
+  })
+
+  it("uses normal upload for quota-managed or non-PNG images", async () => {
+    const dir = root()
+    for (const key of [
+      "MAXCODE_UPLOAD_MAX_TOTAL_BYTES",
+      "CODEG_UPLOAD_MAX_TOTAL_BYTES",
+    ]) {
+      expect(
+        await saveClipboardPng(dir, png, null, { [key]: "1024" })
+      ).toBeNull()
+    }
+    expect(
+      await saveClipboardPng(dir, Buffer.from("other"), null, {})
+    ).toBeNull()
+  })
+
+  it("rejects a redirected upload bucket", async () => {
+    const dir = root()
+    mkdirSync(join(dir, "uploads"))
+    symlinkSync(root(), join(dir, "uploads", "anon"), "junction")
+    await expect(saveClipboardPng(dir, png, null, {})).rejects.toThrow()
+  })
+})

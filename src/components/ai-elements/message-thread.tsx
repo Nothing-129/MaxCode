@@ -4,6 +4,7 @@ import type { ComponentProps } from "react"
 
 import { AnimatePresence, motion } from "motion/react"
 import { useSurfaceTransition } from "@/hooks/use-surface-transition"
+import { isPrimaryPointerCoarse } from "@/hooks/use-is-coarse-pointer"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ArrowDownIcon, DownloadIcon } from "lucide-react"
@@ -148,6 +149,10 @@ const StickThroughViewportResize = ({
     const viewport = scrollRef.current
     if (!viewport) return
 
+    // The keyboard may shrink either the entire WebView or its visual viewport.
+    const visibleHeight = () =>
+      Math.min(window.innerHeight, window.visualViewport?.height ?? Infinity)
+    let previousVisibleHeight = visibleHeight()
     let previousHeight: number | undefined
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return
@@ -156,6 +161,9 @@ const StickThroughViewportResize = ({
       // library uses on its own content observer.
       const difference = height - (previousHeight ?? height)
       previousHeight = height
+      const currentVisibleHeight = visibleHeight()
+      const screenResized = currentVisibleHeight !== previousVisibleHeight
+      previousVisibleHeight = currentVisibleHeight
       if (!difference || !state.isAtBottom) return
 
       // The library's shield around its own content resizes, reused for ours:
@@ -173,7 +181,9 @@ const StickThroughViewportResize = ({
       })
 
       const animation = getViewportResizeAnimation()
-      if (!animation) {
+      // Let the keyboard own the motion. A spring here chases the new bottom
+      // even after the input has already settled above the keyboard.
+      if (!animation || (screenResized && isPrimaryPointerCoarse())) {
         state.scrollTop = Math.max(0, state.calculatedTargetScrollTop)
         return
       }

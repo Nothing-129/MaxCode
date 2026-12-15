@@ -352,6 +352,27 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
       promptSuggestionRef.current = promptSuggestion
     })
 
+    // ProseMirror's clipboard policy can outlive the first editor that pasted
+    // HTML. Disconnect its callbacks from the host and search caches on unmount.
+    useEffect(() => {
+      return () => {
+        referenceSearchRef.current = undefined
+        onChangeRef.current = undefined
+        onSubmitRef.current = undefined
+        onFocusRef.current = undefined
+        onBlurRef.current = undefined
+        onReadyRef.current = undefined
+        onDeleteSelectedAttachmentsRef.current = undefined
+        onExternalMenuKeyDownRef.current = undefined
+        onHistoryKeyDownRef.current = undefined
+        onPasteFilesRef.current = undefined
+        onDropFilesRef.current = undefined
+        onPlainPasteRef.current = undefined
+        knownInvocationsRef.current = undefined
+        promptSuggestionRef.current = undefined
+      }
+    }, [])
+
     // ── Unified `@` mention panel state bridge ──
     // The suggestion plugin lives in ProseMirror; its lifecycle is bridged to
     // this React state so the popup can render in-tree (where data hooks work).

@@ -215,8 +215,29 @@ fn staged_command(agent: AgentType, prefix: &Path, version: &str) -> PathBuf {
 
 pub(crate) fn active_for_agent(agent: AgentType) -> Option<(PathBuf, String)> {
     let installed = read_active(agent)?;
-    let prefix = root(agent)?.join(&installed.directory);
-    let path = match installed.entry {
+    let path = installed_entry(agent, &root(agent)?, &installed)?;
+    path.is_file().then_some((path, installed.version))
+}
+
+// Resolve against the legacy root without consulting the live profile or
+// launching a CLI. In particular old Codex ACP markers select runtime/codex.
+pub(crate) fn migration_entry(root: &Path, marker: &[u8]) -> Option<(String, PathBuf)> {
+    let name = root.file_name()?.to_str()?;
+    let agent = registry::builtin_acp_agents()
+        .into_iter()
+        .find(|a| a.to_string() == name)?;
+    let installed = decode_active(agent, marker)?;
+    let prefix = root.join(&installed.directory);
+    let path = installed_entry(agent, root, &installed)?;
+    Some((
+        installed.directory,
+        path.strip_prefix(prefix).ok()?.to_owned(),
+    ))
+}
+
+fn installed_entry(agent: AgentType, root: &Path, installed: &Installed) -> Option<PathBuf> {
+    let prefix = root.join(&installed.directory);
+    let path = match &installed.entry {
         Some(entry) => {
             let entry = Path::new(&entry);
             if entry.is_absolute()
@@ -233,7 +254,7 @@ pub(crate) fn active_for_agent(agent: AgentType) -> Option<(PathBuf, String)> {
         }
         None => staged_command(agent, &prefix, &installed.version),
     };
-    path.is_file().then_some((path, installed.version))
+    Some(path)
 }
 
 // Command-only callers must not accidentally use another custom agent with the

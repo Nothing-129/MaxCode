@@ -3,6 +3,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react"
@@ -219,4 +220,71 @@ describe("returning from the system file picker", () => {
     )
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled()
   })
+})
+
+it("saves pasted Electron PNG bytes without HTTP or encoding during thumbnail render", async () => {
+  const saveClipboardPng = vi.fn(async () => "/uploads/chat/image.png")
+  vi.stubGlobal("maxcodeElectron", { saveClipboardPng })
+  const file = new File(["png"], "image.png", { type: "image/png" })
+  const bytes = new Uint8Array([112, 110, 103])
+  Object.defineProperty(file, "arrayBuffer", {
+    value: async () => bytes.buffer,
+  })
+  const encode = vi.fn(() => "cG5n")
+  const original = Object.getOwnPropertyDescriptor(
+    Uint8Array.prototype,
+    "toBase64"
+  )
+  Object.defineProperty(Uint8Array.prototype, "toBase64", {
+    configurable: true,
+    value: encode,
+  })
+  try {
+    const { result } = renderHook(
+      () =>
+        useComposerAttachments({
+          editorRef: { current: null },
+          attachmentTabId: "chat",
+          promptCapabilities: { image: true, embedded_context: false },
+        }),
+      {
+        wrapper: ({ children }) => (
+          <NextIntlClientProvider locale="en" messages={messages}>
+            {children}
+          </NextIntlClientProvider>
+        ),
+      }
+    )
+    await act(async () => {
+      result.current.handlePasteFiles({
+        clipboardData: { files: [file] },
+      } as unknown as ClipboardEvent)
+    })
+    expect(saveClipboardPng).toHaveBeenCalledExactlyOnceWith(bytes, "chat")
+    expect(uploadAttachment).not.toHaveBeenCalled()
+    expect(blobToBase64).not.toHaveBeenCalled()
+    expect(result.current.hasUploadingImage).toBe(false)
+    expect(result.current.imageAttachments[0].previewFile).toBe(file)
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ComposerImageThumbnails
+          attachments={result.current.imageAttachments}
+          onRemove={vi.fn()}
+        />
+      </NextIntlClientProvider>
+    )
+    expect(screen.getByRole("button", { name: "image.png" })).toBeEnabled()
+    expect(encode).not.toHaveBeenCalled()
+    expect(result.current.imagePromptBlocks()[0]).toMatchObject({
+      type: "image",
+      data: "cG5n",
+      uri: "file:///uploads/chat/image.png",
+    })
+    result.current.imagePromptBlocks()
+    expect(encode).toHaveBeenCalledOnce()
+  } finally {
+    if (original)
+      Object.defineProperty(Uint8Array.prototype, "toBase64", original)
+    else Reflect.deleteProperty(Uint8Array.prototype, "toBase64")
+  }
 })

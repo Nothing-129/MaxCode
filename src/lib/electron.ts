@@ -29,7 +29,11 @@ export interface ElectronBridge {
   readonly version: string
   readonly backendUrl: string
   readonly token: string
-  readClipboardImage?(): Promise<string | null>
+  readClipboardImage?(): Promise<Uint8Array | string | null>
+  saveClipboardPng?(
+    bytes: Uint8Array,
+    sessionId: string | null
+  ): Promise<string | null>
   openExternal(url: string): Promise<void>
   openPath(path: string): Promise<void>
   revealItemInDir(path: string): Promise<void>

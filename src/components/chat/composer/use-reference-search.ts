@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
 
 import { useAcpAgents } from "@/hooks/use-acp-agents"
-import { useFileTree, type FlatFileEntry } from "@/hooks/use-file-tree"
+import { findWorkspaceFiles, type FlatFileEntry } from "@/hooks/use-file-tree"
 import { gitLog, listAllConversations } from "@/lib/api"
 import type {
   AcpAgentInfo,
@@ -180,7 +180,7 @@ export interface UseReferenceSearchOptions {
   defaultPath?: string | null
   /**
    * Gates loading. When false the search resolves to empty groups and the file
-   * tree is never fetched — let the host pre-warm only the active composer.
+   * search is skipped. Activating a composer alone does not walk its folder.
    */
   enabled?: boolean
   /** Localized group headings; English fallbacks when omitted. */
@@ -200,10 +200,8 @@ export interface UseReferenceSearchOptions {
  * on window focus) updates the refs but leaves `search` identity untouched — the
  * open panel keeps its results and the user's selection (R7).
  *
- * Files and agents are hook-loaded (and pre-warmed via `enabled`). Sessions and
- * the git log are fetched lazily on the first `@`, key-cached in a ref, and
- * awaited by `search` so the first open is populated without an extra keystroke;
- * window focus busts those caches so they stay fresh.
+ * Files are searched only while the popup is querying. Session and git-log
+ * promises are reused until focus changes or the composer goes away.
  */
 export function useReferenceSearch({
   defaultPath,
@@ -211,47 +209,12 @@ export function useReferenceSearch({
   labels,
 }: UseReferenceSearchOptions): ReferenceSearch {
   const path = defaultPath || null
-
-  const { allFiles, loaded } = useFileTree({
-    folderPath: path ?? undefined,
-    enabled,
-  })
   const { agents } = useAcpAgents()
-
-  // Mirror every changing source into a ref so `search` can stay identity-stable
-  // (see the doc comment). Initialized from the first render so the refs are
-  // sane even before the sync effect below runs.
-  const filesRef = useRef<{ root: string | null; files: FlatFileEntry[] }>({
-    root: null,
-    files: [],
-  })
+  const lifetime = useRef<AbortController | null>(null)
   const agentsRef = useRef(agents)
   const pathRef = useRef(path)
   const enabledRef = useRef(enabled)
   const labelsRef = useRef(labels)
-
-  // `pathRef` and `enabledRef` gate the post-await freshness check in `search`,
-  // so they must reflect the *committed* folder/enabled state synchronously at
-  // commit — a passive effect can lag behind a stale in-flight fetch that
-  // resolves in the post-commit / pre-effect window, leaking the old folder's
-  // commits into the new panel. A layout effect (not a render-phase write) keeps
-  // them commit-accurate without updating from an uncommitted transition render.
-  useIsomorphicLayoutEffect(() => {
-    pathRef.current = path
-    enabledRef.current = enabled
-  }, [path, enabled])
-
-  useEffect(() => {
-    // Only expose files once the tree has loaded for the *current* path, so the
-    // search never joins the current workspace root onto a previous folder's
-    // relative paths during a folder switch.
-    filesRef.current =
-      loaded && path
-        ? { root: path, files: allFiles }
-        : { root: null, files: [] }
-    agentsRef.current = agents
-    labelsRef.current = labels
-  }, [allFiles, loaded, path, agents, labels])
 
   // Lazily-fetched network sources, key-cached so repeat searches reuse the
   // in-flight/resolved promise while a folder switch refetches.
@@ -263,6 +226,30 @@ export function useReferenceSearch({
     key: string
     promise: Promise<GitLogEntry[]>
   } | null>(null)
+
+  // `pathRef` and `enabledRef` gate the post-await freshness check in `search`,
+  // so they must reflect the *committed* folder/enabled state synchronously at
+  // commit — a passive effect can lag behind a stale in-flight fetch that
+  // resolves in the post-commit / pre-effect window, leaking the old folder's
+  // commits into the new panel. A layout effect (not a render-phase write) keeps
+  // them commit-accurate without updating from an uncommitted transition render.
+  useIsomorphicLayoutEffect(() => {
+    pathRef.current = path
+    enabledRef.current = enabled
+    const controller = new AbortController()
+    lifetime.current = controller
+    return () => {
+      enabledRef.current = false
+      controller.abort()
+      sessionsRef.current = null
+      commitsRef.current = null
+    }
+  }, [path, enabled])
+
+  useEffect(() => {
+    agentsRef.current = agents
+    labelsRef.current = labels
+  }, [agents, labels])
 
   // Bust the lazy caches when the window regains focus so a session created in
   // another window (or new commits) show up on the next `@` — matching the
@@ -277,7 +264,8 @@ export function useReferenceSearch({
   }, [])
 
   return useCallback<ReferenceSearch>(async (query, signal) => {
-    if (!enabledRef.current) return []
+    const owner = lifetime.current
+    if (!enabledRef.current || !owner || signal?.aborted) return []
 
     const path = pathRef.current
 
@@ -319,9 +307,13 @@ export function useReferenceSearch({
       commitsRef.current = null
     }
 
-    const [sessions, commits] = await Promise.all([
+    const searchSignal = signal
+      ? AbortSignal.any([signal, owner.signal])
+      : owner.signal
+    const [sessions, commits, files] = await Promise.all([
       sessionsEntry.promise,
       commitsPromise,
+      path ? findWorkspaceFiles(path, query, "mention", searchSignal) : [],
     ])
     // Discard this result if it can no longer be trusted for the live panel: a
     // newer query aborted us, the composer was disabled, or the workspace folder
@@ -329,16 +321,19 @@ export function useReferenceSearch({
     // query change, so a folder switch would otherwise leak the old repo's
     // commits — built against `path` — into the new folder's panel). The next
     // keystroke re-runs the search against the current folder.
-    if (signal?.aborted || !enabledRef.current || pathRef.current !== path) {
+    if (
+      searchSignal.aborted ||
+      !enabledRef.current ||
+      pathRef.current !== path
+    ) {
       return []
     }
 
-    const fileState = filesRef.current
     return buildReferenceGroups(
       query,
       {
-        files: fileState.files,
-        workspaceRoot: fileState.root,
+        files,
+        workspaceRoot: path,
         agents: agentsRef.current,
         sessions,
         commits,

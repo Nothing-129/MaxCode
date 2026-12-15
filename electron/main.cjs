@@ -14,6 +14,7 @@ const {
 const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
+const { saveClipboardPng } = require("./clipboard-image.cjs")
 const { createLoginItem } = require("./login-item.cjs")
 const { createWindowState } = require("./window-state.cjs")
 const {
@@ -162,8 +163,11 @@ function installBridge() {
     // Mixed text/image content should retain ordinary text paste semantics.
     if (clipboard.readText().trim()) return null
     const image = clipboard.readImage()
-    return image.isEmpty() ? null : image.toDataURL()
+    return image.isEmpty() ? null : image.toPNG()
   })
+  handle("save-clipboard-png", (_window, bytes, sessionId) =>
+    saveClipboardPng(backend.uploadBase, bytes, sessionId)
+  )
   handle("open-external", (_window, url) =>
     shell.openExternal(externalUrl(url))
   )
@@ -602,6 +606,7 @@ async function startDesktop() {
   notice?.finish()
   notice = null
   backend = runningBackend
+  backend.uploadBase = paths.maxcodeHome || paths.dataDir
   starting = false
   if (quitting) {
     await backend.stop()
@@ -637,6 +642,9 @@ async function runSmoke(window) {
     const bridge = window.maxcodeElectron
     if (!bridge || !location.pathname.startsWith('/workspace') ||
       !document.querySelector('button')) throw new Error('Workspace did not render')
+    const png = new Uint8Array(await (await fetch('/icon-32x32.png')).arrayBuffer())
+    const clipboardPath = await bridge.saveClipboardPng(png, 'smoke')
+    if (!clipboardPath || typeof png.toBase64 !== 'function') throw new Error('Clipboard image bridge failed')
     const desktopState = await bridge.getUpdateState()
     const desktopStatus = await bridge.getUpdateStatus()
     if (desktopState.status !== 'idle' || desktopStatus.runtime !== 'electron' ||
@@ -701,7 +709,7 @@ async function runSmoke(window) {
       }
       socket.onerror = () => { clearTimeout(timer); reject(new Error('WebSocket failed')) }
     })
-    return { workspace: true, authenticatedHttp: true, authenticatedWebSocket: true,
+    return { clipboardPath, workspace: true, authenticatedHttp: true, authenticatedWebSocket: true,
       upgradedDraft: true, legacyWebSocket: true, electronUpdateCapabilities: true,
       nativeChildWindows: true, settingsAgentCatalog: true, sharedPreferences: true,
       sandbox: typeof window.require === 'undefined', platform: bridge.platform }
@@ -737,6 +745,14 @@ async function runSmoke(window) {
       )
       .catch(reject)
   })
+  const saved = await fs.promises.readFile(result.clipboardPath)
+  const downloaded = await fs.promises.readFile(
+    path.join(smokeDir, "download.png")
+  )
+  if (!saved.equals(downloaded))
+    throw new Error("Saved clipboard bytes changed")
+  delete result.clipboardPath
+  result.nativeClipboardSave = true
   result.nativeDownloads = true
   const screenshotPath =
     process.env.MAXCODE_ELECTRON_SMOKE_SCREENSHOT ||

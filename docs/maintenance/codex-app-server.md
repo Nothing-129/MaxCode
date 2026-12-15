@@ -26,6 +26,17 @@ MaxCode 通过标准输入输出直连官方 [Codex App Server 协议](https://d
 4. 用户消息走 `turn/start`，追加指令走带 `expectedTurnId` 的 `turn/steer`，取消走 `turn/interrupt`。请求是否送达无法确认时保留错误，避免自动重发。后台命令由 `thread/backgroundTerminals/list` 确认，再以原生进程标识停止。
 5. [协议驱动](../../src-tauri/src/acp/connection/codex/mod.rs) 把事件留在现有会话通道中。[配置](../../src-tauri/src/acp/connection/codex/settings.rs) 以 CLI 返回的模型能力和生效权限为准。[审批](../../src-tauri/src/acp/connection/codex/requests.rs) 沿用 MaxCode 的用户确认、提问和计划审核队列。
 
+## 连接耗时
+
+托管版安装时已经检查 CLI 版本和 App Server 能力。连接时核对当前激活路径与可执行权限，复用安装记录，系统安装或其他指定路径仍检查版本。已开始预热的同项目备用进程最多等 100 毫秒。线程身份核验完成后，首次模型列表的所有分页共用 75 毫秒，尚未返回的页面继续在后台读取。读取旧目标不会单独推迟首条消息。
+
+在本机后端日志中按连接 ID 查找以下记录。每段以毫秒计。恢复旧会话时，HTTP 请求会等到确认原线程，因此请求耗时和会话耗时有重叠，不能相加。
+
+- `Codex status check` 记录需要单独检查安装状态时的耗时。
+- `Codex connection request` 记录启动前检查和创建、绑定连接的耗时。
+- `[codex-connect]` 记录新会话的进程准备和备用进程等待时间。
+- `Codex session ready` 记录启动与握手、配置、打开线程和准备选择器的耗时，`warmed` 表示是否实际复用了握手。
+
 ## 下一句建议
 
 Codex 正常回复后，MaxCode 可以在空输入框显示灰色建议。长建议自动换行，超过输入框高度上限时可滚动查看全文。按 Tab 或点箭头会把它填进输入框，用户仍可编辑和决定是否发送。没有合适的建议时不显示。自动化任务、聊天渠道、取消或失败的回复都跳过预测。环境变量 `CODEX_ACP_PROMPT_SUGGESTIONS=false` 可关闭这项功能。

@@ -471,6 +471,10 @@ pub fn build_router(
             post(handlers::folders::list_workspace_files),
         )
         .route(
+            "/search_workspace_files",
+            post(handlers::folders::search_workspace_files),
+        )
+        .route(
             "/start_workspace_state_stream",
             post(handlers::workspace_state::start_workspace_state_stream),
         )

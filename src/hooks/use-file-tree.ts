@@ -1,98 +1,122 @@
 "use client"
 
-import { useState, useEffect, useRef, useCallback } from "react"
-import { listWorkspaceFiles } from "@/lib/api"
-import type { WorkspaceFileEntry } from "@/lib/types"
+import { useEffect, useState } from "react"
+import { searchWorkspaceFiles } from "@/lib/api"
 
 export interface FlatFileEntry {
   name: string
-  /** Relative path from folder root (same as WorkspaceFileEntry.path) */
   relativePath: string
   kind: "file" | "dir"
-  /** Pre-computed lowercase relativePath for filtering */
   lowerPath: string
-  /** Pre-computed lowercase name for filtering */
   lowerName: string
 }
 
-interface UseFileTreeOptions {
-  folderPath: string | undefined
-  enabled: boolean
+type SearchMode = "mention" | "ranked"
+interface PendingSearch {
+  controller: AbortController
+  promise: Promise<FlatFileEntry[]>
+  consumers: number
 }
 
-interface UseFileTreeResult {
-  allFiles: FlatFileEntry[]
-  loading: boolean
-  loaded: boolean
-  /** Clear cached data so the next `enabled=true` triggers a fresh load. */
-  reset: () => void
-}
+// Share concurrent requests only. No composer or module keeps a workspace index.
+const pending = new Map<string, PendingSearch>()
 
-/**
- * Loads a flat, gitignore-aware listing of every file/dir under `folderPath`
- * (lazily, when `enabled`) for in-memory file search — shared by the search
- * dialog and the composer `@`-mention picker.
- *
- * Discovery and gitignore filtering run on the backend (`list_workspace_files`),
- * which prunes ignored directories *during* the walk and applies no depth cap,
- * so deeply nested files are reachable while `node_modules`/`target`/… are never
- * descended. The result is cached per folder path; a folder switch keeps showing
- * the previous list until the new one loads (`loaded` gates that transition).
- */
-export function useFileTree({
-  folderPath,
-  enabled,
-}: UseFileTreeOptions): UseFileTreeResult {
-  const [allFiles, setAllFiles] = useState<FlatFileEntry[]>([])
-  const [loading, setLoading] = useState(false)
-  const loadedForPathRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    if (!enabled || !folderPath) return
-    if (loadedForPathRef.current === folderPath) return
-
-    let canceled = false
-    setLoading(true)
-
-    async function load() {
-      try {
-        const files: WorkspaceFileEntry[] = await listWorkspaceFiles(
-          folderPath!
-        )
-        const flat: FlatFileEntry[] = files.map((f) => ({
+export async function findWorkspaceFiles(
+  path: string,
+  query: string,
+  mode: SearchMode,
+  signal?: AbortSignal
+): Promise<FlatFileEntry[]> {
+  if (!path || signal?.aborted) return []
+  const term = query.trim().toLowerCase()
+  const key = JSON.stringify([path, mode, term])
+  let request = pending.get(key)
+  if (!request) {
+    const controller = new AbortController()
+    const promise = searchWorkspaceFiles(path, term, mode, controller.signal)
+      .then((files) =>
+        files.map((f) => ({
           name: f.name,
           relativePath: f.path,
           kind: f.kind,
           lowerPath: f.path.toLowerCase(),
           lowerName: f.name.toLowerCase(),
         }))
-
-        if (!canceled) {
-          setAllFiles(flat)
-          loadedForPathRef.current = folderPath!
-        }
-      } catch {
-        if (!canceled) setAllFiles([])
-      } finally {
-        if (!canceled) setLoading(false)
-      }
+      )
+      .catch(() => [])
+      .finally(() => {
+        if (pending.get(key)?.controller === controller) pending.delete(key)
+      })
+    request = { controller, promise, consumers: 0 }
+    pending.set(key, request)
+  }
+  const shared = request
+  shared.consumers++
+  const release = () => {
+    if (--shared.consumers === 0 && pending.get(key) === shared) {
+      pending.delete(key)
+      shared.controller.abort()
     }
+  }
+  signal?.addEventListener("abort", release, { once: true })
+  try {
+    const files = await shared.promise
+    return signal?.aborted ? [] : files
+  } finally {
+    signal?.removeEventListener("abort", release)
+    if (!signal?.aborted) release()
+  }
+}
 
-    void load()
+/** The dialog owns just the current result page, never a stale folder's rows. */
+export function useFileTree({
+  folderPath,
+  enabled,
+  query,
+}: {
+  folderPath: string
+  enabled: boolean
+  query: string
+}) {
+  const [result, setResult] = useState<{
+    folderPath: string
+    query: string
+    files: FlatFileEntry[]
+  } | null>(null)
+
+  // Drop the previous page before rendering a different query or workspace.
+  if (
+    result &&
+    (!enabled || result.folderPath !== folderPath || result.query !== query)
+  ) {
+    setResult(null)
+  }
+
+  useEffect(() => {
+    if (!enabled || !folderPath) return
+    const controller = new AbortController()
+    const timer = setTimeout(
+      async () => {
+        const files = await findWorkspaceFiles(
+          folderPath,
+          query,
+          "ranked",
+          controller.signal
+        )
+        if (!controller.signal.aborted) setResult({ folderPath, query, files })
+      },
+      query.trim() ? 180 : 0
+    )
     return () => {
-      canceled = true
+      clearTimeout(timer)
+      controller.abort()
     }
-  }, [enabled, folderPath])
+  }, [enabled, folderPath, query])
 
-  const reset = useCallback(() => {
-    loadedForPathRef.current = null
-    setAllFiles([])
-  }, [])
-
+  const current =
+    enabled && result?.folderPath === folderPath && result.query === query
   return {
-    allFiles,
-    loading,
-    loaded: loadedForPathRef.current === folderPath,
-    reset,
+    allFiles: current ? result.files : [],
+    loading: Boolean(enabled && folderPath && !current),
   }
 }

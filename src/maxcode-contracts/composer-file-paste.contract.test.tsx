@@ -66,6 +66,25 @@ describe("MaxCode contract: attachment paste during IME input", () => {
 })
 
 describe("MaxCode contract: Electron screenshot clipboard", () => {
+  it("accepts the raw PNG returned by the desktop clipboard bridge", async () => {
+    const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+    vi.stubGlobal("maxcodeElectron", { readClipboardImage: async () => bytes })
+    try {
+      const [file] = await imageFilesFromClipboardApi()
+      expect(file.type).toBe("image/png")
+      expect(file.size).toBe(bytes.length)
+      const stored = await new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as ArrayBuffer)
+        reader.onerror = reject
+        reader.readAsArrayBuffer(file)
+      })
+      expect(new Uint8Array(stored)).toEqual(bytes)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("reads a native screenshot when browser clipboard access is blocked", async () => {
     const read = vi.fn().mockRejectedValue(new Error("Permission denied"))
     const readClipboardImage = vi

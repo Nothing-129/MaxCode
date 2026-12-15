@@ -866,6 +866,15 @@ pub(crate) async fn verify_agent_installed_with_env(
                 resolve_agent_npx_command(agent_type, cmd).await
             };
             let runtime_ready = match resolved.as_ref() {
+                // The managed Codex installer already verified the CLI and
+                // App Server before activation. Match the registry lookup
+                // instead of starting a second CLI just for --version.
+                Some(bin) if agent_type == AgentType::Codex => {
+                    is_npm_command_candidate(bin)
+                        && npx_displayed_version(agent_type, Some(bin), package, None)
+                            .await
+                            .is_some()
+                }
                 Some(bin) if npx_requires_runtime_probe(agent_type, package) => {
                     system_probed_version(agent_type, bin, None).await.is_some()
                 }

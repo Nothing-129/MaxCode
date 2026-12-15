@@ -543,7 +543,18 @@ async fn resumed_thread_can_send_before_optional_metadata_arrives() {
     for sid in ["slow-catalog", "slow-goal"] {
         let dir = tempfile::tempdir().unwrap();
         let mut c = Client::fake(dir.path(), Some(sid)).await;
-        let ready = timeout(Duration::from_secs(3), c.ready())
+        // Exclude process startup from the metadata budget even on a busy CI host.
+        timeout(Duration::from_secs(10), async {
+            while !fs::read_to_string(dir.path().join("wire.jsonl"))
+                .unwrap_or_default()
+                .contains("thread/goal/get")
+            {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("metadata query was never sent");
+        let ready = timeout(Duration::from_millis(500), c.ready())
             .await
             .unwrap_or_else(|_| panic!("resume blocked by {sid}"));
         assert_eq!(ready, sid);

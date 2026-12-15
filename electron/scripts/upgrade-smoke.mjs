@@ -362,6 +362,23 @@ if (process.argv[2] !== "--worker") {
     writeFileSync(join(legacy, "uploads/retained.txt"), "retained attachment")
     const before = readFileSync(join(legacy, "codeg.db"))
 
+    // Reproduce a profile with many immutable updater prefixes. The chosen
+    // install predates all other copies and must win even across a restart.
+    const cache = join("agent-updates", "Codex CLI")
+    const installs = Array.from({ length: 24 }, () => randomUUID())
+    for (const id of installs) {
+      const dir = join(legacy, cache, id)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, "test-cli"), id)
+    }
+    writeFileSync(
+      join(legacy, cache, "active.json"),
+      JSON.stringify({
+        directory: installs[0],
+        version: "1.0.0",
+        entry: "test-cli",
+      })
+    )
     const phases = []
     async function ordinaryStart() {
       let resolveReady, rejectReady
@@ -447,6 +464,14 @@ if (process.argv[2] !== "--worker") {
     await ordinaryStart()
     assert.equal(phases[0], "database")
     assert.ok(phases.includes("files"))
+    assert.ok(phases.includes("agents"))
+    assert.equal(
+      installs.filter((id) => existsSync(join(target, cache, id))).length,
+      2
+    )
+    assert.ok(
+      installs.every((id) => existsSync(join(legacy, cache, id, "test-cli")))
+    )
     assert.equal(phases.at(-1), "ready")
     phases.length = 0
     const saved = JSON.parse(readFileSync(profileFile, "utf8"))
@@ -594,6 +619,10 @@ if (process.argv[2] !== "--worker") {
     writeFileSync(profileFile, JSON.stringify(saved))
     await ordinaryStart()
     assert.deepEqual(phases, [], "completed upgrades must not run again")
+    assert.equal(
+      readFileSync(join(target, cache, installs[0], "test-cli"), "utf8"),
+      installs[0]
+    )
     assert.deepEqual(JSON.parse(readFileSync(profileFile, "utf8")), saved)
     assert.deepEqual(
       JSON.parse(readFileSync(backupFile, "utf8")),
