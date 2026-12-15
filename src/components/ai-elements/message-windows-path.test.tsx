@@ -346,7 +346,15 @@ describe("MessageResponse — Windows paths in agent text (issue #508)", () => {
 
     await waitFor(() => expect(container.textContent).toBeTruthy())
     expect(container.textContent).toBe("a and b")
-    expect(container.querySelectorAll("button, a")).toHaveLength(2)
+    expect(
+      container.querySelector('[data-resource-kind="file"]')
+    ).toHaveTextContent("a")
+    const web = container.querySelector('[data-resource-kind="web"]')
+    expect(web).toHaveTextContent("b")
+    expect(web).toHaveAttribute("title", "https://e.test/")
+    expect(
+      container.querySelectorAll('button[aria-label="copyLink"]')
+    ).toHaveLength(1)
   })
 
   it("documents the spaced-path limit", async () => {
