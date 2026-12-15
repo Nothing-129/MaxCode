@@ -7,7 +7,7 @@ use tokio::time::Instant;
 // @agentclientprotocol/codex-acp 2.13.1-preview.13, PromptSuggestionGenerator.ts.
 // Copyright 2025 JetBrains s.r.o. Licensed under Apache-2.0.
 // https://www.apache.org/licenses/LICENSE-2.0
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(super) const PROMPT: &str = include_str!("suggestion-prompt.txt");
 
 struct Pending {
