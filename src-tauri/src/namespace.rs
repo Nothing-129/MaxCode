@@ -5,7 +5,7 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, DatabaseName, OpenFlags};
+use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
 
 use crate::commands::backup::restore;
@@ -398,7 +398,7 @@ fn snapshot(db: &mut Connection, dest: &Path) -> Result<[u8; 32], DbError> {
     // writes not yet checkpointed into codeg.db. Never copy live sidecars.
     let tx = db.transaction().map_err(sqlite_error)?;
     let digest = history_digest(&tx)?;
-    tx.backup(DatabaseName::Main, dest, None)
+    tx.backup(rusqlite::MAIN_DB, dest, rusqlite::backup::NO_PROGRESS)
         .map_err(sqlite_error)?;
     Ok(digest)
 }

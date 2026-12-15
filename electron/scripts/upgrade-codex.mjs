@@ -19,7 +19,9 @@ const suggestion = "Run the project tests"
 // A minimal Responses stream is enough for both 'codex exec' and the app
 // server. No tool calls, account credentials or remote model are needed.
 function reply(turn) {
-  const text = [priorAnswer, nextAnswer, suggestion][turn - 1]
+  const text = [priorAnswer, nextAnswer, JSON.stringify({ suggestion })][
+    turn - 1
+  ]
   const item = {
     type: "message",
     role: "assistant",
@@ -161,6 +163,12 @@ export async function startRealCodexFixture(project) {
       id,
       path,
       history,
+      prediction: {
+        clientId: "smoke",
+        baseUrl: "http://127.0.0.1:" + server.address().port + "/v1",
+        model: "reply-only",
+        prompt: "Suggest a reply.",
+      },
       close,
       check() {
         assert.equal(readFileSync(file, "utf8"), config)
@@ -196,11 +204,17 @@ export async function startRealCodexFixture(project) {
         }
         assert.equal((await snapshot()).prompt_suggestion, suggestion)
         assert.equal(requests.length, 3)
-        assert.ok(requests[2].includes(nextAnswer))
-        assert.equal(
-          JSON.parse(requests[2]).model,
-          JSON.parse(requests[1]).model
-        )
+        const prediction = JSON.parse(requests[2])
+        assert.equal(prediction.model, "reply-only")
+        assert.equal(prediction.reasoning.effort, "low")
+        assert.equal(prediction.tools, undefined)
+        assert.equal(prediction.previous_response_id, undefined)
+        assert.deepEqual(prediction.input, [
+          { role: "user", content: priorQuestion },
+          { role: "assistant", content: priorAnswer },
+          { role: "user", content: followUp },
+          { role: "assistant", content: nextAnswer },
+        ])
         for (const message of [priorQuestion, priorAnswer, followUp]) {
           assert.ok(
             requests[1].includes(message),

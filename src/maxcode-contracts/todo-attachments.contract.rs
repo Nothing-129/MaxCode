@@ -73,7 +73,7 @@ async fn migration_removes_only_embedded_tails_and_preserves_url_metadata() {
         ("only", "team-a", "<!-- maxcode-todo-attachments:v1 -->\n[]".into()),
         ("new", "personal", markdown.into()),
     ] {
-        db.conn.execute(Statement::from_sql_and_values(
+        db.conn.execute_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "INSERT INTO maxcode_todo_item (id,scope_id,title,content,status,creator_id,revision,created_at,updated_at) VALUES (?,?,'Keep title',?,'unclaimed','personal',7,'before','before')",
             vec![id.into(), scope.into(), body.into()],
@@ -88,7 +88,7 @@ async fn migration_removes_only_embedded_tails_and_preserves_url_metadata() {
     ] {
         let row = db
             .conn
-            .query_one(Statement::from_sql_and_values(
+            .query_one_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "SELECT content,title,revision,updated_at FROM maxcode_todo_item WHERE id=?",
                 [id.into()],
@@ -106,7 +106,7 @@ async fn migration_removes_only_embedded_tails_and_preserves_url_metadata() {
     }
     assert!(db
         .conn
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Sqlite,
             "SELECT id FROM maxcode_todo_attachment WHERE id='new'"
         ))
@@ -120,7 +120,7 @@ async fn migration_removes_only_embedded_tails_and_preserves_url_metadata() {
     Migrator::up(&db.conn, None).await.unwrap();
     let row = db
         .conn
-        .query_one(Statement::from_string(
+        .query_one_raw(Statement::from_string(
             DbBackend::Sqlite,
             "SELECT revision FROM maxcode_todo_item WHERE id='text'",
         ))

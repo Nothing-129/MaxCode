@@ -1,5 +1,6 @@
 "use client"
 
+import { PredictionModelSettings } from "./prediction-model-settings"
 import { SettingsHelp } from "@/components/shared/settings-help"
 import { SettingsError } from "@/components/shared/settings-section"
 
@@ -737,6 +738,8 @@ export function SystemNetworkSettings() {
             </Button>
           </div>
         </SettingsGroup>
+
+        <PredictionModelSettings />
 
         <SettingsGroup
           heading={

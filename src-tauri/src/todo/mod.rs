@@ -200,14 +200,16 @@ async fn rows<C: ConnectionTrait>(
     text: &str,
     values: Vec<Value>,
 ) -> Result<Vec<QueryResult>, AppCommandError> {
-    conn.query_all(sql(text, values)).await.map_err(error_db)
+    conn.query_all_raw(sql(text, values))
+        .await
+        .map_err(error_db)
 }
 async fn execute<C: ConnectionTrait>(
     conn: &C,
     text: &str,
     values: Vec<Value>,
 ) -> Result<u64, AppCommandError> {
-    conn.execute(sql(text, values))
+    conn.execute_raw(sql(text, values))
         .await
         .map(|r| r.rows_affected())
         .map_err(error_db)

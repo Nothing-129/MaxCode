@@ -1,5 +1,6 @@
 "use client"
 
+import { activePredictionModel, clientSuggestion } from "@/lib/prediction-model"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
 import {
@@ -6011,7 +6012,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
           dispatch({
             type: "PROMPT_SUGGESTION",
             contextKey,
-            text: e.text?.trim() || null,
+            text: clientSuggestion(e.text, e.prediction_client),
           })
           break
         case "remote_control":
@@ -7973,7 +7974,8 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
           blocks,
           opts?.folderId ?? null,
           opts?.conversationId ?? null,
-          opts?.clientMessageId ?? null
+          opts?.clientMessageId ?? null,
+          conn.agentType === "codex" ? activePredictionModel() : undefined
         )
       } catch (e) {
         // Same reasoning as `cancel`: the backend disowning this id proves the

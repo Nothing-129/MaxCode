@@ -6,10 +6,6 @@ import { InactiveSelectionHighlight } from "./inactive-selection"
 import { Reference } from "./nodes/reference-node"
 import { FileAttachmentLayout } from "./file-attachment-layout"
 import { QuoteLineDecoration } from "./quote-decoration"
-import {
-  MentionSuggestion,
-  type MentionController,
-} from "./suggestion/mention-suggestion"
 
 /**
  * Options for the shared composer extension set.
@@ -20,12 +16,6 @@ export interface ComposerExtensionOptions {
    *  (the task drawer's follow-up scenarios) can update it without recreating
    *  the editor — and losing the document with it. */
   placeholder?: string | (() => string)
-  /**
-   * When provided, enables the unified `@` mention panel: the suggestion plugin
-   * forwards lifecycle/keys to this controller, whose React popup owns data and
-   * insertion.
-   */
-  mentionController?: MentionController
 }
 
 /**
@@ -91,10 +81,5 @@ export function buildComposerExtensions(
     // the characters stay in the document, so send/copy/draft text is unchanged.
     QuoteLineDecoration,
   ]
-  if (options.mentionController) {
-    extensions.push(
-      MentionSuggestion.configure({ controller: options.mentionController })
-    )
-  }
   return extensions
 }

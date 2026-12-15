@@ -22,8 +22,6 @@ import {
   RichComposer,
   type RichComposerHandle,
 } from "@/components/chat/composer/rich-composer"
-import { useReferenceSearch } from "@/components/chat/composer/use-reference-search"
-import { useComposerMentionLabels } from "@/components/chat/composer/use-composer-mention-labels"
 import { docToPromptBlocks } from "@/components/chat/composer/to-prompt-blocks"
 import {
   COMPOSER_CHROME_BOX_CLASS,
@@ -170,8 +168,6 @@ export function AutomationEditor({
 
   const editorRef = useRef<RichComposerHandle>(null)
   const chromeFocus = useComposerChromeFocus(editorRef)
-  // The composer's outer box, so the `@` panel spans it like the `/` menu does.
-  const composerBoxRef = useRef<HTMLDivElement>(null)
   // True once the user explicitly picks an agent. A system fallback (saved agent
   // unavailable on this device) updates the displayed type via onFallback but
   // leaves this false, so submit can persist the original agent instead of
@@ -204,16 +200,6 @@ export function AutomationEditor({
   // resolved server-side from folderId regardless, so this only keeps the saved
   // config snapshot scoped to the right folder.
   const folderPathResolving = folderId != null && folderPath == null
-
-  const { groupLabels: referenceGroupLabels, uiLabels: mentionUiLabels } =
-    useComposerMentionLabels()
-  // Live data sources for the @ panel (files/agents/sessions/commits). All
-  // transport-only — no live ACP session needed; just the folder path.
-  const referenceSearch = useReferenceSearch({
-    defaultPath: folderPath,
-    enabled: true,
-    labels: referenceGroupLabels,
-  })
 
   // One transient probe feeds both the config selectors and the `/` command menu
   // (the snapshot carries available_commands). `$` Codex skills load separately
@@ -449,10 +435,9 @@ export function AutomationEditor({
           />
         </div>
 
-        {/* The real conversation composer (rich text + @-mentions) plus an inline
+        {/* The real conversation composer (rich text) plus an inline
           config bottom bar, matching the new-conversation input. */}
         <div
-          ref={composerBoxRef}
           // Clicking the box's blank chrome (padding, the dead space below a short
           // prompt, the config-bar gaps) focuses the editor at the click point —
           // same affordance as the chat composer. Interactive controls, badges and
@@ -471,10 +456,6 @@ export function AutomationEditor({
             defaultText={automation?.config?.display_text ?? ""}
             placeholder={t("promptPlaceholder")}
             ariaLabel={t("prompt")}
-            referenceSearch={referenceSearch}
-            mentionUiLabels={mentionUiLabels}
-            tabLabels={referenceGroupLabels}
-            mentionAnchorRef={composerBoxRef}
             knownInvocations={invocations.knownInvocations}
             onChange={(text) => {
               setPrompt(text)

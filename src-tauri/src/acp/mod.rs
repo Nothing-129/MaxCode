@@ -18,6 +18,7 @@ mod codex_retry;
 pub mod codex_steering;
 mod codex_standby;
 pub mod connection;
+pub(crate) use connection::codex::test_prediction;
 pub mod conversation_model_config;
 pub mod custom_registry;
 pub mod delegation;

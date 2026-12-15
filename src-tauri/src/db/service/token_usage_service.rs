@@ -229,7 +229,7 @@ pub async fn workspace_conversation_count(
     conn: &DatabaseConnection,
     q: &FactQuery,
 ) -> Result<u64, DbError> {
-    use sea_orm::sea_query::{Expr, Query};
+    use sea_orm::sea_query::{Expr, ExprTrait, Query};
 
     if q.is_empty_selection() {
         return Ok(0);

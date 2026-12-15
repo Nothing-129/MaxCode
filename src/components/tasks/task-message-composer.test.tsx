@@ -5,7 +5,6 @@ import { createRef, useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import enMessages from "@/i18n/messages/en.json"
-import type { ReferenceSearch } from "@/components/chat/composer/suggestion/types"
 import type { AgentSkillItem, AgentType, PromptInputBlock } from "@/lib/types"
 
 import {
@@ -60,30 +59,6 @@ vi.mock("@/hooks/use-agent-skills", () => ({
     agentType === "codex" ? [SKILL] : [],
 }))
 
-// The `@` panel's data sources all hit the transport; the panel itself is what
-// matters here, so it gets one canned file.
-const search: ReferenceSearch = () => [
-  {
-    kind: "file",
-    label: "Files",
-    items: [
-      {
-        reference: {
-          refType: "file",
-          id: "src/app.ts",
-          label: "app.ts",
-          uri: "file:///repo-task-7/src/app.ts",
-          meta: { fileKind: "file" },
-        },
-        detail: "src/app.ts",
-      },
-    ],
-  },
-]
-vi.mock("@/components/chat/composer/use-reference-search", () => ({
-  useReferenceSearch: () => search,
-}))
-
 async function mount(
   props: Partial<React.ComponentProps<typeof TaskMessageComposer>> = {}
 ) {
@@ -133,24 +108,13 @@ describe("TaskMessageComposer", () => {
     expect(onChange).toHaveBeenCalled()
   })
 
-  it("references a file through the @ panel", async () => {
+  it("keeps @ queries as plain text", async () => {
     const { editor } = await mount()
     act(() => {
       editor.commands.insertContent("@app")
     })
-    const row = await screen.findByText("app.ts", {}, { timeout: 5000 })
-    act(() => {
-      row.dispatchEvent(
-        new MouseEvent("mousedown", { bubbles: true, cancelable: true })
-      )
-    })
-    // What the backend receives is one string: the reference as a Markdown
-    // link, the same shape the chat composer sends.
-    await waitFor(() =>
-      expect(editor.getText()).toContain(
-        "[app.ts](file:///repo-task-7/src/app.ts)"
-      )
-    )
+    expect(editor.getText()).toBe("@app")
+    expect(screen.queryByRole("listbox")).toBeNull()
   })
 
   it("triggers Codex skills on $, not on #", async () => {

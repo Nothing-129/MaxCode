@@ -420,6 +420,8 @@ pub struct SessionState {
     /// Carried on `to_snapshot()` so a client attaching between turns offers it
     /// too.
     pub prompt_suggestion: Option<String>,
+    pub prediction_client: Option<String>,
+    pub(crate) prediction_config: Option<crate::acp::types::PredictionConfig>,
     /// Whether this connection's sessions ask the agent to predict the next
     /// prompt (claude-agent-acp's `promptSuggestions`, which costs one request
     /// after every turn; see `connection::claude_raw_sdk_session_meta`). Fixed
@@ -769,6 +771,8 @@ impl SessionState {
             available_commands: Vec::new(),
             usage: None,
             prompt_suggestion: None,
+            prediction_client: None,
+            prediction_config: None,
             wants_prompt_suggestions,
             remote_control: None,
             selectors_ready: false,
@@ -1025,6 +1029,7 @@ impl SessionState {
                     // A prediction follows the last turn of the session it was
                     // made in; a fork starts from an earlier point of it.
                     self.prompt_suggestion = None;
+                    self.prediction_client = None;
                     // Remote Control belongs to the session left behind, whose
                     // CLI goes when MaxCode closes it after the fork.
                     self.remote_control = None;
@@ -1060,6 +1065,7 @@ impl SessionState {
                     // resurrected by a later snapshot attach.
                     self.last_error = None;
                     self.prompt_suggestion = None;
+                    self.prediction_client = None;
                 }
                 if matches!(
                     status,
@@ -1111,7 +1117,11 @@ impl SessionState {
                     size: *size,
                 });
             }
-            AcpEvent::PromptSuggestion { text } => {
+            AcpEvent::PromptSuggestion {
+                text,
+                prediction_client,
+            } => {
+                self.prediction_client = prediction_client.clone();
                 self.prompt_suggestion = text.clone();
             }
             AcpEvent::RemoteControl { remote_control } => {
@@ -1733,6 +1743,7 @@ impl SessionState {
             AcpEvent::ClaudeSdkMessage { .. }
             | AcpEvent::ConfigOptionRejected { .. }
             | AcpEvent::SessionLoadFailed { .. }
+            | AcpEvent::PredictionUsage { .. }
             | AcpEvent::NativeSessionTitle { .. }
             | AcpEvent::TranscriptRolledOver { .. }
             | AcpEvent::UserPromptSent { .. } => {
@@ -2390,6 +2401,7 @@ impl SessionState {
             prompt_capabilities: self.prompt_capabilities.clone(),
             usage: self.usage.clone(),
             prompt_suggestion: self.prompt_suggestion.clone(),
+            prediction_client: self.prediction_client.clone(),
             remote_control: self.remote_control.clone(),
             fork_supported: self.fork_supported,
             available_commands: self.available_commands.clone(),
@@ -2561,6 +2573,8 @@ pub struct LiveSessionSnapshot {
     /// common snapshot keeps its pre-feature wire shape.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_suggestion: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prediction_client: Option<String>,
     /// Claude Code's Remote Control while it is on (see
     /// `SessionState.remote_control`). Omitted when it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3645,6 +3659,7 @@ mod tests {
         );
 
         s.apply_event(&AcpEvent::PromptSuggestion {
+            prediction_client: None,
             text: Some("Run the tests".into()),
         });
         let snap = s.to_snapshot();
@@ -3655,11 +3670,15 @@ mod tests {
         assert_eq!(back.prompt_suggestion.as_deref(), Some("Run the tests"));
 
         // Withdrawn by the adapter.
-        s.apply_event(&AcpEvent::PromptSuggestion { text: None });
+        s.apply_event(&AcpEvent::PromptSuggestion {
+            prediction_client: None,
+            text: None,
+        });
         assert_eq!(s.to_snapshot().prompt_suggestion, None);
 
         // Spent by the next prompt, whatever it says.
         s.apply_event(&AcpEvent::PromptSuggestion {
+            prediction_client: None,
             text: Some("Run the tests".into()),
         });
         s.apply_event(&AcpEvent::StatusChanged {
@@ -3675,6 +3694,7 @@ mod tests {
             session_id: "s1".into(),
         });
         s.apply_event(&AcpEvent::PromptSuggestion {
+            prediction_client: None,
             text: Some("commit this".into()),
         });
         // The same session announced again keeps it; another one (a fork)

@@ -1,3 +1,4 @@
+import { clientSuggestion } from "./prediction-model"
 import { apiRetryFromEvent } from "@/lib/api-retry"
 import type {
   ActiveDelegationState,
@@ -136,7 +137,10 @@ export function denormalizeSnapshot(wire: LiveSessionSnapshot): SnapshotPatch {
     configOptions: wire.config_options,
     availableCommands: wire.available_commands ?? null,
     usage: wire.usage,
-    promptSuggestion: wire.prompt_suggestion ?? null,
+    promptSuggestion: clientSuggestion(
+      wire.prompt_suggestion,
+      wire.prediction_client
+    ),
     remoteControl: wire.remote_control
       ? {
           ...wire.remote_control,

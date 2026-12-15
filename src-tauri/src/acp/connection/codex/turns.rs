@@ -141,7 +141,7 @@ impl Driver {
         id: Option<String>,
         origin: TurnCompletionOrigin,
     ) -> Result<(), AcpError> {
-        self.cancel_suggestion().await?;
+        self.cancel_suggestion();
         let path = self.session.state.read().await.codex_retry_log_path.clone();
         let start = now_epoch_ms();
         self.active = Some(ActiveTurn {
@@ -459,7 +459,7 @@ impl Driver {
         if self.active.is_some() {
             return Err(AcpError::TurnInProgress);
         }
-        self.cancel_suggestion().await?;
+        self.cancel_suggestion();
         let mut params = self.open.clone();
         params["threadId"] = json!(self.sid);
         params["modelProvider"] = json!(self.provider);

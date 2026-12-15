@@ -31,9 +31,7 @@ import {
 import { isEmbeddedReferenceUri } from "@/components/chat/composer/reference-uri"
 import { docToPromptBlocks } from "@/components/chat/composer/to-prompt-blocks"
 import { useComposerAttachments } from "@/components/chat/composer/use-composer-attachments"
-import { useComposerMentionLabels } from "@/components/chat/composer/use-composer-mention-labels"
 import { useComposerShortcuts } from "@/components/chat/composer/use-composer-shortcuts"
-import { useReferenceSearch } from "@/components/chat/composer/use-reference-search"
 import { ServerFileBrowserDialog } from "@/components/shared/server-file-browser-dialog"
 import { useTranslations } from "next-intl"
 import type {
@@ -116,7 +114,7 @@ export interface TaskMessageComposerProps {
  *
  * Every place a task carries a message to an agent — the new/edit task brief,
  * the follow-up on a reviewed task, the note on a restart — gets the same box as
- * the chat page: `@` references (files, agents, sessions, commits), `/` slash
+ * the chat page: `/` slash
  * commands from the agent's own probe, `$` skills on Codex, the "+" menu (saved
  * quick messages, slash commands, expert / office / research skills, attach
  * files), and pasted / dropped / picked images as thumbnails.
@@ -148,15 +146,7 @@ export function TaskMessageComposer({
 }: TaskMessageComposerProps) {
   const t = useTranslations("Folder.chat.messageInput")
   const editorRef = useRef<RichComposerHandle>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
   const chromeFocus = useComposerChromeFocus(editorRef)
-
-  const { groupLabels, uiLabels } = useComposerMentionLabels()
-  const referenceSearch = useReferenceSearch({
-    defaultPath: folderPath,
-    enabled: true,
-    labels: groupLabels,
-  })
 
   // One transient probe backs the `/` menu (the snapshot carries
   // available_commands) and the image encoding (prompt_capabilities); `$`
@@ -293,7 +283,6 @@ export function TaskMessageComposer({
 
   return (
     <div
-      ref={containerRef}
       // Clicking or tapping the box's padding focuses the nearest caret, like a
       // textarea.
       {...chromeFocus}
@@ -328,11 +317,6 @@ export function TaskMessageComposer({
         ariaLabel={ariaLabel}
         removeFileLabel={(name) => t("removeAttachmentAria", { name })}
         autoFocus={autoFocus}
-        referenceSearch={referenceSearch}
-        mentionUiLabels={uiLabels}
-        tabLabels={groupLabels}
-        // Same box the `/` menu hangs off, so both panels span the composer.
-        mentionAnchorRef={containerRef}
         knownInvocations={invocations.knownInvocations}
         submitShortcut={submitShortcut}
         newlineShortcut={newlineShortcut}

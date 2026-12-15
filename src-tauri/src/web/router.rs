@@ -916,6 +916,10 @@ pub fn build_router(
             "/acp_probe_connection",
             post(handlers::acp::acp_probe_connection),
         )
+        .route(
+            "/test_prediction_model",
+            post(handlers::system_settings::test_prediction_model),
+        )
         .route("/acp_prompt", post(handlers::acp::acp_prompt))
         .route("/acp_preflight", post(handlers::acp::acp_preflight))
         .route("/acp_set_mode", post(handlers::acp::acp_set_mode))
@@ -1572,6 +1576,10 @@ pub fn build_router(
         .route(
             "/automation_cancel_run",
             post(handlers::automation::automation_cancel_run),
+        )
+        .route(
+            "/prediction_usage",
+            post(handlers::token_usage::prediction_usage),
         )
         // ─── Token usage dashboard ───
         .route(

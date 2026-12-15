@@ -113,7 +113,7 @@ pub async fn enqueue(
         .do_nothing()
         .to_owned(),
     )
-    .do_nothing()
+    .try_insert()
     .exec(conn)
     .await?;
     Ok(())

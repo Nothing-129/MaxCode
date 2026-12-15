@@ -653,7 +653,7 @@ pub(crate) async fn assign_folder_positions(
          group_id = CASE id {group_case} END, \
          updated_at = '{now_str}' WHERE id IN ({id_list})"
     );
-    conn.execute(Statement::from_string(DbBackend::Sqlite, sql))
+    conn.execute_raw(Statement::from_string(DbBackend::Sqlite, sql))
         .await?;
 
     Ok(())

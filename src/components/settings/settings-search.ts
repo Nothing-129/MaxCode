@@ -108,6 +108,12 @@ export const SETTINGS_SEARCH_ENTRIES: SettingSearchEntry[] = [
     ],
     ["title-model-url", "titleModelBaseUrl", "titleModelBaseUrlHint"],
     ["title-model-key", "titleModelApiKey", undefined, "标题模型 API key 密钥"],
+    [
+      "prediction-model",
+      "predictionTitle",
+      "predictionHint",
+      "猜我回复 自动回复 回复建议 预测 提示词 请求头 prediction prompt headers",
+    ],
     ["language", "languageTitle", "languageDescription", "中文 English 语言"],
   ]),
   ...section("system", "BackupSettings", [

@@ -1,8 +1,18 @@
 "use client"
 
 import type { ComponentProps, MouseEvent } from "react"
-import { useCallback, useState } from "react"
-import { FileText, Globe, Mail, Phone, type LucideIcon } from "lucide-react"
+import { useCallback, useEffect, useState } from "react"
+import { useTranslations } from "next-intl"
+import { toast } from "sonner"
+import {
+  Check,
+  Copy,
+  FileText,
+  Globe,
+  Mail,
+  Phone,
+  type LucideIcon,
+} from "lucide-react"
 import type { Components, LinkSafetyModalProps } from "streamdown"
 
 import { ReferenceBadge } from "@/components/chat/composer/badges/reference-badge"
@@ -14,7 +24,7 @@ import { FileReferenceActions } from "@/components/message/file-reference-action
 import { BrowserLink } from "@/components/ui/browser-link"
 import type { ReferenceAttrs } from "@/components/chat/composer/types"
 import { classifyResourceKind, type ResourceKind } from "@/lib/resource-kind"
-import { cn } from "@/lib/utils"
+import { cn, copyTextToClipboard } from "@/lib/utils"
 import {
   FilePathLink,
   openExternalTab,
@@ -200,32 +210,74 @@ export function MarkdownLink({
     )
   }
 
+  const link = (
+    <button
+      type="button"
+      data-incomplete={isIncomplete}
+      data-streamdown="link"
+      aria-label={nodeText(children) || undefined}
+      data-resource-kind={kind ?? undefined}
+      title={isIncomplete ? undefined : href}
+      onClick={handleClick}
+      className={cn(
+        "wrap-anywhere appearance-none text-left font-medium text-primary underline",
+        !isIncomplete && "cursor-pointer",
+        className
+      )}
+    >
+      {Icon ? (
+        <Icon
+          aria-hidden="true"
+          className="mr-0.5 inline size-[1em] align-[-0.15em] opacity-80"
+        />
+      ) : null}
+      {children}
+    </button>
+  )
   return (
     <>
-      <button
-        type="button"
-        data-incomplete={isIncomplete}
-        data-streamdown="link"
-        aria-label={nodeText(children) || undefined}
-        data-resource-kind={kind ?? undefined}
-        title={isIncomplete ? undefined : href}
-        onClick={handleClick}
-        className={cn(
-          "wrap-anywhere appearance-none text-left font-medium text-primary underline",
-          !isIncomplete && "cursor-pointer",
-          className
-        )}
-      >
-        {Icon ? (
-          <Icon
-            aria-hidden="true"
-            className="mr-0.5 inline size-[1em] align-[-0.15em] opacity-80"
-          />
-        ) : null}
-        {children}
-      </button>
+      {kind === "web" ? (
+        <span className="inline-flex max-w-full items-baseline align-baseline">
+          {link}
+          <WebLinkCopyIcon key={href} href={href} />
+        </span>
+      ) : (
+        link
+      )}
       {linkSafety.renderModal ? linkSafety.renderModal(modalProps) : null}
     </>
+  )
+}
+
+function WebLinkCopyIcon({ href }: { href: string }) {
+  const t = useTranslations("Folder.chat.linkSafety")
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), 1500)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+
+  const Icon = copied ? Check : Copy
+  const label = t(copied ? "copied" : "copyLink")
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      className="ms-0.5 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center self-center rounded text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={async (event) => {
+        event.stopPropagation()
+        const url = href.trim()
+        const target = url.startsWith("//")
+          ? window.location.protocol + url
+          : url
+        if (await copyTextToClipboard(target)) setCopied(true)
+        else toast.error(t("copyFailed"))
+      }}
+    >
+      <Icon aria-hidden="true" className="size-3.5" />
+    </button>
   )
 }
 

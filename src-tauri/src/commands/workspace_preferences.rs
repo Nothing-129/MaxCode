@@ -76,7 +76,7 @@ pub async fn save(
                 .do_nothing()
                 .to_owned(),
         )
-        .do_nothing()
+        .try_insert()
         .exec(conn)
         .await
         .map_err(crate::db::error::DbError::from)

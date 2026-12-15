@@ -1,3 +1,5 @@
+import { NextIntlClientProvider } from "next-intl"
+import messages from "@/i18n/messages/en.json"
 import { render, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
@@ -52,11 +54,14 @@ describe("MessageResponse — codeg references survive sanitization (real Stream
 
   it("still renders a plain http link as a button (regression guard for non-codeg links)", async () => {
     const { container } = render(
-      <MessageResponse>{"[docs](https://example.com)"}</MessageResponse>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <MessageResponse>{"[docs](https://example.com)"}</MessageResponse>
+      </NextIntlClientProvider>
     )
     await waitFor(() => {
       expect(container.querySelector("[data-streamdown='link']")).not.toBeNull()
     })
+    expect(container.querySelector('[aria-label="Copy link"]')).not.toBeNull()
     expect(container.textContent).toContain("docs")
     expect(container.textContent).not.toContain("[blocked]")
     // Not mistaken for a reference badge.

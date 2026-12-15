@@ -2022,7 +2022,7 @@ mod tests {
         // no-op current-to-current update used to settle the missing source;
         // the recovery write to the epoch marker must remain available.
         db.conn
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 DbBackend::Sqlite,
                 r#"CREATE TRIGGER fail_current_token_usage_stamp
                    BEFORE UPDATE OF source_updated_at ON token_usage_sync

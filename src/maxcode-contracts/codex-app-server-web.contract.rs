@@ -69,16 +69,25 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
         assert!(log.contains(r#""model":"two""#));
         assert_eq!(log.matches(r#""method":"turn/start""#).count(), 2);
         assert_eq!(log.matches(r#""method":"turn/steer""#).count(), 1);
-        assert_eq!(log.matches(r#""method":"thread/sample""#).count(), 1);
-        assert!(log.contains(r#""expectedTurnId":"t-2""#));
+        assert_eq!(log.matches(r#""method":"thread/turns/list""#).count(), 1);
+        assert!(log.contains(r#""prediction":{"#));
+        assert!(log.contains("Custom prompt"));
+        assert!(!log.contains("fixture-key"));
         assert_eq!(log.matches(r#""method":"thread/resume""#).count(), 1);
         assert!(!log.contains(r#""method":"session/"#));
         return;
     }
 
     let cwd = std::env::current_dir().unwrap();
+    let url = super::prediction_endpoint(cwd.clone()).await;
     let db = fresh_in_memory_db().await;
     let state = Arc::new(AppState::new_for_test(db, cwd.clone()));
+    let _dispatcher = tokio::spawn(crate::acp::lifecycle_subscriber_task(
+        state.db.conn.clone(),
+        state.connection_manager.clone_ref(),
+        state.acp_event_bus.clone(),
+        None,
+    ));
     let router = build_router(
         state,
         TOKEN.into(),
@@ -158,7 +167,7 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
     post(
         &server,
         "acp_prompt",
-        json!({"connectionId":id,"folderId":folder["id"],"blocks":[{"type":"text","text":"web prompt"}]}),
+        json!({"connectionId":id,"folderId":folder["id"],"blocks":[{"type":"text","text":"web prompt"}],"prediction":{"clientId":"web-client","model":"reply-only","baseUrl":url,"apiKey":"fixture-key","headers":{"X-Client":"test"},"params":{"temperature":0.1},"prompt":"Custom prompt"}}),
     )
     .await;
     let mut text = String::new();
@@ -191,8 +200,30 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
     let snapshot = post(&server, "acp_get_session_snapshot", connection.clone()).await;
     assert_eq!(snapshot["external_id"], "parent");
     assert_eq!(snapshot["prompt_suggestion"], "next");
+    assert_eq!(snapshot["prediction_client"], "web-client");
+    assert!(!snapshot.to_string().contains("fixture-key"));
     assert_eq!(snapshot["folder_id"], folder["id"]);
     assert!(snapshot["conversation_id"].is_number());
+    let usage = timeout(Duration::from_secs(3), async {
+        loop {
+            let rows = post(
+                &server,
+                "prediction_usage",
+                json!({"conversationId":snapshot["conversation_id"]}),
+            )
+            .await;
+            if rows != json!([]) {
+                break rows;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("prediction usage persisted");
+    assert_eq!(
+        usage,
+        json!([{"model":"actual-reply","requests":1,"measured":1,"input_tokens":1000,"cached_input_tokens":800,"output_tokens":12}])
+    );
     // Native steering works on a running turn with the optional MCP tool off.
     post(
         &server,

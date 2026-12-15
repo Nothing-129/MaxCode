@@ -218,7 +218,6 @@ describe("SystemNetworkSettings — conversation title model", () => {
     expect(
       await screen.findByDisplayValue("https://api.groq.com/openai/v1")
     ).toBeInTheDocument()
-    expect(screen.getByLabelText("API Key")).toHaveValue("")
     expect(screen.getByPlaceholderText(/leave blank/i)).toBeInTheDocument()
     expect(screen.getByLabelText("Request parameter 1 key")).toHaveValue(
       "enable_thinking"
@@ -230,6 +229,7 @@ describe("SystemNetworkSettings — conversation title model", () => {
     const section = screen
       .getByRole("heading", { name: "Conversation Title Model" })
       .closest("section")
+    expect(within(section!).getByLabelText("API Key")).toHaveValue("")
     expect(section).not.toBeNull()
     fireEvent.click(within(section!).getByRole("button", { name: "Save" }))
     await waitFor(() =>

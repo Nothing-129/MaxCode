@@ -568,6 +568,7 @@ if (process.argv[2] !== "--worker") {
                 connectionId,
                 folderId: folder.id,
                 conversationId,
+                prediction: cli.prediction,
                 blocks: [{ type: "text", text }],
               }),
             () => request(backend, "acp_get_session_snapshot", { connectionId })

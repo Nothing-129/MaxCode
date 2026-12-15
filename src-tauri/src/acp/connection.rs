@@ -19005,7 +19005,15 @@ async fn emit_conversation_update(
                     .await;
             }
             if let Some(text) = prompt_suggestion_update(agent_type, info.meta.as_ref()) {
-                emit_with_state(state, emitter, AcpEvent::PromptSuggestion { text }).await;
+                emit_with_state(
+                    state,
+                    emitter,
+                    AcpEvent::PromptSuggestion {
+                        text,
+                        prediction_client: None,
+                    },
+                )
+                .await;
             }
             let neutral_goal_channel = state.read().await.neutral_goal_channel;
             if let Some(goal) = session_info_goal_value(neutral_goal_channel, info.meta.as_ref()) {
@@ -20517,7 +20525,7 @@ mod tests {
                 .unwrap_or_default()
                 .iter()
                 .filter_map(|e| match &e.payload {
-                    AcpEvent::PromptSuggestion { text } => Some(text.clone()),
+                    AcpEvent::PromptSuggestion { text, .. } => Some(text.clone()),
                     _ => None,
                 })
                 .collect()

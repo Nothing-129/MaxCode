@@ -370,7 +370,7 @@ pub async fn todo_attachment_read(
     let row = state
         .db
         .conn
-        .query_one(sea_orm::Statement::from_sql_and_values(
+        .query_one_raw(sea_orm::Statement::from_sql_and_values(
             sea_orm::DbBackend::Sqlite,
             "SELECT name,mime FROM maxcode_todo_attachment WHERE id=? AND scope_id='personal'",
             [id.clone().into()],

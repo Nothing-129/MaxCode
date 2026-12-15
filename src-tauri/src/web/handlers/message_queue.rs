@@ -108,7 +108,7 @@ async fn items(
     conn: &impl ConnectionTrait,
     conversation_id: i32,
 ) -> Result<Vec<StoredItem>, DbError> {
-    conn.query_all(sql(
+    conn.query_all_raw(sql(
         "SELECT payload, attempt FROM conversation_message_queue
          WHERE conversation_id = ? AND payload IS NOT NULL ORDER BY position, id",
         vec![conversation_id.into()],
@@ -140,7 +140,7 @@ async fn apply(db: &DatabaseConnection, request: Request) -> Result<Snapshot, Db
         Operation::Read => unreachable!(),
         Operation::Add { item, front, attempt } => {
             let payload = serde_json::to_string(&item).map_err(|e| DbError::Validation(e.to_string()))?;
-            tx.execute(sql(
+            tx.execute_raw(sql(
                 "INSERT INTO conversation_message_queue (conversation_id, id, position, payload, attempt)
                  SELECT ?, ?, CASE WHEN ? THEN COALESCE(MIN(position), 0) - 1 ELSE COALESCE(MAX(position), 0) + 1 END, ?, ?
                  FROM conversation_message_queue WHERE conversation_id = ? AND payload IS NOT NULL
@@ -151,7 +151,7 @@ async fn apply(db: &DatabaseConnection, request: Request) -> Result<Snapshot, Db
         Operation::Remove { id, attempt } => {
             // Keep only the id after removal: replaying an unacknowledged Add
             // must not resurrect a deleted or already accepted prompt.
-            tx.execute(sql(
+            tx.execute_raw(sql(
                 "UPDATE conversation_message_queue SET payload = NULL, attempt = NULL
                  WHERE conversation_id = ? AND id = ? AND attempt IS ? AND payload IS NOT NULL",
                 vec![conv.into(), id.into(), attempt.into()],
@@ -159,7 +159,7 @@ async fn apply(db: &DatabaseConnection, request: Request) -> Result<Snapshot, Db
         }
         Operation::Edit { id, draft, attempt } => {
             let draft = serde_json::to_string(&draft).map_err(|e| DbError::Validation(e.to_string()))?;
-            tx.execute(sql(
+            tx.execute_raw(sql(
                 "UPDATE conversation_message_queue SET payload = json_remove(json_set(payload, '$.draft', json(?)), '$.flushBlocked'), attempt = NULL
                  WHERE conversation_id = ? AND id = ? AND attempt IS ? AND payload IS NOT NULL",
                 vec![draft.into(), conv.into(), id.into(), attempt.into()],
@@ -172,7 +172,7 @@ async fn apply(db: &DatabaseConnection, request: Request) -> Result<Snapshot, Db
                 current.iter().all(|entry| entry.attempt.is_none() && unique.contains(&entry.item.id));
             if valid {
                 for (position, id) in ids.into_iter().enumerate() {
-                    tx.execute(sql(
+                    tx.execute_raw(sql(
                         "UPDATE conversation_message_queue SET position = ? WHERE conversation_id = ? AND id = ?",
                         vec![(position as i64).into(), conv.into(), id.into()],
                     )).await?;
@@ -181,14 +181,14 @@ async fn apply(db: &DatabaseConnection, request: Request) -> Result<Snapshot, Db
             valid
         }
         Operation::ReserveEdit { id, attempt, previous } => {
-            tx.execute(sql(
+            tx.execute_raw(sql(
                 "UPDATE conversation_message_queue SET attempt = ?
                  WHERE conversation_id = ? AND id = ? AND payload IS NOT NULL AND attempt IS ?",
                 vec![attempt.into(), conv.into(), id.into(), previous.into()],
             )).await?.rows_affected() > 0
         }
         Operation::Claim { id, attempt, manual } => {
-            tx.execute(sql(
+            tx.execute_raw(sql(
                 "UPDATE conversation_message_queue SET attempt = ?
                  WHERE conversation_id = ? AND id = ? AND payload IS NOT NULL AND attempt IS NULL
                  AND NOT EXISTS (SELECT 1 FROM conversation_message_queue WHERE conversation_id = ? AND payload IS NOT NULL AND attempt IS NOT NULL)
@@ -206,7 +206,7 @@ async fn apply(db: &DatabaseConnection, request: Request) -> Result<Snapshot, Db
                 Outcome::Retry => "json_remove(payload, '$.flushBlocked')",
                 Outcome::Blocked => "json_set(payload, '$.flushBlocked', json('true'))",
             };
-            tx.execute(sql(
+            tx.execute_raw(sql(
                 &format!("UPDATE conversation_message_queue SET payload = {expression}, attempt = NULL
                           WHERE conversation_id = ? AND id = ? AND attempt = ? AND payload IS NOT NULL"),
                 vec![conv.into(), id.into(), attempt.into()],

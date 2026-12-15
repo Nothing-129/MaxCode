@@ -294,7 +294,7 @@ fn copy_legacy_sqlite_db(src: &Path, dest: &Path) -> Result<(), String> {
         let _ = std::fs::remove_file(dest);
         let conn = Connection::open_with_flags(src, flags)?;
         let _ = conn.busy_timeout(std::time::Duration::from_millis(500));
-        conn.backup(rusqlite::DatabaseName::Main, dest, None)
+        conn.backup(rusqlite::MAIN_DB, dest, rusqlite::backup::NO_PROGRESS)
     };
 
     let backup_err =
@@ -894,11 +894,14 @@ pub(crate) fn newest_round_compaction(
         .ok()?;
     let rows = stmt
         .query_map([], |row| {
-            Ok((row.get::<_, usize>(0)?, row.get::<_, Vec<u8>>(1)?))
+            Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?))
         })
         .ok()?;
     let mut compaction = None;
     for (position, payload) in rows.flatten() {
+        let Ok(position) = usize::try_from(position) else {
+            continue;
+        };
         let Ok(step) = Step::decode(payload.as_slice()) else {
             continue;
         };

@@ -239,6 +239,7 @@ pub async fn acp_probe_connection(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpPromptParams {
+    pub prediction: Option<crate::acp::types::PredictionConfig>,
     pub connection_id: String,
     pub blocks: Vec<crate::acp::types::PromptInputBlock>,
     pub folder_id: Option<i32>,
@@ -253,7 +254,7 @@ pub async fn acp_prompt(
 ) -> Result<Json<()>, AppCommandError> {
     state
         .connection_manager
-        .send_prompt_linked_with_message_id(
+        .send_client_prompt(
             &state.db,
             &params.connection_id,
             params.blocks,
@@ -261,6 +262,7 @@ pub async fn acp_prompt(
             params.conversation_id,
             None,
             params.client_message_id,
+            params.prediction,
         )
         .await
         .map_err(|e| {

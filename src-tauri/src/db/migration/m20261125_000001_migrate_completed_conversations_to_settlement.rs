@@ -61,7 +61,7 @@ mod tests {
         Migration.up(&manager).await.unwrap();
 
         let rows = conn
-            .query_all(Statement::from_string(
+            .query_all_raw(Statement::from_string(
                 DbBackend::Sqlite,
                 "SELECT lab_settled_at FROM conversation ORDER BY id",
             ))

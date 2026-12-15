@@ -24,7 +24,6 @@ let objective
 let delayedSample
 let lateCatalog
 let lateGoal
-let cancelAck
 let provider = process.env.MAXCODE_TEST_CODEX_PROVIDER || "original"
 let initialized = false
 const notify = (method, params) =>
@@ -83,12 +82,9 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     return
   }
   if (!initialized) return fail("missing initialized")
-  if (cancelAck && (method === "turn/start" || method === "thread/fork")) {
-    // Both replies race the foreground acknowledgement. Neither can become
-    // the new turn's answer or break its RPC.
-    send({ id: cancelAck, result: {} })
+  if (delayedSample && (method === "turn/start" || method === "thread/fork")) {
     send(delayedSample)
-    cancelAck = delayedSample = undefined
+    delayedSample = undefined
   }
   switch (method) {
     case "thread/start":
@@ -267,18 +263,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       if (params.input[0].text === "stale") return fail("No active turn")
       if (params.input[0].text === "unknown") return fail("Other error")
       return ok({ turnId })
-    case "thread/turns/list":
-      return ok({
-        data: [
-          {
-            id: "split-point",
-            items: [
-              { type: "agentMessage", text: "hello" },
-              { type: "agentMessage", text: " world" },
-            ],
-          },
-        ],
-      })
     case "thread/fork":
       threadId = "child"
       return ok(thread())
@@ -314,65 +298,59 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       item("contextCompaction", "compact", {})
       return completed()
     }
-    case "thread/prediction/request": {
-      if (threadId === "transient-suggestions" && sequence === 1) {
-        fail("model unavailable")
-        return notify("thread/name/updated", { threadName: "sample settled" })
-      }
-      if (["native-suggestions", "transient-suggestions"].includes(threadId)) {
-        notify("thread/prediction/updated", {
-          sourceTurnId: params.sourceTurnId,
-          result: { type: "completed", text: "native next" },
+    case "thread/turns/list": {
+      if (params.sortDirection === "asc")
+        return ok({
+          data: [
+            {
+              id: "split-point",
+              items: [
+                { type: "agentMessage", text: "hello" },
+                { type: "agentMessage", text: " world" },
+              ],
+            },
+          ],
         })
-        return ok()
-      }
-      // The real 0.177.1 CLI advertises this method but rejects it.
-      return fail(method + " is not implemented yet", -32601)
-    }
-    case "thread/sample": {
-      if (params.expectedTurnId !== turnId) return fail("wrong turn")
-      const result = {
-        responseId: "sample",
-        sourceTurnId: turnId,
-        text: "next",
-      }
-      if (threadId === "no-suggestions") {
-        fail("unknown method", -32601)
+
+      if (
+        threadId === "no-suggestions" ||
+        (threadId === "transient-suggestions" && sequence === 1)
+      ) {
+        fail("unavailable", -32601)
         return notify("thread/name/updated", { threadName: "sample settled" })
+      }
+      const result = {
+        data: Array.from({ length: 4 }, (_, i) => ({
+          id: "t-" + (sequence - i),
+          status: "completed",
+          items: [
+            {
+              type: "userMessage",
+              content: [
+                { type: "text", text: "question-" + i },
+                { type: "image", url: "secret" },
+              ],
+            },
+            { type: "commandExecution", command: "secret" },
+            { type: "agentMessage", phase: "commentary", text: "secret" },
+            { type: "agentMessage", phase: "final_answer", text: "reply-" + i },
+          ],
+        })),
       }
       if (
         ["slow-suggestions", "expired-suggestions"].includes(threadId) &&
         sequence === 1
       ) {
-        delayedSample = { id, result: { ...result, text: "stale" } }
+        delayedSample = { id, result }
         return notify("thread/name/updated", { threadName: "sample started" })
       }
-      if (threadId === "invalid-suggestions") {
-        if (sequence === 1) fail("temporarily unavailable")
-        else if (sequence === 2) ok({ ...result, sourceTurnId: "stale" })
-        else if (sequence === 3) ok({ ...result, text: null })
-        else if (sequence === 4) ok({ ...result, text: "NONE" })
-        else if (sequence === 5) ok({ ...result, text: "two\nlines" })
-        else if (sequence === 6) ok({ ...result, text: "字".repeat(257) })
-        else if (sequence === 7) ok({ ...result, text: "    " })
-        else ok({ ...result, text: "  再跑一次测试  " })
+      if (threadId === "invalid-suggestions" && sequence === 1) {
+        result.data[0].id = "stale"
+        ok(result)
         return notify("thread/name/updated", { threadName: "sample settled" })
       }
       return ok(result)
     }
-    case "thread/sample/cancel":
-      if (delayedSample && params.requestId === delayedSample.id) {
-        if (threadId === "expired-suggestions") {
-          send(delayedSample)
-          ok()
-          return notify("thread/name/updated", {
-            threadName: "sample cancelled",
-          })
-        }
-        cancelAck = id
-        return
-      }
-      return ok()
     case "thread/backgroundTerminals/list":
       return ok({ data: terminal ? [terminal] : [] })
     case "thread/backgroundTerminals/terminate":

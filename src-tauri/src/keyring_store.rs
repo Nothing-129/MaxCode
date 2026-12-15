@@ -417,7 +417,7 @@ async fn imported_credential_keys(
         keys.push(channel_token_key(channel.id));
     }
     let teams = conn
-        .query_all(Statement::from_string(
+        .query_all_raw(Statement::from_string(
             DbBackend::Sqlite,
             "SELECT id FROM maxcode_todo_team WHERE is_local=1",
         ))

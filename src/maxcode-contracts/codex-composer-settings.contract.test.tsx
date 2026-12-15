@@ -113,9 +113,13 @@ it("lets desktop and mobile reasoning rows grow while bounding the model list an
   expect(panel).not.toHaveClass("md:pb-0")
   const last = within(panel).getByRole("button", { name: "Max" })
   expect(last.parentElement?.className).not.toMatch(/max-h-|overflow-y-/)
+  const modelList = within(panel)
+    .getByRole("searchbox")
+    .closest("label")?.nextElementSibling
+  expect(modelList).toHaveClass("max-h-65", "-me-2.5", "sm:-me-3")
   expect(
-    within(panel).getByRole("searchbox").closest("label")?.nextElementSibling
-  ).toHaveClass("max-h-65")
+    within(panel).getByRole("button", { name: "Sol" }).parentElement
+  ).toHaveClass("pe-2.5", "sm:pe-3")
 })
 
 it("shows searchable models and keeps the composer summary in sync while keeping permissions inside the picker", () => {

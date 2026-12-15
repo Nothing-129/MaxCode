@@ -5,18 +5,14 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
-  useMemo,
   useRef,
-  useState,
   type CSSProperties,
-  type RefObject,
   type ReactNode,
 } from "react"
 import { type Editor, type JSONContent } from "@tiptap/core"
 import { AllSelection, Selection } from "@tiptap/pm/state"
 import { useComposerHeightMotion } from "@/hooks/use-composer-height-motion"
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react"
-import { exitSuggestion } from "@tiptap/suggestion"
 
 import type { HistoryDirection } from "@/lib/composer-history"
 import { isImeCompositionKey } from "@/lib/ime-composition"
@@ -39,20 +35,7 @@ import { serializeDocToText } from "./to-prompt-blocks"
 import { EditorFileAttachments } from "./editor-file-attachments"
 import type { PendingFileUpload } from "./use-composer-attachments"
 import { decideComposerKey } from "./submit-key"
-import type {
-  MentionController,
-  MentionRenderState,
-} from "./suggestion/mention-suggestion"
-import {
-  MENTION_LISTBOX_ID,
-  SuggestionPopup,
-} from "./suggestion/suggestion-popup"
-import type {
-  MentionUiLabels,
-  ReferenceSearch,
-  SuggestionPopupHandle,
-} from "./suggestion/types"
-import type { ReferenceAttrs, ReferenceKind } from "./types"
+import type { ReferenceAttrs } from "./types"
 
 /**
  * Imperative handle exposed to the parent (e.g. the message input that owns
@@ -149,31 +132,6 @@ export interface RichComposerProps {
    */
   onReady?: () => void
   /**
-   * Enables the unified `@` mention panel. Resolves the typed query into
-   * grouped suggestions (files/agents/sessions/commits/skills). MUST be
-   * referentially stable (memoize it) — it is a dependency of the panel's fetch
-   * effect. Omit to disable mentions.
-   */
-  referenceSearch?: ReferenceSearch
-  /**
-   * Localized chrome for the `@` panel (empty / loading / listbox name / "more
-   * results" hint / result-count announcement). English fallbacks apply when
-   * omitted. Render-only — safe to pass a fresh object per render.
-   */
-  mentionUiLabels?: MentionUiLabels
-  /**
-   * Localized per-kind tab labels for the `@` panel (Agents/Files/Sessions/
-   * Commits/Skills). English fallbacks apply when omitted. Render-only.
-   */
-  tabLabels?: Record<ReferenceKind, string>
-  /**
-   * Box the `@` panel lines up with: it adopts this element's width and left
-   * edge and opens above it. Point it at the composer's outer chrome so the
-   * panel matches the host's own `/` command menu; defaults to the editor's own
-   * root, which is the same box for a host that wraps nothing else around it.
-   */
-  mentionAnchorRef?: RefObject<HTMLElement | null>
-  /**
    * The invocations the host's `/`·`$` menu can offer right now (see
    * {@link "./invocation-reference".buildKnownInvocations}). Seeded and pasted
    * text turns a bare `/cmd`·`$skill` token into a command badge only when it is
@@ -197,7 +155,7 @@ export interface RichComposerProps {
   /**
    * When true, an external (parent-driven) menu — e.g. the `/` runtime command
    * list — owns navigation/confirm keys, so the composer never submits or breaks
-   * while it is open. The internal `@` panel does not need this flag.
+   * while it is open.
    */
   isExternalMenuOpen?: boolean
   /**
@@ -260,8 +218,7 @@ export interface RichComposerProps {
 
 /**
  * Plain-text message composer: a Tiptap editor with IME-safe Enter-to-submit,
- * inline reference badges (the five built-in reference kinds), and an optional
- * unified `@` mention panel (enabled by `referenceSearch`). No Markdown — typed
+ * inline reference badges (the five built-in reference kinds), with literal
  * formatting stays literal; see {@link buildComposerExtensions}.
  */
 export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
@@ -279,15 +236,11 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
       onFocus,
       onBlur,
       onReady,
-      referenceSearch,
       removeFileLabel,
       attachmentContent,
       pendingFileUploads,
       attachmentsPresent = Boolean(attachmentContent),
       onDeleteSelectedAttachments,
-      mentionUiLabels,
-      tabLabels,
-      mentionAnchorRef,
       knownInvocations,
       submitShortcut,
       newlineShortcut,
@@ -310,10 +263,6 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
     const onBlurRef = useRef(onBlur)
     const onReadyRef = useRef(onReady)
     const onDeleteSelectedAttachmentsRef = useRef(onDeleteSelectedAttachments)
-    // Latest referenceSearch, read at event time so the mention plugin (always
-    // installed) is gated on whether mentions are currently enabled — robust to
-    // the prop being added/removed after the editor is created once.
-    const referenceSearchRef = useRef(referenceSearch)
     // Read at event time (paste, seed) rather than baked into the editor, so a
     // command list that arrives after the connection comes up applies without
     // rebuilding the editor — and without disturbing what is already typed.
@@ -330,7 +279,6 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
     // The live editor, captured for command access inside editorProps handlers
     // (which are created before `editor` is assigned in this closure).
     const editorInstanceRef = useRef<Editor | null>(null)
-    // Fallback anchor for the `@` panel when the host names no outer box.
     const rootRef = useRef<HTMLDivElement>(null)
     useEffect(() => {
       onChangeRef.current = onChange
@@ -339,7 +287,6 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
       onBlurRef.current = onBlur
       onReadyRef.current = onReady
       onDeleteSelectedAttachmentsRef.current = onDeleteSelectedAttachments
-      referenceSearchRef.current = referenceSearch
       knownInvocationsRef.current = knownInvocations
       submitShortcutRef.current = submitShortcut
       newlineShortcutRef.current = newlineShortcut
@@ -353,10 +300,9 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
     })
 
     // ProseMirror's clipboard policy can outlive the first editor that pasted
-    // HTML. Disconnect its callbacks from the host and search caches on unmount.
+    // HTML. Disconnect its callbacks from the host on unmount.
     useEffect(() => {
       return () => {
-        referenceSearchRef.current = undefined
         onChangeRef.current = undefined
         onSubmitRef.current = undefined
         onFocusRef.current = undefined
@@ -372,39 +318,6 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
         promptSuggestionRef.current = undefined
       }
     }, [])
-
-    // ── Unified `@` mention panel state bridge ──
-    // The suggestion plugin lives in ProseMirror; its lifecycle is bridged to
-    // this React state so the popup can render in-tree (where data hooks work).
-    const [mentionState, setMentionState] = useState<MentionRenderState | null>(
-      null
-    )
-    // Mirrors `mentionState != null` for synchronous reads inside handleKeyDown
-    // (so Enter defers to the panel without waiting for a re-render).
-    const mentionOpenRef = useRef(false)
-    const popupRef = useRef<SuggestionPopupHandle>(null)
-    // Stable controller created once (refs/setState are stable), so the editor
-    // is built a single time with it.
-    const mentionController = useMemo<MentionController>(
-      () => ({
-        onStart: (mention) => {
-          // Inert unless mentions are enabled (no referenceSearch → no panel).
-          if (!referenceSearchRef.current) return
-          mentionOpenRef.current = true
-          setMentionState(mention)
-        },
-        onUpdate: (mention) => {
-          if (!referenceSearchRef.current) return
-          setMentionState(mention)
-        },
-        onExit: () => {
-          mentionOpenRef.current = false
-          setMentionState(null)
-        },
-        onKeyDown: (event) => popupRef.current?.onKeyDown(event) ?? false,
-      }),
-      []
-    )
 
     // The placeholder is read through a ref rather than baked in, so a host
     // that changes its hint (the task drawer swaps one per follow-up scenario)
@@ -423,16 +336,10 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
     const editor = useEditor({
       // Static export / SSR safety: never render on the server.
       immediatelyRender: false,
-      // The mention plugin is always installed (the editor is created once);
-      // it stays inert until `referenceSearch` is set (checked at runtime in the
-      // controller). `mentionController` (stable, from useMemo) captures refs
-      // but only dereferences them inside event-time callbacks, never during
-      // render — the React Compiler lint can't prove that. Mirrors Tiptap's own
-      // React suggestion pattern (render() → component.ref.onKeyDown).
+      // Tiptap reads the placeholder getter during decoration, never during render.
       // eslint-disable-next-line react-hooks/refs
       extensions: buildComposerExtensions({
         placeholder: getPlaceholder,
-        mentionController,
       }),
       editable: !disabled,
       autofocus: autoFocus ? "end" : false,
@@ -480,9 +387,6 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
             // Let ProseMirror delete the selected text and file atoms normally.
             return false
           }
-          // The internal `@` panel's suggestion plugin owns its navigation keys;
-          // never submit/break while it is open.
-          if (mentionOpenRef.current) return false
           // An external (host) menu — e.g. the `/` runtime command list — gets
           // first refusal on keys while open. ProseMirror's DOM handler runs
           // before any host capture handler could, so routing happens here: the
@@ -733,68 +637,6 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
       [editor, known]
     )
 
-    const closeMention = useCallback(() => {
-      mentionOpenRef.current = false
-      setMentionState(null)
-      // Also dismiss the Tiptap suggestion plugin so its state can't stay active
-      // while React thinks the panel is closed (onExit will also fire).
-      const view = editor?.view
-      if (view) exitSuggestion(view)
-    }, [editor])
-
-    // If mentions get disabled while a panel is open, actively dismiss it so the
-    // editor's Enter handling and the plugin state return to normal (the popup
-    // also unmounts via the render guard below).
-    useEffect(() => {
-      if (!referenceSearch && mentionOpenRef.current) closeMention()
-    }, [referenceSearch, closeMention])
-
-    const handleReferenceSelect = useCallback(
-      (reference: ReferenceAttrs, range: { from: number; to: number }) => {
-        editor
-          ?.chain()
-          .focus()
-          .deleteRange(range)
-          .insertReference(reference)
-          .insertContent(" ")
-          .run()
-        closeMention()
-      },
-      [editor, closeMention]
-    )
-
-    // Combobox ARIA on the editing surface: DOM focus stays in the editor while
-    // the `@` panel is open, so the controlled-listbox relationship lives on the
-    // contentEditable. `aria-activedescendant` is mirrored from the popup's
-    // active row (below); here we toggle `aria-controls` and clear both when the
-    // panel closes. (role stays "textbox" — a multiline editor that surfaces an
-    // autocomplete list, the recognized textbox-autocomplete pattern.)
-    const isMentionOpen = mentionState !== null
-    useEffect(() => {
-      const dom = editor?.view.dom
-      if (!dom) return
-      if (isMentionOpen) {
-        // `aria-autocomplete="list"` tells AT this textbox offers a list of
-        // completions; `aria-controls` names the listbox it drives.
-        dom.setAttribute("aria-autocomplete", "list")
-        dom.setAttribute("aria-controls", MENTION_LISTBOX_ID)
-      } else {
-        dom.removeAttribute("aria-autocomplete")
-        dom.removeAttribute("aria-controls")
-        dom.removeAttribute("aria-activedescendant")
-      }
-    }, [editor, isMentionOpen])
-
-    const handleActiveOptionChange = useCallback(
-      (optionId: string | null) => {
-        const dom = editor?.view.dom
-        if (!dom) return
-        if (optionId) dom.setAttribute("aria-activedescendant", optionId)
-        else dom.removeAttribute("aria-activedescendant")
-      },
-      [editor]
-    )
-
     return (
       <div
         ref={rootRef}
@@ -834,27 +676,6 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
             </div>
           </div>
         </ScrollArea>
-        {referenceSearch && mentionState && (
-          <SuggestionPopup
-            // Remount per `@` session so panel state (active/pinned tab,
-            // selection) never leaks when one suggestion exits and another
-            // starts in the same React update (onExit + onStart batched).
-            key={mentionState.range.from}
-            ref={popupRef}
-            state={mentionState}
-            search={referenceSearch}
-            onSelect={handleReferenceSelect}
-            onClose={closeMention}
-            anchorRef={mentionAnchorRef ?? rootRef}
-            onActiveOptionChange={handleActiveOptionChange}
-            emptyLabel={mentionUiLabels?.empty}
-            loadingLabel={mentionUiLabels?.loading}
-            listboxLabel={mentionUiLabels?.listbox}
-            moreLabel={mentionUiLabels?.more}
-            countLabel={mentionUiLabels?.count}
-            tabLabels={tabLabels}
-          />
-        )}
       </div>
     )
   }

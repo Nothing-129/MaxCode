@@ -32,9 +32,6 @@ vi.mock("@/hooks/use-enabled-skill-ids", () => ({
     supported: true,
   }),
 }))
-vi.mock("@/components/chat/composer/use-reference-search", () => ({
-  useReferenceSearch: () => async () => [],
-}))
 vi.mock("@/components/chat/conversation-context-bar", () => ({
   ConversationContextBar: ({ extraContent }: { extraContent?: ReactNode }) => (
     <div>{extraContent}</div>

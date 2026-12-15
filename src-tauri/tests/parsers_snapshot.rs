@@ -434,13 +434,13 @@ fn opencode_minimal_session_snapshot() {
             "CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, \
              time_created INTEGER, data TEXT)",
         ] {
-            conn.execute(Statement::from_string(DatabaseBackend::Sqlite, ddl))
+            conn.execute_raw(Statement::from_string(DatabaseBackend::Sqlite, ddl))
                 .await
                 .expect("create table");
         }
 
         // Session row.
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "INSERT INTO session (id, directory, title, time_created, time_updated) \
              VALUES (?, ?, ?, ?, ?)",
@@ -461,7 +461,7 @@ fn opencode_minimal_session_snapshot() {
             "time": { "created": t_user_created },
         })
         .to_string();
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "INSERT INTO message (id, session_id, time_created, data) VALUES (?, ?, ?, ?)",
             [
@@ -486,7 +486,7 @@ fn opencode_minimal_session_snapshot() {
             },
         })
         .to_string();
-        conn.execute(Statement::from_sql_and_values(
+        conn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "INSERT INTO message (id, session_id, time_created, data) VALUES (?, ?, ?, ?)",
             [
@@ -505,7 +505,7 @@ fn opencode_minimal_session_snapshot() {
             ("p-asst-text", "m-asst", t_asst_created + 500, "world!"),
         ] {
             let data = json!({ "type": "text", "text": text }).to_string();
-            conn.execute(Statement::from_sql_and_values(
+            conn.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "INSERT INTO part (id, message_id, time_created, data) VALUES (?, ?, ?, ?)",
                 [pid.into(), mid.into(), t.into(), data.into()],
@@ -569,7 +569,7 @@ fn opencode_tool_call_session_snapshot() {
             "CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, \
              time_created INTEGER, data TEXT)",
         ] {
-            conn.execute(Statement::from_string(DatabaseBackend::Sqlite, ddl))
+            conn.execute_raw(Statement::from_string(DatabaseBackend::Sqlite, ddl))
                 .await
                 .expect("create table");
         }
@@ -582,7 +582,7 @@ fn opencode_tool_call_session_snapshot() {
                 "Inspect VERSION (@general subagent)",
             ),
         ] {
-            conn.execute(Statement::from_sql_and_values(
+            conn.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "INSERT INTO session (id, directory, parent_id, title, time_created, \
                  time_updated) VALUES (?, ?, ?, ?, ?, ?)",
@@ -624,7 +624,7 @@ fn opencode_tool_call_session_snapshot() {
                 json!({ "role": "user", "time": { "created": t0 + 2_000 } }),
             ),
         ] {
-            conn.execute(Statement::from_sql_and_values(
+            conn.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "INSERT INTO message (id, session_id, time_created, data) VALUES (?, ?, ?, ?)",
                 [
@@ -790,7 +790,7 @@ fn opencode_tool_call_session_snapshot() {
         ];
 
         for (i, (pid, mid, data)) in parts.iter().enumerate() {
-            conn.execute(Statement::from_sql_and_values(
+            conn.execute_raw(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
                 "INSERT INTO part (id, message_id, time_created, data) VALUES (?, ?, ?, ?)",
                 [
@@ -831,7 +831,7 @@ fn opencode_tool_call_session_snapshot() {
 
 async fn hermes_exec(conn: &sea_orm::DatabaseConnection, sql: &str, values: Vec<sea_orm::Value>) {
     use sea_orm::ConnectionTrait;
-    conn.execute(sea_orm::Statement::from_sql_and_values(
+    conn.execute_raw(sea_orm::Statement::from_sql_and_values(
         sea_orm::DatabaseBackend::Sqlite,
         sql,
         values,
@@ -952,7 +952,7 @@ fn hermes_minimal_session_snapshot() {
              reasoning TEXT, reasoning_content TEXT, timestamp REAL, finish_reason TEXT, \
              active INTEGER DEFAULT 1)",
         ] {
-            conn.execute(Statement::from_string(DatabaseBackend::Sqlite, ddl))
+            conn.execute_raw(Statement::from_string(DatabaseBackend::Sqlite, ddl))
                 .await
                 .expect("create table");
         }

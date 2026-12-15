@@ -61,3 +61,19 @@ pub async fn token_usage_sync(
     .await?;
     Ok(Json(result))
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PredictionParams {
+    conversation_id: i32,
+}
+
+pub async fn prediction_usage(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(params): Json<PredictionParams>,
+) -> Result<Json<Vec<crate::db::service::prediction_usage::PredictionTotals>>, AppCommandError> {
+    Ok(Json(
+        crate::db::service::prediction_usage::totals(&state.db.conn, params.conversation_id)
+            .await?,
+    ))
+}

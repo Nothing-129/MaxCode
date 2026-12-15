@@ -14,7 +14,6 @@ type TipKey =
   | "tileTabs"
   | "pinTab"
   | "shortcutsNewSearch"
-  | "slashAtMention"
   | "pasteDropFiles"
   | "queueMessage"
   | "draftAutoSave"
@@ -29,7 +28,6 @@ type TipKey =
   | "taskBoard"
   | "automations"
   | "tokenUsage"
-  | "mentionTargets"
   | "splitGroups"
   | "worktrees"
   | "importSessions"
@@ -58,7 +56,6 @@ const TIPS: TipDef[] = [
       searchConversations: formatShortcutLabel(shortcuts.toggle_search, isMac),
     }),
   },
-  { key: "slashAtMention" },
   { key: "pasteDropFiles" },
   { key: "queueMessage" },
   { key: "draftAutoSave" },
@@ -86,7 +83,6 @@ const TIPS: TipDef[] = [
   { key: "taskBoard" },
   { key: "automations" },
   { key: "tokenUsage" },
-  { key: "mentionTargets" },
   { key: "splitGroups" },
   { key: "worktrees" },
   { key: "importSessions" },

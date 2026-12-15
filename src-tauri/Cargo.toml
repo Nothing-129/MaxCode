@@ -1,6 +1,6 @@
 [package]
 name = "maxcode"
-version = "0.30.91"
+version = "0.30.92"
 description = "Agent Code Generation App"
 authors = ["feitao"]
 edition = "2021"
@@ -54,7 +54,7 @@ walkdir = "2"
 ignore = "0.4"
 # Official ACP runtime with the typed extensions used by Claude and Codex.
 agent-client-protocol = { version = "3.4.0", features = ["unstable_session_fork"] }
-rmcp = { version = "1.3.0", default-features = false, features = ["client", "transport-child-process"] }
+rmcp = { version = "3.9.0", default-features = false, features = ["client", "transport-child-process"] }
 tokio = { version = "1.53.3", features = ["process", "io-util", "sync", "macros", "rt", "net", "rt-multi-thread", "time", "signal"] }
 uuid = { version = "1", features = ["v4"] }
 futures = "0.3"
@@ -77,18 +77,18 @@ urlencoding = "2"
 # Codex Desktop attachment links: preserve URL and per-component encoding.
 url = "2"
 percent-encoding = "2"
-sea-orm = { version = "1.1", features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros"] }
+sea-orm = { version = "2.0.4", features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros"] }
 # Migrations run in-process; do not ship the unused migration CLI.
-sea-orm-migration = { version = "1.1", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
+sea-orm-migration = { version = "2.0.4", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 # Synchronous read-only access to agent-native SQLite session stores (the
 # Cursor parser reads ~/.cursor/chats/*/store.db from the sync AgentParser
 # trait, where sqlx's async pool doesn't fit). Pinned to the rusqlite line
-# whose libsqlite3-sys (0.30) matches sqlx-sqlite's, so both link the same
+# whose libsqlite3-sys (0.39) matches sqlx-sqlite's, so both link the same
 # bundled SQLite.
 # `backup` = the online page-copy API, used to snapshot a third-party agent's
 # session store into a self-contained single file. Pure Rust-side feature; it
 # does not move libsqlite3-sys off the version sqlx-sqlite links.
-rusqlite = { version = "0.32", features = ["backup"] }
+rusqlite = { version = "0.41", features = ["backup"] }
 toml = "0.8"
 # Format-preserving TOML editing for surgical scalar merges into user config
 # files (e.g. the Grok settings panel writing [ui]/[models] keys without
@@ -110,6 +110,7 @@ http-body = "1"
 tokio-tungstenite = { version = "0.26", features = ["native-tls"] }
 futures-util = "0.3"
 tokio-util = { version = "0.7", features = ["io", "rt", "compat"] }
+tiktoken-rs = "0.12.1"
 prost = "0.13"
 rand = "0.8"
 qrcode = "0.14"

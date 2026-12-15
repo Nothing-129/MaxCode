@@ -376,7 +376,7 @@ pub async fn save(
         draft.repeat.map(RepeatKind::as_str).into(),
     ];
     let id = if let Some(id) = id {
-        tx.execute(sql(
+        tx.execute_raw(sql(
             "UPDATE personal_assistant_schedule
              SET name = ?, prompt = ?, kind = ?, cron = ?, timezone = ?, due_at = ?, repeat = ?,
                  next_run_at = CASE WHEN enabled THEN ? ELSE NULL END
@@ -389,7 +389,7 @@ pub async fn save(
     } else {
         let queued_at = (draft.kind == ScheduleKind::Routine).then_some(now);
         let new = tx
-            .execute(sql(
+            .execute_raw(sql(
                 "INSERT INTO personal_assistant_schedule
                  (name, prompt, kind, cron, timezone, due_at, repeat, next_run_at,
                   assistant_id, queued_at, queued_by_owner)
@@ -489,7 +489,7 @@ pub async fn act(
             [now.into(), id.into()],
         ),
     };
-    tx.execute(query).await.map_err(db_error)?;
+    tx.execute_raw(query).await.map_err(db_error)?;
     tx.commit().await.map_err(db_error)?;
     Ok(())
 }
@@ -552,7 +552,7 @@ async fn insert_run(
 ) -> Result<ScheduleRun, AppCommandError> {
     let completed_at = (outcome != RunOutcome::Running).then_some(now);
     let result = db
-        .execute(sql(
+        .execute_raw(sql(
             "INSERT INTO personal_assistant_schedule_run
              (schedule_id, assistant_id, scheduled_at, owner_started, outcome, completed_at, detail)
              VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -611,7 +611,7 @@ async fn claim_due_at(
         // This write both consumes the due key and checks for another active
         // run in the same transaction. The partial unique index backs that up.
         let changed = tx
-            .execute(sql(
+            .execute_raw(sql(
                 "UPDATE personal_assistant_schedule
                  SET next_run_at = ?, queued_at = CASE WHEN ? THEN NULL ELSE queued_at END
                  WHERE id = ? AND enabled AND deleted_at IS NULL AND next_run_at IS ?
@@ -700,7 +700,7 @@ pub async fn finish(
     }
     let tx = db.begin().await.map_err(db_error)?;
     let changed = tx
-        .execute(sql(
+        .execute_raw(sql(
             "UPDATE personal_assistant_schedule_run SET outcome = ?, completed_at = ?, detail = ?
              WHERE id = ? AND outcome = 'running'",
             [
@@ -737,7 +737,7 @@ pub async fn finish(
             [run_id.into()],
         )
     };
-    tx.execute(update).await.map_err(db_error)?;
+    tx.execute_raw(update).await.map_err(db_error)?;
     tx.commit().await.map_err(db_error)?;
     Ok(())
 }
@@ -749,7 +749,7 @@ pub async fn defer(db: &DatabaseConnection, run_id: i32) -> Result<(), AppComman
     let Some(run) = run_row(&tx, run_id).await? else {
         return Ok(());
     };
-    tx.execute(sql(
+    tx.execute_raw(sql(
         "UPDATE personal_assistant_schedule SET queued_at = ?, queued_by_owner = ?
          WHERE id = ? AND enabled AND deleted_at IS NULL AND (queued_at IS NULL OR queued_at > ?)",
         [
@@ -761,7 +761,7 @@ pub async fn defer(db: &DatabaseConnection, run_id: i32) -> Result<(), AppComman
     ))
     .await
     .map_err(db_error)?;
-    tx.execute(sql(
+    tx.execute_raw(sql(
         "DELETE FROM personal_assistant_schedule_run WHERE id = ? AND outcome = 'running'",
         [run_id.into()],
     ))
@@ -825,7 +825,7 @@ mod tests {
         let prev = u32::try_from(Migrator::migrations().len() - 1).unwrap();
         Migrator::up(&db, Some(prev)).await.unwrap();
         for assistant in [BOT, OTHER] {
-            db.execute(sql(
+            db.execute_raw(sql(
                 "INSERT INTO personal_assistant(id, name, brain, worker, persona, rules, memory,
                  work_instructions, created_at)
                  VALUES (?, 'Existing assistant', 'codex', 'codex', '', '', '', '', ?)",
@@ -982,7 +982,7 @@ mod tests {
             .await
             .unwrap();
         let due: DateTime<Utc> = "2026-12-10T08:00:00Z".parse().unwrap();
-        db.execute(sql(
+        db.execute_raw(sql(
             "UPDATE personal_assistant_schedule SET next_run_at = ? WHERE id = ?",
             [due.into(), routine.id.into()],
         ))

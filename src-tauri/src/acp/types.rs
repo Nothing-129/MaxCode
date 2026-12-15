@@ -732,6 +732,15 @@ pub enum AcpEvent {
     AvailableCommands { commands: Vec<AvailableCommandInfo> },
     /// Session usage/context window updated during conversation
     UsageUpdate { used: u64, size: u64 },
+    /// Reported by the standalone prediction request separately from the main conversation.
+    PredictionUsage {
+        conversation_id: i32,
+        request_id: String,
+        model: String,
+        input_tokens: Option<i64>,
+        cached_input_tokens: Option<i64>,
+        output_tokens: Option<i64>,
+    },
     /// The prompt the agent predicts the user will send next, which the
     /// composer offers as gray text while it is empty (Tab fills it in, nothing
     /// is sent). `None` clears the one held. Read from claude-agent-acp
@@ -742,6 +751,8 @@ pub enum AcpEvent {
     /// one so a client that attaches between turns offers it too, and a new
     /// prompt clears it there and in the frontend reducer alike.
     PromptSuggestion {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prediction_client: Option<String>,
         #[serde(default)]
         text: Option<String>,
     },
@@ -1972,5 +1983,28 @@ mod envelope_tests {
                 },
             ]
         );
+    }
+}
+
+// Client-local, supplied only for the admitted turn. Never serialize this into
+// events, transcripts, snapshots, model instructions or debug logs.
+#[derive(serde::Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PredictionConfig {
+    pub client_id: String,
+    pub base_url: String,
+    pub model: String,
+    #[serde(default)]
+    pub api_key: String,
+    pub prompt: String,
+    #[serde(default)]
+    pub headers: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub params: serde_json::Map<String, serde_json::Value>,
+}
+
+impl std::fmt::Debug for PredictionConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PredictionConfig([redacted])")
     }
 }

@@ -215,7 +215,6 @@ impl Driver {
                         .await;
                 }
             }
-            "thread/prediction/updated" => self.native_suggestion(&params).await,
             "warning" | "configWarning" | "guardianWarning" => {
                 if let Some(title) = params["message"]
                     .as_str()

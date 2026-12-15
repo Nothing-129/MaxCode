@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { LinkSafetyModalProps } from "streamdown"
 
+vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }))
+
 const mocks = vi.hoisted(() => ({
   onLinkCheck: vi.fn<(url: string) => boolean | Promise<boolean>>(),
   renderModal: vi.fn((props: LinkSafetyModalProps) =>
@@ -50,7 +52,9 @@ describe("MarkdownLink", () => {
   ])("tags %s with a %s type icon", (href, kind) => {
     render(<MarkdownLink href={href}>{href}</MarkdownLink>)
 
-    const button = screen.getByRole("button")
+    const button = screen.getByRole("button", {
+      name: kind === "file" ? undefined : href,
+    })
     expect(button).toHaveAttribute("data-resource-kind", kind)
     // Files use bundled VSCode artwork; other resources keep Lucide icons.
     if (kind === "file") {
@@ -78,7 +82,7 @@ describe("MarkdownLink", () => {
     mocks.onLinkCheck.mockReturnValue(true)
 
     render(<MarkdownLink href="https://example.com/docs">docs</MarkdownLink>)
-    fireEvent.click(screen.getByRole("button"))
+    fireEvent.click(screen.getByRole("button", { name: "docs" }))
 
     // Asserted with NO await/waitFor, deliberately — this is the regression
     // test for #410. jsdom can't model browser user activation, but it can
@@ -111,7 +115,7 @@ describe("MarkdownLink", () => {
     mocks.onLinkCheck.mockReturnValue(Promise.resolve(true))
 
     render(<MarkdownLink href="https://example.com/async">docs</MarkdownLink>)
-    fireEvent.click(screen.getByRole("button"))
+    fireEvent.click(screen.getByRole("button", { name: "docs" }))
 
     expect(window.open).not.toHaveBeenCalled()
     await waitFor(() => {

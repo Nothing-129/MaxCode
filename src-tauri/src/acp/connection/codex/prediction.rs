@@ -1,0 +1,224 @@
+//! Stateless Responses request. Never inherit a Codex thread's instructions,
+//! tools, prompt cache identity, attachments, or previous response id.
+use super::*;
+use crate::acp::types::PredictionConfig;
+
+pub(super) const LIMIT: usize = 4000;
+// Reserve room for the provider's message framing in addition to counting
+// instructions, roles and the full JSON representation of the messages.
+const FRAMING: usize = 160;
+
+pub(super) fn body(config: &PredictionConfig, turns: &[Value]) -> Option<Value> {
+    if config.client_id.trim().is_empty()
+        || config.prompt.trim().is_empty()
+        || config.model.trim().is_empty()
+        || config.prompt.len() > 32000
+    {
+        return None;
+    }
+    let bpe = tiktoken_rs::o200k_base_singleton();
+    let count = |s: &str| bpe.encode_ordinary(s).len();
+    let mut budget = LIMIT.checked_sub(FRAMING + count(&config.prompt))?;
+    let mut messages = Vec::new();
+    // Newest first. Keep both sides of the latest exchange even if its
+    // answer alone exceeds the budget. Prefer the end of long replies.
+    for (index, turn) in turns.iter().take(3).enumerate() {
+        if turn["status"] != "completed" {
+            if index == 0 {
+                return None;
+            }
+            continue;
+        }
+        let items = turn["items"].as_array()?;
+        let user = items
+            .iter()
+            .filter(|i| i["type"] == "userMessage")
+            .filter_map(|i| i["content"].as_array())
+            .flatten()
+            .filter(|p| p["type"] == "text")
+            .filter_map(|p| p["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let Some(reply) = items
+            .iter()
+            .rev()
+            .find(|i| {
+                i["type"] == "agentMessage"
+                    && (i["phase"].is_null() || i["phase"] == "final_answer")
+            })
+            .and_then(|i| i["text"].as_str())
+        else {
+            if index == 0 {
+                return None;
+            }
+            continue;
+        };
+        if user.trim().is_empty() || reply.trim().is_empty() {
+            if index == 0 {
+                return None;
+            }
+            continue;
+        }
+        if budget < 80 {
+            break;
+        }
+        let mut pair = Vec::new();
+        for (role, text) in [("assistant", reply), ("user", &user)] {
+            let reserve = if role == "assistant" {
+                budget.min(1024) / 2
+            } else {
+                0
+            };
+            let mut start = text.len().saturating_sub(budget * 8);
+            loop {
+                while !text.is_char_boundary(start) {
+                    start += 1;
+                }
+                let msg = json!({"role":role,"content":&text[start..]});
+                let cost = count(&msg.to_string()).max(count(&text[start..]) + 8) + 1;
+                if cost <= budget - reserve {
+                    budget -= cost;
+                    pair.push(msg);
+                    break;
+                }
+                let len = text.len() - start;
+                start += ((cost - (budget - reserve)) * len / cost).max(1);
+                if start >= text.len() {
+                    break;
+                }
+            }
+        }
+        if pair.len() != 2 {
+            break;
+        }
+        messages.extend(pair);
+    }
+    if messages.is_empty() {
+        return None;
+    }
+    messages.reverse();
+
+    let mut body = if config
+        .base_url
+        .trim_end_matches('/')
+        .ends_with("/chat/completions")
+    {
+        messages.insert(0, json!({"role":"system","content":config.prompt}));
+        json!({"model":config.model,"messages":messages,"reasoning_effort":"low","stream":false})
+    } else {
+        json!({"model":config.model,"instructions":config.prompt,"input":messages,
+        "reasoning":{"effort":"low"},"store":false,"stream":true})
+    };
+    for (key, value) in &config.params {
+        if matches!(
+            key.as_str(),
+            "input"
+                | "instructions"
+                | "messages"
+                | "prompt"
+                | "model"
+                | "tools"
+                | "tool_choice"
+                | "functions"
+                | "previous_response_id"
+                | "conversation"
+                | "store"
+                | "stream"
+        ) {
+            return None;
+        }
+        body[key] = value.clone();
+    }
+    if count(&body.to_string()) > LIMIT {
+        return None;
+    }
+    Some(body)
+}
+
+pub(super) async fn predict(config: PredictionConfig, turns: Vec<Value>) -> Option<Value> {
+    let (body, config) =
+        tokio::task::spawn_blocking(move || Some((body(&config, &turns)?, config)))
+            .await
+            .ok()??;
+
+    let base = config.base_url.trim().trim_end_matches('/');
+    let chat = base.ends_with("/chat/completions");
+    let url = if chat || base.ends_with("/responses") {
+        base.to_string()
+    } else {
+        format!("{base}/responses")
+    };
+    let endpoint = reqwest::Url::parse(&url).ok()?;
+    if !matches!(endpoint.scheme(), "http" | "https")
+        || !endpoint.username().is_empty()
+        || endpoint.password().is_some()
+    {
+        return None;
+    }
+    let mut headers = reqwest::header::HeaderMap::new();
+    for (key, value) in config.headers {
+        let name = reqwest::header::HeaderName::from_bytes(key.trim().as_bytes()).ok()?;
+        if matches!(
+            name.as_str(),
+            "host"
+                | "content-length"
+                | "transfer-encoding"
+                | "connection"
+                | "upgrade"
+                | "proxy-authorization"
+        ) {
+            return None;
+        }
+        let mut v = reqwest::header::HeaderValue::from_str(value.trim()).ok()?;
+        v.set_sensitive(true);
+        headers.insert(name, v);
+    }
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .ok()?;
+    let mut request = client.post(endpoint);
+    if !config.api_key.is_empty() && !headers.contains_key("authorization") {
+        request = request.bearer_auth(config.api_key)
+    }
+    if !chat && !headers.contains_key("accept") {
+        request = request.header("Accept", "text/event-stream")
+    }
+    let mut response = request
+        .headers(headers)
+        .json(&body)
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
+    let mut buffer = Vec::new();
+    let mut offset = 0;
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if buffer.len() + chunk.len() > 1024 * 1024 {
+            return None;
+        }
+        buffer.extend_from_slice(&chunk);
+        while let Some(pos) = buffer[offset..].iter().position(|b| *b == b'\n') {
+            let line = &buffer[offset..offset + pos];
+            offset += pos + 1;
+            if let Some(data) = line.strip_prefix(b"data:") {
+                if let Ok(mut event) = serde_json::from_slice::<Value>(data) {
+                    if event["type"] == "response.completed" {
+                        return Some(event["response"].take());
+                    }
+                }
+            }
+        }
+    }
+    let mut result: Value = serde_json::from_slice(&buffer).ok()?;
+    if chat {
+        let usage = &result["usage"];
+        return Some(
+            json!({"model":result["model"],"output":[{"role":"assistant","content":[{"type":"output_text","text":result["choices"][0]["message"]["content"]}]}],
+            "usage":{"input_tokens":usage["prompt_tokens"],"output_tokens":usage["completion_tokens"],
+            "input_tokens_details":{"cached_tokens":usage["prompt_tokens_details"]["cached_tokens"].as_i64().or_else(||usage["prompt_cache_hit_tokens"].as_i64())}}}),
+        );
+    }
+    (result["status"] == "completed").then(|| result.take())
+}

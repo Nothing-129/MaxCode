@@ -55,7 +55,7 @@ vi.mock("./composer/rich-composer", async (importOriginal) => {
 })
 
 // Mock the data hooks / platform so MessageInput mounts without hitting the
-// backend. The reference-search provider and slash sources are all empty: this
+// backend. The slash sources are empty: this
 // is a wiring smoke test (does the RichComposer-based input mount and reflect
 // empty/send state), not a data test.
 vi.mock("@/hooks/use-shortcut-settings", () => ({
@@ -75,9 +75,6 @@ vi.mock("@/hooks/use-enabled-skill-ids", () => ({
     ready: false,
     supported: true,
   }),
-}))
-vi.mock("@/components/chat/composer/use-reference-search", () => ({
-  useReferenceSearch: () => async () => [],
 }))
 vi.mock("@/components/chat/conversation-context-bar", () => ({
   ConversationContextBar: ({
@@ -547,8 +544,7 @@ describe("MessageInput injectContent", () => {
   })
 })
 
-// The sidebar's "add to session" drops a session mention — the same reference the
-// `@` panel's Sessions group builds — into the active tab's composer.
+// The sidebar's "add to session" drops a session mention into the active tab's composer.
 describe("MessageInput session-mention attach", () => {
   afterEach(() => {
     cleanup()

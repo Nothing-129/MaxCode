@@ -5,10 +5,12 @@
       "id": "chat.workspace-file-search",
       "category": "product",
       "origins": ["worktree-2026-12-15"],
-      "description": "Opening a composer never scans a workspace. Mention and file pickers share concurrent identical requests and receive bounded search results. Closing the editor releases search callbacks and cancels unused requests.",
+      "description": "The shared composer treats @ as ordinary text. Only the separate file dialog starts ranked workspace searches.",
       "paths": [
         "src/hooks/use-file-tree.ts",
-        "src/components/chat/composer/use-reference-search.ts",
+        "src/components/chat/composer/editor-config.ts",
+        "src/components/tasks/task-message-composer.tsx",
+        "src/components/automations/automation-editor.tsx",
         "src/components/chat/composer/rich-composer.tsx",
         "src/components/chat/message-input.tsx",
         "src/components/conversations/search-command-dialog.tsx",
@@ -3108,15 +3110,36 @@
     {
       "id": "chat.codex-prompt-suggestions",
       "category": "runtime",
-      "description": "After a successful interactive reply, Codex offers an editable next message. Use native prediction when available or a cancellable thread/sample on unsupported CLIs. Never send the suggestion automatically, persist it to history or show a stale result.",
+      "description": "After a successful interactive reply, Codex offers an editable next message. Use only explicit client-local prediction settings, disabled and blank by default. Support Responses or Chat Completions, custom headers and parameters, low effort and an editable codex-acp 2.13.1-preview.13 prompt. Accept JSON or plain text and scope drafts to the requesting client. Limit input to 4000 tokens including instructions and the last three user and final assistant text pairs. Exclude project instructions, skills and tools. Meter completed samples separately by conversation and show the returned model, cache coverage and estimated cost in the lower-right usage popover. Never send the suggestion automatically, persist it to history or show a stale result.",
       "origins": [
-        "worktree-2026-12-13"
+        "worktree-2026-12-13",
+        "worktree-2026-12-15"
       ],
       "paths": [
+        "src/lib/prediction-model.ts",
+        "src/components/settings/prediction-model-settings.tsx",
+        "src/components/settings/system-network-settings.tsx",
+        "src/components/settings/settings-search.ts",
+        "src-tauri/src/acp/manager.rs",
+        "src-tauri/src/web/handlers/acp.rs",
+        "src-tauri/src/web/handlers/system_settings.rs",
         "src-tauri/src/acp/connection/codex/mod.rs",
         "src-tauri/src/acp/connection/codex/events.rs",
         "src-tauri/src/acp/connection/codex/rpc.rs",
         "src-tauri/src/acp/connection/codex/suggestions.rs",
+        "src-tauri/src/acp/connection/codex/suggestion-prompt.txt",
+        "src-tauri/src/acp/connection/codex/prediction.rs",
+        "src-tauri/src/acp/lifecycle.rs",
+        "src-tauri/src/acp/types.rs",
+        "src-tauri/src/acp/session_state.rs",
+        "src-tauri/src/db/migration/m20261215_000001_prediction_usage.rs",
+        "src-tauri/src/db/service/prediction_usage.rs",
+        "src-tauri/src/web/handlers/token_usage.rs",
+        "src-tauri/src/web/router.rs",
+        "src/lib/api.ts",
+        "src/lib/types.ts",
+        "src/components/chat/composer-context-usage.tsx",
+        "src/components/chat/prediction-usage-details.tsx",
         "src-tauri/src/acp/connection/codex/turns.rs",
         "src/contexts/acp-connections-context.tsx",
         "src/lib/snapshot-denormalize.ts",
@@ -3132,7 +3155,9 @@
         "src/maxcode-contracts/fixtures/codex-app-server.cjs"
       ],
       "contracts": [
+        "src/maxcode-contracts/prediction-model.contract.test.tsx",
         "src/maxcode-contracts/codex-app-server.contract.test.ts",
+        "src/maxcode-contracts/prediction-usage.contract.test.tsx",
         "src/maxcode-contracts/composer-touch-suggestion.contract.test.tsx"
       ]
     },
@@ -6035,8 +6060,9 @@
     {
       "id": "chat.markdown-link-cursor",
       "category": "product",
-      "description": "Clickable Markdown links show a pointer cursor; incomplete streaming links remain inert.",
+      "description": "Clickable Markdown links show a pointer cursor; incomplete streaming links remain inert. An inline icon copies the full web URL independently of its label without navigating.",
       "origins": [
+        "worktree-2026-12-15",
         "worktree-2026-09-15"
       ],
       "paths": [
@@ -8087,7 +8113,7 @@
       "id": "composer.maintained-agent-model-picker",
       "category": "product",
       "origins": ["worktree-2026-12-15"],
-      "description": "All seven maintained agents share the combined chat model picker on desktop and mobile. Only show settings advertised by the agent, retain provider identity, native option values and virtualized long catalogs, and restrict GPT label shortening to Codex.",
+      "description": "All seven maintained agents share the combined chat model picker on desktop and mobile. Keep the standard model list scrollbar in the end gutter clear of selected rows. Only show settings advertised by the agent, retain provider identity, native option values and virtualized long catalogs, and restrict GPT label shortening to Codex.",
       "paths": [
         "src/components/chat/message-input.tsx",
         "src/components/chat/codex-composer-settings.tsx",

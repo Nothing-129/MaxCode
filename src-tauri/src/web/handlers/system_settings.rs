@@ -180,3 +180,12 @@ pub async fn test_system_title_model_settings(
             .await?;
     Ok(Json(result))
 }
+
+pub async fn test_prediction_model(
+    Json(config): Json<crate::acp::types::PredictionConfig>,
+) -> Result<Json<String>, AppCommandError> {
+    crate::acp::test_prediction(config)
+        .await
+        .map(Json)
+        .ok_or_else(|| AppCommandError::task_execution_failed("No valid suggestion returned"))
+}

@@ -2,13 +2,24 @@ packages:
   - electron
 
 patchedDependencies:
+  temp@0.9.4: patches/temp@0.9.4.patch
   sonner@2.0.8: patches/sonner@2.0.8.patch
   streamdown@2.7.1: patches/streamdown@2.7.1.patch
   thinking-orbs@0.3.2: patches/thinking-orbs@0.3.2.patch
 
 overrides:
   # Security fixes within the existing dependency major versions.
-  dompurify: ^3.4.17
+  dompurify: ^3.5.0
+  cross-spawn@7: ^7.1.1
+  ws@8: ^8.23.0
+  # Move packaging tools to the patched glob and tar APIs.
+  "@electron/asar@3": ^4.3.4
+  glob@14: ^14.0.6
+  minimatch@9: ^11.0.8
+  minimatch@10: ^11.0.8
+  tar@7: ^8.0.2
+  # temp uses Node's fs.rm via the patch above instead of rimraf 2 / glob 7.
+  temp@0.9.4>rimraf: "-"
   body-parser: ^2.4.0
   fast-uri: ^3.1.9
   undici@6: ^6.29.1

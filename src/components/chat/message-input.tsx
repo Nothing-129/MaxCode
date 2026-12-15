@@ -186,8 +186,6 @@ import { sessionToSuggestion } from "@/components/chat/composer/suggestion/adapt
 import { editorHasReference } from "@/components/chat/composer/attachment-files"
 import type { ReferenceAttrs } from "@/components/chat/composer/types"
 import type { Editor, JSONContent } from "@tiptap/core"
-import { useReferenceSearch } from "@/components/chat/composer/use-reference-search"
-import { useComposerMentionLabels } from "@/components/chat/composer/use-composer-mention-labels"
 import { ComposerAddMenu } from "@/components/chat/composer/composer-add-menu"
 import { ComposerImageThumbnails } from "@/components/chat/composer/composer-image-thumbnails"
 import { useComposerAttachments } from "@/components/chat/composer/use-composer-attachments"
@@ -610,17 +608,6 @@ export function MessageInput({
         typeof navigator.clipboard?.readText === "function"
     )
   }, [])
-
-  // Localized group headings + panel chrome for the `@` mention panel.
-  const { groupLabels: referenceGroupLabels, uiLabels: mentionUiLabels } =
-    useComposerMentionLabels()
-
-  // Only the active composer can request files, and only on a mention query.
-  const referenceSearch = useReferenceSearch({
-    defaultPath: defaultPath ?? null,
-    enabled: isActive,
-    labels: referenceGroupLabels,
-  })
 
   // Debounced v2 draft persistence. We snapshot the Tiptap *document* (JSON, not
   // Markdown) ~300ms after the last change so inline reference badges survive a
@@ -1170,8 +1157,7 @@ export function MessageInput({
   }, [slashMenuOpen, slashSelectedIndex, slashAutocompleteCount])
 
   // ── Editor-driven `/` (commands) and `$` (Codex skills) trigger detection ──
-  // The `@` mention panel is now owned by RichComposer; this only handles the
-  // runtime-command menus. We inspect the text before the collapsed caret in the
+  // We inspect the text before the collapsed caret in the
   // current block: a `/` (any agent) or `$` (Codex) at the start or right after
   // whitespace, and not inside inline code / a code block, opens the menu.
   const detectSlashTrigger = useCallback(() => {
@@ -1479,8 +1465,7 @@ export function MessageInput({
     }
   }, [attach, attachmentTabId])
 
-  // Sidebar "add to session": drop a session mention badge — the very same
-  // reference the `@` panel's Sessions group inserts — at the caret. Deduped by
+  // Sidebar "add to session": drop a session badge at the caret. Deduped by
   // uri like the file badges, so repeated menu clicks can't stack the same
   // `maxcode://session/<id>` twice; the focus still lands in the composer either
   // way so the user sees where the badge went.
@@ -1857,8 +1842,7 @@ export function MessageInput({
       }
       if (slashAutocompleteCount === 0) {
         // Loading row: own the navigation/confirm keys so nothing submits or
-        // moves the caret under an open panel, but insert nothing. Same
-        // treatment the `@` panel gives its own stale state.
+        // moves the caret under an open panel, but insert nothing.
         return ["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(event.key)
       }
       if (event.key === "ArrowDown") {
@@ -2391,16 +2375,15 @@ export function MessageInput({
           data-testid="slash-menu"
           className="absolute bottom-full left-0 right-0 mb-1 z-50 flex max-h-[min(16rem,40dvh)] flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-lg"
         >
-          {/* No search box: the user types the filter inline after `/` (like the
-              `@` panel); navigation is routed from the editor's keydown. */}
+          {/* No search box: the user types the filter inline after `/`.
+              Navigation is routed from the editor's keydown. */}
           <div ref={slashMenuListRef} className="flex-1 overflow-y-auto p-1">
             {slashLoading && (
               // The connection is still coming up, so the agent hasn't named its
               // commands yet. Holding the panel open (instead of ignoring the
               // `/`) tells the user the list is on its way; the rows replace
               // this the moment `availableCommands` lands. The panel takes no
-              // focus, so the wait is announced through a polite live region —
-              // the same treatment the `@` panel gives its own loading state.
+              // focus, so the wait is announced through a polite live region.
               <div role="status" aria-live="polite">
                 <SelectorLoadingChip label={t("slashLoading")} />
               </div>
@@ -2520,13 +2503,6 @@ export function MessageInput({
                   )
                 }
                 autoFocus={autoFocus}
-                referenceSearch={referenceSearch}
-                mentionUiLabels={mentionUiLabels}
-                tabLabels={referenceGroupLabels}
-                // The `@` panel spans the whole composer and opens above it —
-                // the same box the `/` menu hangs off (this container), so the
-                // two read as one affordance.
-                mentionAnchorRef={containerRef}
                 knownInvocations={knownInvocations}
                 onChange={handleComposerChange}
                 onReady={handleComposerReady}

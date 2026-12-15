@@ -1,6 +1,6 @@
 # MaxCode 下游功能清单
 
-2026-12-15 打开或切换输入框不扫描项目。输入 `@` 或打开文件搜索时，后端按现有忽略规则遍历，支持用项目内的 `.ignore` 排除大型目录。引用列表显示最多 50 项，额外取 1 项判断是否截断，文件搜索保留排名前 100 项。同一窗口内相同的并发查询共享请求，最后一个使用者离开时取消请求，编辑器卸载时释放回调。热点 `chat.workspace-file-search`，契约 `workspace-file-search.contract.test.tsx` 和 `workspace-file-search.contract.rs`。
+2026-12-15 聊天、任务和自动化输入框把 `@` 当作普通文字，不再弹出引用面板或查询智能体、文件、会话和提交。独立文件搜索仍按忽略规则遍历，保留排名前 100 项。热点 `chat.workspace-file-search`，契约 `workspace-file-search.contract.test.tsx` 和 `workspace-file-search.contract.rs`。
 
 2026-12-15 对话侧栏按项目分组时，「聊天」和文件夹一样在悬停或键盘聚焦时显示「＋」，无悬停设备常显。点击直接新建不关联文件夹的聊天，不改变分组折叠状态。热点 `sidebar.experimental-conversation-inbox`，契约 `conversation-lab.contract.test.tsx`。
 
@@ -16,7 +16,7 @@
 
 2026-12-14 对话侧栏对齐 macOS 标志、新对话和置顶标题，右侧日历、布局切换、折叠箭头和图钉共用中心线。有置顶会话时，新对话与已置顶之间显示一条左右各缩进 16px 的细分割线，置顶区域上下分割线统一使用侧栏边框色的 60% 不透明度。上方分割线居中，桌面间距为 12px，手机间距为 14px。热点 `sidebar.experimental-conversation-inbox`，契约 `conversation-lab.contract.test.tsx`、`web-sidebar-header.contract.test.ts`。
 
-2026-12-13 [Codex 下一句建议](codex-app-server.md#下一句建议)。正常回复后，空输入框可显示建议。按 Tab 或点箭头只把建议填进草稿。直连时兼容尚未实现原生预测的 CLI。热点 `chat.codex-prompt-suggestions`，契约 `codex-suggestions.contract.rs`、`codex-app-server.contract.test.ts` 和 `composer-touch-suggestion.contract.test.tsx`。
+2026-12-15 [Codex 下一句建议](codex-app-server.md#下一句建议)。正常回复后，空输入框可显示建议。按 Tab 或点箭头只把建议填进草稿。独立预测只取最近 3 轮用户文字和最终回复，含提示词预算为 4,000 Token，排除项目规范、技能和工具记录。每个客户端单独配置，默认关闭，地址、模型、密钥留空，不回退到对话或标题模型。支持自定义请求头和参数，默认 Low，可编辑或恢复 codex-acp 2.13.1-preview.13 原版提示词。右下角用量弹窗单列预测模型、返回次数、Token、缓存命中率和估算费用。热点 `chat.codex-prompt-suggestions`，契约 `prediction-model.contract.test.tsx`、`prediction-usage.contract.test.tsx`、`codex-suggestions.contract.rs`、`codex-app-server.contract.test.ts` 和 `composer-touch-suggestion.contract.test.tsx`。
 
 2026-12-13 [MaxCode 名称与设置升级](maxcode-storage-upgrade.md)。新进程、登录、链接和配置键统一使用 MaxCode。Electron 打开窗口前自动备份并转换偏好。浏览器和移动端沿用旧登录、草稿、未读状态和历史链接。保留自定义 CSS 原文，应用时兼容旧类名。Codex 会话绑定保持原值。热点 `platform.maxcode-brand-upgrade`，契约 `brand-upgrade.contract.test.ts`、`brand-upgrade.contract.rs`。
 
@@ -298,7 +298,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 设置选项搜索 | 搜索设置项名称、说明与关键词。分类结果只显示一次名称并标记当前页，具体设置项显示所属栏目。支持一键清除并继续输入，零匹配时显示提示。手机在当前页面搜索，选中后清空查询，桌面侧栏保留查询。懒加载后定位高亮，保留草稿、远程参数与移动导航，不修改设置值或恢复隐藏入口 | `worktree-2026-10-11` | `settings.option-search` |
 | 全局会话搜索 | 默认搜索所有文件夹，标题旁的紧凑文件夹下拉框可缩小范围。标题只用于筛选，结果按最后更新时间倒序，右侧显示最后更新时间。 | `worktree-2026-10-15`、`worktree-2026-11-19`、`worktree-2026-11-23` | `search.global-default-scope` |
 | 会话状态常驻 | 悬停和打开操作菜单时保持运行中、未读及时间提示；置顶收进独立菜单，支持键盘与触屏且不误选会话。手机双行会话的运行图标独占右侧位置，可从行菜单打开操作。 | `worktree-2026-10-11` | `conversations.persistent-sidebar-status` |
-| Codex 聊天设置 | 桌面和手机都使用新版选择器。两端均按思考等级数量自动增高，空间不足时整体滚动。左栏默认最多显示七行模型，更多模型可滚动查看。面板上限为 480 像素（默认字号），手机端按屏幕宽度缩放。聊天框底栏的摘要显示当前会话的模型短名（如 6.2 Sol）和推理强度，沿用旧版选择器的灰色和中字重。权限从模型面板里的按钮打开浮层，只显示权限名、旧版 Full access 图标和选中勾，展开时不撑高外层面板，空间不足时仅滚动权限列表。点开摘要后，左侧搜索和选择模型，右侧选推理强度，右栏顶部仅显示当前模型名。手机或触屏端打开模型选择器时，点搜索框后才弹出键盘。桌面端搜索框和右侧模型名在面板顶边与分隔线之间垂直居中。两列标题分割线使用同一颜色，搜索聚焦时不加深。底部以紧凑间距排列无边框的速度和权限控件，桌面端底栏上下留白相等。模型、推理档位和推荐标签沿用原选择器文案；模型和推理档位的选项行无边框，选中时显示浅底和勾标。历史模型直接列出，左列滚动条默认隐藏，滚动时出现。速度保留 Standard 和 Fast 横排选择，Fast 选项带细线闪电图标，选中后底栏摘要仅用同样的闪电表示 Fast。Standard 仅在选择器内显示。Codex 提供 Ultrafast 时，聊天选择器将其放在 Fast 右边，并按适配器支持的值切换速度。Ultrafast 选项和选中后的聊天框摘要共用一个双闪电图标，左下是大闪电，右上是小闪电。单独切换 Fast 或 Ultrafast 时，收到确认后同步更新速度选项和输入框摘要。恢复旧对话时区分速度和思考等级，兼容旧版开关值。新草稿按最近选择显示速度，避免同时选中 Fast 和 Ultrafast。 | `worktree-2026-11-26`、`worktree-2026-12-10`、`worktree-2026-12-11` | `composer.unified-selector-menus` |
+| Codex 聊天设置 | 桌面和手机都使用新版选择器。两端均按思考等级数量自动增高，空间不足时整体滚动。左栏默认最多显示七行模型，更多模型可滚动查看。滚动条位于列表末端的留白中，避开选中行和勾选标记。面板上限为 480 像素（默认字号），手机端按屏幕宽度缩放。聊天框底栏的摘要显示当前会话的模型短名（如 6.2 Sol）和推理强度，沿用旧版选择器的灰色和中字重。权限从模型面板里的按钮打开浮层，只显示权限名、旧版 Full access 图标和选中勾，展开时不撑高外层面板，空间不足时仅滚动权限列表。点开摘要后，左侧搜索和选择模型，右侧选推理强度，右栏顶部仅显示当前模型名。手机或触屏端打开模型选择器时，点搜索框后才弹出键盘。桌面端搜索框和右侧模型名在面板顶边与分隔线之间垂直居中。两列标题分割线使用同一颜色，搜索聚焦时不加深。底部以紧凑间距排列无边框的速度和权限控件，桌面端底栏上下留白相等。模型、推理档位和推荐标签沿用原选择器文案；模型和推理档位的选项行无边框，选中时显示浅底和勾标。历史模型直接列出，左列滚动条默认隐藏，滚动时出现。速度保留 Standard 和 Fast 横排选择，Fast 选项带细线闪电图标，选中后底栏摘要仅用同样的闪电表示 Fast。Standard 仅在选择器内显示。Codex 提供 Ultrafast 时，聊天选择器将其放在 Fast 右边，并按适配器支持的值切换速度。Ultrafast 选项和选中后的聊天框摘要共用一个双闪电图标，左下是大闪电，右上是小闪电。单独切换 Fast 或 Ultrafast 时，收到确认后同步更新速度选项和输入框摘要。恢复旧对话时区分速度和思考等级，兼容旧版开关值。新草稿按最近选择显示速度，避免同时选中 Fast 和 Ultrafast。 | `worktree-2026-11-26`、`worktree-2026-12-10`、`worktree-2026-12-11` | `composer.unified-selector-menus` |
 | 七种智能体的聊天模型选择器 | Claude Code、Grok、Pi、DeepSeek、Google Antigravity 和 ZCode 在桌面和手机上复用 Codex 的聊天选择器。按会话提供的配置显示推理、速度和权限；只有模型时显示单栏搜索。保留提供商、原始模型名和配置值，长列表支持虚拟滚动和键盘选择。仅 Codex 缩写 GPT 模型名。 | `worktree-2026-12-15` | `composer.maintained-agent-model-picker` |
 | Codex 自动化设置 | 自动任务编辑器复用聊天的选择器，在同一个面板里搜索模型、选择推理强度、速度和权限。打开时显示任务已保存的值，未设置的选项显示智能体当前默认值。自动化和任务编辑器按当前目录识别旧版 Fast 名称和开关值，保存时与界面一致。 | `worktree-2026-11-28` | `composer.unified-selector-menus` |
 | Codex 新对话预热 | 同一项目和启动配置最多保留一个备用官方 CLI。备用进程只执行 App Server 的 `initialize`。前台会话和备用握手都成功后才可独占领用，领用后发送 `initialized` 和创建线程请求。备用进程尚未就绪时最多等 100 毫秒。无文件夹聊天跳过预热，空闲清理按现有设置执行。 | `runtime.codex-draft-standby` |
@@ -358,7 +358,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 手机消息恢复 | 唤醒复用会话时补齐遗漏事件及已完成回复；服务器断联覆盖滞留的智能体“已连接”状态，重连只恢复消息链路。连接及应用就绪均有超时，唤醒缩短心跳期限，服务器控制响应不等待自身负责排空的事件队列 | `worktree-2026-10-02` | `web.mobile-live-recovery` |
 | 会话 | Pi 启动横幅（pi 版本 / Context / Skills）不进入对话：实时流直接丢弃，与完成后的持久化转写保持一致，不再先显示后消失 | `worktree-2026-09-11` | `chat.pi-startup-banner-suppressed` |
 | 对话选择 | Codex 参考样式：加重问题标题、浅灰选项底色与细边框、选中加深描边及反色编号、底部操作分隔；保留显式提交与键盘选择 | `worktree-2026-09-10` | `chat.reference-question-picker` |
-| 消息超链接 | 可点击的 Markdown 超链接显示小手光标，流式生成中未完成的链接保持不可点击样式 | `worktree-2026-09-15` | `chat.markdown-link-cursor` |
+| 消息超链接 | 可点击的 Markdown 超链接显示小手光标，聊天中的网址和文字超链接旁显示复制图标，点击只复制完整网址。流式生成中未完成的链接保持不可点击样式 | `worktree-2026-09-15` | `chat.markdown-link-cursor` |
 | 回复中的会话引用 | 无法跳转的会话引用显示为普通正文，兼容新旧会话 ID | `worktree-2026-11-24` | `chat.session-reference-text` |
 | 会话列宽 | 桌面会话内容列右缘提供拖宽抓手，悬停热区才浮现发丝线与 grip；拖动居中列实时对称伸缩，钳制 40–80rem，防抖持久化并预水合应用，跨窗口同步，双击或 Enter 恢复默认 48rem；手机端不参与，列始终满宽 | `worktree-2026-09-15` | `chat.column-width-drag` |
 | 消息文件链接 | 文件名按容器宽度完整换行，兼容手机；按真实路径、特殊文件名和复合扩展名匹配 VSCode Icons 原生彩色图标，离线资源支持明暗主题，保留紧凑输入框徽标 | `worktree-2026-09-11` | `chat.file-link-presentation` |

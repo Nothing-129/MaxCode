@@ -44,7 +44,7 @@ mod tests {
         conn.execute_unprepared("INSERT INTO opened_tab (folder_id, conversation_id, agent_type, position, created_at, updated_at) VALUES (1, 7, 'codex', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").await?;
         Migration.up(&manager).await?;
         assert!(!manager.has_table("opened_tab").await?);
-        let row = conn.query_one(Statement::from_string(DbBackend::Sqlite,
+        let row = conn.query_one_raw(Statement::from_string(DbBackend::Sqlite,
             "SELECT title, pinned_at, (SELECT group_concat(key) FROM app_metadata) AS keys FROM conversation WHERE id = 7"
         )).await?.expect("conversation survives upgrade");
         assert_eq!(row.try_get::<String>("", "title")?, "Saved conversation");

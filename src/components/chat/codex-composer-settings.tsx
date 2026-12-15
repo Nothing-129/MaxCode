@@ -260,7 +260,7 @@ export function ComposerModelSettings({
         >
           <section
             aria-label={t("modelListLabel")}
-            className={cn("min-w-0", reasoning && "pe-2 sm:pe-4")}
+            className={cn("min-w-0", reasoning && "pe-3 sm:pe-4")}
           >
             {virtualSearch ? (
               <div inert={readOnly}>
@@ -308,8 +308,11 @@ export function ComposerModelSettings({
                   />
                 </label>
                 {/* Seven rows plus the six gaps between them. */}
-                <ScrollArea className="max-h-65" autoHide="scroll">
-                  <div className="space-y-1.5">
+                <ScrollArea
+                  className="-me-2.5 max-h-65 sm:-me-3"
+                  autoHide="scroll"
+                >
+                  <div className="space-y-1.5 pe-2.5 sm:pe-3">
                     {visible.map((item) => (
                       <SettingsRow
                         key={item.value}

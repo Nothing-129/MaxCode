@@ -2749,6 +2749,15 @@ export type AcpEvent =
       commands: AvailableCommandInfo[]
     }
   | {
+      type: "prediction_usage"
+      conversation_id: number
+      request_id: string
+      model: string
+      input_tokens: number | null
+      cached_input_tokens: number | null
+      output_tokens: number | null
+    }
+  | {
       type: "usage_update"
       used: number
       size: number
@@ -2762,6 +2771,7 @@ export type AcpEvent =
    */
   | {
       type: "prompt_suggestion"
+      prediction_client?: string | null
       text: string | null
     }
   /**
@@ -3342,6 +3352,7 @@ export interface LiveSessionSnapshot {
   /** The follow-up prompt the agent last predicted (see the
    *  `prompt_suggestion` event). Absent when there is none. */
   prompt_suggestion?: string | null
+  prediction_client?: string | null
   /** Claude Code's Remote Control while it is on (see the `remote_control`
    *  event). Absent when it is off. */
   remote_control?: RemoteControlInfo | null

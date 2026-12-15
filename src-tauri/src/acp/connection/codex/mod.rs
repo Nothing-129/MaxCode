@@ -3,10 +3,12 @@
 mod catalog;
 mod events;
 mod metadata;
+mod prediction;
 mod requests;
 mod rpc;
 mod settings;
 mod suggestions;
+pub(crate) use suggestions::test_prediction;
 mod terminals;
 mod turns;
 
@@ -394,10 +396,11 @@ impl Driver {
                 models=self.metadata.lookup.shared(), if self.metadata.lookup.following() => {
                     self.accept_shared_models(models, true).await?;
                 },
+                result=self.suggestions.result()=> self.finish_prediction(result).await,
                 msg=self.rpc.next()=> self.frame(msg?).await?,
                 cmd=commands.recv()=>match cmd {
                     None|Some(ConnectionCommand::Disconnect)=>{
-                        self.cancel_suggestion().await?;
+                        self.cancel_suggestion();
                         break
                     },
                     Some(cmd)=>self.command(cmd).await?,
@@ -405,7 +408,7 @@ impl Driver {
                 Some(response)=self.requests.rx.recv()=> self.respond(response).await?,
                 _=poll.tick(),if self.active.is_some() || self.suggestions.pending()=>{
                     if self.suggestions.expired() {
-                        self.cancel_suggestion().await?;
+                        self.cancel_suggestion();
                     }
                     self.poll_logs().await?;
                 },
@@ -421,7 +424,8 @@ impl Driver {
             if self.metadata.matches(&frame) {
                 return self.metadata_reply(frame, true).await;
             }
-            return self.suggestion_response(&frame).await;
+            self.suggestion_response(frame);
+            return Ok(());
         };
         let other = params["threadId"].as_str().is_some_and(|id| id != self.sid);
         if let Some(id) = frame.get("id") {

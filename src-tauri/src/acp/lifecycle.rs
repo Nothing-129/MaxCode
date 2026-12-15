@@ -72,6 +72,7 @@ fn is_lifecycle_relevant(event: &AcpEvent) -> bool {
             | AcpEvent::SessionModes { .. }
             | AcpEvent::ModeChanged { .. }
             | AcpEvent::SelectorsReady
+            | AcpEvent::PredictionUsage { .. }
             | AcpEvent::NativeSessionTitle { .. }
             | AcpEvent::TranscriptRolledOver { .. }
             | AcpEvent::StatusChanged {
@@ -359,6 +360,20 @@ pub(crate) async fn handle_event(
                     last_text,
                 )
                 .await;
+            }
+            Ok(())
+        }
+        AcpEvent::PredictionUsage {
+            conversation_id, ..
+        } => {
+            crate::db::service::prediction_usage::record(db_conn, envelope).await?;
+            if let Some((_, emitter)) = manager.get_state_and_emitter(&envelope.connection_id).await
+            {
+                crate::web::event_bridge::emit_event(
+                    &emitter,
+                    "prediction-usage://changed",
+                    conversation_id,
+                );
             }
             Ok(())
         }

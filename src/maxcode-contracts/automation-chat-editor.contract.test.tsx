@@ -27,12 +27,6 @@ vi.mock("@/components/chat/agent-selector", () => ({
 vi.mock("@/components/chat/composer/rich-composer", () => ({
   RichComposer: () => null,
 }))
-vi.mock("@/components/chat/composer/use-reference-search", () => ({
-  useReferenceSearch: () => ({}),
-}))
-vi.mock("@/components/chat/composer/use-composer-mention-labels", () => ({
-  useComposerMentionLabels: () => ({ groupLabels: {}, uiLabels: {} }),
-}))
 vi.mock("@/components/automations/composer-invocations", () => ({
   ComposerInvocationsPopup: () => null,
   useComposerInvocations: () => ({}),

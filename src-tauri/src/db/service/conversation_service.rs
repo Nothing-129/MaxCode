@@ -886,7 +886,7 @@ pub async fn bind_external_id(
                 let claimed = conversation::Entity::update_many()
                     .col_expr(
                         conversation::Column::UpdatedAt,
-                        Expr::col(conversation::Column::UpdatedAt).into(),
+                        Expr::col(conversation::Column::UpdatedAt),
                     )
                     .filter(conversation::Column::Id.eq(conversation_id))
                     .filter(conversation::Column::DeletedAt.is_null())
@@ -3409,7 +3409,7 @@ mod tests {
             .await
             .expect("set failing external id");
         db.conn
-            .execute(Statement::from_string(
+            .execute_raw(Statement::from_string(
                 DbBackend::Sqlite,
                 format!(
                     r#"CREATE TRIGGER fail_second_codex_title_sync

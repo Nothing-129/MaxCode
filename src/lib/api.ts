@@ -1,6 +1,7 @@
 import { filterMaintainedAgents } from "@/lib/maintained-agents"
 import { requestInAppSettings } from "./in-app-settings"
 import { isElectron } from "./electron"
+import type { PredictionModel } from "./prediction-model"
 import { getTransport } from "./transport"
 import { getMaxCodeToken } from "./transport/web-auth"
 import { notifyWebUnauthorized } from "./transport/web-connection-store"
@@ -282,10 +283,12 @@ export async function acpPrompt(
   blocks: PromptInputBlock[],
   folderId: number | null = null,
   conversationId: number | null = null,
-  clientMessageId: string | null = null
+  clientMessageId: string | null = null,
+  prediction?: PredictionModel
 ): Promise<void> {
   try {
     await getTransport().call("acp_prompt", {
+      ...(prediction ? { prediction } : {}),
       connectionId,
       // Uploaded bytes already live on the server; keep the HTTP body small.
       blocks: stripUploadedImagePayloads(blocks, true),
@@ -3414,6 +3417,21 @@ export async function quickMessagesDelete(id: number): Promise<void> {
 
 export async function quickMessagesReorder(ids: number[]): Promise<void> {
   return getTransport().call("quick_messages_reorder", { ids })
+}
+
+export interface PredictionUsage {
+  model: string
+  requests: number
+  measured: number
+  input_tokens: number
+  cached_input_tokens: number
+  output_tokens: number
+}
+
+export function getPredictionUsage(
+  conversationId: number
+): Promise<PredictionUsage[]> {
+  return getTransport().call("prediction_usage", { conversationId })
 }
 
 // Token usage dashboard

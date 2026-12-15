@@ -1,7 +1,7 @@
 {
   "name": "maxcode",
   "private": true,
-  "version": "0.30.91",
+  "version": "0.30.92",
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "next dev --turbopack",
@@ -50,7 +50,6 @@
     "@tiptap/pm": "3.32.2",
     "@tiptap/react": "3.32.2",
     "@tiptap/starter-kit": "3.32.2",
-    "@tiptap/suggestion": "3.32.2",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-ligatures": "^0.10.0",
     "@xterm/addon-web-links": "^0.12.0",

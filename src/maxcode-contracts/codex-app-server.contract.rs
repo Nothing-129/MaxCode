@@ -23,7 +23,27 @@ fn image() -> PromptInputBlock {
     }
 }
 
+fn fixture_prediction(url: String) -> crate::acp::types::PredictionConfig {
+    serde_json::from_value(json!({"baseUrl":url,"clientId":"local-test","model":"reply-only","prompt":suggestions::PROMPT,"apiKey":"fixture-key","headers":{"X-Client":"test"},"params":{"temperature":0.1}})).unwrap()
+}
+async fn prediction_endpoint(root: PathBuf) -> String {
+    use axum::{http::HeaderMap, routing::post, Json, Router};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app=Router::new().route("/v1/responses",post(move |headers:HeaderMap,Json(body):Json<Value>|async move{
+        use std::io::Write;
+        assert_eq!(headers["x-client"],"test");
+        assert_eq!(headers["authorization"],"Bearer fixture-key");
+        assert_eq!(body["temperature"],0.1);
+        let mut file=fs::OpenOptions::new().create(true).append(true).open(root.join("wire.jsonl")).unwrap();
+        file.write_all(format!("{}\n",json!({"prediction":body})).as_bytes()).unwrap();
+        Json(json!({"status":"completed","model":"actual-reply","output":[{"role":"assistant","content":[{"type":"output_text","text":"next"}]}],"usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":800},"output_tokens":12}}))
+    }));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{addr}/v1")
+}
 struct Client {
+    prediction: Option<crate::acp::types::PredictionConfig>,
     manager: ConnectionManager,
     id: String,
     state: Arc<RwLock<SessionState>>,
@@ -108,6 +128,11 @@ impl Client {
         };
         let rx = state.read().await.event_stream().subscribe();
         Self {
+            prediction: if suggestions {
+                Some(fixture_prediction(prediction_endpoint(root.into()).await))
+            } else {
+                None
+            },
             manager,
             id,
             state,
@@ -164,7 +189,7 @@ impl Client {
 
     async fn send(&self, s: &str) {
         self.manager
-            .send_prompt(&self.id, vec![text(s)])
+            .send_prompt_inner(&self.id, vec![text(s)], None, self.prediction.clone())
             .await
             .unwrap();
     }
@@ -253,7 +278,12 @@ async fn direct_stdio_selectors_content_tools_and_usage() {
             .unwrap();
     }
     c.manager
-        .send_prompt(&c.id, vec![text("hello"), image()])
+        .send_prompt_inner(
+            &c.id,
+            vec![text("hello"), image()],
+            None,
+            c.prediction.clone(),
+        )
         .await
         .unwrap();
     let events = c.turn("end_turn").await;
@@ -334,7 +364,7 @@ async fn direct_stdio_selectors_content_tools_and_usage() {
             size: 100
         }
     )));
-    while !matches!(c.next().await,AcpEvent::PromptSuggestion{text:Some(t)} if t=="next") {}
+    while !matches!(c.next().await,AcpEvent::PromptSuggestion{text:Some(t),..} if t=="next") {}
     let log = c.wire();
     assert_eq!(
         log[0]["argv"],
@@ -782,7 +812,7 @@ fn local_response(index: usize, action: LocalReply) -> String {
     let id = format!("resp_{index}");
     let message_id = format!("msg_{index}");
     let text = match action {
-        LocalReply::Suggestion => "再跑一次测试",
+        LocalReply::Suggestion => r#"{"suggestion":"再跑一次测试"}"#,
         _ => "Local test reply",
     };
     let arguments = match action {
@@ -843,9 +873,11 @@ async fn real_codex_roundtrip_and_provider_change() {
     let pending = Arc::new(Notify::new());
     let responses = script.clone();
     let started = pending.clone();
+    let predictions = Arc::new(StdMutex::new(Vec::new()));
+    let captured = predictions.clone();
     let mock = Router::new().route(
         "/v1/responses",
-        post(move || {
+        post(move |body: axum::body::Bytes| {
             let i = calls.fetch_add(1, Ordering::SeqCst);
             let action = responses
                 .lock()
@@ -853,6 +885,12 @@ async fn real_codex_roundtrip_and_provider_change() {
                 .pop_front()
                 .unwrap_or(LocalReply::Text);
             let started = started.clone();
+            if matches!(action, LocalReply::Wait | LocalReply::Suggestion) {
+                captured
+                    .lock()
+                    .unwrap()
+                    .push(serde_json::from_slice::<Value>(&body).unwrap());
+            }
             async move {
                 if matches!(action, LocalReply::Wait) {
                     started.notify_one();
@@ -1102,6 +1140,7 @@ enabled = false
         LocalReply::Text,
         LocalReply::Suggestion,
     ]);
+    c.prediction = Some(fixture_prediction(format!("http://{addr}/v1")));
     c.send("first prompt with suggestions").await;
     c.turn("end_turn").await;
     timeout(Duration::from_secs(10), pending.notified())
@@ -1124,6 +1163,21 @@ enabled = false
     let turns = serde_json::to_string(&history.get_conversation(&branch).unwrap().turns).unwrap();
     assert!(turns.contains("new message during sampling"));
     assert!(!turns.contains("再跑一次测试"));
+    let requests = predictions.lock().unwrap();
+    let body = requests.last().unwrap();
+    assert_eq!(body["instructions"], suggestions::PROMPT);
+    assert_eq!(body["reasoning"]["effort"], "low");
+    assert_eq!(body["model"], "reply-only");
+    let input = body["input"].as_array().unwrap();
+    assert!(input.len() <= 6);
+    assert_eq!(
+        input[input.len() - 2]["content"],
+        "new message during sampling"
+    );
+    assert_eq!(input.last().unwrap()["content"], "Local test reply");
+    assert!(!body.to_string().contains("skills_instructions"));
+    assert!(!body.to_string().contains("AGENTS.md"));
+    assert!(body.get("tools").is_none());
     server.abort();
 }
 

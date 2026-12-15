@@ -15,7 +15,7 @@
 //!   on the done row.
 
 use chrono::Utc;
-use sea_orm::sea_query::{Alias, Expr, Query, SelectStatement};
+use sea_orm::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
 use sea_orm::{
     ActiveModelTrait, ActiveValue::NotSet, ColumnTrait, ConnectionTrait, DatabaseConnection,
     DbBackend, EntityTrait, IntoActiveModel, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect,
@@ -537,7 +537,7 @@ async fn create_inner(
     let row = insert_task_row(&txn, &draft, config_str, max_order, now, None, queued).await?;
     if let Some(dispatch) = assistant {
         let inserted = txn
-            .execute(Statement::from_sql_and_values(
+            .execute_raw(Statement::from_sql_and_values(
                 DbBackend::Sqlite,
                 "INSERT INTO personal_assistant_task (assistant_id, task_id, request_id) \
                  VALUES (?, ?, ?) ON CONFLICT (assistant_id, request_id) DO NOTHING",
