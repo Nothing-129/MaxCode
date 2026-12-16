@@ -57,10 +57,10 @@ it("moves navigation entries without closing the menu and restores the saved ord
 it("normalizes stale saved entries without losing or duplicating navigation", () => {
   localStorage.setItem(
     "workspace:navigation-order",
-    JSON.stringify(["tasks", "tasks", "removed"])
+    JSON.stringify(["tasks", "tasks", "personalAssistants", "removed"])
   )
   mount()
-  expect(screen.getByTestId("order")).toHaveTextContent(
+  expect(screen.getByTestId("order").textContent).toBe(
     "tasks,home,lab,projects,automations"
   )
 })
@@ -72,7 +72,7 @@ it("drops the retired Chats entry without moving an existing lab entry", () => {
   )
   mount()
   expect(screen.getByTestId("order").textContent).toBe(
-    "projects,lab,home,tasks,automations,personalAssistants"
+    "projects,lab,home,tasks,automations"
   )
   expect(screen.getByRole("button", { name: "Chats — Move up" })).toBeEnabled()
 })

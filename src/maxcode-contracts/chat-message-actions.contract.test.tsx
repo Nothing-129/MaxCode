@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { NextIntlClientProvider } from "next-intl"
 import type { ReactNode } from "react"
 import { afterEach, expect, it, vi } from "vitest"
@@ -73,7 +73,51 @@ afterEach(() => {
   resetConversationRuntimeStore()
 })
 
-it("omits new chat, todo and fork from message action rows", async () => {
+it("forks from the selected persisted reply, not the latest reply", async () => {
+  const fork = vi.fn()
+  vi.mocked(getFolderConversation).mockResolvedValueOnce({
+    ...detail,
+    turns: [
+      detail.turns[0],
+      { ...detail.turns[1], id: "live-1", source_turn_id: "turn-1" },
+      { ...detail.turns[0], id: "turn-2" },
+      { ...detail.turns[1], id: "turn-3" },
+    ],
+  })
+  await act(async () =>
+    useConversationRuntimeStore.getState().actions.refetchDetail(42)
+  )
+  const view = (status: "connected" | "prompting", forking = false) => (
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      <WorkbenchRouteProvider>
+        <MessageListView
+          conversationId={42}
+          agentType="codex"
+          connStatus={status}
+          onForkFromTurn={fork}
+          forking={forking}
+          showMessageNav={false}
+        />
+      </WorkbenchRouteProvider>
+    </NextIntlClientProvider>
+  )
+  const { rerender } = render(view("connected"))
+  const buttons = () =>
+    screen.getAllByRole("button", {
+      name: messages.Folder.chat.messageList.forkFromHere,
+    })
+  expect(buttons()).toHaveLength(2)
+  fireEvent.click(buttons()[0])
+  expect(fork).toHaveBeenCalledWith("turn-1")
+  rerender(view("prompting"))
+  expect(buttons()[0]).toHaveAttribute("aria-disabled", "true")
+  fireEvent.click(buttons()[0])
+  rerender(view("connected", true))
+  fireEvent.click(buttons()[1])
+  expect(fork).toHaveBeenCalledTimes(1)
+})
+
+it("keeps new chat and todo hidden, and omits fork without a handler", async () => {
   vi.mocked(getFolderConversation).mockResolvedValueOnce(detail)
   await act(async () =>
     useConversationRuntimeStore.getState().actions.refetchDetail(42)

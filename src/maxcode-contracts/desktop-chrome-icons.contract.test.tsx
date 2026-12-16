@@ -8,15 +8,15 @@ describe("MaxCode contract: desktop title bar icons", () => {
   it("uses decorative optical-size icons without extra keyboard stops", () => {
     const { container } = render(
       <>
-        {(
-          ["sidebar", "share", "more", "terminal", "panel", "settings"] as const
-        ).map((name) => (
-          <DesktopChromeIcon key={name} name={name} />
-        ))}
+        {(["sidebar", "share", "more", "panel", "settings"] as const).map(
+          (name) => (
+            <DesktopChromeIcon key={name} name={name} />
+          )
+        )}
       </>
     )
     const icons = container.querySelectorAll("svg")
-    expect(icons).toHaveLength(6)
+    expect(icons).toHaveLength(5)
     for (const icon of icons) {
       expect(icon.getAttribute("aria-hidden")).toBe("true")
       expect(icon.getAttribute("focusable")).toBe("false")

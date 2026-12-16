@@ -36,21 +36,6 @@ describe("sidebar reference icons", () => {
     }
   )
 
-  it("keeps the enlarged assistant face aligned in both rail states", () => {
-    const { container } = render(
-      <>
-        <SidebarRailIcon name="personalAssistants" selected={false} />
-        <SidebarRailIcon name="personalAssistants" selected />
-      </>
-    )
-    const [outline, solid] = container.querySelectorAll("svg")
-    const face = (icon: SVGSVGElement) =>
-      icon.querySelector('[fill-rule="evenodd"]')!.getAttribute("d")!
-    expect(face(outline)).toMatch(/^M6 6h12a3 3 0 0 1 3 3v9/)
-    expect(face(solid).startsWith(face(outline))).toBe(true)
-    expect(face(solid).length).toBeGreaterThan(face(outline).length)
-  })
-
   it("uses a single message bubble for Chats in both states", () => {
     const { container } = render(
       <>

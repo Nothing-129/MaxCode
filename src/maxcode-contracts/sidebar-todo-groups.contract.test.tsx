@@ -93,9 +93,6 @@ vi.mock("@/hooks/use-appearance", () => ({
   useThemeColor: () => ({ themeColor: "blue" }),
   useZoomLevel: () => ({ zoomLevel: 100 }),
 }))
-vi.mock("@/contexts/terminal-context", () => ({
-  useTerminalContext: () => ({ createTerminalInDirectory: vi.fn() }),
-}))
 vi.mock("@/hooks/use-sorted-available-agents", () => ({
   useSortedAvailableAgents: () => ({ sortedTypes: [], fresh: true }),
 }))

@@ -12,7 +12,6 @@ import {
   INPUT_SHORTCUT_IDS,
   SHORTCUT_DEFINITIONS,
   type ShortcutActionId,
-  canShareShortcut,
   formatShortcutLabel,
   setShortcutRecorderArmed,
   shortcutFromKeyboardEvent,
@@ -73,7 +72,6 @@ export function ShortcutSettings() {
       const conflict = SHORTCUT_DEFINITIONS.find(
         (definition) =>
           definition.id !== recordingAction &&
-          !canShareShortcut(definition.id, recordingAction) &&
           shortcutsConflict(shortcuts[definition.id], shortcut)
       )
 

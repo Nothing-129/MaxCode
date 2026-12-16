@@ -29,9 +29,9 @@ export const STORAGE_KEY_ZOOM_LEVEL = "maxcode-zoom-level"
 // 新会话欢迎页「模式选择区域」（代码开发 / 日常办公 快捷卡片）已迁至后端
 // UiPreferences（`@/lib/ui-preferences-store`），不再走 localStorage。
 
-// 字体偏好（界面 / 编辑器 / 终端）。
+// 字体偏好（界面 / 代码预览）。
 // 只有界面字体需要 *_STACK（已解析的 CSS font-family 栈），供 inline 脚本零依赖地
-// 预水合写入 --font-sans；编辑器/终端字体只走各自的 Monaco/xterm 选项，水合后才挂载，
+// 预水合写入 --font-sans；代码预览字体只走各自的 Monaco 选项，水合后才挂载，
 // 无需预水合，也不写任何全局 CSS 变量。*_FONT 存 id、*_CUSTOM 存自定义族名供回显。
 export const STORAGE_KEY_CHAT_FONT_SIZE = "maxcode-chat-font-size"
 // 会话内容列宽度（rem）。与聊天字号一样作用于首帧就渲染的消息列，需要预水合，
@@ -45,10 +45,6 @@ export const STORAGE_KEY_EDITOR_FONT_CUSTOM = "maxcode-editor-font-custom"
 export const STORAGE_KEY_EDITOR_FONT_SIZE = "maxcode-editor-font-size"
 export const STORAGE_KEY_EDITOR_LIGATURES = "maxcode-editor-ligatures"
 export const STORAGE_KEY_EDITOR_WORD_WRAP = "maxcode-editor-word-wrap"
-export const STORAGE_KEY_TERMINAL_FONT = "maxcode-terminal-font"
-export const STORAGE_KEY_TERMINAL_FONT_CUSTOM = "maxcode-terminal-font-custom"
-export const STORAGE_KEY_TERMINAL_FONT_SIZE = "maxcode-terminal-font-size"
-export const STORAGE_KEY_TERMINAL_LIGATURES = "maxcode-terminal-ligatures"
 
 // Workspace 背景图片。图片本身存磁盘（<data_dir>/backgrounds/），localStorage 只存
 // 展示配置。仅 enabled 与 panel-opacity 需要预水合（它们作用于首帧就存在的结构性

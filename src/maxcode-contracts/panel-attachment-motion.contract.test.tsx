@@ -127,10 +127,7 @@ describe("panel and attachment motion", () => {
     const layout = source("src/app/workspace/layout.tsx")
     expect(layout).toContain("<AuxPanel keepVisible={auxAnimating} />")
     expect(layout).toContain('data-panel-edge="right"')
-    expect(layout).toContain('data-panel-edge="bottom"')
     expect(layout).toContain("inert={!auxOpen}")
-    expect(layout).toContain("inert={!terminalOpen}")
-    expect(layout).toContain("<TerminalPanel />")
     expect(source("src/components/layout/aux-panel.tsx")).toContain(
       "if (!isOpen && !keepVisible) return null"
     )

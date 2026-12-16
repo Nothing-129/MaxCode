@@ -119,7 +119,6 @@ describe("experimental conversation inbox", () => {
       "projects",
       "tasks",
       "automations",
-      "personalAssistants",
     ])
     expect(source("src/components/layout/sidebar.tsx")).toContain(
       "<ConversationLab"

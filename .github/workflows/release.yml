@@ -16,7 +16,7 @@ env:
   #   x86_64-unknown-linux-gnu  Linux x64
   #   x86_64-pc-windows-msvc    Windows x64
   #   aarch64-pc-windows-msvc   Windows arm64
-  # SERVER_TARGETS（服务器包 + Docker 镜像，留空则两者都跳过）可选值：
+  # SERVER_TARGETS（服务器包，留空则跳过）可选值：
   #   x86_64-unknown-linux-gnu / aarch64-unknown-linux-gnu
   #   x86_64-apple-darwin / aarch64-apple-darwin / x86_64-pc-windows-msvc
   # Electron 更新清单按平台与架构分开，发布 blockmap 以支持差分下载。
@@ -250,7 +250,6 @@ jobs:
     outputs:
       desktop_matrix: ${{ steps.resolve.outputs.desktop_matrix }}
       server_matrix: ${{ steps.resolve.outputs.server_matrix }}
-      docker: ${{ steps.resolve.outputs.docker }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -362,7 +361,7 @@ jobs:
     strategy:
       fail-fast: false
       # 矩阵由 resolve-matrix 按 workflow 顶部 SERVER_TARGETS 白名单展开；
-      # 空列表时整个任务被跳过，build-docker 也随之自动跳过。
+      # 空列表时整个任务被跳过。
       matrix: ${{ fromJSON(needs.resolve-matrix.outputs.server_matrix) }}
     runs-on: ${{ matrix.runner }}
     steps:
@@ -499,14 +498,6 @@ jobs:
             throw "maxcode-mcp --help output unexpected: $help"
           }
 
-      - name: Upload artifact for Docker build (Linux only)
-        if: startsWith(matrix.target, 'x86_64-unknown-linux') || startsWith(matrix.target, 'aarch64-unknown-linux')
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact }}
-          path: dist/${{ matrix.artifact }}
-          retention-days: 1
-
       # Keep the existing server minisign key and signature format.
       # `tauri signer sign` remains a signing utility; the server's
       # `update::verify` module verifies this signature against the embedded
@@ -568,116 +559,18 @@ jobs:
           }
           gh release upload "${{ github.ref_name }}" $files --clobber
 
-  build-docker:
-    # SERVER_TARGETS 为空时 build-server 被跳过，本任务也随之自动跳过。
-    needs:
-      - create-draft-release
-      - build-server
-      - resolve-matrix
-    if: needs.resolve-matrix.outputs.docker == 'true'
-    name: Build Docker image
-    runs-on: ubuntu-22.04
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Download Linux x64 artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: MaxCode-server-linux-x64
-          path: artifacts/linux-x64
-
-      - name: Download Linux arm64 artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: MaxCode-server-linux-arm64
-          path: artifacts/linux-arm64
-
-      - name: Prepare Docker build context
-        run: |
-          set -euo pipefail
-          mkdir -p dist/amd64 dist/arm64
-          cp artifacts/linux-x64/maxcode-server dist/amd64/maxcode-server
-          cp artifacts/linux-x64/maxcode-mcp dist/amd64/maxcode-mcp
-          cp artifacts/linux-arm64/maxcode-server dist/arm64/maxcode-server
-          cp artifacts/linux-arm64/maxcode-mcp dist/arm64/maxcode-mcp
-          cp -r artifacts/linux-x64/web dist/web
-          chmod +x dist/amd64/maxcode-server dist/amd64/maxcode-mcp \
-                   dist/arm64/maxcode-server dist/arm64/maxcode-mcp
-          # Fail fast if any companion went missing — Docker would otherwise
-          # produce an image where delegation silently degrades.
-          for f in dist/amd64/maxcode-mcp dist/arm64/maxcode-mcp; do
-            test -x "$f" || { echo "FATAL: $f missing or non-exec"; exit 1; }
-          done
-
-      - name: Set up QEMU (for multi-arch manifest)
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Resolve image tags
-        id: version
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          image_repository="${GITHUB_REPOSITORY,,}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          tags=$'ghcr.io/'"$image_repository"':'"$version"$'\n''ghcr.io/'"$image_repository"':latest'
-          if [ -n "${DOCKERHUB_USERNAME}" ]; then
-            echo "dockerhub=true" >> "$GITHUB_OUTPUT"
-            tags+=$'\n'"${DOCKERHUB_USERNAME}/maxcode:${version}"$'\n'"${DOCKERHUB_USERNAME}/maxcode:latest"
-            # Keep existing pull references working during migration.
-            tags+=$'\n'"${DOCKERHUB_USERNAME}/codeg:${version}"$'\n'"${DOCKERHUB_USERNAME}/codeg:latest"
-          else
-            echo "dockerhub=false" >> "$GITHUB_OUTPUT"
-          fi
-          {
-            echo "tags<<EOF"
-            printf '%s\n' "$tags"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Log in to Docker Hub
-        if: steps.version.outputs.dockerhub == 'true'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile.ci
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.version.outputs.tags }}
-
   publish-release:
     needs:
       - create-draft-release
       - resolve-matrix
       - build-electron
       - build-server
-      - build-docker
     # Every selected build must pass, including signature and packaged smoke checks.
     if: >-
       ${{ always() && !cancelled() &&
           needs.create-draft-release.result == 'success' &&
           (needs.build-electron.result == 'success' || needs.build-electron.result == 'skipped') &&
           (needs.build-server.result == 'success' || needs.build-server.result == 'skipped') &&
-          (needs.build-docker.result == 'success' || needs.build-docker.result == 'skipped') &&
           (needs.build-electron.result == 'success' || needs.build-server.result == 'success') }}
     runs-on: ubuntu-22.04
     permissions:

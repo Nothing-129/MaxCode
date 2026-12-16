@@ -58,23 +58,6 @@ pub struct ReadFileForEditParams {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SaveFileContentParams {
-    pub root_path: String,
-    pub path: String,
-    pub content: String,
-    pub expected_etag: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SaveFileCopyParams {
-    pub root_path: String,
-    pub path: String,
-    pub content: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct RenameFileTreeEntryParams {
     pub root_path: String,
     pub path: String,
@@ -141,27 +124,6 @@ pub async fn read_file_for_edit(
     Json(params): Json<ReadFileForEditParams>,
 ) -> Result<Json<folder_commands::FileEditContent>, AppCommandError> {
     let result = folder_commands::read_file_for_edit(params.root_path, params.path).await?;
-    Ok(Json(result))
-}
-
-pub async fn save_file_content(
-    Json(params): Json<SaveFileContentParams>,
-) -> Result<Json<folder_commands::FileSaveResult>, AppCommandError> {
-    let result = folder_commands::save_file_content(
-        params.root_path,
-        params.path,
-        params.content,
-        params.expected_etag,
-    )
-    .await?;
-    Ok(Json(result))
-}
-
-pub async fn save_file_copy(
-    Json(params): Json<SaveFileCopyParams>,
-) -> Result<Json<folder_commands::FileSaveResult>, AppCommandError> {
-    let result =
-        folder_commands::save_file_copy(params.root_path, params.path, params.content).await?;
     Ok(Json(result))
 }
 

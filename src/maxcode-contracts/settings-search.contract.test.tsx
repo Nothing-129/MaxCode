@@ -46,7 +46,7 @@ vi.mock("@/app/settings/general/page", () => ({
   default: () => (
     <>
       <input aria-label="Unsubmitted setting" defaultValue="Keep this draft" />
-      <SettingRow title="Default Terminal">
+      <SettingRow title="Agent Shell">
         <input aria-label="Shell path" />
       </SettingRow>
     </>
@@ -187,14 +187,14 @@ describe("MaxCode: search concrete settings and reveal the result", () => {
     expect(nav.getByRole("button", { name: "外观" })).toBeVisible()
   })
 
-  it.each(["Default Terminal", "shell", "ANSI"])(
+  it.each(["Agent Shell", "shell", "ANSI"])(
     "matches option names, descriptions and keywords: %s",
     (query) => {
       mount()
       search(query)
       expect(
         searchResult(
-          query === "ANSI" ? "Colorize command output" : "Default Terminal"
+          query === "ANSI" ? "Colorize command output" : "Agent Shell"
         )
       ).toBeVisible()
     }
@@ -260,17 +260,17 @@ describe("MaxCode: search concrete settings and reveal the result", () => {
     mount(
       <>
         <div hidden>
-          <SettingRow title="Default Terminal">
+          <SettingRow title="Agent Shell">
             <input defaultValue="Hidden draft" />
           </SettingRow>
         </div>
-        <SettingRow title="Default Terminal" description="Visible setting">
+        <SettingRow title="Agent Shell" description="Visible setting">
           <input aria-label="Terminal" defaultValue="zsh" onChange={changed} />
         </SettingRow>
       </>
     )
-    search("Default Terminal")
-    fireEvent.click(searchResult("Default Terminal"))
+    search("Agent Shell")
+    fireEvent.click(searchResult("Agent Shell"))
     const row = screen.getByLabelText("Terminal").closest("[data-setting-row]")!
     await waitFor(() =>
       expect(row).toHaveAttribute("data-settings-search-highlight")
@@ -291,7 +291,7 @@ describe("MaxCode: search concrete settings and reveal the result", () => {
         <>
           <button onClick={() => setReady(true)}>Finish loading</button>
           {ready && (
-            <SettingRow title="Default Terminal">
+            <SettingRow title="Agent Shell">
               <input aria-label="Loaded control" />
             </SettingRow>
           )}

@@ -15,7 +15,7 @@ function ownsGesture(target: EventTarget, container: HTMLElement) {
   if (!(target instanceof Element) || !container.contains(target)) return true
   if (
     target.closest(
-      'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="dialog"], [data-terminal-panel-region]'
+      'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="dialog"]'
     )
   ) {
     return true

@@ -20,12 +20,6 @@ const railSolidPaths: Partial<Record<NavigationId, string>> = {
     "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM12 5.125c-.483 0-.875.392-.875.875v5.638l-2.744 2.743a.875.875 0 0 0 1.238 1.238l3-3A.875.875 0 0 0 12.875 12V6A.875.875 0 0 0 12 5.125Z",
 }
 
-// Keep the antenna, face and eyes aligned when the robot fills in.
-const robotFace =
-  "M6 6h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Z"
-const robotEyeCutouts =
-  "M8 12a1 1 0 0 1 2 0v3a1 1 0 0 1-2 0ZM14 12a1 1 0 0 1 2 0v3a1 1 0 0 1-2 0Z"
-
 export function SidebarRailIcon({
   name,
   selected,
@@ -33,7 +27,7 @@ export function SidebarRailIcon({
   name: NavigationId
   selected: boolean
 }) {
-  if (!selected && name !== "automations" && name !== "personalAssistants") {
+  if (!selected && name !== "automations") {
     const Icon = railOutlineIcons[name]
     return <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
   }
@@ -50,20 +44,7 @@ export function SidebarRailIcon({
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {name === "personalAssistants" ? (
-        <>
-          <path
-            stroke="currentColor"
-            fill="none"
-            d="M8 2h4v4 M1 13.5h2 M21 13.5h2"
-          />
-          <path
-            fillRule="evenodd"
-            d={selected ? robotFace + robotEyeCutouts : robotFace}
-          />
-          {!selected && <path d="M9 12v3 M15 12v3" />}
-        </>
-      ) : selected && railSolidPaths[name] ? (
+      {selected && railSolidPaths[name] ? (
         <path fillRule="evenodd" d={railSolidPaths[name]} />
       ) : (
         <>

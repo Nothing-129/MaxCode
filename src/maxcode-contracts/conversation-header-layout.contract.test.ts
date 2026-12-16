@@ -32,8 +32,8 @@ describe("conversation header layout", () => {
 it("anchors navigation inside the conversation main panel", () => {
   const layout = readFileSync("src/app/workspace/layout.tsx", "utf8")
   const main = layout.slice(
-    layout.indexOf("ref={mainContainerRef}"),
-    layout.indexOf("</main>", layout.indexOf("ref={mainContainerRef}"))
+    layout.indexOf("data-conversation-surface"),
+    layout.indexOf("</main>", layout.indexOf("data-conversation-surface"))
   )
   expect(main).toContain("data-conversation-navigation")
   expect(main).toContain("<LeftEdgeChrome />")

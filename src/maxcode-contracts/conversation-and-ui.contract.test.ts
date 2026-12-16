@@ -7,11 +7,7 @@ import {
   loadShowCompleted,
   SIDEBAR_NAV_ITEM_IDS,
 } from "@/lib/sidebar-view-mode-storage"
-import {
-  DEFAULT_EDITOR_FONT_ID,
-  DEFAULT_TERMINAL_FONT_ID,
-  DEFAULT_UI_FONT_ID,
-} from "@/lib/font-presets"
+import { DEFAULT_EDITOR_FONT_ID, DEFAULT_UI_FONT_ID } from "@/lib/font-presets"
 import { resolveTurnDurationMs } from "@/components/message/turn-stats"
 import {
   hasHorizontalDragIntent,
@@ -122,7 +118,6 @@ describe("MaxCode contract: message and pointer presentation", () => {
   it("uses native system fonts by default", () => {
     expect(DEFAULT_UI_FONT_ID).toBe("system-ui")
     expect(DEFAULT_EDITOR_FONT_ID).toBe("system-mono")
-    expect(DEFAULT_TERMINAL_FONT_ID).toBe("system-mono")
   })
 
   it("falls back to prompt-to-completion time when an agent omits duration", () => {

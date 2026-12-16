@@ -65,30 +65,50 @@ fn official_config(config: &str) -> bool {
         .or_else(|| value.get("model_provider"))
         .and_then(toml::Value::as_str)
         .unwrap_or("openai");
-    if ["OPENAI_API_KEY", "OPENAI_BASE_URL"].iter().any(|key| {
-        value
-            .get("env")
-            .and_then(|env| env.get(*key))
+    let mut scopes = std::iter::once(&value).chain(profile);
+    if scopes.clone().any(|scope| {
+        scope
+            .get("forced_login_method")
             .and_then(toml::Value::as_str)
-            .is_some_and(|s| !s.trim().is_empty())
+            == Some("api")
+            || ["OPENAI_API_KEY", "OPENAI_BASE_URL"].iter().any(|key| {
+                scope
+                    .get("env")
+                    .and_then(|env| env.get(*key))
+                    .and_then(toml::Value::as_str)
+                    .is_some_and(|s| !s.trim().is_empty())
+            })
     }) {
         return false;
     }
-    if provider != "openai" {
-        return false;
+    let provider_config = value.get("model_providers").and_then(|v| v.get(provider));
+    match provider {
+        // Custom overrides of the builtin provider are not the official route.
+        "openai" => provider_config.is_none(),
+        // CC Switch can keep this provider ID on its official preset to
+        // preserve session history. Allow only settings that leave routing
+        // and credentials at the Codex defaults.
+        "custom" => {
+            let Some(settings) = provider_config.and_then(toml::Value::as_table) else {
+                return false;
+            };
+            settings
+                .get("requires_openai_auth")
+                .and_then(toml::Value::as_bool)
+                == Some(true)
+                && settings.keys().all(|key| {
+                    matches!(
+                        key.as_str(),
+                        "name" | "requires_openai_auth" | "wire_api" | "supports_websockets"
+                    )
+                })
+                && scopes.all(|scope| {
+                    scope.get("openai_base_url").is_none()
+                        && scope.get("chatgpt_base_url").is_none()
+                })
+        }
+        _ => false,
     }
-    if value
-        .get("forced_login_method")
-        .and_then(toml::Value::as_str)
-        == Some("api")
-    {
-        return false;
-    }
-    // Custom overrides of the builtin provider are not the official route.
-    value
-        .get("model_providers")
-        .and_then(|v| v.get(provider))
-        .is_none()
 }
 
 pub async fn read_core(db: &AppDatabase, force: bool) -> Result<CodexQuota, AppCommandError> {

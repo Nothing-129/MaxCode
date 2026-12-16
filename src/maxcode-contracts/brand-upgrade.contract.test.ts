@@ -327,11 +327,7 @@ describe("MaxCode installer and update compatibility", () => {
     expect(fixture).toContain("assert.equal(rows.length, 1")
   })
 
-  it("keeps the existing Compose volume and accepts a previous Windows server archive", () => {
-    const compose = source("docker-compose.yml")
-    expect(compose).toMatch(/services:\s+codeg:/)
-    expect(compose).toContain("codeg-data:/data")
-    expect(compose).toContain("aliases: [maxcode]")
+  it("accepts a previous Windows server archive", () => {
     const windows = source("install.ps1")
     expect(windows).toContain(
       '$ManagedBins = @("maxcode-server", "maxcode-mcp")'

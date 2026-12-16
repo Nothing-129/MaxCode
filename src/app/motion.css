@@ -194,9 +194,6 @@
 .maxcode-panel-content[data-panel-edge="right"][data-panel-open="false"] {
   transform: translateX(8px);
 }
-.maxcode-panel-content[data-panel-edge="bottom"][data-panel-open="false"] {
-  transform: translateY(8px);
-}
 .maxcode-panel-content[data-panel-open="false"] {
   opacity: 0;
 }

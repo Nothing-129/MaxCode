@@ -14,7 +14,7 @@ use crate::models::{
 
 use crate::network::proxy;
 
-use crate::terminal::manager::resolve_shell;
+use crate::terminal::resolve_shell;
 
 pub(crate) const SYSTEM_PROXY_SETTINGS_KEY: &str = "system_proxy_settings";
 pub(crate) const SYSTEM_LANGUAGE_SETTINGS_KEY: &str = "system_language_settings";
@@ -419,7 +419,7 @@ fn shell_exists(value: &str) -> bool {
     resolve_shell_path(value).is_some()
 }
 
-/// The shell a new built-in terminal tab would try to launch. A configured
+/// The shell used for commands delegated to MaxCode. A configured
 /// choice remains visible even if it is not currently installed.
 pub(crate) fn resolve_effective_shell(default_shell: Option<&str>) -> String {
     match default_shell
@@ -434,7 +434,7 @@ pub(crate) fn resolve_effective_shell(default_shell: Option<&str>) -> String {
 /// Trim and drop empty-only. We deliberately do **not** filter by host
 /// platform: the Settings UI's custom-path field lets users type any shell
 /// they want, and silently rewriting their input is more confusing than
-/// letting `terminal_spawn` surface the failure if the path is wrong.
+/// reporting that the selected shell cannot be found.
 pub(crate) fn normalize_terminal_settings(
     settings: SystemTerminalSettings,
 ) -> SystemTerminalSettings {

@@ -56,10 +56,6 @@ import {
   AuxPanelProvider,
   useAuxPanelContext,
 } from "@/contexts/aux-panel-context"
-import {
-  TerminalProvider,
-  useTerminalContext,
-} from "@/contexts/terminal-context"
 import { GitCredentialProvider } from "@/contexts/git-credential-context"
 import {
   WorkspaceProvider,
@@ -69,7 +65,6 @@ import {
 import { useWorkspaceBackground, useZoomLevel } from "@/hooks/use-appearance"
 import { useHistoryBackDismiss } from "@/hooks/use-history-back-dismiss"
 import { FILL_MODE_STYLE } from "@/lib/workspace-background"
-import { TerminalPanel } from "@/components/terminal/terminal-panel"
 import { AuxPanel } from "@/components/layout/aux-panel"
 import { LeftEdgeChrome } from "@/components/layout/left-edge-chrome"
 import { RightEdgeChrome } from "@/components/layout/right-edge-chrome"
@@ -77,9 +72,7 @@ import { WorkspaceChromeController } from "@/components/layout/workspace-chrome-
 import { FileWorkspaceTabBar } from "@/components/files/file-workspace-tab-bar"
 import { FileWorkspaceHeader } from "@/components/files/file-workspace-header"
 import { FileWorkspacePanel } from "@/components/files/file-workspace-panel"
-import { ExternalConflictDialog } from "@/components/files/external-conflict-dialog"
 import { AppToaster } from "@/components/ui/app-toaster"
-import { AssistantNotifications } from "@/components/personal-assistants/assistant-notifications"
 import { DeepLinkBootstrap } from "@/components/workspace/deep-link-bootstrap"
 import { WorkspaceOpenFolderListener } from "@/components/workspace/workspace-open-folder-listener"
 import { HeavyPluginsWarmup } from "@/components/ai-elements/heavy-plugins-warmup"
@@ -119,12 +112,8 @@ const FOLDER_SHELL_GROUP_ID = "folder-shell-group"
 const FOLDER_SHELL_LEFT_PANEL_ID = "folder-shell-left-panel"
 const FOLDER_SHELL_MAIN_PANEL_ID = "folder-shell-main-panel"
 const FOLDER_SHELL_RIGHT_PANEL_ID = "folder-shell-right-panel"
-const FOLDER_MAIN_GROUP_ID = "folder-main-group"
-const FOLDER_MAIN_WORKSPACE_PANEL_ID = "folder-main-workspace-panel"
-const FOLDER_MAIN_TERMINAL_PANEL_ID = "folder-main-terminal-panel"
 const DEFAULT_FUSION_LAYOUT: [number, number] = [56, 44]
 const MIN_CENTER_WIDTH_PX = 420
-const MIN_WORKSPACE_HEIGHT_PX = 220
 const LAYOUT_EPSILON = 0.25
 // Slide duration for panel show/hide; must match the CSS transition on
 // `.panel-slide-animating > [data-panel]` in globals.css. The transition class
@@ -325,15 +314,13 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
   const { isOpen: auxOpen } = useAuxPanelContext()
   const { isMac } = usePlatform()
   const { zoomLevel } = useZoomLevel()
-  // The window chrome (toggle/search left, terminal/aux/settings right) now
+  // The window chrome (toggle/search left, aux/settings right) now
   // lives in fixed corner overlays (see FolderLayoutShell) that never move on
   // panel toggles. Each edge column just reserves the overlay's width so its
   // tabs never render underneath. The reserve scales with the app zoom so it
   // tracks the rem-sized overlay buttons (which grow with zoom).
   const leftReserve =
-    routeId === "automations" ||
-    routeId === "tokenUsage" ||
-    routeId === "personalAssistants"
+    routeId === "automations" || routeId === "tokenUsage"
       ? isMac && isNativeDesktop()
         ? Math.max(0, MAC_TRAFFIC_LIGHT_INSET - (56 * zoomLevel) / 100)
         : 0
@@ -394,7 +381,7 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
                 inert={filesMaximized || undefined}
               >
                 {/* Pane activation lives on the CONTENT, not the top bar: clicking
-                  edge chrome (terminal/settings/toggles) or grabbing a drag
+                  edge chrome (settings/toggles) or grabbing a drag
                   region stays pane-neutral so it never hijacks close-tab /
                   next-tab routing. Tabs self-activate via switchTab. */}
                 <div
@@ -540,8 +527,7 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
                 </div>
               ) : (
                 ((!sidebarOpen && routeId !== "automations") ||
-                  routeId === "tokenUsage" ||
-                  routeId === "personalAssistants") && (
+                  routeId === "tokenUsage") && (
                   <div
                     data-drag-region
                     className="h-full shrink-0"
@@ -665,11 +651,9 @@ function MobileFolderWorkspaceShell({
     restored: auxRestored,
     toggle: toggleAux,
   } = useAuxPanelContext()
-  const { isOpen: terminalOpen, toggle: toggleTerminal } = useTerminalContext()
 
   useHistoryBackDismiss(sidebarRestored && sidebarOpen, toggleSidebar)
   useHistoryBackDismiss(auxRestored && auxOpen, toggleAux)
-  useHistoryBackDismiss(terminalOpen, toggleTerminal)
 
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden">
@@ -723,20 +707,6 @@ function MobileFolderWorkspaceShell({
           <AuxPanel />
         </DrawerContent>
       </Drawer>
-
-      <Drawer
-        open={terminalOpen}
-        onOpenChange={toggleTerminal}
-        swipeDirection="down"
-        disablePointerDismissal={false}
-      >
-        <DrawerContent showCloseButton={false} className="h-[95vh] p-0">
-          <DrawerTitle className="sr-only">Terminal</DrawerTitle>
-          <div className="h-full min-h-0 overflow-hidden">
-            <TerminalPanel />
-          </div>
-        </DrawerContent>
-      </Drawer>
     </div>
   )
 }
@@ -758,54 +728,25 @@ function FolderWorkspaceShell({ children }: { children: React.ReactNode }) {
     maxWidth: auxMaxWidth,
     setWidth: setAuxWidth,
   } = useAuxPanelContext()
-  const {
-    isOpen: terminalOpenRequested,
-    height: terminalHeight,
-    minHeight: terminalMinHeight,
-    maxHeight: terminalMaxHeight,
-    setHeight: setTerminalHeight,
-  } = useTerminalContext()
-  // A full-page workbench route (tasks / automations) replaces only the CENTER
-  // panel — the terminal sits below it and the aux panel beside it, both
-  // outside the overlay. Their toggles are hidden on those routes
-  // (RightEdgeChrome), so anything left open would be stranded on screen with
-  // no way to close it. Collapse both for the duration; the contexts keep the
-  // user's real open state (and the terminal keeps running), so switching back
-  // to conversations restores exactly what was there.
   const { isConversations, routeId } = useWorkbenchRoute()
   // Route-local hiding never overwrites the user's saved sidebar preference.
   const [automationSidebarHost, setAutomationSidebarHost] =
     useState<HTMLDivElement | null>(null)
   const sidebarOpen =
     routeId === "automations" ||
-    (sidebarOpenRequested &&
-      routeId !== "tokenUsage" &&
-      routeId !== "personalAssistants")
+    (sidebarOpenRequested && routeId !== "tokenUsage")
   const auxOpen = auxOpenRequested && isConversations
-  const terminalOpen = terminalOpenRequested && isConversations
-
-  // Animate the shell (horizontal) group while the sidebar/aux toggle and the
-  // main (vertical) group while the terminal toggles, so the panes slide open
-  // and closed instead of snapping. Gated on `restored` so hydrating the
-  // persisted open/closed state on load doesn't animate. The terminal has no
-  // persisted state (always starts closed), so it's always "ready".
   const sidebarAnimating = usePanelSlideOnToggle(sidebarOpen, sidebarRestored)
   const auxAnimating = usePanelSlideOnToggle(auxOpen, auxRestored)
-  const terminalAnimating = usePanelSlideOnToggle(terminalOpen, true)
   const shellSlideAnimating = sidebarAnimating || auxAnimating
 
   const shellGroupRef = useRef<ImperativePanelGroupHandle | null>(null)
-  const mainGroupRef = useRef<ImperativePanelGroupHandle | null>(null)
   const shellContainerRef = useRef<HTMLDivElement | null>(null)
-  const mainContainerRef = useRef<HTMLDivElement | null>(null)
 
   const [shellWidth, setShellWidth] = useState(0)
-  const [mainHeight, setMainHeight] = useState(0)
 
   const shellDesiredLayoutRef = useRef<[number, number, number]>([0, 100, 0])
   const shellAppliedLayoutRef = useRef<[number, number, number] | null>(null)
-  const mainDesiredLayoutRef = useRef<[number, number]>([100, 0])
-  const mainAppliedLayoutRef = useRef<[number, number] | null>(null)
 
   useEffect(() => {
     const container = shellContainerRef.current
@@ -818,25 +759,6 @@ function FolderWorkspaceShell({ children }: { children: React.ReactNode }) {
     updateWidth(container.clientWidth)
     const observer = new ResizeObserver((entries) => {
       updateWidth(entries[0]?.contentRect.width ?? container.clientWidth)
-    })
-
-    observer.observe(container)
-    return () => {
-      observer.disconnect()
-    }
-  }, [])
-
-  useEffect(() => {
-    const container = mainContainerRef.current
-    if (!container) return
-
-    const updateHeight = (next: number) => {
-      setMainHeight((prev) => (Math.abs(prev - next) < 1 ? prev : next))
-    }
-
-    updateHeight(container.clientHeight)
-    const observer = new ResizeObserver((entries) => {
-      updateHeight(entries[0]?.contentRect.height ?? container.clientHeight)
     })
 
     observer.observe(container)
@@ -883,33 +805,6 @@ function FolderWorkspaceShell({ children }: { children: React.ReactNode }) {
     sidebarWidth,
   ])
 
-  const buildMainLayout = useCallback((): [number, number] => {
-    if (!terminalOpen) {
-      return [100, 0]
-    }
-
-    const requestedTerminalHeight = clamp(
-      terminalHeight,
-      terminalMinHeight,
-      terminalMaxHeight
-    )
-    const totalHeight =
-      mainHeight > 0 ? mainHeight : requestedTerminalHeight + 640
-
-    const maxTerminalHeight = Math.max(0, totalHeight - MIN_WORKSPACE_HEIGHT_PX)
-    const terminal = Math.min(requestedTerminalHeight, maxTerminalHeight)
-    const workspace = Math.max(1, totalHeight - terminal)
-    const total = workspace + terminal
-
-    return [(workspace / total) * 100, (terminal / total) * 100]
-  }, [
-    mainHeight,
-    terminalHeight,
-    terminalMaxHeight,
-    terminalMinHeight,
-    terminalOpen,
-  ])
-
   const applyShellLayout = useCallback((layout: [number, number, number]) => {
     shellDesiredLayoutRef.current = layout
     if (
@@ -930,33 +825,9 @@ function FolderWorkspaceShell({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  const applyMainLayout = useCallback((layout: [number, number]) => {
-    mainDesiredLayoutRef.current = layout
-    if (
-      mainAppliedLayoutRef.current &&
-      isSameLayout(mainAppliedLayoutRef.current, layout)
-    ) {
-      return
-    }
-
-    const mainGroup = mainGroupRef.current
-    if (!mainGroup) return
-
-    try {
-      mainGroup.setLayout(layout)
-      mainAppliedLayoutRef.current = layout
-    } catch {
-      /* retry via onLayout */
-    }
-  }, [])
-
   useEffect(() => {
     applyShellLayout(buildShellLayout())
   }, [applyShellLayout, buildShellLayout])
-
-  useEffect(() => {
-    applyMainLayout(buildMainLayout())
-  }, [applyMainLayout, buildMainLayout])
 
   const handleShellLayout = useCallback(
     (layout: number[]) => {
@@ -1022,47 +893,6 @@ function FolderWorkspaceShell({ children }: { children: React.ReactNode }) {
     ]
   )
 
-  const handleMainLayout = useCallback(
-    (layout: number[]) => {
-      if (layout.length !== 2) return
-
-      const normalizedLayout: [number, number] = [layout[0], layout[1]]
-      mainAppliedLayoutRef.current = normalizedLayout
-
-      const desired = mainDesiredLayoutRef.current
-      if (
-        !terminalOpen &&
-        normalizedLayout[1] > LAYOUT_EPSILON &&
-        !isSameLayout(normalizedLayout, desired)
-      ) {
-        applyMainLayout(desired)
-        return
-      }
-
-      if (!terminalOpen || mainHeight <= 0) return
-
-      const nextTerminalHeight = (normalizedLayout[1] / 100) * mainHeight
-      const withinTerminalRange =
-        nextTerminalHeight >= terminalMinHeight - 1 &&
-        nextTerminalHeight <= terminalMaxHeight + 1
-      if (
-        withinTerminalRange &&
-        Math.abs(nextTerminalHeight - terminalHeight) >= 1
-      ) {
-        setTerminalHeight(nextTerminalHeight)
-      }
-    },
-    [
-      applyMainLayout,
-      mainHeight,
-      setTerminalHeight,
-      terminalHeight,
-      terminalMaxHeight,
-      terminalMinHeight,
-      terminalOpen,
-    ]
-  )
-
   const safeShellWidth = shellWidth > 0 ? shellWidth : 1440
   const sidebarSizeRange = resolvePanelSizeRange(
     sidebarMinWidth,
@@ -1073,13 +903,6 @@ function FolderWorkspaceShell({ children }: { children: React.ReactNode }) {
     auxMinWidth,
     auxMaxWidth,
     safeShellWidth
-  )
-
-  const safeMainHeight = mainHeight > 0 ? mainHeight : 900
-  const terminalSizeRange = resolvePanelSizeRange(
-    terminalMinHeight,
-    terminalMaxHeight,
-    safeMainHeight
   )
 
   return (
@@ -1138,7 +961,6 @@ function FolderWorkspaceShell({ children }: { children: React.ReactNode }) {
           minSize={10}
         >
           <main
-            ref={mainContainerRef}
             data-conversation-surface=""
             className={cn(
               "relative flex h-full min-h-0 flex-col overflow-hidden bg-background ws-transparent-bg",
@@ -1163,54 +985,9 @@ function FolderWorkspaceShell({ children }: { children: React.ReactNode }) {
                 </div>
               </>
             )}
-            <ResizablePanelGroup
-              id={FOLDER_MAIN_GROUP_ID}
-              ref={mainGroupRef}
-              direction="vertical"
-              onLayout={handleMainLayout}
-              className={
-                terminalAnimating ? "panel-slide-animating" : undefined
-              }
-            >
-              <ResizablePanel
-                id={FOLDER_MAIN_WORKSPACE_PANEL_ID}
-                order={1}
-                defaultSize={72}
-                minSize={15}
-              >
-                <AutomationSidebarHost.Provider value={automationSidebarHost}>
-                  <WorkspaceContent>{children}</WorkspaceContent>
-                </AutomationSidebarHost.Provider>
-              </ResizablePanel>
-
-              <ResizableHandle
-                withHandle
-                disabled={!terminalOpen}
-                className={
-                  terminalOpen
-                    ? ""
-                    : "pointer-events-none h-0 opacity-0 after:h-0"
-                }
-              />
-
-              <ResizablePanel
-                id={FOLDER_MAIN_TERMINAL_PANEL_ID}
-                order={2}
-                defaultSize={28}
-                minSize={terminalOpen ? terminalSizeRange.minSize : 0}
-                maxSize={terminalOpen ? terminalSizeRange.maxSize : 0}
-              >
-                <div
-                  className="h-full min-h-0 overflow-hidden maxcode-panel-content"
-                  data-panel-open={terminalOpen}
-                  data-panel-edge="bottom"
-                  inert={!terminalOpen}
-                  aria-hidden={!terminalOpen}
-                >
-                  <TerminalPanel />
-                </div>
-              </ResizablePanel>
-            </ResizablePanelGroup>
+            <AutomationSidebarHost.Provider value={automationSidebarHost}>
+              <WorkspaceContent>{children}</WorkspaceContent>
+            </AutomationSidebarHost.Provider>
           </main>
         </ResizablePanel>
 
@@ -1298,7 +1075,6 @@ function FolderLayoutShell({ children }: { children: React.ReactNode }) {
       {/* Global shortcuts + the search / remote-directory dialogs (formerly
           owned by the full-width FolderTitleBar). Mounted on both platforms. */}
       <WorkspaceChromeController />
-      <AssistantNotifications />
       <SidebarNavigationProvider>
         {isMobile ? (
           <MobileHeaderProvider>
@@ -1320,7 +1096,7 @@ function FolderLayoutShell({ children }: { children: React.ReactNode }) {
       {/* Desktop window chrome, pinned to the window corners so it never moves —
           or re-mounts — when the side panels open/close (that re-parenting is
           what made the old in-header clusters flicker). Left = sidebar toggle +
-          search; right = terminal/aux/settings, sitting to the LEFT of the
+          search; right = aux/settings, sitting to the LEFT of the
           Windows/Linux caption buttons; then the caption buttons themselves
           (self-null on macOS/web). Each edge column reserves the matching width
           beneath these (see leftChromeReserve / rightChromeReserve). */}
@@ -1342,7 +1118,7 @@ function FolderLayoutShell({ children }: { children: React.ReactNode }) {
 // search dialog, run history) also call openConversations() directly.
 function WorkbenchRouteConversationSync() {
   const activeTabId = useTabStore((s) => s.activeTabId)
-  const { routeId, openConversations, setRoute } = useWorkbenchRoute()
+  const { openConversations, setRoute } = useWorkbenchRoute()
   const prevRef = useRef(activeTabId)
   useEffect(() => {
     if (prevRef.current === activeTabId) return
@@ -1352,16 +1128,8 @@ function WorkbenchRouteConversationSync() {
       setRoute("conversations")
       return
     }
-    // The initial draft lives under the dedicated assistant area. Opening an
-    // actual conversation still switches to the conversation workspace.
-    if (entering && routeId === "personalAssistants") {
-      const tab = useTabStore
-        .getState()
-        .rawTabs.find((item) => item.id === activeTabId)
-      if (tab?.conversationId === null) return
-    }
     openConversations()
-  }, [activeTabId, routeId, openConversations, setRoute])
+  }, [activeTabId, openConversations, setRoute])
   return null
 }
 
@@ -1383,36 +1151,33 @@ function WorkspaceLayoutInner({ children }: { children: React.ReactNode }) {
                       <DeepLinkBootstrap />
                       {/* Always mounted: external-change conflicts must be
                             resolvable even with the aux file tree closed. */}
-                      <ExternalConflictDialog />
                       <SidebarProvider>
                         <AuxPanelProvider>
-                          <TerminalProvider>
-                            <SearchDialogProvider>
-                              <AutomationsViewProvider>
-                                <TodosViewProvider>
-                                  <WorkbenchRouteProvider>
-                                    <TodoComposeDialog />
-                                    <WorkbenchRouteConversationSync />
-                                    <ConversationUnreadSync />
-                                    {/* Inside WorkbenchRouteProvider: the
+                          <SearchDialogProvider>
+                            <AutomationsViewProvider>
+                              <TodosViewProvider>
+                                <WorkbenchRouteProvider>
+                                  <TodoComposeDialog />
+                                  <WorkbenchRouteConversationSync />
+                                  <ConversationUnreadSync />
+                                  {/* Inside WorkbenchRouteProvider: the
                                           listener calls openConversations() to
                                           surface a launcher-opened folder. */}
-                                    <WorkspaceOpenFolderListener />
-                                    <ConversationLabProvider>
-                                      <ConversationMenuDialogs />
-                                      <UpdateProvider>
-                                        <InAppSettings>
-                                          <FolderLayoutShell>
-                                            {children}
-                                          </FolderLayoutShell>
-                                        </InAppSettings>
-                                      </UpdateProvider>
-                                    </ConversationLabProvider>
-                                  </WorkbenchRouteProvider>
-                                </TodosViewProvider>
-                              </AutomationsViewProvider>
-                            </SearchDialogProvider>
-                          </TerminalProvider>
+                                  <WorkspaceOpenFolderListener />
+                                  <ConversationLabProvider>
+                                    <ConversationMenuDialogs />
+                                    <UpdateProvider>
+                                      <InAppSettings>
+                                        <FolderLayoutShell>
+                                          {children}
+                                        </FolderLayoutShell>
+                                      </InAppSettings>
+                                    </UpdateProvider>
+                                  </ConversationLabProvider>
+                                </WorkbenchRouteProvider>
+                              </TodosViewProvider>
+                            </AutomationsViewProvider>
+                          </SearchDialogProvider>
                         </AuxPanelProvider>
                       </SidebarProvider>
                     </TabProvider>

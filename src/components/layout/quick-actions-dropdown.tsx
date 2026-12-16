@@ -2,7 +2,6 @@
 
 import { useCallback, useState } from "react"
 import {
-  Bot,
   FolderGit2,
   FolderOpenDot,
   GamepadDirectional,
@@ -145,10 +144,6 @@ export function QuickActionsDropdown() {
                 {attentionCount}
               </span>
             )}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setRoute("personalAssistants")}>
-            <Bot />
-            {tSidebar("navigation.personalAssistants")}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setRoute("forge")}>
             <LayoutTemplate />

@@ -79,7 +79,7 @@ describe("getServerUpdateStatus", () => {
       currentVersion: "0.14.11",
       selfUpdateSupported: true,
       capability: "supervised",
-      runtime: "docker",
+      runtime: "standalone",
       restartDelayMs: 2000,
       rollbackAvailable: true,
     })
@@ -91,7 +91,7 @@ describe("getServerUpdateStatus", () => {
       currentVersion: "0.14.11",
       selfUpdateSupported: true,
       capability: "supervised",
-      runtime: "docker",
+      runtime: "standalone",
       restartDelayMs: 2000,
       rollbackAvailable: true,
     })

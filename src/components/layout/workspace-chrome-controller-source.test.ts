@@ -42,16 +42,6 @@ describe("tab close/navigation shortcuts live in the always-mounted controller",
     expect(controllerSource).toMatch(/closeAllFileTabs\(/)
   })
 
-  // Ctrl+<digit> is a terminal control code (Ctrl+6 is vim's alternate-file
-  // Ctrl+^), so the numbered jump has to decline inside the terminal region —
-  // the same carve-out the zoom listener makes for Ctrl+-/Ctrl+=. Cmd+<digit>
-  // carries no shell meaning and is deliberately NOT excluded.
-  it("leaves Ctrl+<digit> to a focused terminal", () => {
-    expect(controllerSource).toMatch(
-      /data-terminal-panel-region="true"[\s\S]*?numberedIndex|numberedIndex[\s\S]{0,600}?data-terminal-panel-region="true"/
-    )
-  })
-
   // The stack is purged when a delete arrives, but a tab that was still open
   // then is recorded afterwards (a remote delete does not close it). Restoring
   // has to consult the tombstone, not just trust the entry.

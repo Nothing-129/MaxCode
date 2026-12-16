@@ -16,7 +16,6 @@ import { Switch } from "@/components/ui/switch"
 import {
   useChatFontSize,
   useEditorFont,
-  useTerminalFont,
   useUiFont,
 } from "@/hooks/use-appearance"
 import {
@@ -35,8 +34,6 @@ const UI_PREVIEW = "The quick brown fox jumps over the lazy dog — 0123456789"
 
 const EDITOR_PREVIEW = `const sum = (a, b) => a + b   // 0 != 1, x >= y
 if (a === b && c !== d) return a |> filter`
-
-const TERMINAL_PREVIEW = `$ git commit -m "feat: done"   # => >= <= != ===`
 
 type FontPickerProps = {
   value: string
@@ -182,18 +179,8 @@ export function FontSettingsSection() {
     editorWordWrap,
     setEditorWordWrap,
   } = useEditorFont()
-  const {
-    terminalFont,
-    setTerminalFont,
-    terminalFontStack,
-    terminalFontSize,
-    setTerminalFontSize,
-    terminalLigatures,
-    setTerminalLigatures,
-  } = useTerminalFont()
 
   const editorLigAvailable = fontSupportsLigatures(editorFont.id)
-  const terminalLigAvailable = fontSupportsLigatures(terminalFont.id)
 
   const groupSans = t("fonts.groupSans")
   const groupMono = t("fonts.groupMono")
@@ -282,39 +269,6 @@ export function FontSettingsSection() {
         </label>
       </div>
 
-      {/* ===== 终端字体 ===== */}
-      <div className="space-y-2">
-        <label className={fieldLabel}>{t("fonts.terminal")}</label>
-        <div className="flex flex-wrap items-start gap-2">
-          <FontPicker
-            value={terminalFont.id}
-            custom={terminalFont.custom}
-            onChange={setTerminalFont}
-            fonts={MONO_FONTS}
-            groupSansLabel={groupSans}
-            groupMonoLabel={groupMono}
-            customLabel={customLabel}
-            customPlaceholder={customPlaceholder}
-            ariaLabel={t("fonts.terminal")}
-          />
-          <SizeSelect
-            value={terminalFontSize}
-            onChange={setTerminalFontSize}
-            ariaLabel={t("fonts.fontSize")}
-          />
-        </div>
-        <LigatureRow
-          checked={terminalLigatures}
-          available={terminalLigAvailable}
-          onChange={setTerminalLigatures}
-          enabledLabel={t("fonts.ligatures")}
-          unavailableLabel={t("fonts.ligaturesUnavailable")}
-        />
-        <p className="text-2xs text-muted-foreground leading-4">
-          {t("fonts.terminalLigaturesHint")}
-        </p>
-      </div>
-
       {/* ===== 实时预览 ===== */}
       <div className="space-y-2">
         <label className={fieldLabel}>{t("fonts.preview")}</label>
@@ -331,16 +285,6 @@ export function FontSettingsSection() {
             }}
           >
             {EDITOR_PREVIEW}
-          </pre>
-          <pre
-            className={cn("whitespace-pre text-muted-foreground")}
-            style={{
-              fontFamily: terminalFontStack,
-              fontSize: terminalFontSize,
-              fontVariantLigatures: terminalLigatures ? "normal" : "none",
-            }}
-          >
-            {TERMINAL_PREVIEW}
           </pre>
         </div>
       </div>

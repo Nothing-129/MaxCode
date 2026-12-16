@@ -21,7 +21,6 @@ import { OpenInSubContent } from "./open-in-menu"
 
 const handlers = {
   onOpenExplorer: vi.fn(),
-  onOpenTerminal: vi.fn(),
   onOpenCode: vi.fn(),
 }
 
@@ -36,7 +35,6 @@ function renderMenu(explorerDisabled?: boolean) {
           <ContextMenuSubTrigger>Open in</ContextMenuSubTrigger>
           <OpenInSubContent
             explorerLabel="Explorer"
-            terminalLabel="Terminal"
             codeLabel="VS Code"
             explorerDisabled={explorerDisabled}
             {...handlers}
@@ -58,18 +56,14 @@ describe("OpenInSubContent", () => {
     mocks.isLocalDesktop.mockReturnValue(true)
   })
 
-  it("offers Explorer, Terminal and VS Code", () => {
+  it("offers Explorer and VS Code", () => {
     renderMenu()
     expect(item("Open in").querySelector("svg")).toHaveClass("ml-auto")
     expect(item("Explorer").querySelector("svg")).toHaveClass(
       "lucide-folder-closed"
     )
-    expect(item("Terminal").querySelector("svg")).toHaveClass(
-      "lucide-square-terminal"
-    )
     expect(item("VS Code").querySelector("svg")).toBeVisible()
     expect(item("Explorer")).toBeTruthy()
-    expect(item("Terminal")).toBeTruthy()
     expect(item("VS Code")).toBeTruthy()
     expect(item("Explorer").getAttribute("data-disabled")).toBeNull()
   })

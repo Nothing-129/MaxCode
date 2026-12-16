@@ -19,7 +19,6 @@ import { toast } from "sonner"
 import { useActiveFolder } from "@/contexts/active-folder-context"
 import { useAuxPanelContext } from "@/contexts/aux-panel-context"
 import { useTabStore } from "@/contexts/tab-context"
-import { useTerminalContext } from "@/contexts/terminal-context"
 import { useIsMobile } from "@/hooks/use-mobile"
 import {
   useWorkspaceActions,
@@ -615,7 +614,6 @@ interface RenderNodeProps {
   onOpenCommitWindow: () => void
   onRequestCompareWithBranch: (target: FileActionTarget) => void
   onRequestRollback: (target: FileActionTarget) => void
-  onOpenDirInTerminal: (dirPath: string, fileName: string) => Promise<void>
   onRequestAddToVcs: (target: FileActionTarget) => void
   onRequestRename: (target: FileActionTarget) => void
   onRequestCreate: (parentPath: string, kind: "file" | "dir") => void
@@ -648,7 +646,6 @@ function RenderNode({
   onOpenCommitWindow,
   onRequestCompareWithBranch,
   onRequestRollback,
-  onOpenDirInTerminal,
   onRequestAddToVcs,
   onRequestCreate,
   onRequestRename,
@@ -686,7 +683,6 @@ function RenderNode({
     const gitStatusCode =
       gitStatusByPath.get(node.path) ?? (ancestorUntracked ? "??" : undefined)
     const absolutePath = joinFsPath(workspacePath, node.path)
-    const dirPath = parentDir(absolutePath)
     const isGitMenuDisabled = !gitEnabled || isGitignoreIgnored
 
     const handleAttachToSession = () => {
@@ -825,12 +821,8 @@ function RenderNode({
             <ContextMenuSubTrigger>{t("openIn")}</ContextMenuSubTrigger>
             <OpenInSubContent
               explorerLabel={systemExplorerLabel}
-              terminalLabel={t("openInTerminal")}
               codeLabel={t("openInCode")}
               onOpenExplorer={() => void handleOpenInSystemExplorer()}
-              onOpenTerminal={() =>
-                void onOpenDirInTerminal(dirPath, node.name)
-              }
               onOpenCode={() => void handleOpenInCode()}
             />
           </ContextMenuSub>
@@ -996,7 +988,6 @@ function RenderNode({
                   onOpenCommitWindow={onOpenCommitWindow}
                   onRequestCompareWithBranch={onRequestCompareWithBranch}
                   onRequestRollback={onRequestRollback}
-                  onOpenDirInTerminal={onOpenDirInTerminal}
                   onRequestCreate={onRequestCreate}
                   onRequestAddToVcs={onRequestAddToVcs}
                   onRequestRename={onRequestRename}
@@ -1075,12 +1066,8 @@ function RenderNode({
           <ContextMenuSubTrigger>{t("openIn")}</ContextMenuSubTrigger>
           <OpenInSubContent
             explorerLabel={systemExplorerLabel}
-            terminalLabel={t("openInTerminal")}
             codeLabel={t("openInCode")}
             onOpenExplorer={() => void handleOpenDirInSystemExplorer()}
-            onOpenTerminal={() =>
-              void onOpenDirInTerminal(absolutePath, node.name)
-            }
             onOpenCode={() => void handleOpenInCode()}
           />
         </ContextMenuSub>
@@ -1146,7 +1133,6 @@ export function FileTreeTab() {
   const folderStale = activeFolder?.id !== folder?.id
   const tabs = useTabStore((s) => s.tabs)
   const activeTabId = useTabStore((s) => s.activeTabId)
-  const { createTerminalInDirectory } = useTerminalContext()
   const { activeFilePath } = useWorkspaceFileTabs()
   const { openBranchDiff, openFilePreview, openWorkingTreeDiff } =
     useWorkspaceActions()
@@ -1905,17 +1891,6 @@ export function FileTreeTab() {
       onDropInto,
     }),
     [onEntryDragStart, onEntryDragEnd, canDropInto, onDropInto]
-  )
-
-  const handleOpenDirInTerminal = useCallback(
-    async (dirPath: string, fileName: string) => {
-      const terminalTitle = t("terminalTitle", { name: baseName(fileName) })
-      const terminalId = await createTerminalInDirectory(dirPath, terminalTitle)
-      if (!terminalId) {
-        toast.error(t("toasts.openBuiltinTerminalFailed"))
-      }
-    },
-    [createTerminalInDirectory, t]
   )
 
   const handleOpenCommitWindow = useCallback(() => {
@@ -2741,7 +2716,6 @@ export function FileTreeTab() {
                               handleRequestCompareWithBranch
                             }
                             onRequestRollback={handleRequestRollback}
-                            onOpenDirInTerminal={handleOpenDirInTerminal}
                             onRequestCreate={handleRequestCreate}
                             onRequestAddToVcs={handleAddToVcs}
                             onRequestRename={handleRequestRename}
@@ -2833,16 +2807,9 @@ export function FileTreeTab() {
                         </ContextMenuSubTrigger>
                         <OpenInSubContent
                           explorerLabel={systemExplorerLabel}
-                          terminalLabel={t("openInTerminal")}
                           codeLabel={t("openInCode")}
                           onOpenExplorer={() => {
                             void revealItemInDir(folder.path)
-                          }}
-                          onOpenTerminal={() => {
-                            void handleOpenDirInTerminal(
-                              folder.path,
-                              rootNodeName
-                            )
                           }}
                           onOpenCode={() => {
                             void openInCode(folder.path).catch((error) => {

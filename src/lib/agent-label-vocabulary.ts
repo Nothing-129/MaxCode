@@ -28,6 +28,8 @@
  *   is upstream behaviour, not a string MaxCode renders.
  */
 
+import { isReasoningConfigOption } from "@/lib/composer-config-visibility"
+import { isPiThinkingLevel } from "@/lib/pi-thinking"
 import type {
   AgentType,
   PermissionOptionInfo,
@@ -224,12 +226,11 @@ export function localizeModeLabel(
   return entry ? t(entry.name as AgentVocabularyKey) : fallback
 }
 
-function localizeSelectOption(
-  configId: string,
-  option: SessionConfigSelectOptionInfo,
-  t: AgentVocabularyTranslator
-): SessionConfigSelectOptionInfo {
-  return relabel(option, valueEntry(configId, option.value), t)
+function piLevelLabel(item: SessionConfigSelectOptionInfo) {
+  const level = item.name.replace(/^Thinking:\s*/i, "")
+  if (!isPiThinkingLevel(level.toLowerCase())) return item
+  const name = level.charAt(0).toUpperCase() + level.slice(1)
+  return name === item.name ? item : { ...item, name }
 }
 
 /** Localise one config option: its own label, and its select values. */
@@ -238,17 +239,20 @@ export function localizeConfigOption(
   option: SessionConfigOptionInfo,
   t: AgentVocabularyTranslator
 ): SessionConfigOptionInfo {
-  if (!isDeepSeek(agentType)) return option
-  const relabelled = relabel(option, lookup(DEEPSEEK_OPTIONS, option.id), t)
+  const piLevel = agentType === "pi" && isReasoningConfigOption(option)
+  if (!piLevel && !isDeepSeek(agentType)) return option
+  const relabelled = piLevel
+    ? option
+    : relabel(option, lookup(DEEPSEEK_OPTIONS, option.id), t)
   if (relabelled.kind.type !== "select") return relabelled
   const kind = relabelled.kind
-  const options = mapPreservingIdentity(kind.options, (item) =>
-    localizeSelectOption(option.id, item, t)
-  )
+  const label = (item: SessionConfigSelectOptionInfo) =>
+    piLevel
+      ? piLevelLabel(item)
+      : relabel(item, valueEntry(option.id, item.value), t)
+  const options = mapPreservingIdentity(kind.options, label)
   const groups = mapPreservingIdentity(kind.groups, (group) => {
-    const groupOptions = mapPreservingIdentity(group.options, (item) =>
-      localizeSelectOption(option.id, item, t)
-    )
+    const groupOptions = mapPreservingIdentity(group.options, label)
     return groupOptions === group.options
       ? group
       : { ...group, options: groupOptions }
@@ -262,7 +266,7 @@ export function localizeConfigOptions(
   options: SessionConfigOptionInfo[],
   t: AgentVocabularyTranslator
 ): SessionConfigOptionInfo[] {
-  if (!isDeepSeek(agentType)) return options
+  if (agentType !== "pi" && !isDeepSeek(agentType)) return options
   return mapPreservingIdentity(options, (option) =>
     localizeConfigOption(agentType, option, t)
   )

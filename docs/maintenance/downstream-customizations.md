@@ -1,5 +1,7 @@
 # MaxCode 下游功能清单
 
+2026-12-16 CC Switch 切回官方 Codex 时，MaxCode 支持读取保留 `custom` 提供商标识的 ChatGPT 订阅额度。仅接受使用 Codex 默认路由和 ChatGPT 登录的配置，代理和 API 密钥模式继续隐藏额度。热点 `sidebar.codex-subscription-quota`，契约 `codex-quota.contract.rs`。
+
 2026-12-15 聊天、任务和自动化输入框把 `@` 当作普通文字，不再弹出引用面板或查询智能体、文件、会话和提交。独立文件搜索仍按忽略规则遍历，保留排名前 100 项。热点 `chat.workspace-file-search`，契约 `workspace-file-search.contract.test.tsx` 和 `workspace-file-search.contract.rs`。
 
 2026-12-15 对话侧栏按项目分组时，「聊天」和文件夹一样在悬停或键盘聚焦时显示「＋」，无悬停设备常显。点击直接新建不关联文件夹的聊天，不改变分组折叠状态。热点 `sidebar.experimental-conversation-inbox`，契约 `conversation-lab.contract.test.tsx`。
@@ -59,7 +61,7 @@
 
 2026-11-19 自动化列表顶部改用其他侧栏共用的 MaxCode 标识，移除可见的“自动化”标题；macOS 桌面标识与其他侧栏对齐，放在窗口工具栏下方。紧凑布局放在工具栏内，保留筛选和搜索。契约：`automation-mobile.contract.test.tsx`；热点：`sidebar.functional-navigation-preview`。
 
-2026-11-18 手机和桌面的消息操作栏暂时隐藏“在新对话中打开”和“添加到待办”。对话界面移除“从此处分叉”入口及提示。操作栏仍提供复制、跳回提问和完成时间。契约 `chat-message-actions.contract.test.tsx`、`reply-actions-no-metadata.contract.test.tsx`，热点 `chat.optional-message-actions-hidden`。
+2026-11-18 手机和桌面的消息操作栏暂时隐藏“在新对话中打开”和“添加到待办”。已恢复已完成回复的“从此处分叉”，独立于上述两个入口。仅在支持分叉的 Codex（原生 App Server）、Claude Code 和 DeepSeek 主连接上显示；生成或分叉期间禁用，无法定位回复时不退回末尾分叉。原会话保留在列表中，当前标签切到新分支。操作栏仍提供复制、跳回提问和完成时间。契约 `chat-message-actions.contract.test.tsx`、`reply-actions-no-metadata.contract.test.tsx`，热点 `chat.optional-message-actions-hidden`。
 
 2026-11-18 功能栏五图标统一：主页、会话、项目、待办、自动化共享 20px 图标框、24 单位网格与 1.75 单位圆头描边，选中态统一实心填充与圆角。沿用房屋、双对话气泡、文件夹、方框加勾与三条清单线、时钟造型，内部镂空间隔统一为 1.75 单位。契约：`sidebar-reference-icons.contract.test.tsx`、`sidebar-functional-navigation.contract.test.tsx`；热点：`sidebar.functional-navigation-preview`、`appearance.sidebar-reference-icons`。
 
@@ -286,9 +288,8 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | Markdown 表格操作区 | 鼠标移入表格、键盘聚焦按钮或打开菜单时，右上角依次显示复制、下载和全屏三个独立按钮。触屏常显。浮条在表格滚动区外，显隐时内容保持原位。复制菜单保留四种复制格式，下载菜单保留 CSV 和 Markdown。 | `worktree-2026-12-12` | `chat.codex-markdown-presentation`、`chat.table-plain-text-copy` |
 | 控件尺寸 | 桌面单行控件共用 24、28、32、40px 四档高度，图标为 12、14、16、18px。手机和主要通过触屏操作的设备保留较大点击区域。详见[控件尺寸规范](#控件尺寸规范)。 | `worktree-2026-12-12` | `appearance.control-sizes` |
 | 菜单与分段控件 | 普通菜单、选择列表和分段控件四周默认留 4px，带边框的聊天选择菜单留 6px。贴边选项的圆角从外圆角扣除留白和边框，最小为零。分组不再重复留白，竖排标签按竖向布局和导航。详见[间距规范](#菜单与分段控件的间距规范)。 | `worktree-2026-12-12` | `appearance.concentric-controls` |
-| 个人助理 | 工作区导航有独立入口。新建和编辑时先显示名称和带例句的用途输入。对话智能体、执行智能体、规则、记忆和执行指令收在默认折叠的高级设置。直接保存会给新助理使用默认智能体，并保留已有助理的进阶配置。对话可在助理区续接。用户手动派工后，执行智能体在项目的独立 worktree 中接到原始要求和执行指令，任务关联到助理，由用户审查后决定是否合入。 | Codeg `5acfb353c`、`19bf02f39`，`worktree-2026-12-10` | `workbench.personal-assistants` |
-| 个人助理例行任务与提醒 | 在对应助理的「活动」中设置例行任务、提醒和查看运行记录。定时任务按 Codeg 的首次试跑及错过执行规则唤醒该助理。提醒到期后留下记录，需关注的结果按现有通知偏好提示。配置和历史归助理，独立于自动化页。 | Codeg `486ad9f89`、`57f79212d`、`f00a427aa`，`worktree-2026-12-10` | `workbench.personal-assistant-schedules` |
-| 11 月 23 日稳定性与依赖 | Next.js 16.4.6。每个连接同时只发一次定期探活，冷连接只读。关闭终端即清理本地资源，迟到的订阅和进程也会释放。Codex ACP 2.8.0 带 GPT-6.2 模型与 hook 失败原因，提供商不匹配时保留原会话并显示两个提供商。Claude ACP 0.109.0 从历史中恢复已确认的任务计划 | `2b2abab7d`、`1359725db`、`848beb4ef`、`dfd93db02`、`6fb15321b`、`1874fd9e1` | `runtime.selected-upstream-reliability-20261123`、`chat.session-provider-recovery` |
+| 桌面工作区精简 | Electron 继续加载本地 Web 工作区。文件只读预览，保留选中引用和 Git 差异。移除内置终端、个人助理及其调度和 Docker 发布。旧库保留历史过滤和任务合并保护。 | `worktree-2026-12-16` | `workbench.desktop-scope` |
+| 11 月 23 日稳定性与依赖 | Next.js 16.4.6。每个连接同时只发一次定期探活，冷连接只读。Codex ACP 2.8.0 带 GPT-6.2 模型与 hook 失败原因，提供商不匹配时保留原会话并显示两个提供商。Claude ACP 0.109.0 从历史中恢复已确认的任务计划 | `2b2abab7d`、`1359725db`、`848beb4ef`、`dfd93db02`、`6fb15321b`、`1874fd9e1` | `runtime.selected-upstream-reliability-20261123`、`chat.session-provider-recovery` |
 | 文件夹选择 | 新建会话、实验对话、画布、自动化、任务、待办、技能设置、仓库面板和会话筛选共用圆角下拉菜单。可用的「聊天模式」「聊天」「全部文件夹」或「所有项目」固定在顶部，分隔线下方是无图标的搜索框和可滚动列表。桌面打开时聚焦搜索框。手机或触屏端点搜索框后才弹出键盘。支持按别名、目录名和路径查找，同名项显示路径。当前选择在右侧打勾。新会话仅在创建时使用项目选择菜单，省略快捷键提示和对应操作。 | `worktree-2026-11-24`、`worktree-2026-12-12` | `composer.compact-project-picker` |
 | 侧栏文件夹菜单 | 右键和更多按钮共用带左侧操作图标的一级菜单，文字左对齐，保留二级箭头、分隔线和红色移除操作。二级内容溢出时与输入框加号菜单共用主题细滚动条 | `worktree-2026-11-19` | `sidebar.folder-menu-appearance` |
 | 输入框加号菜单 | 一级菜单收窄，文字左对齐，二级入口保留右侧箭头。二级列表溢出时使用主题细滚动条，斜杠命令搜索框固定在列表上方 | `worktree-2026-11-19` | `chat.composer-add-menu-appearance` |
@@ -360,7 +361,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 对话选择 | Codex 参考样式：加重问题标题、浅灰选项底色与细边框、选中加深描边及反色编号、底部操作分隔；保留显式提交与键盘选择 | `worktree-2026-09-10` | `chat.reference-question-picker` |
 | 消息超链接 | 可点击的 Markdown 超链接显示小手光标，聊天中的网址和文字超链接旁显示复制图标，点击只复制完整网址。流式生成中未完成的链接保持不可点击样式 | `worktree-2026-09-15` | `chat.markdown-link-cursor` |
 | 回复中的会话引用 | 无法跳转的会话引用显示为普通正文，兼容新旧会话 ID | `worktree-2026-11-24` | `chat.session-reference-text` |
-| 会话列宽 | 桌面会话内容列右缘提供拖宽抓手，悬停热区才浮现发丝线与 grip；拖动居中列实时对称伸缩，钳制 40–80rem，防抖持久化并预水合应用，跨窗口同步，双击或 Enter 恢复默认 48rem；手机端不参与，列始终满宽 | `worktree-2026-09-15` | `chat.column-width-drag` |
+| 会话列宽 | 桌面会话内容列右缘提供拖宽抓手，悬停热区才浮现发丝线与 grip；拖动居中列实时对称伸缩，钳制 40–80rem，防抖持久化并预水合应用，跨窗口同步，双击或 Enter 恢复默认 48rem；手机端不参与，列始终满宽。权限确认卡片与输入框左右对齐，并随会话列宽缩放 | `worktree-2026-09-15`、`worktree-2026-12-16` | `chat.column-width-drag` |
 | 消息文件链接 | 文件名按容器宽度完整换行，兼容手机；按真实路径、特殊文件名和复合扩展名匹配 VSCode Icons 原生彩色图标，离线资源支持明暗主题，保留紧凑输入框徽标 | `worktree-2026-09-11` | `chat.file-link-presentation` |
 | 消息 | Codex 后续建议标记渲染为按钮，点击追加到当前输入框；只读页面显示标签，代码示例保持原文 | `worktree-2026-09-11` | `chat.codex-followup-controls` |
 | 聊天操作栏 | 左右和底部内边距统一为 8px，右下角的发送和停止按钮到右边、底边的距离相等 | `worktree-2026-12-04` | `chat.desktop-composer-layout` |
@@ -389,7 +390,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 侧栏标志 | 普通和紧凑侧栏的 MaxCode 标志保持静止。有会话运行时，斜杠显示固定的蓝青紫渐变，全部结束后恢复蓝色。 | `worktree-2026-12-15` | `sidebar.product-wordmark` |
 | 项目文件夹会话 | 「项目」按原顺序和分页展示置顶、已收尾会话。会话和子会话不显示智能体图标，悬停时也不显示。文件夹名加粗。电脑端文件夹名与常规字重的会话标题左对齐，图标与状态标记共用一列。手机端顶层文件夹图标相对栏头缩进 8px（默认缩放），与待办列表项一致，分组和工作树保留层级，会话状态标记位置不变。置顶图钉位于标题左侧，与子会话展开箭头分开。已收尾会话保留灰色标题，标题前的归档图标仅表示状态，可与置顶图钉同时显示。图钉和收尾盒在 12px 图标框内等宽等高，统一使用 1.75 单位描边和圆角。右侧显示相对时间、运行中或未读状态，保留原有更多菜单。主页仍单列置顶并沿用已收尾显示偏好，「会话」页仍按需加载已收尾记录。 | `worktree-2026-12-12`、`worktree-2026-12-13` | `sidebar.project-folder-history` |
 | 侧栏新对话 | 桌面和手机的主页、会话、项目共用左对齐的「新对话」按钮。默认高度 32px，图标 16px，文字 13px 半粗体，背景透明。主页和项目沿用当前文件夹，会话保留聊天模式和项目选择菜单，右侧图标独立切换按时间或按项目排列。 | `worktree-2026-12-13` | `sidebar.lightweight-primary-actions`、`sidebar.neutral-action-backgrounds`、`sidebar.experimental-conversation-inbox` |
-| 会话导航入口 | 默认顺序为主页、会话、项目、待办、自动化、个人助理。桌面和手机只保留带消息线的单气泡入口。个人助理机器人在描边和实心状态下共用放大的脸部轮廓，图标框保持 20px，点击区域保持 40px。上次停在旧版的用户直接进入新版，已收尾会话仍按需加载。自定义排序优先保留新版位置，只有旧入口时沿用旧位置。 | `worktree-2026-11-27`、`worktree-2026-12-12` | `sidebar.functional-navigation-preview`、`appearance.sidebar-reference-icons`、`ui.workspace-navigation-order`、`workspace.navigation-reentry` |
+| 会话导航入口 | 默认顺序为主页、会话、项目、待办、自动化。桌面和手机只保留带消息线的单气泡入口。上次停在旧版的用户直接进入新版，已收尾会话仍按需加载。自定义排序优先保留新版位置，只有旧入口时沿用旧位置。 | `worktree-2026-11-27`、`worktree-2026-12-12` | `sidebar.functional-navigation-preview`、`appearance.sidebar-reference-icons`、`ui.workspace-navigation-order`、`workspace.navigation-reentry` |
 | 会话列表 | 双行会话先显示标题，第二行显示项目与英文短时间（如 9m、2h）。默认缩放下，按时间排列的普通会话每条高 48px，上下各留 5px。置顶和运行中会话仍为 52px。按项目分组时，普通会话只显示单行标题与短时间。按时间排列和按项目分组时，会话行均不显示智能体图标，也不为它留空，悬停或键盘聚焦时同样如此。主列表和底部分区保留贴边滚动条和滚轮缓动。「运行中」保留蓝色旋转亮弧和本轮计时。取消「已完成」分区。执行结束的会话按更新时间排列，置顶会话留在置顶区。未读结果用右侧绿点代替时间，悬停时不显示暂缓和收尾按钮，绿点保持原位。查看后恢复时间与悬停操作，项目折叠状态不变。「已暂缓」「已收尾」保留紧凑行和原有操作，分区标题悬停时使用中性灰底。置顶和普通会话保留运行状态文字。 | `worktree-2026-11-25`、`worktree-2026-12-02`、`worktree-2026-12-12`、`worktree-2026-12-13` | `sidebar.experimental-conversation-inbox` |
 | 会话标题 | 实验区、详情、顶部标题及悬浮提示、搜索结果等位置只显示主题。所有侧栏会话省去标题日期，保留相对时间。 | `worktree-2026-11-19`、`worktree-2026-11-20` | `conversation.date-topic-titles`、`sidebar.mobile-title-topic-only` |
 | 工作区启动语言 | 静态网页共用语言包，先用本机保存的语言或系统语言打开，后台同步设置时保留当前输入 | `worktree-2026-12-04` | `workspace.language-startup` |
@@ -424,6 +425,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 会话 | 所有聊天顶部不显示后台任务栏，后台任务执行与对话内命令记录继续保留 | `worktree-2026-09-07` | `chat.no-top-background-task-strip` |
 | 会话 | 底部工作状态栏显示 16 像素粒子球、状态文字和总耗时。状态和耗时之间用浅灰色中点，左右各留 8 像素。刚发消息和工具执行完等待下一步都显示“处理中”。收到思考、调用工具、压缩上下文、输出或重试事件时切换文案和动效。显示结束状态时，粒子球播一次短动效后停住。待确认时显示静态画面 | `worktree-2026-09-21`、`worktree-2026-11-23` | `chat.live-turn-status-text-only`、`chat.compact-live-status`、`chat.live-turn-no-file-stats` |
 | 模型选择 | Fast 开关保留在滚动区外。分隔线位于 Fast 与模型列表之间，窄栏在 Fast 下方，宽栏在 Fast 上方。长列表及多行模型说明在菜单内独立滚动。 | `worktree-2026-11-18`、`worktree-2026-11-19` | `composer.unified-selector-menus` |
+| Pi 思考等级 | 选择器和底栏摘要去掉 `Thinking:` 前缀，等级首字母大写，协议值不变。 | `worktree-2026-12-16` | `composer.localized-model-history` |
 | 模型描述 | 中文模型列表翻译 Codex 内置目录及已知实时目录描述（含 GPT-6.2 系列），保留模型名称和协议值。历史模型按原规则折叠，未知自定义描述显示原文。 | `worktree-2026-11-18` | `composer.localized-model-history` |
 | 思考 | 流式思考默认单行折叠，手动展开后限高滚动，更新及完成时保留手动选择 | `worktree-2026-09-08` | `chat.compact-reasoning` |
 | 对话工作状态 | “处理中...”保留扫光。收到首条内容后，原位切换为静态的“正在工作中...”。命令、搜索、思考等计数实时更新，文字保持静态。 | `worktree-2026-12-13` | `chat.thinking-working-handoff`、`chat.live-activity-label-motion` |
@@ -438,7 +440,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 消息 | 系统字体默认值及代理未提供耗时时的“提示到完成”耗时推导 | `d61af64a` | `messages.system-font-and-duration` |
 | Web | 同步事件/回放/快照处理失败后更换订阅并拉取完整快照，隔离旧帧；连续失败退避重试，清理时取消定时器；恢复允许修复相同序号状态，拒绝更旧快照 | `worktree-2026-09-26` | `web.event-handler-snapshot-recovery` |
 | Web | 断线不清凭证、健康探测退避重连、恢复订阅、仅有凭证的 401 判定会话过期 | `352bc868`、`2c859b2a` | `web.auth-and-session-recovery` |
-| Web | 服务器/Docker 可安装 PWA，Electron 环境不注册 Service Worker | `cbd85449`、`bddabc51` | `web.pwa-installation` |
+| Web | 服务器 可安装 PWA，Electron 环境不注册 Service Worker | `cbd85449`、`bddabc51` | `web.pwa-installation` |
 | 更新 | MaxCode 更新源、状态栏更新体验、发现/忽略持久化、打开面板时关闭遮挡 Toast | `b558e9bb`、`ba09a7b5`、`dceb62ac`、当前工作区 | `updates.maxcode-channel-and-ui` |
 | 会话侧栏 | 主动取消后不显示红色 X，正常显示时间，保留运行中与未读提示 | `worktree-2026-09-08` | `conversations.cancelled-without-error-badge` |
 | 会话标题 | 移除会话、侧栏及标签菜单中的手动刷新标题入口和前端请求封装；保留自动标题与重命名 | `worktree-2026-09-10` | `conversations.manual-title-refresh` |

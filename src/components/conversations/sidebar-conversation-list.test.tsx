@@ -92,9 +92,6 @@ const stableTask = vi.hoisted(() => ({
   addTask: () => {},
   updateTask: () => {},
 }))
-const stableTerminal = vi.hoisted(() => ({
-  createTerminalInDirectory: () => {},
-}))
 
 const copyMocks = vi.hoisted(() => ({
   copyTextFromMenu: vi.fn(async () => true),
@@ -226,10 +223,6 @@ vi.mock("@/hooks/use-sorted-available-agents", () => ({
     fresh: true,
     refresh: () => {},
   }),
-}))
-
-vi.mock("@/contexts/terminal-context", () => ({
-  useTerminalContext: () => stableTerminal,
 }))
 
 vi.mock("@/lib/utils", async (importOriginal) => {

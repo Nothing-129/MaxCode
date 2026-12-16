@@ -120,42 +120,6 @@ pub fn build_router(
             post(handlers::conversations::list_child_conversations),
         )
         .route(
-            "/personal_assistant_list",
-            post(handlers::personal_assistant::list),
-        )
-        .route(
-            "/personal_assistant_create",
-            post(handlers::personal_assistant::create),
-        )
-        .route(
-            "/personal_assistant_update",
-            post(handlers::personal_assistant::update),
-        )
-        .route(
-            "/personal_assistant_open_chat",
-            post(handlers::personal_assistant::open_chat),
-        )
-        .route(
-            "/personal_assistant_tasks",
-            post(handlers::personal_assistant_tasks::list),
-        )
-        .route(
-            "/personal_assistant_dispatch",
-            post(handlers::personal_assistant_tasks::dispatch),
-        )
-        .route(
-            "/personal_assistant_schedule_list",
-            post(handlers::personal_assistant_schedule::list),
-        )
-        .route(
-            "/personal_assistant_schedule_save",
-            post(handlers::personal_assistant_schedule::save),
-        )
-        .route(
-            "/personal_assistant_schedule_act",
-            post(handlers::personal_assistant_schedule::act),
-        )
-        .route(
             "/get_delegation_settings",
             post(handlers::delegation::get_delegation_settings),
         )
@@ -624,11 +588,6 @@ pub fn build_router(
             "/read_file_for_edit",
             post(handlers::files::read_file_for_edit),
         )
-        .route(
-            "/save_file_content",
-            post(handlers::files::save_file_content),
-        )
-        .route("/save_file_copy", post(handlers::files::save_file_copy))
         .route(
             "/rename_file_tree_entry",
             post(handlers::files::rename_file_tree_entry),
@@ -1857,15 +1816,6 @@ pub fn build_router(
             "/pet_list_active_sessions",
             post(handlers::pet::pet_list_active_sessions),
         )
-        // ─── Terminal ───
-        .route("/terminal_spawn", post(handlers::terminal::terminal_spawn))
-        .route("/terminal_write", post(handlers::terminal::terminal_write))
-        .route(
-            "/terminal_resize",
-            post(handlers::terminal::terminal_resize),
-        )
-        .route("/terminal_kill", post(handlers::terminal::terminal_kill))
-        .route("/terminal_list", post(handlers::terminal::terminal_list))
         // Catch-all
         .fallback(api_not_found)
         .layer(middleware::from_fn(move |req, next| {

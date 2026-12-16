@@ -241,12 +241,6 @@ if (require.main === module) {
         const output = {
           desktop_matrix: JSON.stringify({ include: targets(desktop, true) }),
           server_matrix: JSON.stringify({ include: targets(server) }),
-          docker: [
-            "x86_64-unknown-linux-gnu",
-            "aarch64-unknown-linux-gnu",
-          ].every((target) =>
-            targets(server).some((entry) => entry.target === target)
-          ),
         }
         if (!targets(desktop, true).length && !targets(server).length) {
           throw new Error("No release targets selected")

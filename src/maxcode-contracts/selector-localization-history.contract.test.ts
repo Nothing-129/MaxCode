@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
+import { localizeConfigOptions } from "@/lib/agent-label-vocabulary"
 import {
   isHistoricalModel,
   translateSelectorData,
@@ -26,6 +27,36 @@ const groups = [
   },
 ]
 describe("localized selector history", () => {
+  it("shows concise capitalized Pi thinking levels without changing ids or model names", () => {
+    const option = {
+      id: "thinking-level",
+      name: "Thinking",
+      kind: {
+        type: "select" as const,
+        current_value: "high",
+        options: [
+          { value: "high", name: "Thinking: high" },
+          { value: "off", name: "off" },
+          { value: "max", name: "Maximum" },
+        ],
+        groups: [],
+      },
+    }
+    const model = { ...option, id: "model" }
+    const input = [option, model]
+    const [level, unchanged] = localizeConfigOptions("pi", input, String)
+    expect(level.kind).toMatchObject({
+      current_value: "high",
+      options: [
+        { value: "high", name: "High" },
+        { value: "off", name: "Off" },
+        { value: "max", name: "Maximum" },
+      ],
+    })
+    expect(unchanged).toBe(model)
+    expect(localizeConfigOptions("codex", input, String)).toBe(input)
+    expect(option.kind.options[0].name).toBe("Thinking: high")
+  })
   it.each([
     "Only ask for actions detected as potentially unsafe",
     "Only ask for actions detected as potentially unsafe.",

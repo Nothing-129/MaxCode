@@ -91,11 +91,7 @@ describe("selected November upstream preserves MaxCode behavior", () => {
     expect(connection).toContain("ReplayedCompaction::Drop => continue")
   })
 
-  it("ships the cancellation patch before Docker's frozen install", () => {
-    const docker = source("Dockerfile")
-    expect(docker.indexOf("COPY patches/")).toBeLessThan(
-      docker.indexOf("RUN pnpm install")
-    )
+  it("applies the cancellation patch", () => {
     expect(source("pnpm-workspace.yaml")).toContain(
       "streamdown@2.7.1: patches/streamdown@2.7.1.patch"
     )

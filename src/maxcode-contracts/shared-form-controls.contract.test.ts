@@ -11,7 +11,6 @@ describe("shared form controls", () => {
     ["components/settings/mcp-settings", "Checkbox"],
     ["components/chat/question-dialog", "Textarea"],
     ["app/login/page", "Input"],
-    ["contexts/workspace-context", "AlertDialog"],
     ["components/tasks/task-settings-dialog", "RadioGroupItem"],
     ["components/settings/delegation-agent-defaults", "TabsTrigger"],
   ])("%s reuses %s", (path, component) => {

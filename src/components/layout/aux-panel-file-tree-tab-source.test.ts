@@ -11,11 +11,6 @@ const watchSource = readFileSync(
   "utf8"
 )
 
-const providerSource = readFileSync(
-  resolve(process.cwd(), "src/contexts/workspace-context.tsx"),
-  "utf8"
-)
-
 describe("aux-panel-file-tree-tab no longer owns tab watching", () => {
   // The external-change reconciliation for open file tabs moved to the
   // always-mounted provider watcher (use-open-file-tabs-watch). The aux
@@ -104,11 +99,11 @@ describe("aux file tree row context menus stay reachable", () => {
 })
 
 describe("aux file tree Open in submenu includes Code", () => {
-  it("offers VS Code next to Explorer and Terminal", () => {
+  it("offers VS Code next to Explorer without a terminal", () => {
     expect(auxSource).toMatch(/OpenInSubContent/)
     expect(auxSource).toMatch(/t\("openInCode"\)/)
     expect(auxSource).toMatch(/openInCode\(/)
-    expect(auxSource).toMatch(/t\("openInTerminal"\)/)
+    expect(auxSource).not.toMatch(/t\("openInTerminal"\)/)
   })
 })
 
@@ -139,14 +134,6 @@ describe("use-open-file-tabs-watch external-change coverage", () => {
     expect(awaitIdx).toBeGreaterThan(-1)
     const window = watchSource.slice(awaitIdx, awaitIdx + 2000)
     expect(window).toMatch(/applyExternalReload\s*\(/)
-  })
-
-  it("re-reads the active tab id after the conflict resolve await", () => {
-    // If the user switches away mid-read, the conflict must degrade to a
-    // stale mark instead of popping a dialog for a tab they just left.
-    expect(watchSource).toMatch(
-      /tab\.id\s*===\s*activeFileTabIdRef\.current[\s\S]{0,400}enqueueExternalConflict/
-    )
   })
 
   it("branches image tabs around the etag resolver", () => {
@@ -328,20 +315,5 @@ describe("aux file tree drag/selection polish", () => {
     // horizontal padding on the tree container leaves a small left/right gutter
     // so it no longer runs edge-to-edge.
     expect(auxTreeSource).toMatch(/w-max min-w-full px-1\.5/)
-  })
-})
-
-describe("workspace-context divergence-aware save guard", () => {
-  it("verifies stale and unwatched dirty tabs against disk inside saveFileTab", () => {
-    // Blocker #18: every write path funnels through saveFileTab, so the
-    // guard must live there — a stale buffer is never written blindly.
-    // Files outside every registered folder have no live watcher, so
-    // their saves must ALWAYS pre-verify (`unwatched`).
-    expect(providerSource).toMatch(
-      /if \(\(tab\.stale \|\| unwatched\) && !options\?\.force\)[\s\S]{0,600}readFileForEdit\(io\.rootPath, io\.ioPath\)/
-    )
-    expect(providerSource).toMatch(
-      /if \(\(tab\.stale \|\| unwatched\) && !options\?\.force\)[\s\S]{0,1200}enqueueExternalConflict/
-    )
   })
 })

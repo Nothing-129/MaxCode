@@ -19,7 +19,7 @@ pub const ENV_SUPERVISED: &str = "MAXCODE_SUPERVISED";
 /// worker that exited with [`EXIT_RESTART`]. The worker reports the same
 /// value to the frontend so its countdown matches reality.
 pub const ENV_RESTART_DELAY_MS: &str = "MAXCODE_RESTART_DELAY_MS";
-/// Deployment marker: `docker` for a container or `electron` when the desktop
+/// Deployment marker: `electron` when the desktop
 /// shell owns this server process and the bundled binaries.
 pub const ENV_RUNTIME: &str = "MAXCODE_RUNTIME";
 
@@ -82,24 +82,10 @@ pub fn ensure_server_owned_update() -> Result<(), crate::app_error::AppCommandEr
     Ok(())
 }
 
-/// Best-effort container detection. Explicit env marker first (we set it in
-/// the image), then the `/.dockerenv` sentinel as a fallback.
-pub fn is_docker() -> bool {
-    if std::env::var(ENV_RUNTIME)
-        .map(|v| v.eq_ignore_ascii_case("docker"))
-        .unwrap_or(false)
-    {
-        return true;
-    }
-    std::path::Path::new("/.dockerenv").exists()
-}
-
-/// `"electron"`, `"docker"` or `"standalone"` — drives frontend messaging.
+/// `"electron"`, or `"standalone"` — drives frontend messaging.
 pub fn runtime_label() -> &'static str {
     if is_electron() {
         "electron"
-    } else if is_docker() {
-        "docker"
     } else {
         "standalone"
     }

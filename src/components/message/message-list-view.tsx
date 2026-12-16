@@ -12,6 +12,7 @@ import { useMessageNavJump } from "./use-message-nav-jump"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createStore } from "zustand"
 import {
+  isLiveTurnId,
   useConversationRuntimeActions,
   type ConversationTimelineTurn,
 } from "@/stores/conversation-runtime-store"
@@ -136,6 +137,8 @@ interface MessageListViewProps {
    * conversation view; disabled in compact embeds (e.g. the sub-agent dialog).
    */
   showMessageNav?: boolean
+  onForkFromTurn?: (turnId: string) => void
+  forking?: boolean
   /**
    * Optional phase label for a user turn (work-task transcripts label each
    * engine-dispatched round: work / retry / return / merge). Called at render
@@ -912,9 +915,13 @@ export const HistoricalMessageGroup = memo(function HistoricalMessageGroup({
   onRoundOpenChange,
   foldEpoch = 0,
   onEditMessage,
+  onForkFromTurn,
+  forkBusy,
   pendingLabel,
 }: {
   pendingLabel?: string
+  onForkFromTurn?: (turnId: string) => void
+  forkBusy?: boolean
   group: ResolvedMessageGroup
   onEditMessage?: (text: string) => void
   showStats?: boolean
@@ -950,6 +957,9 @@ export const HistoricalMessageGroup = memo(function HistoricalMessageGroup({
     group.completed_at,
     previousUserAt
   )
+  // Merged replies fork after their last source turn, never at a local stream id.
+  const point = sourceTurns?.[sourceTurns.length - 1]
+  const forkId = point?.source_turn_id ?? point?.id
   const displayParts =
     group.role === "user"
       ? withoutResourceLinks(group.parts, group.resources)
@@ -1011,6 +1021,18 @@ export const HistoricalMessageGroup = memo(function HistoricalMessageGroup({
       )}
       {showStats && group.role === "assistant" && (
         <TurnStats
+          onForkFromHere={
+            onForkFromTurn && isResponseComplete && forkId
+              ? () => onForkFromTurn(forkId)
+              : undefined
+          }
+          forkDisabledReason={
+            forkBusy
+              ? "forkBusy"
+              : forkId && isLiveTurnId(forkId)
+                ? "forkNotReady"
+                : undefined
+          }
           usage={group.usage}
           duration_ms={group.duration_ms}
           model={group.model}
@@ -1387,6 +1409,8 @@ export function MessageListView({
   onReload,
   onNewSession,
   showMessageNav = true,
+  onForkFromTurn,
+  forking = false,
   userTurnHeader = null,
   onEditMessage,
   onQuoteSelection,
@@ -1512,6 +1536,7 @@ export function MessageListView({
   const feedbackText = useTranslations("Folder.chat.liveTurnStats")
   const waitingLabel = feedbackText("thinkingPending")
 
+  const forkBusy = forking || connStatus === "prompting"
   const renderThreadItem = useCallback(
     (item: ThreadRenderItem) => {
       switch (item.kind) {
@@ -1572,6 +1597,8 @@ export function MessageListView({
                     awaitingUser ? feedbackText("awaitingUser") : undefined
                   }
                   onEditMessage={onEditMessage}
+                  onForkFromTurn={onForkFromTurn}
+                  forkBusy={forkBusy}
                   showStats={item.showStats}
                   previousUserIndex={item.previousUserIndex}
                   previousUserAt={item.previousUserAt}
@@ -1613,6 +1640,8 @@ export function MessageListView({
       waitingLabel,
       userTurnHeader,
       onEditMessage,
+      onForkFromTurn,
+      forkBusy,
       fold.armed,
       fold.roundOpen,
       fold.epoch,

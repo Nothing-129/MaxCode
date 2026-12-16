@@ -5,15 +5,8 @@ import { beforeEach, describe, expect, it, vi, type Mock } from "vitest"
 import type { DbConversationSummary } from "@/lib/types"
 import enMessages from "@/i18n/messages/en.json"
 
-// Regression guard: the branch selector + command launcher were REMOVED from
-// this tab — they live in the bottom status bar now, on every platform. Stub
-// them so that if either is ever re-added here, its test id surfaces and the
-// "no actions bar" assertions below fail.
 vi.mock("./branch-dropdown", () => ({
   BranchDropdown: () => <div data-testid="branch-dropdown" />,
-}))
-vi.mock("./command-dropdown", () => ({
-  CommandDropdown: () => <div data-testid="command-dropdown" />,
 }))
 // The agent icon renders inline SVG with a <title> that duplicates the label.
 vi.mock("@/components/agent-icon", () => ({ AgentIcon: () => null }))
@@ -112,14 +105,11 @@ describe("SessionDetailsTab", () => {
   })
 
   it("renders the active session's details with no folder-actions bar", () => {
-    // Branch + command moved to the bottom status bar on every platform, so the
-    // tab shows the details alone — no branch/command controls here.
     setupScene({ hasActiveConversation: true })
     const { getByText, queryByTestId } = renderTab()
     expect(getByText("My session")).toBeTruthy()
     expect(getByText("Claude Code")).toBeTruthy()
     expect(queryByTestId("branch-dropdown")).toBeNull()
-    expect(queryByTestId("command-dropdown")).toBeNull()
   })
 
   it("shows the empty state when there is no active session", () => {
@@ -127,6 +117,5 @@ describe("SessionDetailsTab", () => {
     const { getByText, queryByTestId } = renderTab()
     expect(getByText("No active session")).toBeTruthy()
     expect(queryByTestId("branch-dropdown")).toBeNull()
-    expect(queryByTestId("command-dropdown")).toBeNull()
   })
 })

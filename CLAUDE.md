@@ -22,7 +22,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-MaxCode 是一个多智能体编码工作台，它将六种智能体（Claude Code、Codex CLI、Grok、Pi、DeepSeek、Google Antigravity）统一到一个工作区中，支持会话聚合和多智能体协作，支持桌面安装，服务器/Docker 部署。
+MaxCode 是一个多智能体编码工作台，它将六种智能体（Claude Code、Codex CLI、Grok、Pi、DeepSeek、Google Antigravity）统一到一个工作区中，支持会话聚合和多智能体协作，支持桌面安装，独立服务器部署。
 
 ## 技术栈
 
@@ -112,7 +112,7 @@ Electron 桌面入口位于 `electron/main.cjs`，由主进程管理本机
 
 后端负责读取和解析本地文件系统上的代理会话文件：
 
-- **`app_state.rs`** — 共享状态（db、连接管理器、终端管理器、事件广播器）
+- **`app_state.rs`** — 共享状态（db、连接管理器、事件广播器）
 - **`models/`** — 共享数据结构
 - **`parsers/`** — 每个智能体一个解析器
 - **`commands/`** — 业务逻辑，`_core` 函数由 HTTP handlers 调用
@@ -152,7 +152,6 @@ Electron 桌面：前端 `fetch()` / WebSocket → 本机 Rust 服务 → 共享
 - **仅支持静态导出**：`next.config.ts` 设置 `output: "export"`，不支持动态路由（`[param]`），必须使用查询参数替代
 - **路径别名**：`@/*` 映射到 `./src/*`，导入写法为 `@/lib/utils`、`@/components/ui/button`
 - **服务器部署**：通过环境变量配置（`MAXCODE_PORT`、`MAXCODE_HOST`、`MAXCODE_TOKEN`、`MAXCODE_DATA_DIR`、`MAXCODE_STATIC_DIR`）
-- **Docker 支持**：多阶段构建（Node.js + Rust），支持 `docker-compose` 一键部署
 
 ## 代码风格
 

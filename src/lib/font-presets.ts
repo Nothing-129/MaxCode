@@ -3,13 +3,13 @@
 /**
  * 字体自定义的字体目录（catalog）。
  *
- * 三个目标（界面 / 编辑器 / 终端）共用同一份 FontDef 列表：
+ * 两个目标（界面 / 代码预览）共用同一份 FontDef 列表：
  * - "system" 项：无字体文件，stack 为系统字体栈，任意平台可用。
  * - "bundled" 项：自托管，通过 @fontsource-variable/* 注册 @font-face（真实族名，
  *   形如 "Inter Variable"），声明惰性、被选中/预览时才下载 woff2。
  * - "custom"：不在列表里，是一个 sentinel id，由 resolveFontStack 用用户输入的族名拼栈。
  *
- * 真实族名既可用于界面字体的 CSS 变量 --font-sans，也可直接作为 Monaco/xterm
+ * 真实族名既可用于界面字体的 CSS 变量 --font-sans，也可直接作为 Monaco
  * 的 fontFamily 字符串选项，各处共享同一份 stack。
  */
 
@@ -92,13 +92,13 @@ export const FONT_BY_ID: Record<string, FontDef> = Object.fromEntries(
 
 /** 界面字体可选项：无衬线 + 等宽全部允许（当前默认使用系统无衬线字体）。 */
 export const UI_FONTS: readonly FontDef[] = FONTS
-/** 编辑器 / 终端字体可选项：仅等宽。 */
+/** 代码预览字体可选项：仅等宽。 */
 export const MONO_FONTS: readonly FontDef[] = FONTS.filter(
   (f) => f.category === "mono"
 )
 
 /**
- * 默认：界面为系统无衬线字体（macOS 上为 SF Pro / 苹方），编辑器 / 终端为系统等宽字体
+ * 默认：界面为系统无衬线字体（macOS 上为 SF Pro / 苹方），代码预览为系统等宽字体
  * （会话消息区跟随界面字体）。
  * 编辑器字体只作用于代码编辑器（Monaco），不影响界面与消息区。
  * 注意：界面默认改动须与 globals.css 的 :root --font-sans 兜底栈保持一致
@@ -107,14 +107,12 @@ export const MONO_FONTS: readonly FontDef[] = FONTS.filter(
  */
 export const DEFAULT_UI_FONT_ID = "system-ui"
 export const DEFAULT_EDITOR_FONT_ID = "system-mono"
-export const DEFAULT_TERMINAL_FONT_ID = "system-mono"
 
-/** 编辑器 / 终端基础字号（px）。最终字号 = base × zoom% / 100，与现有缩放叠加。 */
+/** 代码预览基础字号（px）。最终字号 = base × zoom% / 100，与现有缩放叠加。 */
 export const FONT_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20] as const
 export type FontSize = (typeof FONT_SIZES)[number]
 export const DEFAULT_CHAT_FONT_SIZE: FontSize = 14
 export const DEFAULT_EDITOR_FONT_SIZE: FontSize = 13
-export const DEFAULT_TERMINAL_FONT_SIZE: FontSize = 13
 
 export function isValidFontId(id: string | null | undefined): boolean {
   return id === CUSTOM_FONT_ID || (!!id && id in FONT_BY_ID)

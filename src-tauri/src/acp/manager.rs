@@ -1690,15 +1690,6 @@ impl ConnectionManager {
         // the same status value, so re-writing `InProgress` is a benign no-op
         // on the row (touches `updated_at` only).
         let conversation_id_for_status = state_arc.read().await.conversation_id;
-        let assistant_context = match conversation_id_for_status {
-            Some(cid) => crate::commands::personal_assistant::prompt_context(&db.conn, cid)
-                .await
-                .unwrap_or_else(|error| {
-                    tracing::warn!(conversation_id = cid, %error, "Could not load assistant context");
-                    None
-                }),
-            None => None,
-        };
         if let Some(cid) = conversation_id_for_status {
             conversation_service::update_status(&db.conn, cid, ConversationStatus::InProgress)
                 .await
@@ -1786,11 +1777,6 @@ impl ConnectionManager {
         // for a prompt that never reached the agent, so without this the
         // lifecycle subscriber's PendingReview write also never fires and the
         // row would be stuck until a follow-up `send_prompt_linked` re-flipped it.
-        if let Some(text) = assistant_context {
-            // Attach the working profile to the agent request after building
-            // the user's message echo, title seed, and channel notification.
-            blocks.push(PromptInputBlock::Text { text });
-        }
         match self
             .send_prompt_inner(conn_id, blocks, user_message, prediction)
             .await
@@ -2156,9 +2142,7 @@ impl ConnectionManager {
         link_conversation_id: Option<i32>,
         link_folder_id: Option<i32>,
         // Fork at this rendered turn instead of at the tail ("fork from here").
-        // Resolved to an agent-specific `ForkPoint` below; a turn this agent
-        // cannot name simply forks at the tail, which is what fork-send has
-        // always done.
+        // A named reply must resolve to an agent-specific `ForkPoint` below.
         fork_from_turn_id: Option<String>,
     ) -> Result<ForkResultInfo, AcpError> {
         let (state_arc, cmd_tx, emitter) = {
@@ -2220,44 +2204,22 @@ impl ConnectionManager {
 
         // Resolve the fork point BEFORE the cancellation shield below: this is
         // a read-only parse, so a caller that disappears here has changed
-        // nothing. Failing to resolve is not an error — it degrades to the tail
-        // fork rather than refusing the user's click.
+        // nothing. Only an explicit tail fork may omit the point; never include
+        // later messages when the selected reply cannot be resolved.
         let fork_point = match fork_from_turn_id {
             None => None,
             Some(turn_id) => {
                 let agent_type = state_arc.read().await.agent_type;
-                match crate::commands::conversations::get_folder_conversation_core(
+                let (detail, _) = crate::commands::conversations::get_folder_conversation_core(
                     &db.conn,
                     conversation_id,
                 )
                 .await
-                {
-                    Ok((detail, _)) => {
-                        let point = crate::acp::fork::resolve_fork_point(
-                            &detail.turns,
-                            &turn_id,
-                            agent_type,
-                        );
-                        if point.is_none() {
-                            tracing::info!(
-                                connection_id = %conn_id,
-                                turn_id = %turn_id,
-                                agent = %agent_type,
-                                "[ACP] no fork point for this turn; forking at the tail"
-                            );
-                        }
-                        point
-                    }
-                    Err(e) => {
-                        tracing::warn!(
-                            connection_id = %conn_id,
-                            turn_id = %turn_id,
-                            "[ACP] could not read the conversation to resolve a fork point \
-                             ({e}); forking at the tail"
-                        );
-                        None
-                    }
-                }
+                .map_err(|e| AcpError::protocol(format!("Could not read fork history: {e}")))?;
+                Some(
+                    crate::acp::fork::resolve_fork_point(&detail.turns, &turn_id, agent_type)
+                        .ok_or_else(|| AcpError::protocol("Fork point unavailable".to_string()))?,
+                )
             }
         };
 
@@ -5692,64 +5654,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn personal_assistant_context_is_attached_only_to_the_agent_prompt() {
-        use crate::commands::personal_assistant::{create, open_chat, PersonalAssistantDraft};
-        use crate::db::test_helpers;
-
-        let db = test_helpers::fresh_in_memory_db().await;
-        let dir = tempfile::tempdir().unwrap();
-        let profile = create(
-            &db.conn,
-            dir.path(),
-            PersonalAssistantDraft {
-                name: "Triage".into(),
-                brain: AgentType::Codex,
-                worker: AgentType::ClaudeCode,
-                persona: "Explain the reason".into(),
-                rules: "Read the evidence".into(),
-                memory: "Known finding".into(),
-                work_instructions: String::new(),
-            },
-        )
-        .await
-        .unwrap();
-        let profile = open_chat(&db.conn, dir.path(), &profile.id).await.unwrap();
-        let conversation_id = profile.conversation_id.unwrap();
-        let chat = conversation_service::get_by_id(&db.conn, conversation_id)
-            .await
-            .unwrap();
-        let mgr = ConnectionManager::new();
-        let conn_id = "conn-assistant-context";
-        let mut commands = insert_live_connection(&mgr, conn_id, AgentType::Codex, None).await;
-        mgr.send_prompt_linked(
-            &db,
-            conn_id,
-            one_text_block(),
-            Some(chat.folder_id),
-            Some(conversation_id),
-            None,
-        )
-        .await
-        .unwrap();
-
-        let ConnectionCommand::Prompt {
-            blocks,
-            user_message,
-        } = commands.try_recv().unwrap()
-        else {
-            panic!("expected prompt command");
-        };
-        assert!(
-            matches!(blocks.as_slice(), [PromptInputBlock::Text { text: request }, PromptInputBlock::Text { text: profile }]
-            if request == "test prompt" && profile.contains("Known finding") && profile.contains("Read the evidence"))
-        );
-        assert!(
-            matches!(user_message.unwrap().1.as_slice(), [crate::acp::types::UserMessageBlock::Text { text }]
-            if text == "test prompt")
-        );
-    }
-
-    #[tokio::test]
     async fn reserved_route_separator_is_scrubbed_not_rejected() {
         // The separator is invisible and usually arrives inside content the user
         // did not author — an attached file's bytes land in `Resource.text`.
@@ -6230,6 +6134,22 @@ mod tests {
             matches!(res, Err(AcpError::TurnInProgress)),
             "send_prompt must return TurnInProgress when a turn is in flight, got {res:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn fork_session_never_sends_a_tail_fork_for_unreadable_history() {
+        let db = crate::db::test_helpers::fresh_in_memory_db().await;
+        let mgr = ConnectionManager::new();
+        let id = "fork-missing-history";
+        let mut rx = insert_live_connection(&mgr, id, AgentType::Codex, None).await;
+        let state = mgr.get_state(id).await.unwrap();
+        state.write().await.conversation_id = Some(7);
+        rx.close();
+        let err = mgr
+            .fork_session(&db, id, None, None, Some("turn-1".into()))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("Could not read fork history"));
     }
 
     #[tokio::test]

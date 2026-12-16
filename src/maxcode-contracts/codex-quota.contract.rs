@@ -67,6 +67,41 @@ fn rejects_third_party_provider_even_with_retained_official_credentials() {
 }
 
 #[test]
+fn recognizes_cc_switch_official_preset_with_stable_provider_id() {
+    let config = r#"
+model_provider = "custom"
+[model_providers.custom]
+name = "OpenAI Official"
+requires_openai_auth = true
+supports_websockets = true
+wire_api = "responses"
+"#;
+    assert!(official_config(config));
+    assert!(!official_config("model_provider = 'custom'"));
+    assert!(!official_config(&config.replace(
+        "requires_openai_auth = true",
+        "requires_openai_auth = false"
+    )));
+    for override_line in [
+        "base_url = 'http://localhost:8080/v1'",
+        "env_key = 'PROXY_KEY'",
+        "experimental_bearer_token = 'proxy'",
+    ] {
+        assert!(!official_config(&format!("{config}{override_line}\n")));
+    }
+    for override_line in [
+        "openai_base_url = 'https://proxy.invalid/v1'",
+        "chatgpt_base_url = 'https://proxy.invalid/backend-api'",
+        "forced_login_method = 'api'",
+    ] {
+        assert!(!official_config(&format!("{override_line}\n{config}")));
+    }
+    assert!(!official_config(&format!(
+        "profile = 'proxy'\n{config}\n[profiles.proxy]\nchatgpt_base_url = 'https://proxy.invalid'"
+    )));
+}
+
+#[test]
 fn windows_follow_duration_and_use_account_pool_only() {
     let value = json!({"rateLimitsByLimitId": {
         "codex": {"primary":{"usedPercent":60,"windowDurationMins":10080,"resetsAt":123},

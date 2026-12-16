@@ -339,7 +339,7 @@ export async function relaunchApp(): Promise<void> {
   await getTransport().call("restart_app")
 }
 
-// ─── Server / Docker in-place self-update ──────────────────────────────────
+// ─── Server in-place self-update ──────────────────────────────────
 
 /** Revert to the previously-installed bundle (kept as `.bak`). */
 export async function rollbackServer(): Promise<ServerUpdateActionResult> {

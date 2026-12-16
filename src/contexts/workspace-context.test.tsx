@@ -1,10 +1,9 @@
-import { act, render, screen, fireEvent, within } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest"
 import {
   WorkspaceProvider,
   useWorkspaceActions,
   useWorkspaceContext,
-  useWorkspaceExternalConflict,
   useWorkspaceFileTabs,
   useWorkspaceView,
   type FileWorkspaceTab,
@@ -110,8 +109,6 @@ vi.mock("@/lib/api", () => ({
   gitDiff: vi.fn(),
   gitDiffWithBranch: vi.fn(),
   gitShowDiff: vi.fn(),
-  saveFileContent: vi.fn(),
-  saveFileCopy: vi.fn(),
 }))
 
 // Backend events by name: tests push an event with `platformEvents.emit`.
@@ -261,7 +258,6 @@ const mockedApi = api as unknown as {
   readFileForEdit: Mock
   gitIsTracked: Mock
   gitShowFile: Mock
-  saveFileContent: Mock
 }
 
 // Tab identity under the unified model: file tabs are keyed by the
@@ -884,7 +880,6 @@ function BackgroundReloadProbe({
     activeFileTabId,
     reloadOpenFileBackground,
     markTabsStale,
-    updateActiveFileContent,
     switchFileTab,
   } = useWorkspaceContext()
   onCapture({
@@ -905,9 +900,7 @@ function BackgroundReloadProbe({
         bg-reload-a
       </button>
       <button onClick={() => markTabsStale("/repo/a.ts")}>stale-a</button>
-      <button onClick={() => updateActiveFileContent("dirty-local")}>
-        edit
-      </button>
+
       <button onClick={() => switchFileTab(fileTabId("/repo/a.ts"))}>
         switch-a
       </button>
@@ -1073,72 +1066,6 @@ describe("background reload + stale semantics", () => {
     expect(mockedApi.readFileForEdit).toHaveBeenCalledTimes(3)
   })
 
-  it("activates a stale dirty tab without overwriting local edits", async () => {
-    mockedApi.readFileForEdit
-      .mockResolvedValueOnce({
-        path: "a.ts",
-        content: "a-v1",
-        etag: "ea1",
-        mtime_ms: 1,
-        readonly: false,
-        line_ending: "lf",
-      })
-      .mockResolvedValueOnce({
-        path: "b.ts",
-        content: "b-v1",
-        etag: "eb1",
-        mtime_ms: 1,
-        readonly: false,
-        line_ending: "lf",
-      })
-      // Conflict-detection read fired by stale-on-activation for the
-      // dirty tab: disk is UNCHANGED (same etag), so no conflict and no
-      // content overwrite.
-      .mockResolvedValueOnce({
-        path: "a.ts",
-        content: "a-v1",
-        etag: "ea1",
-        mtime_ms: 1,
-        readonly: false,
-        line_ending: "lf",
-      })
-
-    let snap: BackgroundProbeSnapshot = { activeId: null, tabs: [] }
-    render(
-      <WorkspaceProvider>
-        <BackgroundReloadProbe onCapture={(s) => (snap = s)} />
-      </WorkspaceProvider>
-    )
-
-    await act(async () => {
-      screen.getByText("open-a").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    await act(async () => {
-      screen.getByText("open-b").click()
-    })
-    await act(async () => {
-      screen.getByText("stale-a").click()
-    })
-
-    const callsBefore = mockedApi.readFileForEdit.mock.calls.length
-
-    // Activate the dirty stale tab. The watcher runs ONE conflict-check
-    // read (never a content refetch) — unsaved edits must survive.
-    await act(async () => {
-      screen.getByText("switch-a").click()
-    })
-
-    expect(snap.activeId).toBe(fileTabId("/repo/a.ts"))
-    const tabA = snap.tabs.find((t) => t.id === fileTabId("/repo/a.ts"))
-    expect(tabA?.isDirty).toBe(true)
-    expect(tabA?.content).toBe("dirty-local")
-    expect(tabA?.stale).toBe(true)
-    expect(mockedApi.readFileForEdit.mock.calls.length).toBe(callsBefore + 1)
-  })
-
   it("reloadOpenFileBackground is a no-op when the path is not open", async () => {
     let snap: BackgroundProbeSnapshot = { activeId: null, tabs: [] }
     render(
@@ -1178,7 +1105,6 @@ function ApplyExternalReloadProbe({
     fileTabs,
     activeFileTabId,
     applyExternalReload,
-    updateActiveFileContent,
     markTabsStale,
   } = useWorkspaceContext()
   onCapture({
@@ -1196,9 +1122,7 @@ function ApplyExternalReloadProbe({
     <div>
       <button onClick={() => void openFilePreview("a.ts")}>open-a</button>
       <button onClick={() => void openFilePreview("b.ts")}>open-b</button>
-      <button onClick={() => updateActiveFileContent("dirty-local")}>
-        edit
-      </button>
+
       <button onClick={() => markTabsStale("/repo/a.ts")}>stale-a</button>
       <button
         onClick={() =>
@@ -1318,39 +1242,6 @@ describe("applyExternalReload prefetched-write semantics", () => {
     expect(tabA?.content).toBe("ext-content")
   })
 
-  it("refuses to overwrite a dirty tab", async () => {
-    mockedApi.readFileForEdit.mockResolvedValueOnce({
-      path: "a.ts",
-      content: "a-v1",
-      etag: "ea1",
-      mtime_ms: 1,
-      readonly: false,
-      line_ending: "lf",
-    })
-
-    let snap: ApplyExternalProbeSnapshot = { activeId: null, tabs: [] }
-    render(
-      <WorkspaceProvider>
-        <ApplyExternalReloadProbe onCapture={(s) => (snap = s)} />
-      </WorkspaceProvider>
-    )
-
-    await act(async () => {
-      screen.getByText("open-a").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-
-    await act(async () => {
-      screen.getByText("apply-a").click()
-    })
-
-    const tabA = snap.tabs.find((t) => t.id === fileTabId("/repo/a.ts"))
-    expect(tabA?.isDirty).toBe(true)
-    expect(tabA?.content).toBe("dirty-local")
-  })
-
   it("clears stale=true on a successful apply", async () => {
     mockedApi.readFileForEdit
       .mockResolvedValueOnce({
@@ -1435,13 +1326,8 @@ function RejectFileTabProbe({
 }: {
   onCapture: (snapshot: RejectFileTabSnapshot) => void
 }) {
-  const {
-    openFilePreview,
-    fileTabs,
-    activeFileTabId,
-    rejectFileTab,
-    updateActiveFileContent,
-  } = useWorkspaceContext()
+  const { openFilePreview, fileTabs, activeFileTabId, rejectFileTab } =
+    useWorkspaceContext()
   onCapture({
     activeId: activeFileTabId,
     tabs: fileTabs.map((tab) => ({
@@ -1456,9 +1342,7 @@ function RejectFileTabProbe({
   return (
     <div>
       <button onClick={() => void openFilePreview("a.ts")}>open-a</button>
-      <button onClick={() => updateActiveFileContent("dirty-local")}>
-        edit
-      </button>
+
       <button
         onClick={() => rejectFileTab("/repo/a.ts", "ENOENT: file removed")}
       >
@@ -1514,45 +1398,6 @@ describe("rejectFileTab missing-on-disk semantics", () => {
     // shown a buffer that no longer matches disk.
     expect(tabA?.content).not.toBe("fresh")
     expect(tabA?.content.length).toBeGreaterThan(0)
-  })
-
-  it("refuses to touch a dirty tab so unsaved edits survive an external delete", async () => {
-    mockedApi.readFileForEdit.mockResolvedValueOnce({
-      path: "a.ts",
-      content: "v1",
-      etag: "ea1",
-      mtime_ms: 1,
-      readonly: false,
-      line_ending: "lf",
-    })
-
-    let snap: RejectFileTabSnapshot = { activeId: null, tabs: [] }
-    render(
-      <WorkspaceProvider>
-        <RejectFileTabProbe onCapture={(s) => (snap = s)} />
-      </WorkspaceProvider>
-    )
-
-    await act(async () => {
-      screen.getByText("open-a").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    expect(snap.tabs[0]?.isDirty).toBe(true)
-    expect(snap.tabs[0]?.content).toBe("dirty-local")
-
-    await act(async () => {
-      screen.getByText("reject-a").click()
-    })
-
-    const tabA = snap.tabs.find((t) => t.id === fileTabId("/repo/a.ts"))
-    expect(tabA?.isDirty).toBe(true)
-    expect(tabA?.content).toBe("dirty-local")
-    // saveError stays null — only the watcher's markTabsStale path is
-    // responsible for surfacing the read failure to the user when the
-    // buffer is dirty.
-    expect(tabA?.saveError).toBeNull()
   })
 
   it("is a no-op when the path has no open tab", async () => {
@@ -1691,13 +1536,8 @@ function ApplyEditRaceProbe({
 }: {
   onCapture: (snapshot: AtomicGuardSnapshot) => void
 }) {
-  const {
-    openFilePreview,
-    fileTabs,
-    applyExternalReload,
-    updateActiveFileContent,
-    closeAllFileTabs,
-  } = useWorkspaceContext()
+  const { openFilePreview, fileTabs, applyExternalReload, closeAllFileTabs } =
+    useWorkspaceContext()
   onCapture({
     tabs: fileTabs.map((tab) => ({
       id: tab.id,
@@ -1713,26 +1553,6 @@ function ApplyEditRaceProbe({
   return (
     <div>
       <button onClick={() => void openFilePreview("a.ts")}>open-a</button>
-      <button
-        onClick={() => {
-          // Single React event handler: both setFileTabs calls land in
-          // the same batch. updater1 (from updateActiveFileContent)
-          // marks the tab dirty; updater2 (from applyExternalReload)
-          // would silently clobber that edit unless its updater performs
-          // an atomic isDirty re-check.
-          updateActiveFileContent("dirty-local")
-          void applyExternalReload("/repo/a.ts", {
-            path: "a.ts",
-            content: "ext-content",
-            etag: "ext-etag",
-            mtime_ms: 99,
-            readonly: false,
-            line_ending: "lf",
-          })
-        }}
-      >
-        edit-and-apply
-      </button>
       <button
         onClick={() =>
           void applyExternalReload("/repo/a.ts", {
@@ -1751,189 +1571,6 @@ function ApplyEditRaceProbe({
     </div>
   )
 }
-
-function RejectEditRaceProbe({
-  onCapture,
-}: {
-  onCapture: (snapshot: AtomicGuardSnapshot) => void
-}) {
-  const { openFilePreview, fileTabs, rejectFileTab, updateActiveFileContent } =
-    useWorkspaceContext()
-  onCapture({
-    tabs: fileTabs.map((tab) => ({
-      id: tab.id,
-      content: tab.content,
-      isDirty: Boolean(tab.isDirty),
-      stale: Boolean(tab.stale),
-      saveState: tab.saveState,
-      saveError: tab.saveError ?? null,
-      etag: tab.etag,
-      gitBaseContent: tab.gitBaseContent,
-    })),
-  })
-  return (
-    <div>
-      <button onClick={() => void openFilePreview("a.ts")}>open-a</button>
-      <button
-        onClick={() => {
-          // Same race shape as the apply probe above, but the second
-          // queued updater is rejectFileTab — must also gate on
-          // isDirty INSIDE the updater to avoid clobbering the edit.
-          updateActiveFileContent("dirty-local")
-          rejectFileTab("/repo/a.ts", "boom")
-        }}
-      >
-        edit-and-reject
-      </button>
-    </div>
-  )
-}
-
-describe("atomic dirty guard in functional updaters", () => {
-  beforeEach(() => {
-    mockedApi.readFileForEdit.mockReset()
-    mockedApi.gitIsTracked.mockReset()
-    mockedApi.gitShowFile.mockReset()
-    mockedApi.gitIsTracked.mockResolvedValue(false)
-  })
-
-  it("applyExternalReload refuses to overwrite a dirty edit enqueued in the same React batch", async () => {
-    mockedApi.readFileForEdit.mockResolvedValueOnce({
-      path: "a.ts",
-      content: "v1",
-      etag: "e1",
-      mtime_ms: 1,
-      readonly: false,
-      line_ending: "lf",
-    })
-
-    let snap: AtomicGuardSnapshot = { tabs: [] }
-    render(
-      <WorkspaceProvider>
-        <ApplyEditRaceProbe onCapture={(s) => (snap = s)} />
-      </WorkspaceProvider>
-    )
-
-    await act(async () => {
-      screen.getByText("open-a").click()
-    })
-
-    await act(async () => {
-      screen.getByText("edit-and-apply").click()
-    })
-
-    const tabA = snap.tabs.find((t) => t.id === fileTabId("/repo/a.ts"))
-    expect(tabA?.isDirty).toBe(true)
-    expect(tabA?.content).toBe("dirty-local")
-    // etag stays at the pre-apply value — proof that the apply was
-    // refused as a whole, not partially.
-    expect(tabA?.etag).toBe("e1")
-  })
-
-  it("rejectFileTab refuses to clobber a dirty edit enqueued in the same React batch", async () => {
-    mockedApi.readFileForEdit.mockResolvedValueOnce({
-      path: "a.ts",
-      content: "v1",
-      etag: "e1",
-      mtime_ms: 1,
-      readonly: false,
-      line_ending: "lf",
-    })
-
-    let snap: AtomicGuardSnapshot = { tabs: [] }
-    render(
-      <WorkspaceProvider>
-        <RejectEditRaceProbe onCapture={(s) => (snap = s)} />
-      </WorkspaceProvider>
-    )
-
-    await act(async () => {
-      screen.getByText("open-a").click()
-    })
-
-    await act(async () => {
-      screen.getByText("edit-and-reject").click()
-    })
-
-    const tabA = snap.tabs.find((t) => t.id === fileTabId("/repo/a.ts"))
-    expect(tabA?.isDirty).toBe(true)
-    expect(tabA?.content).toBe("dirty-local")
-    expect(tabA?.saveState).not.toBe("error")
-    expect(tabA?.saveError).toBeNull()
-  })
-
-  it("applyExternalReload marks the refused tab stale so the conflict prompt fires without waiting for save", async () => {
-    // Refusing the apply protects the dirty buffer from data loss, but
-    // the user is then editing against disk that has silently diverged.
-    // Marking stale=true wires the dirty refusal into the existing
-    // aux-panel effect (tab.stale && tab.isDirty → announceConflict),
-    // surfacing the divergence immediately instead of at save time.
-    mockedApi.readFileForEdit.mockResolvedValueOnce({
-      path: "a.ts",
-      content: "v1",
-      etag: "e1",
-      mtime_ms: 1,
-      readonly: false,
-      line_ending: "lf",
-    })
-
-    let snap: AtomicGuardSnapshot = { tabs: [] }
-    render(
-      <WorkspaceProvider>
-        <ApplyEditRaceProbe onCapture={(s) => (snap = s)} />
-      </WorkspaceProvider>
-    )
-
-    await act(async () => {
-      screen.getByText("open-a").click()
-    })
-
-    await act(async () => {
-      screen.getByText("edit-and-apply").click()
-    })
-
-    const tabA = snap.tabs.find((t) => t.id === fileTabId("/repo/a.ts"))
-    expect(tabA?.isDirty).toBe(true)
-    expect(tabA?.stale).toBe(true)
-  })
-
-  it("rejectFileTab marks the refused dirty tab stale for symmetry with applyExternalReload", async () => {
-    // rejectFileTab is normally called from the watcher only after
-    // markTabsStale has already flagged the path, so stale=true here is
-    // usually idempotent. Setting it inside the updater keeps the API
-    // self-consistent: any direct caller that refuses the reject because
-    // of a concurrent keystroke still surfaces divergence via the
-    // existing stale+dirty conflict path, without relying on callers
-    // remembering to call markTabsStale first.
-    mockedApi.readFileForEdit.mockResolvedValueOnce({
-      path: "a.ts",
-      content: "v1",
-      etag: "e1",
-      mtime_ms: 1,
-      readonly: false,
-      line_ending: "lf",
-    })
-
-    let snap: AtomicGuardSnapshot = { tabs: [] }
-    render(
-      <WorkspaceProvider>
-        <RejectEditRaceProbe onCapture={(s) => (snap = s)} />
-      </WorkspaceProvider>
-    )
-
-    await act(async () => {
-      screen.getByText("open-a").click()
-    })
-
-    await act(async () => {
-      screen.getByText("edit-and-reject").click()
-    })
-
-    const tabA = snap.tabs.find((t) => t.id === fileTabId("/repo/a.ts"))
-    expect(tabA?.isDirty).toBe(true)
-    expect(tabA?.stale).toBe(true)
-  })
-})
 
 describe("applyExternalReload git base does not stale-write after close+reopen", () => {
   beforeEach(() => {
@@ -2207,8 +1844,7 @@ describe("context slice render isolation", () => {
 
   function ActionsProbe({ onRender }: { onRender: () => void }) {
     onRender()
-    const { openSessionFileDiff, updateActiveFileContent } =
-      useWorkspaceActions()
+    const { openSessionFileDiff } = useWorkspaceActions()
     return (
       <div>
         <button
@@ -2220,9 +1856,6 @@ describe("context slice render isolation", () => {
           onClick={() => openSessionFileDiff("src/b.ts", "diff --git b", "T1")}
         >
           slice-open-b
-        </button>
-        <button onClick={() => updateActiveFileContent("typed")}>
-          slice-edit
         </button>
       </div>
     )
@@ -2287,52 +1920,6 @@ describe("context slice render isolation", () => {
     expect(renderCounts.view).toBe(viewBefore)
     expect(renderCounts.fileTabs).toBeGreaterThan(fileTabsBefore)
   })
-
-  it("keeps actions/view consumers un-rendered on per-keystroke content updates", async () => {
-    mockedApi.readFileForEdit.mockResolvedValueOnce({
-      path: "a.ts",
-      content: "v1",
-      etag: "e1",
-      mtime_ms: 1,
-      readonly: false,
-      line_ending: "lf",
-    })
-    mockedApi.gitIsTracked.mockResolvedValue(false)
-
-    function OpenFileProbe() {
-      const { openFilePreview } = useWorkspaceActions()
-      return (
-        <button onClick={() => void openFilePreview("a.ts")}>
-          slice-open-file
-        </button>
-      )
-    }
-
-    render(
-      <WorkspaceProvider>
-        <ActionsProbe onRender={countActions} />
-        <ViewProbe onRender={countView} />
-        <FileTabsProbe onRender={countFileTabs} />
-        <OpenFileProbe />
-      </WorkspaceProvider>
-    )
-
-    await act(async () => {
-      screen.getByText("slice-open-file").click()
-    })
-    expect(screen.getByTestId("slice-tab-count")).toHaveTextContent("1")
-
-    const actionsBefore = renderCounts.actions
-    const viewBefore = renderCounts.view
-
-    // Simulates the editor's onChange — the highest-frequency fileTabs write.
-    await act(async () => {
-      screen.getByText("slice-edit").click()
-    })
-
-    expect(renderCounts.actions).toBe(actionsBefore)
-    expect(renderCounts.view).toBe(viewBefore)
-  })
 })
 
 interface DecoupleSnapshot {
@@ -2351,16 +1938,8 @@ function DecoupleProbe({
 }: {
   onCapture: (snapshot: DecoupleSnapshot) => void
 }) {
-  const {
-    openFilePreview,
-    fileTabs,
-    activeFileTabId,
-    updateActiveFileContent,
-    updateFileTabContent,
-    saveActiveFile,
-    setFileTabComposing,
-    switchFileTab,
-  } = useWorkspaceContext()
+  const { openFilePreview, fileTabs, activeFileTabId, switchFileTab } =
+    useWorkspaceContext()
   onCapture({
     activeId: activeFileTabId,
     tabs: fileTabs.map((tab) => ({
@@ -2377,35 +1956,6 @@ function DecoupleProbe({
       <button onClick={() => void openFilePreview("a.ts", { folderId: 2 })}>
         open-a-f2
       </button>
-      <button onClick={() => updateActiveFileContent("dirty-local")}>
-        edit
-      </button>
-      <button
-        onClick={() =>
-          updateFileTabContent(fileTabId("/repo/a.ts"), "composing-local")
-        }
-      >
-        edit-a-by-id
-      </button>
-      <button
-        onClick={() => setFileTabComposing(fileTabId("/repo/a.ts"), true)}
-      >
-        compose-a-start
-      </button>
-      <button
-        onClick={() => setFileTabComposing(fileTabId("/repo/a.ts"), false)}
-      >
-        compose-a-end
-      </button>
-      <button onClick={() => void saveActiveFile()}>save</button>
-      <button
-        onClick={() => {
-          updateActiveFileContent("deleted-content")
-          void saveActiveFile()
-        }}
-      >
-        edit-and-save-immediately
-      </button>
       <button onClick={() => switchFileTab(fileTabId("/repo2/a.ts"))}>
         switch-a-f2
       </button>
@@ -2421,7 +1971,6 @@ describe("file tabs decoupled from the active folder", () => {
     mockedApi.readFileForEdit.mockReset()
     mockedApi.gitIsTracked.mockReset()
     mockedApi.gitShowFile.mockReset()
-    mockedApi.saveFileContent.mockReset()
     mockedApi.gitIsTracked.mockResolvedValue(false)
     // Distinguishable content per folder root so routing is observable.
     mockedApi.readFileForEdit.mockImplementation((root: string) =>
@@ -2434,51 +1983,6 @@ describe("file tabs decoupled from the active folder", () => {
         line_ending: "lf",
       })
     )
-  })
-
-  it("defers every save path during composition and flushes the original tab", async () => {
-    mockedApi.saveFileContent.mockResolvedValue({
-      path: "a.ts",
-      etag: "saved",
-      mtime_ms: 2,
-      readonly: false,
-      line_ending: "lf",
-    })
-    const snap = renderDecouple()
-
-    await act(async () => screen.getByText("open-a-f1").click())
-    await act(async () => screen.getByText("open-a-f2").click())
-    await act(async () => screen.getByText("switch-a-f1").click())
-    await act(async () => screen.getByText("compose-a-start").click())
-    await act(async () => screen.getByText("edit-a-by-id").click())
-
-    await act(async () => screen.getByText("save").click())
-    await act(async () => screen.getByText("switch-a-f2").click())
-    expect(mockedApi.saveFileContent).not.toHaveBeenCalled()
-    expect(snap().activeId).toBe(fileTabId("/repo2/a.ts"))
-
-    await act(async () => screen.getByText("compose-a-end").click())
-    expect(mockedApi.saveFileContent).toHaveBeenCalledTimes(1)
-    expect(mockedApi.saveFileContent.mock.calls[0][0]).toBe("/repo")
-    expect(mockedApi.saveFileContent.mock.calls[0][1]).toBe("a.ts")
-    expect(mockedApi.saveFileContent.mock.calls[0][2]).toBe("composing-local")
-  })
-
-  it("saves the latest edit when the shortcut follows in the same turn", async () => {
-    mockedApi.saveFileContent.mockResolvedValue({
-      path: "a.ts",
-      etag: "saved",
-      mtime_ms: 2,
-      readonly: false,
-      line_ending: "lf",
-    })
-    renderDecouple()
-
-    await act(async () => screen.getByText("open-a-f1").click())
-    await act(async () => screen.getByText("edit-and-save-immediately").click())
-
-    expect(mockedApi.saveFileContent).toHaveBeenCalledTimes(1)
-    expect(mockedApi.saveFileContent.mock.calls[0][2]).toBe("deleted-content")
   })
 
   function renderDecouple() {
@@ -2537,38 +2041,6 @@ describe("file tabs decoupled from the active folder", () => {
     expect(mockedApi.readFileForEdit).toHaveBeenCalledWith("/repo2", "a.ts")
   })
 
-  it("saves a folder-2 tab through folder 2's root while folder 1 is active", async () => {
-    mockedApi.saveFileContent.mockResolvedValue({
-      path: "a.ts",
-      etag: "e2-saved",
-      mtime_ms: 2,
-      readonly: false,
-      line_ending: "lf",
-    })
-    const snap = renderDecouple()
-
-    await act(async () => {
-      screen.getByText("open-a-f2").click()
-    })
-    expect(snap().activeId).toBe(fileTabId("/repo2/a.ts"))
-
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    expect(snap().tabs[0].isDirty).toBe(true)
-
-    // Active WORKSPACE folder stays 1 — the save must still route to the
-    // tab's own folder root.
-    await act(async () => {
-      screen.getByText("save").click()
-    })
-
-    expect(mockedApi.saveFileContent).toHaveBeenCalledTimes(1)
-    expect(mockedApi.saveFileContent.mock.calls[0][0]).toBe("/repo2")
-    expect(mockedApi.saveFileContent.mock.calls[0][1]).toBe("a.ts")
-    expect(mockedApi.saveFileContent.mock.calls[0][2]).toBe("dirty-local")
-  })
-
   it("keeps every tab open when its folder is removed — the files still exist", async () => {
     const snap = renderDecouple()
 
@@ -2623,83 +2095,15 @@ describe("file tabs decoupled from the active folder", () => {
     expect(snap().tabs).toHaveLength(1)
     expect(snap().tabs[0].id).toBe(fileTabId("/repo/a.ts"))
   })
-
-  it("keeps a dirty tab of a removed folder editable and pre-verifies its next save", async () => {
-    mockedApi.saveFileContent.mockResolvedValue({
-      path: "a.ts",
-      etag: "e2-saved",
-      mtime_ms: 2,
-      readonly: false,
-      line_ending: "lf",
-    })
-    const snap = renderDecouple()
-
-    await act(async () => {
-      screen.getByText("open-a-f2").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    expect(snap().tabs[0]).toMatchObject({
-      id: fileTabId("/repo2/a.ts"),
-      isDirty: true,
-    })
-
-    await act(async () => {
-      useAppWorkspaceStore.setState({
-        allFolders: [
-          { id: 1, path: "/repo", name: "repo", color: "inherit" },
-        ] as never,
-      })
-    })
-
-    // Unsaved edits survive untouched — no orphan wipe, no stale flag.
-    expect(snap().tabs[0]).toMatchObject({
-      id: fileTabId("/repo2/a.ts"),
-      isDirty: true,
-      content: "dirty-local",
-    })
-
-    // The tab is now UNWATCHED (outside every registered folder), so its
-    // save must pre-verify against disk first. The mock keeps reporting
-    // the original etag, so the save proceeds through (dirname, basename).
-    const readsBefore = mockedApi.readFileForEdit.mock.calls.length
-    await act(async () => {
-      screen.getByText("save").click()
-    })
-    expect(mockedApi.readFileForEdit.mock.calls.length).toBe(readsBefore + 1)
-    expect(mockedApi.saveFileContent).toHaveBeenCalledTimes(1)
-    expect(mockedApi.saveFileContent.mock.calls[0][0]).toBe("/repo2")
-    expect(mockedApi.saveFileContent.mock.calls[0][1]).toBe("a.ts")
-  })
 })
-
-function ConflictProbe() {
-  const { externalConflict, dismissExternalConflict } =
-    useWorkspaceExternalConflict()
-  return (
-    <div>
-      <output data-testid="conflict-head">
-        {externalConflict ? externalConflict.path : "none"}
-      </output>
-      <button onClick={dismissExternalConflict}>dismiss-conflict</button>
-    </div>
-  )
-}
 
 function WatcherProbe({
   onCapture,
 }: {
   onCapture: (snapshot: DecoupleSnapshot) => void
 }) {
-  const {
-    openFilePreview,
-    fileTabs,
-    activeFileTabId,
-    updateActiveFileContent,
-    saveActiveFile,
-    markTabsStale,
-  } = useWorkspaceContext()
+  const { openFilePreview, fileTabs, activeFileTabId, markTabsStale } =
+    useWorkspaceContext()
   onCapture({
     activeId: activeFileTabId,
     tabs: fileTabs.map((tab) => ({
@@ -2716,10 +2120,7 @@ function WatcherProbe({
       <button onClick={() => void openFilePreview("a.ts", { folderId: 2 })}>
         open-a-f2
       </button>
-      <button onClick={() => updateActiveFileContent("dirty-local")}>
-        edit
-      </button>
-      <button onClick={() => void saveActiveFile()}>save</button>
+
       <button onClick={() => markTabsStale("/repo/a.ts")}>stale-a-f1</button>
     </div>
   )
@@ -2730,7 +2131,6 @@ describe("provider tab watcher (per-folder streams, lazy staleness)", () => {
     mockedApi.readFileForEdit.mockReset()
     mockedApi.gitIsTracked.mockReset()
     mockedApi.gitShowFile.mockReset()
-    mockedApi.saveFileContent.mockReset()
     mockedApi.gitIsTracked.mockResolvedValue(false)
     mockedApi.readFileForEdit.mockImplementation((root: string) =>
       Promise.resolve({
@@ -2749,31 +2149,18 @@ describe("provider tab watcher (per-folder streams, lazy staleness)", () => {
     render(
       <WorkspaceProvider>
         <WatcherProbe onCapture={(s) => (snap = s)} />
-        <ConflictProbe />
       </WorkspaceProvider>
     )
     return () => snap
   }
 
-  it("acquires one refcount per folder with open tabs and releases on close, without keystroke churn", async () => {
+  it("acquires one refcount per folder with open tabs and releases on close", async () => {
     renderWatcher()
 
     await act(async () => {
       screen.getByText("open-a-f1").click()
     })
     expect(workspaceStoreMock.acquiredCount("/repo")).toBe(1)
-    const callsAfterOpen = workspaceStoreMock.acquireCalls("/repo")
-
-    // Keystrokes mutate fileTabs every render — the watch signature is
-    // unchanged, so the subscription must NOT be rebuilt (blocker #13).
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    expect(workspaceStoreMock.acquireCalls("/repo")).toBe(callsAfterOpen)
-
     await act(async () => {
       screen.getByText("open-a-f2").click()
     })
@@ -2831,35 +2218,6 @@ describe("provider tab watcher (per-folder streams, lazy staleness)", () => {
     expect(snap().activeId).toBe(fileTabId("/repo/a.ts"))
   })
 
-  it("queues a conflict for the ACTIVE dirty tab instead of clobbering the buffer", async () => {
-    const snap = renderWatcher()
-
-    await act(async () => {
-      screen.getByText("open-a-f1").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-
-    mockedApi.readFileForEdit.mockResolvedValueOnce({
-      path: "a.ts",
-      content: "disk-v2",
-      etag: "e-ext",
-      mtime_ms: 2,
-      readonly: false,
-      line_ending: "lf",
-    })
-
-    await act(async () => {
-      workspaceStoreMock.emitRoot("/repo", ["a.ts"])
-    })
-
-    expect(screen.getByTestId("conflict-head")).toHaveTextContent("/repo/a.ts")
-    const tabA = snap().tabs.find((t) => t.id === fileTabId("/repo/a.ts"))
-    expect(tabA?.content).toBe("dirty-local")
-    expect(tabA?.isDirty).toBe(true)
-  })
-
   it("treats a resync_hint as a full sweep for that folder only", async () => {
     const snap = renderWatcher()
 
@@ -2885,172 +2243,13 @@ describe("provider tab watcher (per-folder streams, lazy staleness)", () => {
   })
 })
 
-describe("stale-aware save guard (all write paths funnel through saveFileTab)", () => {
-  beforeEach(() => {
-    mockedApi.readFileForEdit.mockReset()
-    mockedApi.gitIsTracked.mockReset()
-    mockedApi.gitShowFile.mockReset()
-    mockedApi.saveFileContent.mockReset()
-    mockedApi.gitIsTracked.mockResolvedValue(false)
-  })
-
-  function renderGuard() {
-    let snap: DecoupleSnapshot = { activeId: null, tabs: [] }
-    render(
-      <WorkspaceProvider>
-        <WatcherProbe onCapture={(s) => (snap = s)} />
-        <ConflictProbe />
-      </WorkspaceProvider>
-    )
-    return () => snap
-  }
-
-  it("refuses to save a stale dirty tab whose disk diverged, surfacing the conflict", async () => {
-    // Open (etag e1) — later reads keep reporting a DIVERGED disk (e-div).
-    mockedApi.readFileForEdit
-      .mockResolvedValueOnce({
-        path: "a.ts",
-        content: "v1",
-        etag: "e1",
-        mtime_ms: 1,
-        readonly: false,
-        line_ending: "lf",
-      })
-      .mockResolvedValue({
-        path: "a.ts",
-        content: "disk-v2",
-        etag: "e-div",
-        mtime_ms: 2,
-        readonly: false,
-        line_ending: "lf",
-      })
-    const snap = renderGuard()
-
-    await act(async () => {
-      screen.getByText("open-a-f1").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    await act(async () => {
-      screen.getByText("stale-a-f1").click()
-    })
-
-    await act(async () => {
-      screen.getByText("save").click()
-    })
-
-    // Blind write refused: no saveFileContent, buffer intact, conflict up.
-    expect(mockedApi.saveFileContent).not.toHaveBeenCalled()
-    const tabA = snap().tabs.find((t) => t.id === fileTabId("/repo/a.ts"))
-    expect(tabA?.content).toBe("dirty-local")
-    expect(tabA?.isDirty).toBe(true)
-    expect(screen.getByTestId("conflict-head")).toHaveTextContent("/repo/a.ts")
-  })
-
-  it("proceeds with the save when the stale flag proves spurious (etag equal)", async () => {
-    // Disk never changed: every read reports etag e1.
-    mockedApi.readFileForEdit.mockResolvedValue({
-      path: "a.ts",
-      content: "v1",
-      etag: "e1",
-      mtime_ms: 1,
-      readonly: false,
-      line_ending: "lf",
-    })
-    mockedApi.saveFileContent.mockResolvedValue({
-      path: "a.ts",
-      etag: "e-saved",
-      mtime_ms: 3,
-      readonly: false,
-      line_ending: "lf",
-    })
-    const snap = renderGuard()
-
-    await act(async () => {
-      screen.getByText("open-a-f1").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    await act(async () => {
-      screen.getByText("stale-a-f1").click()
-    })
-
-    await act(async () => {
-      screen.getByText("save").click()
-    })
-
-    expect(mockedApi.saveFileContent).toHaveBeenCalledTimes(1)
-    const tabA = snap().tabs.find((t) => t.id === fileTabId("/repo/a.ts"))
-    expect(tabA?.isDirty).toBe(false)
-    expect(tabA?.stale).toBe(false)
-    expect(screen.getByTestId("conflict-head")).toHaveTextContent("none")
-  })
-
-  it("re-surfaces the conflict when the user saves again after dismissing the dialog", async () => {
-    mockedApi.readFileForEdit
-      .mockResolvedValueOnce({
-        path: "a.ts",
-        content: "v1",
-        etag: "e1",
-        mtime_ms: 1,
-        readonly: false,
-        line_ending: "lf",
-      })
-      .mockResolvedValue({
-        path: "a.ts",
-        content: "disk-v2",
-        etag: "e-div",
-        mtime_ms: 2,
-        readonly: false,
-        line_ending: "lf",
-      })
-    renderGuard()
-
-    await act(async () => {
-      screen.getByText("open-a-f1").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    await act(async () => {
-      screen.getByText("stale-a-f1").click()
-    })
-    await act(async () => {
-      screen.getByText("save").click()
-    })
-    expect(screen.getByTestId("conflict-head")).toHaveTextContent("/repo/a.ts")
-
-    // User closes the dialog without resolving.
-    await act(async () => {
-      screen.getByText("dismiss-conflict").click()
-    })
-    expect(screen.getByTestId("conflict-head")).toHaveTextContent("none")
-
-    // Saving again is still refused (disk unchanged, still diverged) —
-    // and the dialog MUST come back: a silent no-op would strand the tab.
-    await act(async () => {
-      screen.getByText("save").click()
-    })
-    expect(mockedApi.saveFileContent).not.toHaveBeenCalled()
-    expect(screen.getByTestId("conflict-head")).toHaveTextContent("/repo/a.ts")
-  })
-})
-
 function AbsolutePathProbe({
   onCapture,
 }: {
   onCapture: (snapshot: DecoupleSnapshot) => void
 }) {
-  const {
-    openFilePreview,
-    fileTabs,
-    activeFileTabId,
-    updateActiveFileContent,
-    saveActiveFile,
-    switchFileTab,
-  } = useWorkspaceContext()
+  const { openFilePreview, fileTabs, activeFileTabId, switchFileTab } =
+    useWorkspaceContext()
   onCapture({
     activeId: activeFileTabId,
     tabs: fileTabs.map((tab) => ({
@@ -3087,10 +2286,7 @@ function AbsolutePathProbe({
       >
         open-nested-abs
       </button>
-      <button onClick={() => updateActiveFileContent("dirty-local")}>
-        edit
-      </button>
-      <button onClick={() => void saveActiveFile()}>save</button>
+
       <button
         onClick={() => switchFileTab(fileTabId("/outside/notes/plan.md"))}
       >
@@ -3109,7 +2305,6 @@ describe("unified absolute-path file tabs (outside-workspace opens)", () => {
     mockedApi.readFileForEdit.mockReset()
     mockedApi.gitIsTracked.mockReset()
     mockedApi.gitShowFile.mockReset()
-    mockedApi.saveFileContent.mockReset()
     mockedApi.gitIsTracked.mockResolvedValue(false)
     resetHomeDirCacheForTests()
     mockedApi.readFileForEdit.mockImplementation((root: string, rel: string) =>
@@ -3129,7 +2324,6 @@ describe("unified absolute-path file tabs (outside-workspace opens)", () => {
     render(
       <WorkspaceProvider>
         <AbsolutePathProbe onCapture={(s) => (snap = s)} />
-        <ConflictProbe />
       </WorkspaceProvider>
     )
     return () => snap
@@ -3246,41 +2440,7 @@ describe("unified absolute-path file tabs (outside-workspace opens)", () => {
     expect(mockedApi.readFileForEdit).toHaveBeenCalledTimes(1)
   })
 
-  it("pre-verifies every save of an unwatched file and surfaces divergence as a conflict", async () => {
-    const snap = renderAbsolute()
-
-    await act(async () => {
-      screen.getByText("open-outside").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-
-    // Disk moved on since the open — the pre-verify read reports a
-    // different etag, so the blind write must be refused.
-    mockedApi.readFileForEdit.mockResolvedValueOnce({
-      path: "plan.md",
-      content: "disk-v2",
-      etag: "e-div",
-      mtime_ms: 2,
-      readonly: false,
-      line_ending: "lf",
-    })
-    await act(async () => {
-      screen.getByText("save").click()
-    })
-
-    expect(mockedApi.saveFileContent).not.toHaveBeenCalled()
-    expect(screen.getByTestId("conflict-head")).toHaveTextContent(
-      "/outside/notes/plan.md"
-    )
-    expect(snap().tabs[0]).toMatchObject({
-      isDirty: true,
-      content: "dirty-local",
-    })
-  })
-
-  it("re-verifies an unwatched tab on activation transitions, never on keystrokes", async () => {
+  it("re-verifies an unwatched tab on activation transitions", async () => {
     const snap = renderAbsolute()
 
     await act(async () => {
@@ -3313,18 +2473,6 @@ describe("unified absolute-path file tabs (outside-workspace opens)", () => {
       (t) => t.id === fileTabId("/outside/notes/plan.md")
     )
     expect(outsideTab?.content).toBe("outside-v2")
-
-    // Keystroke re-renders on the same active tab must not re-read.
-    const readsAfterFreshness = mockedApi.readFileForEdit.mock.calls.length
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    expect(mockedApi.readFileForEdit.mock.calls.length).toBe(
-      readsAfterFreshness
-    )
   })
 })
 
@@ -3351,7 +2499,6 @@ function ConversationFileScopeProbe() {
     activeFileTabId,
     activeFileTab,
     openFilePreview,
-    updateActiveFileContent,
     closeAllFileTabs,
     closeFileTab,
   } = useWorkspaceContext()
@@ -3368,9 +2515,7 @@ function ConversationFileScopeProbe() {
       </output>
       <button onClick={() => void openFilePreview("a.ts")}>open-a</button>
       <button onClick={() => void openFilePreview("b.ts")}>open-b</button>
-      <button onClick={() => updateActiveFileContent("dirty-local")}>
-        edit
-      </button>
+
       <button onClick={closeAllFileTabs}>close-all</button>
       <button onClick={() => activeFileTabId && closeFileTab(activeFileTabId)}>
         close-active
@@ -3449,58 +2594,6 @@ describe("conversation-scoped file column", () => {
     expect(screen.getByTestId("file-tab-paths")).toHaveTextContent("/repo/a.ts")
   })
 
-  it("shares the unsaved buffer when both conversations open the same file", async () => {
-    seedConversationTabs("conv-a")
-    render(
-      <WorkspaceProvider>
-        <ConversationFileScopeProbe />
-      </WorkspaceProvider>
-    )
-
-    await act(async () => {
-      screen.getByText("open-a").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-    expect(screen.getByTestId("dirty")).toHaveTextContent("true")
-    expect(screen.getByTestId("content")).toHaveTextContent("dirty-local")
-
-    await act(async () => {
-      useTabStore.setState({ activeTabId: "conv-b" })
-    })
-    await act(async () => {
-      screen.getByText("open-a").click()
-    })
-    expect(screen.getByTestId("file-tab-count")).toHaveTextContent("1")
-    expect(screen.getByTestId("content")).toHaveTextContent("dirty-local")
-    expect(screen.getByTestId("dirty")).toHaveTextContent("true")
-  })
-
-  it("keeps dirty edits on cancel and closes the file only after confirmation", async () => {
-    seedConversationTabs("conv-a")
-    render(
-      <WorkspaceProvider>
-        <ConversationFileScopeProbe />
-      </WorkspaceProvider>
-    )
-    await act(async () => {
-      screen.getByText("open-a").click()
-    })
-    fireEvent.click(screen.getByText("edit"))
-    fireEvent.click(screen.getByText("close-active"))
-    const dialog = screen.getByRole("alertdialog")
-    fireEvent.click(within(dialog).getByRole("button", { name: /cancel/i }))
-    expect(screen.getByTestId("content")).toHaveTextContent("dirty-local")
-    fireEvent.click(screen.getByText("close-all"))
-    fireEvent.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", {
-        name: /close$/i,
-      })
-    )
-    expect(screen.getByTestId("file-tab-count")).toHaveTextContent("0")
-  })
-
   it("closeAllFileTabs only closes the active conversation's files", async () => {
     seedConversationTabs("conv-a")
     render(
@@ -3552,34 +2645,6 @@ describe("conversation-scoped file column", () => {
     })
     expect(screen.getByTestId("file-tab-count")).toHaveTextContent("0")
     expect(screen.getByTestId("mode")).toHaveTextContent("conversation")
-  })
-
-  it("adopts a closed conversation's dirty unique files onto the live tab", async () => {
-    seedConversationTabs("conv-a")
-    render(
-      <WorkspaceProvider>
-        <ConversationFileScopeProbe />
-      </WorkspaceProvider>
-    )
-
-    await act(async () => {
-      screen.getByText("open-a").click()
-    })
-    await act(async () => {
-      screen.getByText("edit").click()
-    })
-
-    const remaining = [conversationTab("conv-b", 2)]
-    await act(async () => {
-      useTabStore.setState({
-        rawTabs: remaining,
-        activeTabId: "conv-b",
-        tabs: remaining,
-      })
-    })
-    expect(screen.getByTestId("file-tab-paths")).toHaveTextContent("/repo/a.ts")
-    expect(screen.getByTestId("dirty")).toHaveTextContent("true")
-    expect(screen.getByTestId("content")).toHaveTextContent("dirty-local")
   })
 })
 

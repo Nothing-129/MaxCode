@@ -143,9 +143,6 @@ vi.mock("@/hooks/use-is-active-chat-mode", () => ({
 vi.mock("@/contexts/aux-panel-context", () => ({
   useAuxPanelContext: () => ({ toggle: vi.fn() }),
 }))
-vi.mock("@/contexts/terminal-context", () => ({
-  useTerminalContext: () => ({ toggle: vi.fn() }),
-}))
 vi.mock("@/contexts/search-dialog-context", () => ({
   useSearchDialog: () => ({ setOpen: vi.fn() }),
 }))

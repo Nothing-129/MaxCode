@@ -69,7 +69,6 @@ import { ConversationUnreadDot } from "./conversation-unread-dot"
 import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
 import { useWorkbenchRoute } from "@/contexts/workbench-route-context"
-import { useTerminalContext } from "@/contexts/terminal-context"
 import { useThemeColor, useZoomLevel } from "@/hooks/use-appearance"
 import { useSortedAvailableAgents } from "@/hooks/use-sorted-available-agents"
 import { useImeGuard } from "@/hooks/use-ime-guard"
@@ -346,7 +345,6 @@ const FolderHeader = memo(function FolderHeader({
   onSetAlias,
   onSetDefaultAgent,
   onOpenInSystemExplorer,
-  onOpenInTerminal,
   onOpenInCode,
   folderGroups,
   currentGroupId,
@@ -399,7 +397,6 @@ const FolderHeader = memo(function FolderHeader({
   onSetAlias: (folderId: number, alias: string | null) => void
   onSetDefaultAgent: (folderId: number, agentType: AgentType | null) => void
   onOpenInSystemExplorer: (folderId: number) => void
-  onOpenInTerminal: (folderId: number) => void
   onOpenInCode: (folderId: number) => void
   /**
    * Every folder group, for the "Move to group" submenu. Omitted on the header
@@ -783,10 +780,8 @@ const FolderHeader = memo(function FolderHeader({
             <OpenInSubContent
               className={folderSubmenuScroll}
               explorerLabel={systemExplorerLabel}
-              terminalLabel={tFileTree("openInTerminal")}
               codeLabel={tFileTree("openInCode")}
               onOpenExplorer={() => onOpenInSystemExplorer(folderId)}
-              onOpenTerminal={() => onOpenInTerminal(folderId)}
               onOpenCode={() => onOpenInCode(folderId)}
             />
           </ContextMenuSub>
@@ -1119,7 +1114,6 @@ export function SidebarConversationList({
   }, [])
   const { resolvedTheme } = useTheme()
   const { themeColor: appThemeColor } = useThemeColor()
-  const { createTerminalInDirectory } = useTerminalContext()
   const { zoomLevel } = useZoomLevel()
   const folders = useAppWorkspaceStore((s) => s.folders)
   const allFolders = useAppWorkspaceStore((s) => s.allFolders)
@@ -1690,19 +1684,6 @@ export function SidebarConversationList({
       })
     },
     [folderIndex, tFileTree]
-  )
-
-  const handleOpenFolderInTerminal = useCallback(
-    async (folderId: number) => {
-      const folder = folderIndex.get(folderId)
-      if (!folder) return
-      const title = tFileTree("terminalTitle", { name: folder.name })
-      const id = await createTerminalInDirectory(folder.path, title)
-      if (!id) {
-        toast.error(tFileTree("toasts.openBuiltinTerminalFailed"))
-      }
-    },
-    [folderIndex, createTerminalInDirectory, tFileTree]
   )
 
   const handleOpenFolderInCode = useCallback(
@@ -3504,7 +3485,6 @@ export function SidebarConversationList({
         onSetAlias={handleSetFolderAlias}
         onSetDefaultAgent={handleChangeFolderDefaultAgent}
         onOpenInSystemExplorer={handleOpenFolderInSystemExplorer}
-        onOpenInTerminal={handleOpenFolderInTerminal}
         onOpenInCode={handleOpenFolderInCode}
         // "Move to group" only on real, reorderable folder headers. A worktree
         // sub-group and a container's "root" sub-group follow their repo and

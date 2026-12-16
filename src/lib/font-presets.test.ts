@@ -4,8 +4,6 @@ import {
   CUSTOM_FONT_ID,
   DEFAULT_EDITOR_FONT_ID,
   DEFAULT_EDITOR_FONT_SIZE,
-  DEFAULT_TERMINAL_FONT_ID,
-  DEFAULT_TERMINAL_FONT_SIZE,
   DEFAULT_UI_FONT_ID,
   FONTS,
   FONT_BY_ID,
@@ -56,11 +54,7 @@ describe("font catalog integrity", () => {
 
 describe("defaults", () => {
   it("all default font ids resolve to catalog entries", () => {
-    for (const id of [
-      DEFAULT_UI_FONT_ID,
-      DEFAULT_EDITOR_FONT_ID,
-      DEFAULT_TERMINAL_FONT_ID,
-    ]) {
+    for (const id of [DEFAULT_UI_FONT_ID, DEFAULT_EDITOR_FONT_ID]) {
       expect(FONT_BY_ID[id]).toBeDefined()
     }
   })
@@ -71,14 +65,12 @@ describe("defaults", () => {
     expect(FONT_BY_ID[DEFAULT_UI_FONT_ID].source).toBe("system")
   })
 
-  it("default editor/terminal fonts are monospace", () => {
+  it("default editor font is monospace", () => {
     expect(FONT_BY_ID[DEFAULT_EDITOR_FONT_ID].category).toBe("mono")
-    expect(FONT_BY_ID[DEFAULT_TERMINAL_FONT_ID].category).toBe("mono")
   })
 
   it("default sizes are valid", () => {
     expect(isValidFontSize(DEFAULT_EDITOR_FONT_SIZE)).toBe(true)
-    expect(isValidFontSize(DEFAULT_TERMINAL_FONT_SIZE)).toBe(true)
   })
 })
 

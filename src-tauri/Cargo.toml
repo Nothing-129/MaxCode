@@ -1,6 +1,6 @@
 [package]
 name = "maxcode"
-version = "0.30.93"
+version = "0.30.94"
 description = "Agent Code Generation App"
 authors = ["feitao"]
 edition = "2021"
@@ -72,7 +72,6 @@ tar = "0.4"
 # ZIP 9 confines extraction links and strips privileged Unix permission bits.
 zip = "9"
 regex = "1"
-portable-pty = "0.8"
 urlencoding = "2"
 # Codex Desktop attachment links: preserve URL and per-component encoding.
 url = "2"

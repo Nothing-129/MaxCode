@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::git_credential;
 
-/// Build extra env vars for the terminal session.
+/// Build extra env vars for agent Git commands.
 ///
 /// Uses `credential.helper` with a script that calls the app binary with
 /// `--credential-helper`. The binary opens the DB, looks up the matching

@@ -9,7 +9,6 @@ export type DesktopChromeIconName =
   | "sidebar"
   | "share"
   | "more"
-  | "terminal"
   | "panel"
   | "settings"
 
@@ -71,12 +70,6 @@ export function DesktopChromeIcon({
           <circle cx="10" cy="10" r="1" />
           <circle cx="15" cy="10" r="1" />
         </g>
-      )}
-      {name === "terminal" && (
-        <>
-          <rect x="3" y="4" width="14" height="12" rx="2.5" />
-          <path d="m6 7.5 2.5 2.25L6 12m4.5 0H14" />
-        </>
       )}
       {name === "panel" && (
         <>

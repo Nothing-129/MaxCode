@@ -127,7 +127,6 @@ import type {
   GitStashEntry,
   PreflightResult,
   FolderCommand,
-  TerminalInfo,
   PromptInputBlock,
   FileTreeNode,
   WorkspaceFileEntry,
@@ -136,7 +135,6 @@ import type {
   UploadAttachmentResult,
   FilePreviewContent,
   FileEditContent,
-  FileSaveResult,
   WorkspaceSnapshotResponse,
   GitLogResult,
   GitLogFileChange,
@@ -329,6 +327,29 @@ export async function acpGoalControl(
   action: "pause" | "clear"
 ): Promise<void> {
   return getTransport().call("acp_goal_control", { connectionId, action })
+}
+
+export async function acpFork(
+  connectionId: string,
+  conversationId: number,
+  folderId: number | null,
+  forkFromTurnId: string
+): Promise<{
+  forkedSessionId: string
+  originalSessionId: string
+  siblingConversationId: number
+}> {
+  try {
+    return await getTransport().call("acp_fork", {
+      connectionId,
+      conversationId,
+      folderId,
+      forkFromTurnId,
+    })
+  } catch (error) {
+    if (isTurnInProgressRejection(error)) throw new TurnBusyError()
+    throw error
+  }
 }
 
 export async function acpCancel(connectionId: string): Promise<void> {
@@ -4269,32 +4290,6 @@ export async function readFileForEdit(
   return getTransport().call("read_file_for_edit", { rootPath, path })
 }
 
-export async function saveFileContent(
-  rootPath: string,
-  path: string,
-  content: string,
-  expectedEtag?: string | null
-): Promise<FileSaveResult> {
-  return getTransport().call("save_file_content", {
-    rootPath,
-    path,
-    content,
-    expectedEtag: expectedEtag ?? null,
-  })
-}
-
-export async function saveFileCopy(
-  rootPath: string,
-  path: string,
-  content: string
-): Promise<FileSaveResult> {
-  return getTransport().call("save_file_copy", {
-    rootPath,
-    path,
-    content,
-  })
-}
-
 export async function renameFileTreeEntry(
   rootPath: string,
   path: string,
@@ -4407,45 +4402,6 @@ export async function gitReset(
   mode: GitResetMode
 ): Promise<void> {
   return getTransport().call("git_reset", { path, commit, mode })
-}
-
-// Terminal commands
-
-export async function terminalSpawn(
-  workingDir: string,
-  shell?: string,
-  initialCommand?: string,
-  terminalId?: string
-): Promise<string> {
-  return getTransport().call("terminal_spawn", {
-    workingDir,
-    shell: shell ?? null,
-    initialCommand: initialCommand ?? null,
-    terminalId: terminalId ?? null,
-  })
-}
-
-export async function terminalWrite(
-  terminalId: string,
-  data: string
-): Promise<void> {
-  return getTransport().call("terminal_write", { terminalId, data })
-}
-
-export async function terminalResize(
-  terminalId: string,
-  cols: number,
-  rows: number
-): Promise<void> {
-  return getTransport().call("terminal_resize", { terminalId, cols, rows })
-}
-
-export async function terminalKill(terminalId: string): Promise<void> {
-  return getTransport().call("terminal_kill", { terminalId })
-}
-
-export async function terminalList(): Promise<TerminalInfo[]> {
-  return getTransport().call("terminal_list")
 }
 
 // ── Web Server Management ──

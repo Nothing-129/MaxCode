@@ -3,7 +3,7 @@
 import { useEffect } from "react"
 
 const editingSurface =
-  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .monaco-editor, .cm-editor, .xterm, [data-terminal-panel-region="true"]'
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .monaco-editor, .cm-editor'
 
 const composerSelector =
   '.maxcode-composer:not([data-disabled="true"]) [contenteditable="true"]'

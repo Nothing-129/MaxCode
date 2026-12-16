@@ -100,7 +100,7 @@ fn fingerprint_occurrence(turns: &[MessageTurn], idx: usize, fingerprint: &str) 
 }
 
 /// Build the fork point naming `turn_id`, or `None` when this agent/turn cannot
-/// be named — in which case the caller forks at the tail, as before.
+/// be named. A requested reply must resolve before the fork is sent.
 ///
 /// Only ASSISTANT turns are fork points: every adapter resolves the point
 /// against an agent message, and "continue from my own prompt" is already what
@@ -148,8 +148,7 @@ pub fn resolve_fork_point(
         // MaxCode SYNTHESIZED with no text of its own (a `/goal` marker, a bare
         // top-level `tool_use`, a bare `tool_result`); `fingerprint("")` would
         // match every text-free grouping on the agent's side at once and then
-        // pick between them by occurrence, forking somewhere arbitrary. A tail
-        // fork is the honest answer for those.
+        // pick between them by occurrence, forking somewhere arbitrary.
         AgentType::ClaudeCode | AgentType::DeepSeek => {
             let text = turn_text(turn);
             let fingerprint = (!text.trim().is_empty()).then(|| fingerprint_agent_message(&text));
@@ -176,7 +175,7 @@ pub fn resolve_fork_point(
             })
         }
         // Every other agent either has no `session/fork` or no fork point in
-        // it; forking at the tail is the honest fallback.
+        // it; do not advertise reply-level forks for those agents.
         _ => None,
     }
 }
@@ -605,7 +604,7 @@ mod tests {
         );
     }
 
-    /// The one case that must stay a tail fork: a turn MaxCode synthesized with
+    /// A turn that must stay unresolved: a turn MaxCode synthesized with
     /// no text and no id. `fingerprint("")` would match every text-free
     /// grouping on Claude's side, so guessing between them by occurrence is
     /// strictly worse than not naming a point at all.
@@ -741,7 +740,7 @@ mod tests {
     }
 
     /// Neither half available (a bubble opened by a tool result alone) is not a
-    /// fork point; the caller degrades to the tail.
+    /// fork point; the caller must reject the request.
     #[test]
     fn deepseek_declines_a_turn_with_neither_id_nor_text() {
         let mut t = turn("turn-1", TurnRole::Assistant, "", None);

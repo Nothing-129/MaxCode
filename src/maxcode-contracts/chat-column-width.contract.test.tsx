@@ -197,6 +197,19 @@ describe("MaxCode chat column width", () => {
     )
   })
 
+  it("aligns the pending permission card with the composer column", () => {
+    const shell = readFileSync(
+      "src/components/chat/conversation-shell.tsx",
+      "utf8"
+    )
+    expect(shell).toMatch(
+      /\{pendingPermission && \(\s*<div className="mx-auto w-full maxcode-chat-column">\s*<PermissionDialog\b/
+    )
+    expect(shell).toMatch(
+      /\{!hideInput && \(\s*<div className="mx-auto w-full maxcode-chat-column">\s*<ChatInput\b/
+    )
+  })
+
   it("reveals the edge line only at the column edge and labels it", () => {
     renderWorkspace()
     const handle = screen.getByRole("separator", {

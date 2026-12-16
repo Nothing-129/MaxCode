@@ -97,6 +97,7 @@ import { useCollapseSidebarOnNavigate } from "@/hooks/use-collapse-sidebar-on-na
 import { useIsMobile } from "@/hooks/use-mobile"
 import { onTransportReconnect } from "@/lib/platform"
 import {
+  acpFork,
   acpStopAsyncTask,
   createChatConversation,
   createChatDir,
@@ -111,7 +112,7 @@ import {
   shouldQueueDirectSend,
   shouldRejectDuplicateCreate,
 } from "@/lib/queue-flush"
-import { isNoActiveTurnRejection } from "@/lib/turn-busy"
+import { TurnBusyError, isNoActiveTurnRejection } from "@/lib/turn-busy"
 import { prepareQueuedPrompt } from "@/lib/queued-prompt"
 import {
   getWebConnectionSnapshot,
@@ -2212,6 +2213,77 @@ const ConversationTabView = memo(function ConversationTabView({
     [mqCancelEditing, connStatus, acpActions, tabId, tSentEdit]
   )
 
+  const [forking, setForking] = useState(false)
+  const forkPending = useRef(false)
+  const canFork =
+    hasPersistedConversation &&
+    !conn.isViewer &&
+    conn.supportsFork &&
+    (connStatus === "connected" || connStatus === "prompting") &&
+    (selectedAgent === "codex" ||
+      selectedAgent === "claude_code" ||
+      selectedAgent === "deepseek")
+  const handleForkFromTurn = useCallback(
+    async (turnId: string) => {
+      const connectionId = conn.connectionId
+      const rowId = dbConvIdRef.current
+      if (
+        !connectionId ||
+        rowId == null ||
+        forkPending.current ||
+        isViewerRef.current ||
+        connStatusRef.current !== "connected"
+      )
+        return
+      forkPending.current = true
+      setForking(true)
+      try {
+        // The current row follows the child. Only discard local turns from the
+        // parent, not a new reply that started while the RPC was in flight.
+        const parent = useConversationRuntimeStore
+          .getState()
+          .byConversationId.get(effectiveConversationId)
+        const dropLiveTurnIds = parent?.localTurns.map((turn) => turn.id)
+        const { forkedSessionId } = await acpFork(
+          connectionId,
+          rowId,
+          ownFolderId ?? null,
+          turnId
+        )
+        sessionIdRef.current = forkedSessionId
+        setExternalId(effectiveConversationId, forkedSessionId)
+        refreshConversations()
+        await refetchDetail(effectiveConversationId, {
+          preserveLive: true,
+          dropLiveTurnIds,
+        })
+        toast.success(t("forkSessionSuccess"))
+      } catch (error) {
+        const message = toErrorMessage(error)
+        toast.error(
+          error instanceof TurnBusyError
+            ? t("forkSessionBusy")
+            : message.includes("Fork point unavailable")
+              ? tMessageList("forkNotReady")
+              : t("forkSessionFailed", { error: message })
+        )
+      } finally {
+        forkPending.current = false
+        setForking(false)
+      }
+    },
+    [
+      conn.connectionId,
+      effectiveConversationId,
+      ownFolderId,
+      refetchDetail,
+      refreshConversations,
+      setExternalId,
+      t,
+      tMessageList,
+    ]
+  )
+
   const messageListNode = (
     <GoalControlProvider value={goalControlValue}>
       <CodexFollowupContext.Provider
@@ -2257,6 +2329,8 @@ const ConversationTabView = memo(function ConversationTabView({
             canShowDetailErrorActions ? handleOpenNewSession : undefined
           }
           onEditMessage={composerAvailable ? handleEditSentMessage : undefined}
+          onForkFromTurn={canFork ? handleForkFromTurn : undefined}
+          forking={forking}
           onQuoteSelection={
             composerAvailable ? handleQuoteSelection : undefined
           }

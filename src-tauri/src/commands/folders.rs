@@ -1,7 +1,5 @@
 use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
-use std::fs::OpenOptions;
 use std::hash::{Hash, Hasher};
-use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 use std::sync::LazyLock;
@@ -301,15 +299,6 @@ pub struct FilePreviewContent {
 pub struct FileEditContent {
     pub path: String,
     pub content: String,
-    pub etag: String,
-    pub mtime_ms: Option<i64>,
-    pub readonly: bool,
-    pub line_ending: String,
-}
-
-#[derive(Debug, Serialize)]
-pub struct FileSaveResult {
-    pub path: String,
     pub etag: String,
     pub mtime_ms: Option<i64>,
     pub readonly: bool,
@@ -3457,10 +3446,8 @@ pub async fn git_continue_operation(
 
 const FILE_TREE_IGNORED_DIRS: &[&str] = &[".git", "__pycache__"];
 
-/// Hard limit: refuse to open files larger than 50 MB in the text editor.
+/// Hard limit: refuse to open files larger than 50 MB in the text preview.
 const FILE_OPEN_HARD_LIMIT: usize = 50_000_000;
-/// Save limit: refuse to save content larger than 50 MB.
-const FILE_SAVE_HARD_LIMIT: usize = 50_000_000;
 const FILE_BASE64_DEFAULT_MAX_BYTES: usize = 20_000_000;
 pub(super) const FILE_BASE64_MAX_BYTES: usize = 100_000_000;
 const FILE_IO_MAX_CONCURRENT_OPS: usize = 8;
@@ -3910,109 +3897,6 @@ fn read_text_full(target: &Path, hard_limit: usize) -> Result<String, AppCommand
     }
 
     Ok(String::from_utf8_lossy(&bytes).to_string())
-}
-
-fn atomic_write_text(path: &Path, bytes: &[u8]) -> Result<(), AppCommandError> {
-    let parent = path.parent().ok_or_else(|| {
-        AppCommandError::invalid_input("Cannot determine parent directory for target file")
-            .with_detail(path.display().to_string())
-    })?;
-    if !parent.exists() {
-        return Err(
-            AppCommandError::not_found("Parent directory does not exist")
-                .with_detail(parent.display().to_string()),
-        );
-    }
-
-    let temp_path = parent.join(format!(
-        ".maxcode-edit-{}.{}.tmp",
-        std::process::id(),
-        uuid::Uuid::new_v4().simple()
-    ));
-    let existing_permissions = std::fs::metadata(path).ok().map(|m| m.permissions());
-
-    let write_result = (|| -> Result<(), AppCommandError> {
-        let mut temp = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&temp_path)
-            .map_err(AppCommandError::io)?;
-
-        temp.write_all(bytes).map_err(AppCommandError::io)?;
-        temp.sync_all().map_err(AppCommandError::io)?;
-
-        if let Some(permissions) = existing_permissions {
-            std::fs::set_permissions(&temp_path, permissions).map_err(AppCommandError::io)?;
-        }
-
-        replace_file(&temp_path, path)?;
-        sync_directory(parent)?;
-        Ok(())
-    })();
-
-    if write_result.is_err() {
-        let _ = std::fs::remove_file(&temp_path);
-    }
-
-    write_result
-}
-
-#[cfg(unix)]
-fn replace_file(temp_path: &Path, target_path: &Path) -> Result<(), AppCommandError> {
-    std::fs::rename(temp_path, target_path).map_err(AppCommandError::io)
-}
-
-#[cfg(target_os = "windows")]
-fn replace_file(temp_path: &Path, target_path: &Path) -> Result<(), AppCommandError> {
-    use std::os::windows::ffi::OsStrExt;
-
-    use windows_sys::Win32::Storage::FileSystem::{
-        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
-    };
-
-    fn to_wide(path: &Path) -> Vec<u16> {
-        path.as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect()
-    }
-
-    let src = to_wide(temp_path);
-    let dst = to_wide(target_path);
-
-    // SAFETY: pointers are valid and UTF-16 null-terminated for the duration of the call.
-    let ok = unsafe {
-        MoveFileExW(
-            src.as_ptr(),
-            dst.as_ptr(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )
-    };
-
-    if ok == 0 {
-        return Err(
-            AppCommandError::io_error("Failed to atomically replace file")
-                .with_detail(std::io::Error::last_os_error().to_string()),
-        );
-    }
-
-    Ok(())
-}
-
-#[cfg(not(any(unix, target_os = "windows")))]
-fn replace_file(temp_path: &Path, target_path: &Path) -> Result<(), AppCommandError> {
-    std::fs::rename(temp_path, target_path).map_err(AppCommandError::io)
-}
-
-#[cfg(unix)]
-fn sync_directory(path: &Path) -> Result<(), AppCommandError> {
-    let dir = std::fs::File::open(path).map_err(AppCommandError::io)?;
-    dir.sync_all().map_err(AppCommandError::io)
-}
-
-#[cfg(not(unix))]
-fn sync_directory(_path: &Path) -> Result<(), AppCommandError> {
-    Ok(())
 }
 
 async fn run_file_io<T, F>(f: F) -> Result<T, AppCommandError>
@@ -4908,195 +4792,6 @@ pub async fn read_file_for_edit(
         Ok(FileEditContent {
             path: path_for_response,
             content,
-            etag,
-            mtime_ms,
-            readonly,
-            line_ending,
-        })
-    })
-    .await
-}
-
-pub async fn save_file_content(
-    root_path: String,
-    path: String,
-    content: String,
-    expected_etag: Option<String>,
-) -> Result<FileSaveResult, AppCommandError> {
-    let root = PathBuf::from(&root_path);
-    if !root.exists() || !root.is_dir() {
-        return Err(AppCommandError::not_found("Folder does not exist"));
-    }
-    if content.len() > FILE_SAVE_HARD_LIMIT {
-        return Err(
-            AppCommandError::invalid_input("File is too large to save in editor")
-                .with_detail(format!("max_bytes={FILE_SAVE_HARD_LIMIT}")),
-        );
-    }
-
-    let target = resolve_tree_path(&root, &path)?;
-    if !target.exists() {
-        return Err(AppCommandError::not_found("File does not exist"));
-    }
-    if !target.is_file() {
-        return Err(AppCommandError::invalid_input("Path is not a file"));
-    }
-    let path_for_response = path.clone();
-
-    run_file_io(move || {
-        ensure_user_navigable_path(&root, &target)?;
-
-        let link_meta = std::fs::symlink_metadata(&target).map_err(AppCommandError::io)?;
-        if link_meta.file_type().is_symlink() {
-            return Err(AppCommandError::invalid_input(
-                "Saving symlink targets is not supported",
-            ));
-        }
-
-        let before_meta = std::fs::metadata(&target).map_err(AppCommandError::io)?;
-        if before_meta.permissions().readonly() {
-            return Err(AppCommandError::permission_denied("File is read-only"));
-        }
-
-        let current_bytes = std::fs::read(&target).map_err(AppCommandError::io)?;
-        if current_bytes.iter().take(2_048).any(|b| *b == 0) {
-            return Err(AppCommandError::invalid_input(
-                "Binary files are not supported in editor",
-            ));
-        }
-        let current_etag = compute_etag(&current_bytes, &before_meta);
-        if let Some(expected) = expected_etag {
-            if expected != current_etag {
-                return Err(AppCommandError::invalid_input(
-                    "File has changed on disk. Reload the file before saving.",
-                ));
-            }
-        }
-
-        atomic_write_text(&target, content.as_bytes())?;
-
-        let after_meta = std::fs::metadata(&target).map_err(AppCommandError::io)?;
-        let etag = compute_etag(content.as_bytes(), &after_meta);
-        let mtime_ms = file_mtime_ms(&after_meta);
-        let readonly = after_meta.permissions().readonly();
-        let line_ending = detect_line_ending(content.as_bytes());
-
-        Ok(FileSaveResult {
-            path: path_for_response,
-            etag,
-            mtime_ms,
-            readonly,
-            line_ending,
-        })
-    })
-    .await
-}
-
-fn build_local_copy_file_name(original_name: &str, attempt: usize) -> String {
-    let original = Path::new(original_name);
-    let stem = original
-        .file_stem()
-        .and_then(|value| value.to_str())
-        .filter(|value| !value.is_empty())
-        .unwrap_or(original_name);
-    let extension = original
-        .extension()
-        .and_then(|value| value.to_str())
-        .filter(|value| !value.is_empty());
-
-    let suffix = if attempt <= 1 {
-        ".local".to_string()
-    } else {
-        format!(".local.{}", attempt)
-    };
-
-    match extension {
-        Some(ext) => format!("{stem}{suffix}.{ext}"),
-        None => format!("{stem}{suffix}"),
-    }
-}
-
-pub async fn save_file_copy(
-    root_path: String,
-    path: String,
-    content: String,
-) -> Result<FileSaveResult, AppCommandError> {
-    let root = PathBuf::from(&root_path);
-    if !root.exists() || !root.is_dir() {
-        return Err(AppCommandError::not_found("Folder does not exist"));
-    }
-    if content.len() > FILE_SAVE_HARD_LIMIT {
-        return Err(
-            AppCommandError::invalid_input("File is too large to save in editor")
-                .with_detail(format!("max_bytes={FILE_SAVE_HARD_LIMIT}")),
-        );
-    }
-
-    let source = resolve_tree_path(&root, &path)?;
-    if !source.exists() {
-        return Err(AppCommandError::not_found("File does not exist"));
-    }
-    if !source.is_file() {
-        return Err(AppCommandError::invalid_input("Path is not a file"));
-    }
-
-    run_file_io(move || {
-        ensure_user_navigable_path(&root, &source)?;
-
-        let source_meta = std::fs::symlink_metadata(&source).map_err(AppCommandError::io)?;
-        if source_meta.file_type().is_symlink() {
-            return Err(AppCommandError::invalid_input(
-                "Saving symlink targets is not supported",
-            ));
-        }
-
-        let parent = source
-            .parent()
-            .ok_or_else(|| {
-                AppCommandError::invalid_input("Cannot determine parent directory for source file")
-            })?
-            .to_path_buf();
-        ensure_user_navigable_path(&root, &parent)?;
-
-        let source_name = source
-            .file_name()
-            .map(|value| value.to_string_lossy().to_string())
-            .ok_or_else(|| AppCommandError::invalid_input("Cannot determine source file name"))?;
-
-        let mut created_path: Option<PathBuf> = None;
-        for attempt in 1..=9_999 {
-            let candidate_name = build_local_copy_file_name(&source_name, attempt);
-            let candidate_path = parent.join(candidate_name);
-            if candidate_path.exists() {
-                continue;
-            }
-            created_path = Some(candidate_path);
-            break;
-        }
-
-        let created_path = created_path.ok_or_else(|| {
-            AppCommandError::already_exists(
-                "Unable to create copy file: too many existing local copies",
-            )
-        })?;
-        atomic_write_text(&created_path, content.as_bytes())?;
-
-        let metadata = std::fs::metadata(&created_path).map_err(AppCommandError::io)?;
-        let etag = compute_etag(content.as_bytes(), &metadata);
-        let mtime_ms = file_mtime_ms(&metadata);
-        let readonly = metadata.permissions().readonly();
-        let line_ending = detect_line_ending(content.as_bytes());
-        let rel_path = created_path
-            .strip_prefix(&root)
-            .map_err(|e| {
-                AppCommandError::invalid_input("Failed to compute relative path for copy")
-                    .with_detail(e.to_string())
-            })?
-            .to_string_lossy()
-            .replace('\\', "/");
-
-        Ok(FileSaveResult {
-            path: rel_path,
             etag,
             mtime_ms,
             readonly,
@@ -8869,18 +8564,6 @@ mod workspace_confinement_tests {
             .expect("open a file inside a symlinked folder for edit");
         assert_eq!(edit.content, "hello");
 
-        save_file_content(
-            root_arg.clone(),
-            "kb/note.md".to_string(),
-            "bye".to_string(),
-            Some(edit.etag),
-        )
-        .await
-        .expect("save through the link");
-        assert_eq!(
-            std::fs::read_to_string(stray.path().join("note.md")).expect("read back"),
-            "bye"
-        );
 
         // The lexical boundary is still enforced: `..` never resolves.
         assert!(

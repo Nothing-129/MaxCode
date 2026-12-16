@@ -11,6 +11,7 @@ pub mod chat_channel;
 pub mod codex_quota;
 pub mod conversation_share;
 pub mod conversations;
+mod legacy_history;
 pub mod custom_agents;
 pub mod custom_skills;
 pub mod deepseek_settings;
@@ -29,7 +30,6 @@ pub mod model_provider;
 
 pub mod office_tools;
 pub mod open_in;
-pub mod personal_assistant;
 pub mod pet;
 pub mod project_boot;
 pub mod question;

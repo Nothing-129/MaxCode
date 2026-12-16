@@ -15,7 +15,6 @@ File preview retains its existing 512 KiB / 5,000-line highlighting limits.
 Validate with `src/lib/code-highlighter.test.ts`,
 `src/lib/code-highlighter-streamdown.test.tsx`, and the independent
 `src/maxcode-contracts/upstream-selected-20261111.contract.test.ts`.
-Docker must copy `patches/` before its frozen install.
 
 On a Streamdown upgrade, review the lifecycle fix and regenerate or remove this
 patch only after checking cancellation and real component unmount behavior.

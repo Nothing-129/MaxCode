@@ -2,6 +2,33 @@
   "version": 2,
   "hotspots": [
     {
+      "id": "workbench.desktop-scope",
+      "category": "product",
+      "origins": [
+        "worktree-2026-12-16"
+      ],
+      "description": "Desktop Web workspace keeps file previews read-only and omits interactive terminals, personal assistants, their scheduler and Docker publishing.",
+      "paths": [
+        "src/app/workspace/layout.tsx",
+        "src/contexts/workbench-route-context.tsx",
+        "src/components/files/file-workspace-panel.tsx",
+        "src/lib/keyboard-shortcuts.ts",
+        "src-tauri/src/web/router.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
+        "src-tauri/src/acp/manager.rs",
+        "src-tauri/src/commands/legacy_history.rs",
+        "src-tauri/src/db/service/work_task_service.rs",
+        ".github/workflows/release.yml",
+        "electron/scripts/release.cjs",
+        "src/contexts/workspace-context.tsx",
+        "src/hooks/use-open-file-tabs-watch.ts",
+        "src-tauri/src/commands/folders.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/desktop-scope.contract.test.ts"
+      ]
+    },
+    {
       "id": "chat.workspace-file-search",
       "category": "product",
       "origins": ["worktree-2026-12-15"],
@@ -72,62 +99,6 @@
       "contracts": ["src/maxcode-contracts/concentric-controls.contract.test.tsx"]
     },
     {
-      "id": "workbench.personal-assistants",
-      "category": "product",
-      "origins": ["5acfb353c", "19bf02f39", "worktree-2026-12-10"],
-      "description": "Personal Assistants opens its own workbench area on desktop and mobile. The editor starts with a name and a plain-language description with an example. Both agent selectors, rules, memory and task instructions are available in collapsed advanced settings. Saving the basic fields preserves advanced values and uses the default agents for new profiles. Assistant conversations reopen in the same dedicated workspace and stay out of the regular conversation list. Explicit dispatch creates one linked project worktree task with its original request and the assistant's task instructions. Assistant tasks wait for manual review before merging.",
-      "paths": [
-        "src/app/workspace/layout.tsx",
-        "src/contexts/workbench-route-context.tsx",
-        "src/contexts/sidebar-navigation-context.tsx",
-        "src/components/layout/left-edge-chrome.tsx",
-        "src/components/layout/workspace-navigation-rail.tsx",
-        "src/components/layout/sidebar-navigation-icon.tsx",
-        "src/components/layout/quick-actions-dropdown.tsx",
-        "src/components/workbench/workbench-content.tsx",
-        "src/components/personal-assistants/",
-        "src/lib/personal-assistants-api.ts",
-        "src-tauri/src/commands/conversations.rs",
-        "src-tauri/src/commands/personal_assistant.rs",
-        "src-tauri/src/commands/work_task.rs",
-        "src-tauri/src/db/entities/personal_assistant.rs",
-        "src-tauri/src/db/migration/m20261210_000001_personal_assistant.rs",
-        "src-tauri/src/db/service/conversation_service.rs",
-        "src-tauri/src/db/service/work_task_service.rs",
-        "src-tauri/src/acp/manager.rs",
-        "src-tauri/src/web/handlers/personal_assistant.rs",
-        "src-tauri/src/web/handlers/personal_assistant_tasks.rs",
-        "src-tauri/src/web/router.rs",
-        "src-tauri/src/work_task/engine.rs"
-      ],
-      "contracts": ["src/maxcode-contracts/personal-assistants.contract.test.tsx"]
-    },
-    {
-      "id": "workbench.personal-assistant-schedules",
-      "category": "product",
-      "origins": [
-        "486ad9f89",
-        "57f79212d",
-        "f00a427aa",
-        "worktree-2026-12-10"
-      ],
-      "description": "Personal assistant routines and reminders belong to their own assistant. Cron wakes reuse its private conversation and follow MaxCode's trial and missed-run rules. Due reminders and reports appear in assistant activity, and actionable results use MaxCode's notification settings. Existing Automations remain independent.",
-      "paths": [
-        "src-tauri/src/personal_assistant_schedule/",
-        "src-tauri/src/db/migration/m20261210_000002_personal_assistant_schedule.rs",
-        "src-tauri/src/web/handlers/personal_assistant_schedule.rs",
-        "src-tauri/src/bin/maxcode_server.rs",
-        "src-tauri/src/web/router.rs",
-        "src/components/personal-assistants/",
-        "src/contexts/acp-connections-context.tsx",
-        "src/app/workspace/layout.tsx",
-        "src/lib/personal-assistants-api.ts"
-      ],
-      "contracts": [
-        "src/maxcode-contracts/personal-assistant-schedule.contract.test.tsx"
-      ]
-    },
-    {
       "id": "sidebar.experimental-conversation-inbox",
       "category": "product",
       "origins": [
@@ -192,7 +163,7 @@
       "id": "runtime.selected-upstream-reliability-20261123",
       "category": "runtime",
       "origins": ["2b2abab7d", "1359725db", "848beb4ef", "dfd93db02", "ae8583918", "6fb15321b", "1874fd9e1"],
-      "description": "Track the reviewed Next.js security patch and Codex and Claude adapters. Limit periodic liveness checks to one in flight per backend connection while keeping cold probes read-only. Dispose terminal UI immediately on close and release listeners and PTYs that finish opening late. Rebuild confirmed Claude task plans from grouped historical tool calls.",
+      "description": "Track the reviewed Next.js security patch and Codex and Claude adapters. Limit periodic liveness checks to one in flight per backend connection while keeping cold probes read-only. Rebuild confirmed Claude task plans from grouped historical tool calls.",
       "paths": [
         "package.json",
         "pnpm-lock.yaml",
@@ -200,15 +171,13 @@
         "src-tauri/src/acp/connection.rs",
         "src-tauri/src/acp/codex_model_catalog.rs",
         "src-tauri/resources/codex/bundled-catalog.json",
-        "src/components/terminal/terminal-view.tsx",
         "src/contexts/acp-connections-context.tsx",
         "src/lib/agent-plan.ts"
       ],
       "contracts": [
         "src/maxcode-contracts/acp-runtime.contract.test.ts",
         "src/maxcode-contracts/agent-version-catalog.contract.test.ts",
-        "src/maxcode-contracts/claude-history-task-plan.contract.test.ts",
-        "src/maxcode-contracts/terminal-init-disposal.contract.test.tsx"
+        "src/maxcode-contracts/claude-history-task-plan.contract.test.ts"
       ]
     },
     {
@@ -347,8 +316,7 @@
         "src/components/automations/automations-page.tsx",
         "src/components/tasks/task-row.tsx",
         "src/components/tasks/task-card.tsx",
-        "src/components/chat/ask-question-card.tsx",
-        "src/components/layout/command-dropdown.tsx"
+        "src/components/chat/ask-question-card.tsx"
       ],
       "contracts": [
         "src/maxcode-contracts/button-shape.contract.test.tsx"
@@ -617,7 +585,7 @@
         "cd35a36c7",
         "6677de432"
       ],
-      "description": "Codex forks retain MCP servers while DeepSeek keeps resume-only injection. Codex async questions yield atomically and provider mismatch never rebinds history, retaining MaxCode's specific provider-missing error. Grok background progress patches existing cards without resurrecting replies. Shared bounded highlighting cancels obsolete requests and preserves file previews; Docker ships the Streamdown lifecycle patch. Only Claude 0.106.0, Codex 2.6.0 and William ZCode 0.83.3 pins advance; Claude loaded compactions are not replayed into live history. Missing concrete Claude picks may advance only to one newer same-family alias; still-advertised concrete picks, older models, other families and ambiguous rows are never migrated.",
+      "description": "Codex forks retain MCP servers while DeepSeek keeps resume-only injection. Codex async questions yield atomically and provider mismatch never rebinds history, retaining MaxCode's specific provider-missing error. Grok background progress patches existing cards without resurrecting replies. Shared bounded highlighting cancels obsolete requests and preserves file previews. Only Claude 0.106.0, Codex 2.6.0 and William ZCode 0.83.3 pins advance; Claude loaded compactions are not replayed into live history. Missing concrete Claude picks may advance only to one newer same-family alias; still-advertised concrete picks, older models, other families and ambiguous rows are never migrated.",
       "paths": [
         "src-tauri/src/acp/fork.rs",
         "src-tauri/src/acp/connection.rs",
@@ -640,7 +608,6 @@
         "src/lib/types.ts",
         "patches/streamdown@2.7.1.patch",
         "pnpm-workspace.yaml",
-        "Dockerfile",
         "src/maxcode-contracts/upstream-selected-20261111.contract.rs"
       ],
       "contracts": [
@@ -819,7 +786,7 @@
         "worktree-2026-12-12",
         "worktree-2026-12-13"
       ],
-      "description": "The rail uses icon-only function buttons with title/accessible labels and a 36px neutral rounded-square selected background inside a 40px hit area. The highlight remains visible on hover. All six destinations use solid icons while selected and gray outlines otherwise. The default order is Home, Chats (会话), Projects, Tasks, Automations and Personal assistants. Chats uses the single message bubble and opens the inbox with time and project layouts. Desktop and mobile have no separate double-bubble entry. Saved order takes precedence. All glyphs use a shared 20px box and 24-unit grid with 1.75-unit rounded outline strokes and consistent rounded solid shapes. Keyboard focus feedback remains. Desktop keeps a persistent six-entry function rail with Recent merged into Conversations. Tasks precedes Automations. Automations uses the workspace sidebar for its own list with the shared MaxCode wordmark at the same sidebar position as other views, below the native macOS toolbar and inline in compact headers, while preserving filter and search, Statistics hides the sidebar, and Tasks shows assigned-todo groups and their linked sessions. These routes preserve the saved conversation panel preference. Linked conversations stay within the task workspace with Tasks selected and a Task board return action without route-selected highlighting, left aligned on desktop and centered on mobile; the board remains mounted but hidden/inert while chatting, preserving search, filters and editor state. The entire sidebar overflow menu is Home-only; desktop top Settings is removed in favor of the rail. Home keeps only New chat in its action row when the navigation rail is present. Mobile without a rail retains the optional Tasks and Automations shortcuts. Home keeps all sidebar sections and 10-row paging. Chats remembers its date filter, supports grouping by root project, and uses the shared MaxCode wordmark. The calendar button stays transparent at rest. Rolling presets keep their full localized option labels, list the last 15 days directly after the last 7 days, and display only the localized day count (3, 7 or 15 days) on the trigger; custom ranges show compact localized dates. Custom shares the preset row alignment and selected checkmark. Its two endpoint rows show inline date and time values with neutral hover and keyboard focus feedback. Both endpoint triggers display HH:mm even while the themed hour/minute picker is open. The picker uses neutral selection. Start and end bounds cover the whole selected minute (:00 through :59), including restored custom filters. The open popover lists presets in one column with localized date spans and a check beside the selected preset, followed by a custom range editor that expands vertically inside the same 14rem panel, with Start and End as the only visible field labels and content-sized month/day and hour/minute controls side by side when space permits; editing exposes the full year and retains exact filter boundaries. The filter trigger sits to the right of the MaxCode wordmark, with the full interval in its hover title and a compact Web header wordmark to reserve room for the date label, with start/end date inputs visible only after selecting Custom (defaulting to the first and last day of the current local month with editable local times from 00:00:00 through 23:59:59 inclusive, retaining the entire ending second and restoring older date-only filters as full days), preserving the other endpoint when editing a valid range. Clearing the filter restores All time in Chats. The clear action aligns to the end of the popover footer; a dedicated pinned section precedes history and ignores the date filter without duplicating pins in history, and allows single dates and inclusive date ranges, filters by last conversation update rather than creation, includes completed/pinned sessions once, and sorts by activity. Scoped views do not overwrite Home section visibility/collapse or recency filters. Projects and conversations isolate their lists; Automations and Tasks use existing workbench routes. Mobile shares the navigation provider and shows a narrow icon rail beside the scoped list inside its drawer; list categories keep the drawer open, while Automations/Statistics close it for full-page content; duplicate top shortcuts and list footer are hidden when the rail is present.",
+      "description": "The rail uses icon-only function buttons with title/accessible labels and a 36px neutral rounded-square selected background inside a 40px hit area. The highlight remains visible on hover. All five destinations use solid icons while selected and gray outlines otherwise. The default order is Home, Chats (会话), Projects, Tasks and Automations. Chats uses the single message bubble and opens the inbox with time and project layouts. Desktop and mobile have no separate double-bubble entry. Saved order takes precedence. All glyphs use a shared 20px box and 24-unit grid with 1.75-unit rounded outline strokes and consistent rounded solid shapes. Keyboard focus feedback remains. Desktop keeps a persistent five-entry function rail with Recent merged into Conversations. Tasks precedes Automations. Automations uses the workspace sidebar for its own list with the shared MaxCode wordmark at the same sidebar position as other views, below the native macOS toolbar and inline in compact headers, while preserving filter and search, Statistics hides the sidebar, and Tasks shows assigned-todo groups and their linked sessions. These routes preserve the saved conversation panel preference. Linked conversations stay within the task workspace with Tasks selected and a Task board return action without route-selected highlighting, left aligned on desktop and centered on mobile; the board remains mounted but hidden/inert while chatting, preserving search, filters and editor state. The entire sidebar overflow menu is Home-only; desktop top Settings is removed in favor of the rail. Home keeps only New chat in its action row when the navigation rail is present. Mobile without a rail retains the optional Tasks and Automations shortcuts. Home keeps all sidebar sections and 10-row paging. Chats remembers its date filter, supports grouping by root project, and uses the shared MaxCode wordmark. The calendar button stays transparent at rest. Rolling presets keep their full localized option labels, list the last 15 days directly after the last 7 days, and display only the localized day count (3, 7 or 15 days) on the trigger; custom ranges show compact localized dates. Custom shares the preset row alignment and selected checkmark. Its two endpoint rows show inline date and time values with neutral hover and keyboard focus feedback. Both endpoint triggers display HH:mm even while the themed hour/minute picker is open. The picker uses neutral selection. Start and end bounds cover the whole selected minute (:00 through :59), including restored custom filters. The open popover lists presets in one column with localized date spans and a check beside the selected preset, followed by a custom range editor that expands vertically inside the same 14rem panel, with Start and End as the only visible field labels and content-sized month/day and hour/minute controls side by side when space permits; editing exposes the full year and retains exact filter boundaries. The filter trigger sits to the right of the MaxCode wordmark, with the full interval in its hover title and a compact Web header wordmark to reserve room for the date label, with start/end date inputs visible only after selecting Custom (defaulting to the first and last day of the current local month with editable local times from 00:00:00 through 23:59:59 inclusive, retaining the entire ending second and restoring older date-only filters as full days), preserving the other endpoint when editing a valid range. Clearing the filter restores All time in Chats. The clear action aligns to the end of the popover footer; a dedicated pinned section precedes history and ignores the date filter without duplicating pins in history, and allows single dates and inclusive date ranges, filters by last conversation update rather than creation, includes completed/pinned sessions once, and sorts by activity. Scoped views do not overwrite Home section visibility/collapse or recency filters. Projects and conversations isolate their lists; Automations and Tasks use existing workbench routes. Mobile shares the navigation provider and shows a narrow icon rail beside the scoped list inside its drawer; list categories keep the drawer open, while Automations/Statistics close it for full-page content; duplicate top shortcuts and list footer are hidden when the rail is present.",
       "paths": [
         "src/components/layout/sidebar-nav-button.tsx",
         "src/app/workspace/layout.tsx",
@@ -1653,7 +1620,7 @@
       "origins": [
         "worktree-2026-10-27"
       ],
-      "description": "Auxiliary and terminal contents fade and slide with the existing toggle-only panel geometry. Closing auxiliary content stays mounted for the exit and hidden panels are inert. Attachment thumbnails enter/exit with position reflow, removed controls become inert immediately, upload overlays fade out without replacing the image, and a shared tray preserves the final card exit while its height collapses. On touch devices the opening tray takes its final height immediately and the composer skips that height animation. Later text edits retain their normal motion.",
+      "description": "Auxiliary contents fade and slide with the existing toggle-only panel geometry. Closing auxiliary content stays mounted for the exit and hidden panels are inert. Attachment thumbnails enter/exit with position reflow, removed controls become inert immediately, upload overlays fade out without replacing the image, and a shared tray preserves the final card exit while its height collapses. On touch devices the opening tray takes its final height immediately and the composer skips that height animation. Later text edits retain their normal motion.",
       "paths": [
         "src/app/workspace/layout.tsx",
         "src/app/motion.css",
@@ -1996,7 +1963,7 @@
       "origins": [
         "worktree-2026-10-27"
       ],
-      "description": "Official Codex logins display remaining account quota windows inline between conversation count and version in the same sidebar footer row, as plain single-line text matching the version font size and color, with two subtle ｜ separators each centered in the free space between adjacent text regions, only while quota is visible, without a separate card, badges, conditional colors or progress bars in the footer; details include thin remaining-quota progress bars (Plus: five-hour and weekly; Pro: weekly only), refreshed every five minutes and once whenever details open (manual reads bypass the automatic TTL and coalesce in-flight reads), with a retained manual refresh button and explicit stale data. API-key and third-party providers stay hidden; queries use the installed Codex app-server without model prompts or credential exposure. Account queries honor the per-agent CODEX_PATH before the inherited override and managed runtime, include the effective override in the cache key, and never substitute another installation when an explicit path is missing.",
+      "description": "Official Codex logins display remaining account quota windows inline between conversation count and version in the same sidebar footer row, as plain single-line text matching the version font size and color, with two subtle ｜ separators each centered in the free space between adjacent text regions, only while quota is visible, without a separate card, badges, conditional colors or progress bars in the footer; details include thin remaining-quota progress bars (Plus: five-hour and weekly; Pro: weekly only), refreshed every five minutes and once whenever details open (manual reads bypass the automatic TTL and coalesce in-flight reads), with a retained manual refresh button and explicit stale data. API-key and third-party providers stay hidden; queries use the installed Codex app-server without model prompts or credential exposure. Account queries honor the per-agent CODEX_PATH before the inherited override and managed runtime, include the effective override in the cache key, and never substitute another installation when an explicit path is missing. The CC Switch official preset may retain the custom provider ID when it uses Codex defaults and a ChatGPT account. Proxy and API-key settings remain excluded.",
       "paths": [
         "src/components/layout/sidebar.tsx",
         "src/components/layout/sidebar-footer.tsx",
@@ -2008,12 +1975,10 @@
         "src-tauri/src/commands/acp.rs",
         "src-tauri/src/web/handlers/acp.rs",
         "src-tauri/src/web/router.rs",
+        "src/maxcode-contracts/codex-quota.contract.rs",
         "src/i18n/messages/"
       ],
-      "contracts": [
-        "src/maxcode-contracts/codex-quota.contract.test.tsx",
-        "src/maxcode-contracts/codex-quota.contract.test.tsx"
-      ]
+      "contracts": ["src/maxcode-contracts/codex-quota.contract.test.tsx"]
     },
     {
       "id": "chat.neutral-model-hover",
@@ -2452,11 +2417,13 @@
     {
       "id": "chat.optional-message-actions-hidden",
       "category": "product",
-      "description": "Message action rows temporarily hide the new-chat and add-to-todo shortcuts. The conversation UI removes fork-from-reply and its related tip, including when other optional message actions are enabled. Copy, jump to the preceding user message, and completion time remain available.",
+      "description": "Message action rows temporarily hide the new-chat and add-to-todo shortcuts. Completed replies independently offer fork-from-here on supported owner connections, including native Codex. Reject unresolved points instead of forking at the tail. Copy, jump to the preceding user message, and completion time remain available.",
       "origins": [
         "worktree-2026-11-18"
       ],
       "paths": [
+        "src-tauri/src/acp/manager.rs",
+        "src-tauri/src/acp/fork.rs",
         "src/components/chat/welcome-hero.tsx",
         "src/components/conversations/conversation-detail-panel.tsx",
         "src/components/message/message-action-visibility.ts",
@@ -2866,9 +2833,6 @@
         "src-tauri/src/work_task/engine.rs",
         "src-tauri/src/update/install.rs",
         "public/sw.js",
-        "Dockerfile",
-        "Dockerfile.ci",
-        "docker-compose.yml",
         "scripts/container-entrypoint.sh",
         "install.sh",
         "install.ps1",
@@ -2895,7 +2859,6 @@
         "electron/startup.cjs",
         "electron/scripts/upgrade-smoke.mjs",
         "electron/scripts/upgrade-codex.mjs",
-        "docker-compose.yml",
         "src-tauri/src/namespace.rs",
         "src-tauri/src/db/mod.rs",
         "src-tauri/src/paths.rs",
@@ -6038,9 +6001,10 @@
     {
       "id": "chat.column-width-drag",
       "category": "product",
-      "description": "Real conversation views (not the new-chat welcome page, read-only or shared surfaces) offer an edge handle whose visual and pointer hit area are limited to a centered 120px segment, with no resize activation above or below. It stays invisible until hovered, resizes the centered content column live with symmetric growth, clamps to 40-80rem, persists debounced with pre-hydration application, syncs across windows, and resets to the 48rem default on double-click or Enter. Desktop layouts only; mobile keeps a full-width column regardless of stored preference.",
+      "description": "Real conversation views (not the new-chat welcome page, read-only or shared surfaces) offer an edge handle whose visual and pointer hit area are limited to a centered 120px segment, with no resize activation above or below. It stays invisible until hovered, resizes the centered content column live with symmetric growth, clamps to 40-80rem, persists debounced with pre-hydration application, syncs across windows, and resets to the 48rem default on double-click or Enter. In the conversation shell, permission cards align with the composer and follow the same width. Desktop layouts only; mobile keeps a full-width column regardless of stored preference.",
       "origins": [
-        "worktree-2026-09-15"
+        "worktree-2026-09-15",
+        "worktree-2026-12-16"
       ],
       "paths": [
         "src/lib/chat-column-width.ts",
@@ -6802,8 +6766,7 @@
         "src-tauri/src/web/router.rs",
         "src-tauri/src/web/mod.rs",
         "src-tauri/src/db/migration/m20260831_000001_conversation_share.rs",
-        "src-tauri/src/db/service/conversation_share_service.rs",
-        "docker-compose.yml"
+        "src-tauri/src/db/service/conversation_share_service.rs"
       ],
       "contracts": [
         "src/maxcode-contracts/conversation-sharing.contract.test.ts",
@@ -7169,7 +7132,7 @@
     {
       "id": "appearance.sidebar-reference-icons",
       "category": "product",
-      "description": "Sidebar icons use thin rounded compose, clock for automations, and 16px thin folder glyphs preserving expanded and repository states. The only Chats destination uses a single speech bubble with message lines and a matching solid silhouette with cutout lines when selected. The Personal Assistants robot uses the same enlarged 18 by 15 face on the 24-unit grid in both states, preserving the 20px icon and 40px target.",
+      "description": "Sidebar icons use thin rounded compose, clock for automations, and 16px thin folder glyphs preserving expanded and repository states. The only Chats destination uses a single speech bubble with message lines and a matching solid silhouette with cutout lines when selected.",
       "origins": [
         "worktree-2026-09-09",
         "worktree-2026-12-12"
@@ -8176,12 +8139,14 @@
       "category": "product",
       "origins": [
         "worktree-2026-11-17",
-        "worktree-2026-11-18"
+        "worktree-2026-11-18",
+        "worktree-2026-12-16"
       ],
-      "description": "Only selector descriptions are translated; every upstream display name and protocol id remains verbatim. Chinese model descriptions cover the bundled Codex catalog and known live catalog text, including GPT-6.2-era updates. Explicit historical models collapse by default, preserving current selections and searching all models. Ultra reasoning shows a decorative lightning icon; full access shows a shield and a subtle trusted-environment hint, and auto review notes detection limitations.",
+      "description": "Only selector descriptions are translated; Pi thinking levels omit the Thinking: prefix and start with a capital letter. Protocol ids remain verbatim. Chinese model descriptions cover the bundled Codex catalog and known live catalog text, including GPT-6.2-era updates. Explicit historical models collapse by default, preserving current selections and searching all models. Ultra reasoning shows a decorative lightning icon; full access shows a shield and a subtle trusted-environment hint, and auto review notes detection limitations.",
       "paths": [
         "src-tauri/resources/codex/bundled-catalog.json",
         "src/lib/selector-presentation.ts",
+        "src/lib/agent-label-vocabulary.ts",
         "src/hooks/use-agent-vocabulary.ts",
         "src/components/chat/model-history-toggle.tsx",
         "src/components/chat/session-config-selector.tsx",

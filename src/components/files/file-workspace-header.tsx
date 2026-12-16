@@ -147,8 +147,8 @@ export function FileWorkspaceHeader() {
             type="button"
             onClick={() => toggleFileTabPreview(activeFileTabId)}
             className={cn(actionBtn, isPreviewActive && "text-primary")}
-            aria-label={isPreviewActive ? t("editSource") : t("preview")}
-            title={isPreviewActive ? t("editSource") : t("preview")}
+            aria-label={isPreviewActive ? t("viewSource") : t("preview")}
+            title={isPreviewActive ? t("viewSource") : t("preview")}
           >
             {isPreviewActive ? (
               <Code className="h-4 w-4" />

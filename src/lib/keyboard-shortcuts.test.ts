@@ -514,28 +514,26 @@ describe("a new default never steals a stored binding", () => {
 
     // Changing something unrelated writes the whole object back. The unbound
     // action has to stay unbound, or the collision returns on the next read.
-    writeShortcutSettings({ ...settings, toggle_terminal: "mod+shift+j" })
+    writeShortcutSettings({ ...settings, toggle_aux_panel: "mod+shift+j" })
 
     const reread = readShortcutSettings()
     expect(reread.zoom_reset).toBe("")
     expect(reread.toggle_sidebar).toBe("mod+0")
-    expect(reread.toggle_terminal).toBe("mod+shift+j")
+    expect(reread.toggle_aux_panel).toBe("mod+shift+j")
   })
 
   it("still seeds every default for a profile that never stored anything", () => {
     expect(readShortcutSettings()).toEqual(DEFAULT_SHORTCUTS)
   })
 
-  it("keeps the pairs that are meant to share a chord", () => {
-    // new_terminal_tab and new_conversation ship on the same chord on purpose,
-    // so a stored copy of one must not unbind the other.
+  it("ignores retired terminal shortcuts", () => {
     localStorage.setItem(
       SHORTCUTS_STORAGE_KEY,
       JSON.stringify({ new_terminal_tab: "mod+t" })
     )
 
     const settings = readShortcutSettings()
-    expect(settings.new_terminal_tab).toBe("mod+t")
+    expect(settings).not.toHaveProperty("new_terminal_tab")
     expect(settings.new_conversation).toBe(DEFAULT_SHORTCUTS.new_conversation)
   })
 

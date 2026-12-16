@@ -8,7 +8,6 @@ use crate::acp::InternalEventBus;
 use crate::chat_channel::manager::ChatChannelManager;
 use crate::db::AppDatabase;
 use crate::pet_state_mapper::PetStateHandle;
-use crate::terminal::manager::TerminalManager;
 use crate::web::event_bridge::{EventEmitter, WebEventBroadcaster};
 use crate::web::WebServerState;
 use crate::workspace_transfer::WorkspaceTransferManager;
@@ -16,7 +15,6 @@ use crate::workspace_transfer::WorkspaceTransferManager;
 pub struct AppState {
     pub db: AppDatabase,
     pub connection_manager: ConnectionManager,
-    pub terminal_manager: TerminalManager,
     pub event_broadcaster: Arc<WebEventBroadcaster>,
     /// Process-wide bus for typed `Arc<EventEnvelope>` delivery to
     /// in-process consumers (lifecycle, pet state mapper, chat-channel
@@ -87,10 +85,6 @@ pub fn default_update_state() -> crate::update::AppUpdateStateHandle {
 
 pub fn default_connection_manager() -> ConnectionManager {
     ConnectionManager::new()
-}
-
-pub fn default_terminal_manager() -> TerminalManager {
-    TerminalManager::new()
 }
 
 pub fn default_chat_channel_manager() -> ChatChannelManager {
@@ -231,7 +225,6 @@ impl AppState {
         Self {
             db,
             connection_manager,
-            terminal_manager: default_terminal_manager(),
             event_broadcaster: broadcaster,
             acp_event_bus,
             emitter,

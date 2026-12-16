@@ -7,6 +7,7 @@ import {
   ClipboardPlus,
   CopyIcon,
   MessageSquarePlus,
+  Split,
   Timer,
 } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
@@ -21,7 +22,7 @@ import { useNewChatFromMessage } from "./use-new-chat-from-message"
 import { useTodoFromMessage } from "./use-todo-from-message"
 import { SHOW_OPTIONAL_MESSAGE_ACTIONS } from "./message-action-visibility"
 import { formatElapsedLabel } from "@/lib/format-elapsed"
-import { copyTextToClipboard } from "@/lib/utils"
+import { cn, copyTextToClipboard } from "@/lib/utils"
 import type { TurnUsage } from "@/lib/types"
 
 interface TurnStatsProps {
@@ -36,6 +37,8 @@ interface TurnStatsProps {
   /** Hide the duration when the completed-turn header already presents it. */
   showDuration?: boolean
   copyText?: string
+  onForkFromHere?: () => void
+  forkDisabledReason?: "forkBusy" | "forkNotReady"
   /** ISO timestamp marking when the assistant reply finished. */
   completedAt?: string | null
 }
@@ -66,6 +69,8 @@ export function TurnStats({
   isResponseComplete = true,
   showDuration = true,
   copyText = "",
+  onForkFromHere,
+  forkDisabledReason,
   completedAt,
 }: TurnStatsProps) {
   const locale = useLocale()
@@ -156,7 +161,14 @@ export function TurnStats({
   )
 
   if (!isResponseComplete) return null
-  if (!hasCopy && !displayDuration && !hasCompletedAt && !hasJump) return null
+  if (
+    !hasCopy &&
+    !displayDuration &&
+    !hasCompletedAt &&
+    !hasJump &&
+    !onForkFromHere
+  )
+    return null
 
   return (
     // ChatGPT 桌面端同款：消息操作行默认隐形，悬停该条消息（group/turn，见
@@ -184,6 +196,27 @@ export function TurnStats({
             </TooltipTrigger>
             <TooltipContent side="top">
               {isCopied ? t("copied") : t("copyMessage")}
+            </TooltipContent>
+          </Tooltip>
+        )}
+        {onForkFromHere && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={t("forkFromHere")}
+                aria-disabled={forkDisabledReason ? true : undefined}
+                onClick={forkDisabledReason ? undefined : onForkFromHere}
+                className={cn(
+                  iconButtonClass,
+                  forkDisabledReason && "cursor-not-allowed opacity-50"
+                )}
+              >
+                <Split aria-hidden="true" className="h-3.5 w-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              {t(forkDisabledReason ?? "forkFromHere")}
             </TooltipContent>
           </Tooltip>
         )}

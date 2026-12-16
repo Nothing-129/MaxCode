@@ -139,9 +139,7 @@ describe("window zoom keys", () => {
   function renderZoom() {
     render(
       <AppearanceProvider>
-        <div data-terminal-panel-region="true">
-          <span data-testid="terminal-child">term</span>
-        </div>
+        <div />
       </AppearanceProvider>
     )
     return vi.spyOn(Storage.prototype, "setItem")
@@ -212,25 +210,6 @@ describe("window zoom keys", () => {
     })
 
     expect(held.defaultPrevented).toBe(true)
-  })
-
-  it("declines Ctrl over the terminal but still zooms for Cmd", () => {
-    // Ctrl+- and Ctrl+= mean something to the shell; Cmd+- does not, so macOS
-    // keeps zooming over the terminal.
-    startAt(100)
-    const setItem = renderZoom()
-    const terminalChild = screen.getByTestId("terminal-child")
-
-    act(() => {
-      keydown("=", {}, terminalChild)
-    })
-    expect(zoomWrites(setItem)).toBe(0)
-    expect(currentZoomPx()).toBe("16px")
-
-    act(() => {
-      keydown("=", { ctrlKey: false, metaKey: true }, terminalChild)
-    })
-    expect(currentZoomPx()).toBe("17.6px") // 110%
   })
 
   it("reaches reset from the unshifted AZERTY zero key", () => {

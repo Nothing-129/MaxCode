@@ -66,31 +66,6 @@ export function useEditorFont() {
   }
 }
 
-/** 终端字体（xterm）：含字号与连字。stack 已解析。 */
-export function useTerminalFont() {
-  const {
-    terminalFont,
-    setTerminalFont,
-    terminalFontSize,
-    setTerminalFontSize,
-    terminalLigatures,
-    setTerminalLigatures,
-  } = useAppearance()
-  return {
-    terminalFont,
-    setTerminalFont,
-    terminalFontStack: resolveFontStack(
-      terminalFont.id,
-      terminalFont.custom,
-      "mono"
-    ),
-    terminalFontSize,
-    setTerminalFontSize,
-    terminalLigatures,
-    setTerminalLigatures,
-  }
-}
-
 /**
  * 自定义样式：主题 token 覆盖 + 自由 CSS + 逃生舱状态。
  *

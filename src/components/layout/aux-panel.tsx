@@ -62,7 +62,7 @@ const FOLDER_TAB_LABEL_KEY: Record<
 
 // The desktop segmented control needs ~130px (4 icon triggers + gaps + track
 // padding). It's pinned to the strip's LEFT while the fixed window-chrome
-// overlay (terminal/aux/settings, plus the native caption on Windows/Linux)
+// overlay (aux/settings, plus the native caption on Windows/Linux)
 // floats over the RIGHT edge. Once the panel is too narrow to seat the control
 // left of that reserved region, we swap it for a single icon-button + dropdown.
 // In rem: the control is built from rem-sized triggers and `pl-3` is rem too, so
@@ -302,7 +302,7 @@ export function AuxPanel({
         ) : (
           // Desktop: a compact segmented control pinned top-LEFT of the h-10
           // strip. It shares that row with the fixed top-right window-chrome
-          // overlay (terminal / aux / settings), which floats over the trailing
+          // overlay (aux / settings), which floats over the trailing
           // drag region — the tabs sit left, the buttons float right. At
           // comfortable widths they clear each other; when the panel is too
           // narrow for the control to stay left of that overlay, it collapses

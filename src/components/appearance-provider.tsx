@@ -28,10 +28,8 @@ import {
   isValidFontSize,
   DEFAULT_UI_FONT_ID,
   DEFAULT_EDITOR_FONT_ID,
-  DEFAULT_TERMINAL_FONT_ID,
   DEFAULT_CHAT_FONT_SIZE,
   DEFAULT_EDITOR_FONT_SIZE,
-  DEFAULT_TERMINAL_FONT_SIZE,
   type FontSize,
 } from "@/lib/font-presets"
 import { setUiPreferences, useUiPreferences } from "@/lib/ui-preferences-store"
@@ -53,10 +51,6 @@ import {
   STORAGE_KEY_EDITOR_FONT_SIZE,
   STORAGE_KEY_EDITOR_LIGATURES,
   STORAGE_KEY_EDITOR_WORD_WRAP,
-  STORAGE_KEY_TERMINAL_FONT,
-  STORAGE_KEY_TERMINAL_FONT_CUSTOM,
-  STORAGE_KEY_TERMINAL_FONT_SIZE,
-  STORAGE_KEY_TERMINAL_LIGATURES,
   STORAGE_KEY_WORKSPACE_BG_ENABLED,
   STORAGE_KEY_WORKSPACE_BG_MASK,
   STORAGE_KEY_WORKSPACE_BG_BLUR,
@@ -121,9 +115,6 @@ type AppearanceContextValue = {
   /** 编辑器字体（仅作用于代码编辑器 Monaco 的 fontFamily） */
   editorFont: FontSelection
   setEditorFont: (id: string, custom?: string) => void
-  /** 终端字体（驱动 xterm fontFamily） */
-  terminalFont: FontSelection
-  setTerminalFont: (id: string, custom?: string) => void
   chatFontSize: FontSize
   setChatFontSize: (size: FontSize) => void
   /** 会话内容列宽度（rem），驱动 --chat-column-max；拖拽高频更新走防抖写盘。 */
@@ -131,15 +122,11 @@ type AppearanceContextValue = {
   setChatColumnWidth: (rem: number) => void
   editorFontSize: FontSize
   setEditorFontSize: (size: FontSize) => void
-  terminalFontSize: FontSize
-  setTerminalFontSize: (size: FontSize) => void
   editorLigatures: boolean
   setEditorLigatures: (on: boolean) => void
   /** 编辑器自动换行（作用于代码编辑器 Monaco 的 wordWrap 选项） */
   editorWordWrap: boolean
   setEditorWordWrap: (on: boolean) => void
-  terminalLigatures: boolean
-  setTerminalLigatures: (on: boolean) => void
   /** Workspace 背景图片总开关。关闭时不加载图片、不触发任何表面半透明。 */
   workspaceBgEnabled: boolean
   setWorkspaceBgEnabled: (on: boolean) => void
@@ -339,7 +326,7 @@ function useDebouncedPersist(key: string, value: string, delayMs: number) {
  *
  * 与 next-themes 完全正交：next-themes 负责 <html class="dark/light">，
  * 这里负责 <html data-theme="...">、<html style="font-size: ...">
- * 以及界面字体变量 --font-sans（编辑器/终端字体只走各自的 Monaco/xterm 选项）。
+ * 以及界面字体变量 --font-sans（代码预览字体只走各自的 Monaco 选项）。
  *
  * 注意：next-themes 的 attribute 配置必须保持 "class"。如果改为 "data-theme"
  * 会与本 Provider 冲突，导致主题色无法生效。
@@ -394,13 +381,6 @@ export function AppearanceProvider({
       DEFAULT_EDITOR_FONT_ID
     )
   )
-  const [terminalFont, setTerminalFontState] = useState<FontSelection>(() =>
-    readFontSelection(
-      STORAGE_KEY_TERMINAL_FONT,
-      STORAGE_KEY_TERMINAL_FONT_CUSTOM,
-      DEFAULT_TERMINAL_FONT_ID
-    )
-  )
   const [chatFontSize, setChatFontSizeState] = useState<FontSize>(() =>
     readFontSize(STORAGE_KEY_CHAT_FONT_SIZE, DEFAULT_CHAT_FONT_SIZE)
   )
@@ -429,17 +409,11 @@ export function AppearanceProvider({
   const [editorFontSize, setEditorFontSizeState] = useState<FontSize>(() =>
     readFontSize(STORAGE_KEY_EDITOR_FONT_SIZE, DEFAULT_EDITOR_FONT_SIZE)
   )
-  const [terminalFontSize, setTerminalFontSizeState] = useState<FontSize>(() =>
-    readFontSize(STORAGE_KEY_TERMINAL_FONT_SIZE, DEFAULT_TERMINAL_FONT_SIZE)
-  )
   const [editorLigatures, setEditorLigaturesState] = useState<boolean>(() =>
     readBool(STORAGE_KEY_EDITOR_LIGATURES, false)
   )
   const [editorWordWrap, setEditorWordWrapState] = useState<boolean>(() =>
     readBool(STORAGE_KEY_EDITOR_WORD_WRAP, false)
-  )
-  const [terminalLigatures, setTerminalLigaturesState] = useState<boolean>(() =>
-    readBool(STORAGE_KEY_TERMINAL_LIGATURES, false)
   )
 
   // Workspace 背景图片配置（图片 URL 异步加载，初始 null）。
@@ -576,13 +550,6 @@ export function AppearanceProvider({
     persist(STORAGE_KEY_EDITOR_FONT_CUSTOM, custom)
   }, [])
 
-  const setTerminalFont = useCallback((id: string, custom = "") => {
-    if (!APPEARANCE_CUSTOMIZATION_ENABLED) return
-    setTerminalFontState({ id, custom })
-    persist(STORAGE_KEY_TERMINAL_FONT, id)
-    persist(STORAGE_KEY_TERMINAL_FONT_CUSTOM, custom)
-  }, [])
-
   const setChatFontSize = useCallback((size: FontSize) => {
     if (!APPEARANCE_CUSTOMIZATION_ENABLED) return
     if (!isValidFontSize(size)) return
@@ -605,12 +572,6 @@ export function AppearanceProvider({
     persist(STORAGE_KEY_EDITOR_FONT_SIZE, String(size))
   }, [])
 
-  const setTerminalFontSize = useCallback((size: FontSize) => {
-    if (!APPEARANCE_CUSTOMIZATION_ENABLED) return
-    setTerminalFontSizeState(size)
-    persist(STORAGE_KEY_TERMINAL_FONT_SIZE, String(size))
-  }, [])
-
   const setEditorLigatures = useCallback((on: boolean) => {
     if (!APPEARANCE_CUSTOMIZATION_ENABLED) return
     setEditorLigaturesState(on)
@@ -621,12 +582,6 @@ export function AppearanceProvider({
     if (!APPEARANCE_CUSTOMIZATION_ENABLED) return
     setEditorWordWrapState(on)
     persist(STORAGE_KEY_EDITOR_WORD_WRAP, on ? "1" : "0")
-  }, [])
-
-  const setTerminalLigatures = useCallback((on: boolean) => {
-    if (!APPEARANCE_CUSTOMIZATION_ENABLED) return
-    setTerminalLigaturesState(on)
-    persist(STORAGE_KEY_TERMINAL_LIGATURES, on ? "1" : "0")
   }, [])
 
   // enabled 与 panelOpacity 的 DOM 应用（data-workspace-bg 属性 + --ws-surface-alpha）
@@ -814,7 +769,7 @@ export function AppearanceProvider({
   // 仅界面字体需要在 mount 时重新解析并应用 --font-sans，吸收跨版本字体目录变更
   // （inline 脚本写入的是旧版本已解析栈，可能与新目录不一致）。仅在确有漂移时才写，
   // 避免每次加载都触发 localStorage 写入与跨标签页 storage 事件。
-  // 编辑器/终端字体只走各自的 Monaco/xterm 选项，不在此落 CSS 变量。
+  // 代码预览字体只走各自的 Monaco 选项，不在此落 CSS 变量。
   useEffect(() => {
     const sans = resolveFontStack(uiFont.id, uiFont.custom, "sans")
     if (readStored(STORAGE_KEY_UI_FONT_STACK) !== sans) {
@@ -907,17 +862,6 @@ export function AppearanceProvider({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing) return
       if (isShortcutRecorderArmed()) return
-      // Ctrl+- and Ctrl+= carry shell meaning inside the terminal, so decline
-      // there. Cmd+- does not, so on macOS the terminal keeps zooming.
-      if (
-        event.ctrlKey &&
-        !event.metaKey &&
-        event.target instanceof Element &&
-        event.target.closest('[data-terminal-panel-region="true"]')
-      ) {
-        return
-      }
-
       const action = resolveWindowZoomAction(event, {
         zoom_in: zoomInShortcut,
         zoom_out: zoomOutShortcut,
@@ -961,10 +905,6 @@ export function AppearanceProvider({
       STORAGE_KEY_EDITOR_FONT_SIZE,
       STORAGE_KEY_EDITOR_LIGATURES,
       STORAGE_KEY_EDITOR_WORD_WRAP,
-      STORAGE_KEY_TERMINAL_FONT,
-      STORAGE_KEY_TERMINAL_FONT_CUSTOM,
-      STORAGE_KEY_TERMINAL_FONT_SIZE,
-      STORAGE_KEY_TERMINAL_LIGATURES,
     ])
     const rehydrateFonts = () => {
       const ui = readFontSelection(
@@ -977,27 +917,17 @@ export function AppearanceProvider({
         STORAGE_KEY_EDITOR_FONT_CUSTOM,
         DEFAULT_EDITOR_FONT_ID
       )
-      const tm = readFontSelection(
-        STORAGE_KEY_TERMINAL_FONT,
-        STORAGE_KEY_TERMINAL_FONT_CUSTOM,
-        DEFAULT_TERMINAL_FONT_ID
-      )
       setUiFontState(ui)
       setEditorFontState(ed)
-      setTerminalFontState(tm)
       setChatFontSizeState(
         readFontSize(STORAGE_KEY_CHAT_FONT_SIZE, DEFAULT_CHAT_FONT_SIZE)
       )
       setEditorFontSizeState(
         readFontSize(STORAGE_KEY_EDITOR_FONT_SIZE, DEFAULT_EDITOR_FONT_SIZE)
       )
-      setTerminalFontSizeState(
-        readFontSize(STORAGE_KEY_TERMINAL_FONT_SIZE, DEFAULT_TERMINAL_FONT_SIZE)
-      )
       setEditorLigaturesState(readBool(STORAGE_KEY_EDITOR_LIGATURES, false))
       setEditorWordWrapState(readBool(STORAGE_KEY_EDITOR_WORD_WRAP, false))
-      setTerminalLigaturesState(readBool(STORAGE_KEY_TERMINAL_LIGATURES, false))
-      // 仅界面字体落到 --font-sans；编辑器/终端字体由各自组件读取 provider 状态后应用。
+      // 仅界面字体落到 --font-sans；代码预览字体由各自组件读取 provider 状态后应用。
       document.documentElement.style.setProperty(
         "--font-sans",
         resolveFontStack(ui.id, ui.custom, "sans")
@@ -1141,22 +1071,16 @@ export function AppearanceProvider({
         setUiFont,
         editorFont,
         setEditorFont,
-        terminalFont,
-        setTerminalFont,
         chatFontSize,
         setChatFontSize,
         chatColumnWidth,
         setChatColumnWidth,
         editorFontSize,
         setEditorFontSize,
-        terminalFontSize,
-        setTerminalFontSize,
         editorLigatures,
         setEditorLigatures,
         editorWordWrap,
         setEditorWordWrap,
-        terminalLigatures,
-        setTerminalLigatures,
         workspaceBgEnabled,
         setWorkspaceBgEnabled,
         workspaceBgMaskOpacity,

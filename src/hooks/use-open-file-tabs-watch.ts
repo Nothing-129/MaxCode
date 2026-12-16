@@ -7,24 +7,8 @@
 // of every registered folder that contains at least one open file tab —
 // regardless of which folder/conversation is active and whether the
 // (closed-by-default) aux file tree is mounted. Tabs outside every
-// registered folder get no live stream; they are covered by the
-// activation-time freshness pass at the bottom of this hook (plus the
-// provider's save pre-verify and the backend's etag CAS).
-//
-// Performance model (the load-bearing part):
-//   • The subscription effect depends ONLY on `watchSignature`, a
-//     collision-safe JSON string of the sorted (folderId, rootPath) pairs
-//     derived from the open tabs' paths. Keystrokes churn `fileTabs`
-//     every render, but the signature string stays identical, so
-//     subscriptions are never torn down/rebuilt on typing — and the
-//     backend stream never restarts.
-//   • Only the ACTIVE tab is reconciled eagerly (disk read + conflict
-//     check). Every other affected tab is batch-marked stale in a single
-//     setState with zero disk reads; activating it later refetches via
-//     the existing decideLoad stale promotion.
-//   • Our own saves echo back as change events. A one-shot etag record
-//     per save suppresses the immediate re-mark so switching tabs after
-//     an autosave doesn't flash a pointless reload.
+// registered folder are checked on activation. Only active previews
+// reload eagerly. Inactive previews are marked stale until opened.
 import { useEffect, useMemo, useRef, type RefObject } from "react"
 import { readFileForEdit } from "@/lib/api"
 import { toErrorMessage } from "@/lib/app-error"
@@ -44,29 +28,9 @@ import { getWorkspaceStateStore } from "@/hooks/use-workspace-state-store"
 import type { FileEditContent } from "@/lib/types"
 import type { FileWorkspaceTab } from "@/contexts/workspace-context"
 
-// One divergence between an open dirty buffer and the file on disk.
-// Queued FIFO in the provider and surfaced one at a time by the
-// external-conflict dialog; keyed/deduped by absolute path + signature.
-export interface WorkspaceExternalConflict {
-  // Absolute normalized path — the tab identity.
-  path: string
-  diskContent: string
-  unsavedContent: string
-  // Fingerprint of the disk state (etag) — a repeat announcement for the
-  // same divergence is dropped so the dialog never flickers.
-  signature: string
-}
-
 type FileChangeDecision =
   | { kind: "none" }
   | { kind: "reload"; path: string; latest: FileEditContent }
-  | {
-      kind: "conflict"
-      path: string
-      diskContent: string
-      unsavedContent: string
-      signature: string
-    }
   | { kind: "missing"; path: string; error: string }
 
 // The backend read pair for one file: `(directory, file name)` — every
@@ -109,9 +73,6 @@ async function resolveFileChangeDecision(
   } catch (error) {
     // Disk read failed — most commonly an external delete, but also
     // permission revocation, an exclusive lock, or a transient FS error.
-    // Surface this as its own decision: the watcher routes it to
-    // rejectFileTab (clean) or markTabsStale (dirty) so the user is never
-    // silently shown a buffer that no longer matches disk.
     const latestTab = stillSameTab()
     if (!latestTab) return { kind: "none" }
     return { kind: "missing", path, error: toErrorMessage(error) }
@@ -125,16 +86,6 @@ async function resolveFileChangeDecision(
 
   const latestTabEtag = latestTab.etag ?? null
   if (latest.etag === latestTabEtag) return { kind: "none" }
-
-  if (latestTab.isDirty) {
-    return {
-      kind: "conflict",
-      path,
-      diskContent: latest.content,
-      unsavedContent: latestTab.content,
-      signature: latest.etag ?? "",
-    }
-  }
 
   return { kind: "reload", path, latest }
 }
@@ -174,12 +125,8 @@ export interface UseOpenFileTabsWatchParams {
   ) => Promise<string | null>
   reloadOpenFileBackground: (path: string) => Promise<void>
   applyExternalReload: (path: string, fetched: FileEditContent) => Promise<void>
-  markTabsStale: (path: string) => void
   markTabsStaleBatch: (paths: string[]) => void
   rejectFileTab: (path: string, errorMessage: string) => void
-  enqueueExternalConflict: (conflict: WorkspaceExternalConflict) => void
-  // One-shot save-echo suppression (owned by the provider's saveFileTab).
-  consumeSelfWriteEcho: (path: string) => boolean
 }
 
 export function useOpenFileTabsWatch({
@@ -191,11 +138,8 @@ export function useOpenFileTabsWatch({
   openFilePreview,
   reloadOpenFileBackground,
   applyExternalReload,
-  markTabsStale,
   markTabsStaleBatch,
   rejectFileTab,
-  enqueueExternalConflict,
-  consumeSelfWriteEcho,
 }: UseOpenFileTabsWatchParams): void {
   // Collision-safe, stable-by-value signature of the roots to watch: the
   // deduped owning folders of the open file tabs. JSON encoding (not join)
@@ -277,13 +221,6 @@ export function useOpenFileTabsWatch({
             eager.push(tab)
             continue
           }
-          // Clean tab whose etag matches a just-issued save of ours: the
-          // event is (with overwhelming likelihood) our own write echo.
-          // One-shot: the record is consumed, so any FURTHER event for
-          // this path marks stale normally.
-          if (!tab.isDirty && consumeSelfWriteEcho(tab.path)) {
-            continue
-          }
           staleBatch.push(tab.path)
         }
         if (staleBatch.length > 0) {
@@ -303,8 +240,6 @@ export function useOpenFileTabsWatch({
             continue
           }
 
-          if (consumeSelfWriteEcho(path)) continue
-
           const io = splitAbsPath(path)
           if (!io) continue
           const decision = await resolveFileChangeDecision(tab, io, fileTabsRef)
@@ -318,29 +253,8 @@ export function useOpenFileTabsWatch({
           }
 
           if (decision.kind === "missing") {
-            const liveTab = (fileTabsRef.current ?? []).find(
-              (t) => t.id === tab.id
-            )
-            if (liveTab?.isDirty) {
-              markTabsStale(decision.path)
-            } else {
-              rejectFileTab(decision.path, decision.error)
-            }
+            rejectFileTab(decision.path, decision.error)
             continue
-          }
-
-          // Conflict. Re-read activation AFTER the resolve await: if the
-          // user switched away mid-read, degrade to a stale mark instead
-          // of popping a dialog for a tab they just left.
-          if (tab.id === activeFileTabIdRef.current) {
-            enqueueExternalConflict({
-              path: decision.path,
-              diskContent: decision.diskContent,
-              unsavedContent: decision.unsavedContent,
-              signature: decision.signature,
-            })
-          } else {
-            markTabsStale(decision.path)
           }
         }
       }
@@ -407,21 +321,10 @@ export function useOpenFileTabsWatch({
     activeFileTabIdRef,
     reloadOpenFileBackground,
     applyExternalReload,
-    markTabsStale,
     markTabsStaleBatch,
     rejectFileTab,
-    enqueueExternalConflict,
-    consumeSelfWriteEcho,
   ])
 
-  // Activation pass — one effect, three exclusive branches, no double
-  // reads:
-  //   ① stale + clean  → reload via openFilePreview's decideLoad promotion.
-  //   ② stale + dirty  → conflict detection via the resolver.
-  //   ③ unwatched fresh-check: a text tab OUTSIDE every registered folder
-  //     has no live stream, so verify it against disk once per activation
-  //     TRANSITION (never per re-render/keystroke; the ref below records
-  //     the id even on skipped runs so a cold load doesn't double-read).
   const lastActivationCheckedTabIdRef = useRef<string | null>(null)
   useEffect(() => {
     const tab = activeFileTab
@@ -433,39 +336,14 @@ export function useOpenFileTabsWatch({
     lastActivationCheckedTabIdRef.current = tab.id
 
     if (tab.stale && !tab.loading) {
-      if (!tab.isDirty) {
-        // Clean stale — decideLoad promotes this reopen to a reload.
-        void openFilePreview(tab.path, { reload: true })
-        return
-      }
-      const io = splitAbsPath(tab.path)
-      if (!io) return
-      void (async () => {
-        const decision = await resolveFileChangeDecision(tab, io, fileTabsRef)
-        if (decision.kind === "conflict") {
-          enqueueExternalConflict({
-            path: decision.path,
-            diskContent: decision.diskContent,
-            unsavedContent: decision.unsavedContent,
-            signature: decision.signature,
-          })
-        } else if (decision.kind === "reload") {
-          void applyExternalReload(decision.path, decision.latest)
-        } else if (decision.kind === "missing") {
-          // File vanished while the dirty buffer sat in a non-active tab.
-          // The buffer is still dirty here (this branch only runs for
-          // tab.isDirty === true) so we keep the stale flag on the tab —
-          // refusing to silently lose the user's unsaved edits. The user
-          // discovers the deletion on save (backend recreates or errors).
-          markTabsStale(decision.path)
-        }
-      })()
+      // Clean stale — decideLoad promotes this reopen to a reload.
+      void openFilePreview(tab.path, { reload: true })
       return
     }
 
     // Branch ③ — activation freshness for unwatched tabs.
     if (!isTransition) return
-    if (tab.loading || tab.saveState === "saving") return
+    if (tab.loading) return
     // Text files only: image and PDF tabs carry no etag (the resolver
     // would misread a fine file as "missing"), and office tabs are
     // refreshed by their own officecli watch.
@@ -481,22 +359,10 @@ export function useOpenFileTabsWatch({
     if (!io) return
     void (async () => {
       const decision = await resolveFileChangeDecision(tab, io, fileTabsRef)
-      if (decision.kind === "conflict") {
-        enqueueExternalConflict({
-          path: decision.path,
-          diskContent: decision.diskContent,
-          unsavedContent: decision.unsavedContent,
-          signature: decision.signature,
-        })
-      } else if (decision.kind === "reload") {
+      if (decision.kind === "reload") {
         void applyExternalReload(decision.path, decision.latest)
       } else if (decision.kind === "missing") {
-        const liveTab = (fileTabsRef.current ?? []).find((t) => t.id === tab.id)
-        if (liveTab?.isDirty) {
-          markTabsStale(decision.path)
-        } else {
-          rejectFileTab(decision.path, decision.error)
-        }
+        rejectFileTab(decision.path, decision.error)
       }
     })()
   }, [
@@ -505,8 +371,6 @@ export function useOpenFileTabsWatch({
     allFolders,
     openFilePreview,
     applyExternalReload,
-    enqueueExternalConflict,
-    markTabsStale,
     rejectFileTab,
   ])
 }

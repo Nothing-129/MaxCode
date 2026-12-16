@@ -1,9 +1,6 @@
 export type ShortcutActionId =
   | "toggle_search"
   | "toggle_sidebar"
-  | "toggle_terminal"
-  | "new_terminal_tab"
-  | "close_current_terminal_tab"
   | "toggle_aux_panel"
   | "new_conversation"
   | "open_folder"
@@ -39,15 +36,6 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   },
   {
     id: "toggle_sidebar",
-  },
-  {
-    id: "toggle_terminal",
-  },
-  {
-    id: "new_terminal_tab",
-  },
-  {
-    id: "close_current_terminal_tab",
   },
   {
     id: "toggle_aux_panel",
@@ -111,33 +99,11 @@ export const INPUT_SHORTCUT_IDS = new Set<ShortcutActionId>([
   "newline_in_message",
 ])
 
-/**
- * Pairs that are meant to share a chord: the two actions never apply to the
- * same surface, so one key can serve both.
- */
-const SHARED_SHORTCUT_PAIRS: Array<[ShortcutActionId, ShortcutActionId]> = [
-  ["new_terminal_tab", "new_conversation"],
-  ["close_current_terminal_tab", "close_current_tab"],
-]
-
-export function canShareShortcut(
-  a: ShortcutActionId,
-  b: ShortcutActionId
-): boolean {
-  return SHARED_SHORTCUT_PAIRS.some(
-    ([left, right]) =>
-      (left === a && right === b) || (left === b && right === a)
-  )
-}
-
 export type ShortcutSettings = Record<ShortcutActionId, string>
 
 export const DEFAULT_SHORTCUTS: ShortcutSettings = {
   toggle_search: "mod+k",
   toggle_sidebar: "mod+b",
-  toggle_terminal: "mod+j",
-  new_terminal_tab: "mod+t",
-  close_current_terminal_tab: "mod+w",
   toggle_aux_panel: "mod+e",
   new_conversation: "mod+t",
   open_folder: "mod+o",
@@ -300,7 +266,6 @@ function normalizeSettings(input: unknown): ShortcutSettings {
       (other) =>
         other.id !== definition.id &&
         stored.has(other.id) &&
-        !canShareShortcut(other.id, definition.id) &&
         shortcutsConflict(next[other.id], seeded)
     )
     if (taken) next[definition.id] = ""

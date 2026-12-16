@@ -249,11 +249,15 @@ export function ConversationShell({
 
       <div className="flex-1 min-h-0">{children}</div>
 
-      <PermissionDialog
-        permission={pendingPermission}
-        onRespond={onRespondPermission}
-        agentType={agentType}
-      />
+      {pendingPermission && (
+        <div className="mx-auto w-full maxcode-chat-column">
+          <PermissionDialog
+            permission={pendingPermission}
+            onRespond={onRespondPermission}
+            agentType={agentType}
+          />
+        </div>
+      )}
 
       <QuestionDialog question={pendingQuestion} onAnswer={onAnswerQuestion} />
 

@@ -1,16 +1,6 @@
 "use client"
 
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
-import {
   createContext,
   useCallback,
   useContext,
@@ -34,8 +24,6 @@ import {
   readFileBase64,
   readFileForEdit,
   readFilePreview,
-  saveFileContent,
-  saveFileCopy,
 } from "@/lib/api"
 import type { FileEditContent } from "@/lib/types"
 import {
@@ -71,10 +59,7 @@ import {
   HIDDEN_TAB_CONTENT_BUDGET_CHARS,
   selectTabsToUnload,
 } from "@/lib/file-tab-memory"
-import {
-  useOpenFileTabsWatch,
-  type WorkspaceExternalConflict,
-} from "@/hooks/use-open-file-tabs-watch"
+import { useOpenFileTabsWatch } from "@/hooks/use-open-file-tabs-watch"
 import {
   AGENT_TURN_FILES_EVENT,
   type AgentTurnFilesEvent,
@@ -129,7 +114,7 @@ export interface FileWorkspaceTab {
 }
 
 // The provider value is split across three contexts so high-frequency
-// fileTabs churn (per-keystroke content updates, watcher-driven reloads)
+// fileTabs churn (watcher-driven reloads)
 // only re-renders components that actually read tab data. Action-only
 // consumers on the conversation render path (message nav, artifacts,
 // links, search) subscribe to WorkspaceActionsContext, whose value is
@@ -160,26 +145,17 @@ interface WorkspaceActionsValue {
     options?: { line?: number; reload?: boolean; folderId?: number }
   ) => Promise<string | null>
   // Refetch the open tab matching the absolute `path` without changing
-  // activeFileTabId. No-op when no tab matches or when the tab has unsaved
-  // local edits (use markTabsStale for that case).
+  // activeFileTabId. No-op when no tab matches.
   reloadOpenFileBackground: (path: string) => Promise<void>
   // Write prefetched file content into the open tab matching the absolute
   // `path` without issuing a second readFileForEdit. Used by the
   // change-detection watcher whose resolver has already paid for the read —
   // avoids the I/O double when many tabs are affected by a single workspace
-  // event. Skips dirty tabs and tabs that aren't open.
+  // event. Skips tabs that aren't open.
   applyExternalReload: (path: string, fetched: FileEditContent) => Promise<void>
-  // Flip stale=true on the tab matching the absolute `path`. Activating a
-  // stale tab forces a refetch (clean) or triggers conflict resolution
-  // (dirty).
+  // Refresh this preview on its next activation.
   markTabsStale: (path: string) => void
-  // Mark a clean open tab as load-failed, replacing its body with the
-  // supplied error message and routing it into the editor's error state.
-  // No-op when no tab matches OR when the tab is dirty — unsaved edits
-  // must never be silently clobbered. Used by the watcher when a workspace
-  // event reports a path whose disk read fails (external delete, locked,
-  // permission revoked, …), so the user is never shown a stale buffer that
-  // no longer corresponds to disk.
+  // Replace the preview with an error when the file can no longer be read.
   rejectFileTab: (path: string, errorMessage: string) => void
   consumePendingFileReveal: (requestId: number) => void
   openWorkingTreeDiff: (
@@ -206,15 +182,6 @@ interface WorkspaceActionsValue {
     groupLabel: string,
     options?: { folderId?: number }
   ) => void
-  openExternalConflictDiff: (
-    filePath: string,
-    diskContent: string,
-    unsavedContent: string
-  ) => void
-  updateActiveFileContent: (content: string) => void
-  updateFileTabContent: (tabId: string, content: string) => void
-  saveActiveFile: (options?: { force?: boolean }) => Promise<boolean>
-  setFileTabComposing: (tabId: string, composing: boolean) => void
   reloadActiveFile: () => Promise<void>
   toggleFileTabPreview: (tabId: string) => void
   toggleFilesMaximized: () => void
@@ -246,28 +213,6 @@ type WorkspaceContextValue = WorkspaceActionsValue &
   WorkspaceViewValue &
   WorkspaceFileTabsValue
 
-// External disk-vs-buffer conflicts, isolated from the high-frequency
-// fileTabs slice so the always-mounted conflict dialog costs nothing while
-// idle. Conflicts queue FIFO (multi-folder divergences can land together);
-// the head is surfaced one at a time.
-interface WorkspaceExternalConflictValue {
-  // Head of the conflict queue, or null when there is nothing to resolve.
-  externalConflict: WorkspaceExternalConflict | null
-  // "Compare": open a disk-vs-unsaved rich diff tab (uses the LATEST
-  // buffer content when the tab is still open) and dequeue.
-  compareExternalConflict: () => void
-  // "Reload": discard the buffer and refetch from disk; clears the shown
-  // signature so a subsequent identical divergence prompts again.
-  reloadExternalConflict: () => void
-  // "Save as copy": write the unsaved buffer next to the original.
-  // Resolves with the saved path (dequeues) or throws on failure (the
-  // conflict stays queued so the user can retry).
-  saveExternalConflictCopy: () => Promise<string>
-  // Close the dialog without resolving; the signature stays recorded so
-  // the same divergence does not immediately re-prompt.
-  dismissExternalConflict: () => void
-}
-
 const WorkspaceActionsContext = createContext<WorkspaceActionsValue | null>(
   null
 )
@@ -275,21 +220,6 @@ const WorkspaceViewContext = createContext<WorkspaceViewValue | null>(null)
 const WorkspaceFileTabsContext = createContext<WorkspaceFileTabsValue | null>(
   null
 )
-const WorkspaceExternalConflictContext =
-  createContext<WorkspaceExternalConflictValue | null>(null)
-
-// Queue/dedup key for one file's divergence — the absolute normalized
-// path IS the identity, matching the tab id model.
-function conflictKey(path: string): string {
-  return normalizeAbsPath(path)
-}
-
-// One-shot save-echo records: our own saveFileContent writes come back as
-// watcher change events; suppress exactly one event per save (etag match,
-// clean tab, short TTL) so an autosave before a tab switch doesn't flag
-// the tab stale and force a pointless reload on switch-back.
-const SELF_WRITE_ECHO_TTL_MS = 5_000
-
 function normalizePath(path: string): string {
   return path.replace(/\\/g, "/")
 }
@@ -302,15 +232,11 @@ function fileName(path: string): string {
   return (index >= 0 ? path.slice(index + 1) : path) || path
 }
 
-function isDirtyFileTab(tab: FileWorkspaceTab): boolean {
-  return tab.kind === "file" && Boolean(tab.isDirty)
-}
-
 // File-column membership is per conversation tab: opening a path from a
 // transcript (or the tree, while that conversation is focused) attaches the
 // tab to THAT conversation, and switching conversations shows that
 // conversation's files — or none. Buffers stay unique by path so two
-// conversations that both have foo.ts open share the unsaved buffer.
+// conversations that both have foo.ts open share the preview.
 // When no conversation tab is active (empty workspace, unit tests) membership
 // lives on this sentinel so existing window-level callers keep working.
 const WINDOW_FILE_SCOPE = "__window__"
@@ -486,7 +412,7 @@ function loadingTab(
     isDirty: false,
     etag: null,
     mtimeMs: null,
-    readonly: kind !== "file",
+    readonly: true,
     lineEnding: "none",
     saveState: "idle",
     saveError: null,
@@ -520,11 +446,6 @@ interface WorkspaceProviderProps {
 
 export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
   const t = useTranslations("Folder.workspaceContext")
-  const common = useTranslations("Folder.common")
-  const [pendingClose, setPendingClose] = useState<{
-    message: string
-    confirm: () => void
-  } | null>(null)
   const { activeFolder } = useActiveFolder()
   // Reactive: `useOpenFileTabsWatch` re-derives its per-root FS subscriptions
   // when the registered-folder set changes. Low-frequency (open/close folder).
@@ -545,20 +466,6 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
   // Which conversation tab the file column currently belongs to. `null` is
   // the window sentinel (no conversation tab focused).
   const activeConversationTabId = useTabStore((s) => s.activeTabId)
-  // FIFO queue of unresolved disk-vs-buffer divergences (head is shown by
-  // the always-mounted conflict dialog). Isolated state: never flows into
-  // the fileTabs slice, so idle cost is zero.
-  const [externalConflictQueue, setExternalConflictQueue] = useState<
-    WorkspaceExternalConflict[]
-  >([])
-  const externalConflictQueueRef = useRef<WorkspaceExternalConflict[]>([])
-  // key(folderId,path) -> last announced signature. Suppresses re-prompt
-  // flicker when repeated events report the same divergence.
-  const conflictSignatureByKeyRef = useRef<Map<string, string>>(new Map())
-  // key(folderId,path) -> etag of our own most recent save (one-shot).
-  const selfWriteEchoRef = useRef<Map<string, { etag: string; at: number }>>(
-    new Map()
-  )
   const fileTabsRef = useRef<FileWorkspaceTab[]>([])
   const fileScopesRef = useRef<FileScopes>({})
   // Office auto-preview's window-lifetime memory: a path shown once (and
@@ -585,14 +492,6 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
   // Most-recently-active tab ids, most recent first. Drives the memory
   // guardrail's least-recently-active eviction order.
   const tabRecencyRef = useRef<string[]>([])
-  const composingFileTabIdsRef = useRef<Set<string>>(new Set())
-  const deferredSaveTabsRef = useRef<Map<string, { force?: boolean }>>(
-    new Map()
-  )
-  const saveFileTabRef = useRef<
-    ((tabId: string, options?: { force?: boolean }) => Promise<boolean>) | null
-  >(null)
-
   useEffect(() => {
     fileTabsRef.current = fileTabs
     // Office auto-preview: a document that has been open in this window —
@@ -614,38 +513,6 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       ? { id: activeFolder.id, path: activeFolder.path }
       : null
   }, [activeFolder])
-
-  useEffect(() => {
-    externalConflictQueueRef.current = externalConflictQueue
-  }, [externalConflictQueue])
-
-  const recordSelfWriteEcho = useCallback(
-    (path: string, etag: string | null | undefined) => {
-      if (!etag) return
-      selfWriteEchoRef.current.set(conflictKey(path), {
-        etag,
-        at: Date.now(),
-      })
-    },
-    []
-  )
-
-  // One-shot: a hit consumes the record, so only the single event burst
-  // produced by our own write is suppressed — any later change for the
-  // same path marks stale normally. The tab-etag equality check is done
-  // by the caller being a CLEAN tab whose etag was set by that same save.
-  const consumeSelfWriteEcho = useCallback((path: string): boolean => {
-    const key = conflictKey(path)
-    const record = selfWriteEchoRef.current.get(key)
-    if (!record) return false
-    selfWriteEchoRef.current.delete(key)
-    if (Date.now() - record.at > SELF_WRITE_ECHO_TTL_MS) return false
-    const tabId = buildFileTabId({ kind: "file", path: key })
-    const tab = fileTabsRef.current.find((t) => t.id === tabId)
-    return Boolean(
-      tab && tab.kind === "file" && !tab.isDirty && tab.etag === record.etag
-    )
-  }, [])
 
   // Resolve the folder an opener should target: an explicitly requested
   // folder wins; otherwise the active folder. Returns null when neither
@@ -752,9 +619,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
   const effectiveFilesMaximized =
     mode === "fusion" && currentFileScope.filesMaximized
 
-  // Drop membership for conversation tabs that no longer exist. Unique clean
-  // buffers close; unique dirty buffers are adopted by the live conversation
-  // so unsaved edits never vanish with the tab.
+  // Drop membership for conversation tabs that no longer exist.
   useEffect(() => {
     return useTabStore.subscribe((state, prevState) => {
       if (state.rawTabs === prevState.rawTabs) return
@@ -770,26 +635,10 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       if (!nextScopes) return
 
       const referenced = referencedFileTabIds(nextScopes)
-      const destKey = state.activeTabId ?? WINDOW_FILE_SCOPE
-      const dirtyOrphans: string[] = []
       const cleanOrphans: string[] = []
       for (const tab of fileTabsRef.current) {
         if (referenced.has(tab.id)) continue
-        if (isDirtyFileTab(tab)) dirtyOrphans.push(tab.id)
-        else cleanOrphans.push(tab.id)
-      }
-
-      if (dirtyOrphans.length > 0) {
-        const dest = nextScopes[destKey] ?? EMPTY_FILE_SCOPE
-        const tabIds = [...dest.tabIds]
-        for (const id of dirtyOrphans) {
-          if (!tabIds.includes(id)) tabIds.push(id)
-        }
-        nextScopes[destKey] = {
-          ...dest,
-          tabIds,
-          activeFileTabId: dest.activeFileTabId ?? tabIds[0] ?? null,
-        }
+        cleanOrphans.push(tab.id)
       }
 
       fileScopesRef.current = nextScopes
@@ -949,7 +798,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
   )
 
   // Replace an entire tab atomically. Used for synchronous content sources
-  // (session diffs, external-conflict diffs) where the caller already holds
+  // (session diffs) where the caller already holds
   // the final content.
   const replaceTabContent = useCallback(
     (nextTab: FileWorkspaceTab) => {
@@ -1009,11 +858,8 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
 
       // Stale clean tab — the watcher saw an external change while we were
       // inactive. Promote to reload now so the user never sees stale bytes.
-      // Stale dirty tabs are NOT auto-reloaded: conflict resolution belongs
-      // to the watcher, which surfaces the prompt instead of clobbering
-      // unsaved edits.
       const stalePromotesReload =
-        existing.kind === "file" && existing.stale === true && !existing.isDirty
+        existing.kind === "file" && existing.stale === true
 
       if (!reload && !stalePromotesReload) {
         // Cache hit — nothing to do.
@@ -1154,8 +1000,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
   // activeFileTabId or activating the file pane. Used by the workspace
   // watcher when an external change touches a clean tab the user isn't
   // currently looking at — VS Code / IntelliJ silently absorb such changes
-  // so the next activation sees the latest bytes. Dirty tabs are off-limits
-  // (conflict resolution belongs to the watcher via markTabsStale).
+  // so the next activation sees the latest bytes.
   const reloadOpenFileBackground = useCallback(
     async (rawPath: string) => {
       const absPath = normalizeAbsPath(rawPath)
@@ -1164,7 +1009,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       const tabId = buildFileTabId({ kind: "file", path: absPath })
       const existing = fileTabsRef.current.find((t) => t.id === tabId)
       if (!existing || existing.kind !== "file") return
-      if (existing.isDirty || existing.language === "artifact") return
+      if (existing.language === "artifact") return
       if (inFlightLoadsRef.current.has(tabId)) return
 
       const binary = binaryPreviewKind(absPath)
@@ -1218,7 +1063,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
                   isDirty: false,
                   etag: result.etag,
                   mtimeMs: result.mtime_ms,
-                  readonly: result.readonly,
+                  readonly: true,
                   lineEnding: result.line_ending,
                   saveState: "idle",
                   saveError: null,
@@ -1243,10 +1088,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
     ]
   )
 
-  // Mark the tab matching `path` as stale so the next activation triggers a
-  // reload (clean) or a conflict prompt (dirty). The watcher calls this for
-  // dirty non-active tabs when an external change is observed, since silently
-  // reloading would discard the user's unsaved edits.
+  // Invalidate the preview until its next activation.
   const markTabsStale = useCallback((rawPath: string) => {
     const tabId = buildFileTabId({
       kind: "file",
@@ -1265,8 +1107,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
 
   // Batch variant for the watcher's lazy background pass: N affected
   // background tabs cost ONE setState and zero disk reads. Patches ONLY
-  // the `stale` flag — never content or any other field — so it composes
-  // safely with concurrent keystroke updaters in the same React batch.
+  // the `stale` flag.
   const markTabsStaleBatch = useCallback((rawPaths: string[]) => {
     if (rawPaths.length === 0) return
     const tabIds = new Set(
@@ -1289,8 +1130,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
   // Write a prefetched FileEditContent into the matching tab. The change-
   // detection watcher uses this after its resolver has already read the
   // latest disk content — without this we would re-read every file twice
-  // per workspace event (resolver + reload). Dirty tabs are skipped so
-  // unsaved edits are never silently clobbered.
+  // per workspace event (resolver + reload).
   //
   // Concurrency contract: the in-flight marker is bumped to invalidate any
   // concurrent openFilePreview's pending settle (so an older read cannot
@@ -1303,29 +1143,15 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
     async (rawPath: string, fetched: FileEditContent) => {
       const absPath = normalizeAbsPath(rawPath)
       const tabId = buildFileTabId({ kind: "file", path: absPath })
-      // Outer existence check — purely to avoid bumping the in-flight gen
-      // for a non-existent path (which would pollute openFilePreview's
-      // dedup). The dirty guard is NOT outer: fileTabsRef can lag a tick
-      // behind a user keystroke whose dirty update is already enqueued
-      // but not yet committed. The atomic check lives inside the
-      // setFileTabs updater below, where prev reflects every earlier
-      // queued updater (including the keystroke).
       const existing = fileTabsRef.current.find((t) => t.id === tabId)
       if (!existing || existing.kind !== "file") return
 
       const gen = beginFetchGeneration(tabId)
       const fetchedEtag = fetched.etag
 
-      // Atomic write: refuses the apply if the tab became dirty between
-      // our outer existence check and the actual commit (e.g. user typed
-      // in the same React batch as the watcher's apply call). The refused
-      // branch flips stale=true so the aux-panel effect (stale && isDirty
-      // → announceConflict) surfaces the divergence immediately instead
-      // of waiting for the next save to discover the etag mismatch.
       setFileTabs((prev) =>
         prev.map((tab) => {
           if (tab.id !== tabId || tab.kind !== "file") return tab
-          if (tab.isDirty) return { ...tab, stale: true }
           return {
             ...tab,
             content: fetched.content,
@@ -1333,7 +1159,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
             isDirty: false,
             etag: fetched.etag,
             mtimeMs: fetched.mtime_ms,
-            readonly: fetched.readonly,
+            readonly: true,
             lineEnding: fetched.line_ending,
             loading: false,
             stale: false,
@@ -1356,7 +1182,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       //
       // The captured fetchedEtag doubles as a staleness token: if our
       // atomic write above succeeded, the tab now carries fetchedEtag;
-      // if it was refused (dirty), or a later applyExternalReload /
+      // if a later applyExternalReload /
       // openFilePreview reload / close+reopen changed the tab, the tab
       // carries a different etag. The final write checks tab.etag ===
       // fetchedEtag inside the updater so a stale fetch can never paint
@@ -1389,16 +1215,13 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
 
   // Mark a clean open tab as load-failed. Used by the change-detection
   // watcher when a readFileForEdit on a changed path fails (most commonly
-  // external delete). Dirty tabs are deliberately not touched here — the
-  // watcher routes them to markTabsStale so unsaved edits are preserved.
+  // external delete).
   const rejectFileTab = useCallback(
     (rawPath: string, errorMessage: string) => {
       const tabId = buildFileTabId({
         kind: "file",
         path: normalizeAbsPath(rawPath),
       })
-      // Outer existence check only; the dirty guard is atomic inside the
-      // updater (see applyExternalReload for the same race shape).
       const existing = fileTabsRef.current.find((t) => t.id === tabId)
       if (!existing || existing.kind !== "file") return
 
@@ -1408,11 +1231,6 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       setFileTabs((prev) =>
         prev.map((tab) => {
           if (tab.id !== tabId || tab.kind !== "file") return tab
-          // Symmetric with applyExternalReload's dirty refusal: surface
-          // the divergence via stale rather than silently no-op. Callers
-          // typically also call markTabsStale, so this is usually
-          // idempotent; the in-updater write protects direct callers.
-          if (tab.isDirty) return { ...tab, stale: true }
           return {
             ...tab,
             content: t("unableLoadContent", { message: errorMessage }),
@@ -1569,7 +1387,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
                     isDirty: false,
                     etag: result.etag,
                     mtimeMs: result.mtime_ms,
-                    readonly: result.readonly,
+                    readonly: true,
                     lineEnding: result.line_ending,
                     saveState: "idle",
                     saveError: null,
@@ -2155,328 +1973,6 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
     [replaceTabContent, resolveTargetFolder, t]
   )
 
-  const openExternalConflictDiff = useCallback(
-    (filePath: string, diskContent: string, unsavedContent: string) => {
-      const path = normalizeAbsPath(filePath)
-      const tabId = buildFileTabId({ kind: "diff-external-conflict", path })
-      const title = t("diffTitleConflictFile", { name: fileName(path) })
-      const description = t("diffDescriptionConflict", { path })
-      const language = languageFromPath(path)
-
-      const tab: FileWorkspaceTab = {
-        id: tabId,
-        kind: "rich-diff",
-        folderId: null,
-        title,
-        description,
-        path,
-        language,
-        content: "",
-        loading: false,
-        originalContent: diskContent,
-        modifiedContent: unsavedContent,
-      }
-
-      replaceTabContent(tab)
-    },
-    [replaceTabContent, t]
-  )
-
-  // Queue a divergence for the conflict dialog. Deduped two ways: a
-  // signature already announced for this path is dropped entirely (no
-  // flicker on repeated watcher events); a NEW signature for an
-  // already-queued path replaces that entry in place (disk moved again
-  // while the prompt waited) instead of queueing a second prompt.
-  //
-  // `force` bypasses the shown-signature dedup: an explicit USER action
-  // (a refused save) must re-surface the dialog even when the same
-  // divergence was announced before and dismissed/compared — otherwise
-  // the save silently no-ops with no recovery UI. Watcher-driven
-  // announcements never force.
-  const enqueueExternalConflict = useCallback(
-    (conflict: WorkspaceExternalConflict, options?: { force?: boolean }) => {
-      const key = conflictKey(conflict.path)
-      const shown = conflictSignatureByKeyRef.current.get(key)
-      if (!options?.force && shown === conflict.signature) return
-      conflictSignatureByKeyRef.current.set(key, conflict.signature)
-      setExternalConflictQueue((prev) => {
-        const idx = prev.findIndex((queued) => conflictKey(queued.path) === key)
-        if (idx >= 0) {
-          const next = [...prev]
-          next[idx] = conflict
-          return next
-        }
-        return [...prev, conflict]
-      })
-    },
-    []
-  )
-
-  // Dequeue the current head. `clearSignature` re-arms the dedup so the
-  // same divergence prompts again (used by "reload", which resolves it);
-  // compare/save-copy/dismiss keep the signature so the still-diverged
-  // file does not immediately re-prompt.
-  const dequeueExternalConflict = useCallback(
-    (options?: { clearSignature?: boolean }) => {
-      const head = externalConflictQueueRef.current[0]
-      if (!head) return null
-      if (options?.clearSignature) {
-        conflictSignatureByKeyRef.current.delete(conflictKey(head.path))
-      }
-      setExternalConflictQueue((prev) =>
-        prev[0] === head ? prev.slice(1) : prev.filter((c) => c !== head)
-      )
-      return head
-    },
-    []
-  )
-
-  const compareExternalConflict = useCallback(() => {
-    const head = dequeueExternalConflict()
-    if (!head) return
-    // Prefer the LIVE buffer content over the snapshot captured when the
-    // conflict was detected — the user may have typed since.
-    const tabId = buildFileTabId({ kind: "file", path: head.path })
-    const latestTab = fileTabsRef.current.find((t) => t.id === tabId)
-    const unsavedContent =
-      latestTab && latestTab.kind === "file" && !latestTab.loading
-        ? latestTab.content
-        : head.unsavedContent
-    openExternalConflictDiff(head.path, head.diskContent, unsavedContent)
-  }, [dequeueExternalConflict, openExternalConflictDiff])
-
-  const reloadExternalConflict = useCallback(() => {
-    const head = dequeueExternalConflict({ clearSignature: true })
-    if (!head) return
-    void openFilePreview(head.path, { reload: true })
-  }, [dequeueExternalConflict, openFilePreview])
-
-  const saveExternalConflictCopy = useCallback(async (): Promise<string> => {
-    const head = externalConflictQueueRef.current[0]
-    if (!head) throw new Error("no external conflict to resolve")
-    const io = splitAbsPath(head.path)
-    if (!io) throw new Error("invalid file path")
-    const tabId = buildFileTabId({ kind: "file", path: head.path })
-    const latestTab = fileTabsRef.current.find(
-      (candidate) => candidate.id === tabId
-    )
-    const unsavedContent =
-      latestTab && latestTab.kind === "file" && !latestTab.loading
-        ? latestTab.content
-        : head.unsavedContent
-    // Throws on failure BEFORE dequeueing — the conflict stays queued so
-    // the user can retry or pick another resolution.
-    const result = await saveFileCopy(io.rootPath, io.ioPath, unsavedContent)
-    dequeueExternalConflict()
-    return result.path
-  }, [dequeueExternalConflict])
-
-  const dismissExternalConflict = useCallback(() => {
-    dequeueExternalConflict()
-  }, [dequeueExternalConflict])
-
-  const updateFileTabContent = useCallback((tabId: string, content: string) => {
-    const updateTabs = (tabs: FileWorkspaceTab[]): FileWorkspaceTab[] =>
-      tabs.map((tab) => {
-        if (tab.id !== tabId || tab.kind !== "file") return tab
-        if (tab.loading || tab.readonly) return tab
-        if (tab.content === content) return tab
-
-        const savedContent = tab.savedContent ?? ""
-        return {
-          ...tab,
-          content,
-          isDirty: content !== savedContent,
-          saveState: tab.saveState === "saving" ? "saving" : "idle",
-          saveError: null,
-        }
-      })
-
-    fileTabsRef.current = updateTabs(fileTabsRef.current)
-    setFileTabs(updateTabs)
-  }, [])
-
-  const updateActiveFileContent = useCallback(
-    (content: string) => {
-      const activeId = activeFileTabIdRef.current
-      if (!activeId) return
-      updateFileTabContent(activeId, content)
-    },
-    [updateFileTabContent]
-  )
-
-  const saveFileTab = useCallback(
-    async (tabId: string, options?: { force?: boolean }): Promise<boolean> => {
-      if (composingFileTabIdsRef.current.has(tabId)) {
-        const deferredOptions = deferredSaveTabsRef.current.get(tabId)
-        deferredSaveTabsRef.current.set(tabId, {
-          force: Boolean(deferredOptions?.force || options?.force),
-        })
-        return false
-      }
-      const tab = fileTabsRef.current.find(
-        (candidate) => candidate.id === tabId
-      )
-      if (!tab || tab.kind !== "file") return false
-      if (tab.loading || tab.readonly) return false
-      if (!tab.path) return false
-      if (!tab.isDirty) return true
-
-      const io = splitAbsPath(tab.path)
-      if (!io) return false
-
-      // Divergence guard (covers EVERY write path — manual save, 5s
-      // autosave, blur/switch/close saves — because they all funnel here):
-      // `stale` means the watcher observed an external change this buffer
-      // has not reconciled against; a file OUTSIDE every registered folder
-      // has no watcher at all, so its saves ALWAYS pre-verify. Never write
-      // blindly: an equal etag proves the flag was spurious (our own save
-      // echo) and the save proceeds; a different etag is a real divergence
-      // — surface the conflict prompt and refuse the save. `force: true`
-      // (the conflict dialog's own overwrite path) bypasses.
-      const unwatched = !findOwningFolder(
-        tab.path,
-        useAppWorkspaceStore.getState().allFolders
-      )
-      if ((tab.stale || unwatched) && !options?.force) {
-        try {
-          const latest = await readFileForEdit(io.rootPath, io.ioPath)
-          if ((latest.etag ?? null) !== (tab.etag ?? null)) {
-            // Forced: the user just asked to save and the save is being
-            // refused — the dialog must re-appear even if this divergence
-            // was announced before and dismissed/compared.
-            enqueueExternalConflict(
-              {
-                path: tab.path,
-                diskContent: latest.content,
-                unsavedContent: tab.content,
-                signature: latest.etag ?? "",
-              },
-              { force: true }
-            )
-            return false
-          }
-        } catch (error) {
-          // Disk unreadable (deleted/locked). Keep the dirty buffer and
-          // fail the save visibly; the user decides via the error state.
-          const message = toErrorMessage(error)
-          setFileTabs((prev) =>
-            prev.map((candidate) =>
-              candidate.id === tabId
-                ? { ...candidate, saveState: "error", saveError: message }
-                : candidate
-            )
-          )
-          return false
-        }
-      }
-
-      const contentAtSaveStart = tab.content
-      const expectedEtag = options?.force ? null : (tab.etag ?? null)
-
-      setFileTabs((prev) =>
-        prev.map((candidate) =>
-          candidate.id === tabId
-            ? {
-                ...candidate,
-                saveState: "saving",
-                saveError: null,
-              }
-            : candidate
-        )
-      )
-
-      try {
-        const result = await withTimeout(
-          saveFileContent(
-            io.rootPath,
-            io.ioPath,
-            contentAtSaveStart,
-            expectedEtag
-          ),
-          20_000,
-          t("saveRequestTimedOut")
-        )
-
-        // One-shot echo record: the watcher will see this write as a
-        // change event; suppress that single event for this path.
-        recordSelfWriteEcho(tab.path, result.etag)
-
-        setFileTabs((prev) =>
-          prev.map((candidate) => {
-            if (candidate.id !== tabId || candidate.kind !== "file") {
-              return candidate
-            }
-
-            const savedContent = contentAtSaveStart
-            return {
-              ...candidate,
-              etag: result.etag,
-              mtimeMs: result.mtime_ms,
-              readonly: result.readonly,
-              lineEnding: result.line_ending,
-              savedContent,
-              isDirty: candidate.content !== savedContent,
-              // An optimistic-locked save succeeding means the buffer IS
-              // the disk state now — any prior stale flag is resolved.
-              stale: false,
-              saveState: "idle",
-              saveError: null,
-            }
-          })
-        )
-
-        return true
-      } catch (error) {
-        const message = toErrorMessage(error)
-        setFileTabs((prev) =>
-          prev.map((candidate) =>
-            candidate.id === tabId
-              ? {
-                  ...candidate,
-                  saveState: "error",
-                  saveError: message,
-                }
-              : candidate
-          )
-        )
-        return false
-      }
-    },
-    [enqueueExternalConflict, recordSelfWriteEcho, t]
-  )
-
-  useEffect(() => {
-    saveFileTabRef.current = saveFileTab
-  }, [saveFileTab])
-
-  const setFileTabComposing = useCallback(
-    (tabId: string, composing: boolean) => {
-      if (composing) {
-        composingFileTabIdsRef.current.add(tabId)
-        return
-      }
-
-      composingFileTabIdsRef.current.delete(tabId)
-      const deferredOptions = deferredSaveTabsRef.current.get(tabId)
-      if (!deferredOptions) return
-      deferredSaveTabsRef.current.delete(tabId)
-      queueMicrotask(() => {
-        void saveFileTabRef.current?.(tabId, deferredOptions)
-      })
-    },
-    []
-  )
-
-  const saveActiveFile = useCallback(
-    async (options?: { force?: boolean }) => {
-      const activeId = activeFileTabIdRef.current
-      if (!activeId) return false
-      return saveFileTab(activeId, options)
-    },
-    [saveFileTab]
-  )
-
   const reloadFileTab = useCallback(
     async (tabId: string) => {
       const tab = fileTabsRef.current.find(
@@ -2520,7 +2016,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
                   isDirty: false,
                   etag: result.etag,
                   mtimeMs: result.mtime_ms,
-                  readonly: result.readonly,
+                  readonly: true,
                   lineEnding: result.line_ending,
                   saveState: "idle",
                   saveError: null,
@@ -2560,10 +2056,6 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
 
   const switchFileTab = useCallback(
     (tabId: string) => {
-      const activeId = activeFileTabIdRef.current
-      if (activeId && activeId !== tabId) {
-        void saveFileTab(activeId)
-      }
       patchFileScopes((prev) => {
         const key = currentFileScopeKey()
         const scope = prev[key]
@@ -2573,7 +2065,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       })
       activateFilePane()
     },
-    [activateFilePane, patchFileScopes, saveFileTab]
+    [activateFilePane, patchFileScopes]
   )
 
   const destroyUnreferencedFileTabs = useCallback((tabIds: string[]) => {
@@ -2612,67 +2104,41 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
         )
       )
       if (!targets.size) return
-      const promptThenClose = (confirmed?: Map<string, string>) => {
-        const scopes = fileScopesRef.current
-        const current = scopes[key]
-        if (!current || currentFileScopeKey() !== key) return
-        const closing = current.tabIds.filter((id) => targets.has(id))
-        if (!closing.length) return
-        const destroy = new Set(
-          closing.filter(
-            (id) => !fileTabReferencedOutsideScope(scopes, key, id)
-          )
-        )
-        const dirty = fileTabsRef.current.filter(
-          (tab) => destroy.has(tab.id) && isDirtyFileTab(tab)
-        )
-        // Background changes while the dialog is open must not expand what was approved.
-        if (
-          dirty.some(
-            (tab) =>
-              !confirmed?.has(tab.id) || confirmed.get(tab.id) !== tab.content
-          )
-        ) {
-          const snapshot = new Map(dirty.map((tab) => [tab.id, tab.content]))
-          const message =
-            mode === "one"
-              ? t("confirmCloseDirtyTab", { title: dirty[0].title })
-              : mode === "others"
-                ? t("confirmCloseOtherDirtyTabs")
-                : t("confirmCloseAllDirtyTabs")
-          setPendingClose({ message, confirm: () => promptThenClose(snapshot) })
-          return
+      const scopes = fileScopesRef.current
+      const current = scopes[key]
+      if (!current || currentFileScopeKey() !== key) return
+      const closing = current.tabIds.filter((id) => targets.has(id))
+      if (!closing.length) return
+      const destroy = new Set(
+        closing.filter((id) => !fileTabReferencedOutsideScope(scopes, key, id))
+      )
+      const next = patchFileScopes((prev) => {
+        if (mode === "one" && tabId)
+          return detachFileTabFromScope(prev, key, tabId)
+        const tabIds = current.tabIds.filter((id) => !targets.has(id))
+        if (tabIds.length) {
+          const activeFileTabId =
+            tabId && tabIds.includes(tabId)
+              ? tabId
+              : tabIds.includes(current.activeFileTabId ?? "")
+                ? current.activeFileTabId
+                : tabIds[0]
+          return { ...prev, [key]: { ...current, tabIds, activeFileTabId } }
         }
-        const next = patchFileScopes((prev) => {
-          if (mode === "one" && tabId)
-            return detachFileTabFromScope(prev, key, tabId)
-          const tabIds = current.tabIds.filter((id) => !targets.has(id))
-          if (tabIds.length) {
-            const activeFileTabId =
-              tabId && tabIds.includes(tabId)
-                ? tabId
-                : tabIds.includes(current.activeFileTabId ?? "")
-                  ? current.activeFileTabId
-                  : tabIds[0]
-            return { ...prev, [key]: { ...current, tabIds, activeFileTabId } }
-          }
-          const remaining = { ...prev }
-          delete remaining[key]
-          return remaining
-        })
-        destroyUnreferencedFileTabs([...destroy])
-        if (!next[key]) activateConversationPane()
-        else if (mode !== "one" || current.activeFileTabId === tabId)
-          activateFilePane()
-      }
-      promptThenClose()
+        const remaining = { ...prev }
+        delete remaining[key]
+        return remaining
+      })
+      destroyUnreferencedFileTabs([...destroy])
+      if (!next[key]) activateConversationPane()
+      else if (mode !== "one" || current.activeFileTabId === tabId)
+        activateFilePane()
     },
     [
       activateConversationPane,
       activateFilePane,
       destroyUnreferencedFileTabs,
       patchFileScopes,
-      t,
     ]
   )
   const closeFileTab = useCallback(
@@ -2731,7 +2197,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
   // Memory guardrail: once hidden clean tabs retain more text than the
   // budget, drop the least-recently-active buffers (content + git base;
   // metadata/etag survive) and flag them stale — activation refetches
-  // through the existing stale machinery. Dirty/loading/saving tabs are
+  // through the existing stale machinery. Loading tabs are
   // never touched. Converges in one pass: unloaded tabs hold no content,
   // so they stop being candidates.
   useEffect(() => {
@@ -2740,9 +2206,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
         (tab) =>
           tab.kind === "file" &&
           tab.id !== activeFileTabId &&
-          !tab.isDirty &&
           !tab.loading &&
-          tab.saveState !== "saving" &&
           tab.content.length > 0
       )
       .map((tab) => ({
@@ -2767,9 +2231,7 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
     setFileTabs((prev) =>
       prev.map((tab) => {
         if (!toUnload.has(tab.id) || tab.kind !== "file") return tab
-        // Atomic re-check: a keystroke/save enqueued in the same batch
-        // must win over the eviction.
-        if (tab.isDirty || tab.loading || tab.saveState === "saving") {
+        if (tab.loading) {
           return tab
         }
         return {
@@ -2782,24 +2244,6 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       })
     )
   }, [fileTabs, activeFileTabId])
-
-  // Once the active tab is clean and settled (e.g. the user reloaded, or a
-  // successful save resolved the divergence), any conflict recorded for
-  // its path is moot — drop it and re-arm the signature dedup.
-  useEffect(() => {
-    const tab = activeFileTab
-    if (!tab || tab.kind !== "file" || !tab.path) return
-    if (tab.loading || tab.isDirty) return
-    const key = conflictKey(tab.path)
-    conflictSignatureByKeyRef.current.delete(key)
-    /* eslint-disable react-hooks/set-state-in-effect */
-    setExternalConflictQueue((prev) =>
-      prev.some((conflict) => conflictKey(conflict.path) === key)
-        ? prev.filter((conflict) => conflictKey(conflict.path) !== key)
-        : prev
-    )
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, [activeFileTab])
 
   // The watcher: per-root FS stream subscriptions derived from the open
   // file tabs' absolute paths (owning registered folders only), lazy
@@ -2817,11 +2261,8 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
     openFilePreview,
     reloadOpenFileBackground,
     applyExternalReload,
-    markTabsStale,
     markTabsStaleBatch,
     rejectFileTab,
-    enqueueExternalConflict,
-    consumeSelfWriteEcho,
   })
 
   const toggleFileTabPreview = useCallback((tabId: string) => {
@@ -2860,11 +2301,6 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       openBranchDiff,
       openCommitDiff,
       openSessionFileDiff,
-      openExternalConflictDiff,
-      updateActiveFileContent,
-      updateFileTabContent,
-      saveActiveFile,
-      setFileTabComposing,
       reloadActiveFile,
       toggleFileTabPreview,
       toggleFilesMaximized,
@@ -2888,11 +2324,6 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
       openBranchDiff,
       openCommitDiff,
       openSessionFileDiff,
-      openExternalConflictDiff,
-      updateActiveFileContent,
-      updateFileTabContent,
-      saveActiveFile,
-      setFileTabComposing,
       reloadActiveFile,
       toggleFileTabPreview,
       toggleFilesMaximized,
@@ -2927,63 +2358,12 @@ export function WorkspaceProvider({ children }: WorkspaceProviderProps) {
     ]
   )
 
-  const externalConflictValue = useMemo<WorkspaceExternalConflictValue>(
-    () => ({
-      externalConflict: externalConflictQueue[0] ?? null,
-      compareExternalConflict,
-      reloadExternalConflict,
-      saveExternalConflictCopy,
-      dismissExternalConflict,
-    }),
-    [
-      externalConflictQueue,
-      compareExternalConflict,
-      reloadExternalConflict,
-      saveExternalConflictCopy,
-      dismissExternalConflict,
-    ]
-  )
-
   return (
     <WorkspaceActionsContext.Provider value={actions}>
       <WorkspaceViewContext.Provider value={view}>
-        <WorkspaceExternalConflictContext.Provider
-          value={externalConflictValue}
-        >
-          <WorkspaceFileTabsContext.Provider value={fileTabsValue}>
-            {children}
-            {pendingClose && (
-              <AlertDialog
-                open
-                onOpenChange={(open) => {
-                  if (!open) setPendingClose(null)
-                }}
-              >
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>{common("close")}</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      {pendingClose.message}
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>{common("cancel")}</AlertDialogCancel>
-                    <AlertDialogAction
-                      variant="destructive"
-                      onClick={(event) => {
-                        event.preventDefault()
-                        setPendingClose(null)
-                        pendingClose.confirm()
-                      }}
-                    >
-                      {common("close")}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            )}
-          </WorkspaceFileTabsContext.Provider>
-        </WorkspaceExternalConflictContext.Provider>
+        <WorkspaceFileTabsContext.Provider value={fileTabsValue}>
+          {children}
+        </WorkspaceFileTabsContext.Provider>
       </WorkspaceViewContext.Provider>
     </WorkspaceActionsContext.Provider>
   )
@@ -3009,20 +2389,7 @@ export function useWorkspaceView(): WorkspaceViewValue {
   return ctx
 }
 
-// Disk-vs-buffer conflict queue head + resolutions. Isolated slice: only
-// the always-mounted conflict dialog subscribes, and its value changes
-// only when conflicts come and go — never on tab/content churn.
-export function useWorkspaceExternalConflict(): WorkspaceExternalConflictValue {
-  const ctx = useContext(WorkspaceExternalConflictContext)
-  if (!ctx) {
-    throw new Error(
-      "useWorkspaceExternalConflict must be used within WorkspaceProvider"
-    )
-  }
-  return ctx
-}
-
-// High-frequency tab data — changes on every keystroke, load, and
+// High-frequency tab data — changes on every load and
 // watcher-driven reload. Only file-pane components should subscribe.
 export function useWorkspaceFileTabs(): WorkspaceFileTabsValue {
   const ctx = useContext(WorkspaceFileTabsContext)
@@ -3038,7 +2405,7 @@ export function useWorkspaceFileTabs(): WorkspaceFileTabsValue {
  * Aggregate of all three workspace slices.
  *
  * @deprecated Subscribes to the high-frequency fileTabs slice, so callers
- * re-render on every keystroke and watcher reload. Components on the
+ * re-render on every watcher reload. Components on the
  * conversation render path must use `useWorkspaceActions` /
  * `useWorkspaceView` / `useWorkspaceFileTabs` instead.
  */

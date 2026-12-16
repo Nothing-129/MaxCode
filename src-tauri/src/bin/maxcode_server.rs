@@ -310,7 +310,6 @@ async fn async_main(
     let state = Arc::new(AppState {
         db,
         connection_manager,
-        terminal_manager: maxcode_lib::app_state::default_terminal_manager(),
         event_broadcaster: broadcaster,
         acp_event_bus: acp_event_bus.clone(),
         emitter,
@@ -374,9 +373,7 @@ async fn async_main(
         &chat_authoring_config,
     )
     .await;
-    // Before accepting connections: keep ACP model terminal fallbacks aligned
-    // with the same default-shell preference the built-in terminal uses, and
-    // seed the command-color opt-in that every launch env is built from.
+    // Apply the ACP shell and command color preferences before accepting connections.
     let terminal_shell_config = state.connection_manager.terminal_shell_config();
     maxcode_lib::commands::system_settings::apply_persisted_terminal_settings(
         &state.db.conn,
@@ -695,11 +692,6 @@ async fn async_main(
         None
     };
 
-    let mut assistant_schedules =
-        tokio::spawn(maxcode_lib::personal_assistant_schedule::runner::run(
-            state.clone(),
-            shutdown_signal.clone(),
-        ));
     let graceful_signal = shutdown_signal.clone();
     let mut server = Box::pin(
         axum::serve(listener, router)
@@ -722,12 +714,6 @@ async fn async_main(
     shutdown_requested.abort();
     shutdown_signal.trigger();
     drop(server);
-    if tokio::time::timeout(Duration::from_secs(2), &mut assistant_schedules)
-        .await
-        .is_err()
-    {
-        assistant_schedules.abort();
-    }
     cleanup_children(&state).await;
     if let Err(e) = result {
         tracing::error!("[SERVER] Server error: {}", e);
@@ -843,7 +829,6 @@ async fn cleanup_children(state: &AppState) {
     if let Some(engine) = maxcode_lib::automation::engine() {
         engine.listeners.stop_all().await;
     }
-    state.terminal_manager.kill_all();
     maxcode_lib::office_watch::stop_all_office_watches();
     // A connection being established holds a read lock while waiting for its
     // handshake. Disconnect it while requesting the write lock; waiting for

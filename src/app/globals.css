@@ -6,7 +6,6 @@
 @import "./neutral-hover.css";
 @import "streamdown/styles.css";
 @import "./streaming-text.css";
-@import "@xterm/xterm/css/xterm.css";
 /* 自托管字体（@font-face 声明惰性，woff2 仅在被应用/预览时下载） */
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/geist";
@@ -1399,16 +1398,6 @@
   background-color: transparent;
 }
 
-/* 终端画布：让 xterm 视口透出所属 ws-surface 面板的磨砂表面（而非黑块）。xterm 6 的视口
-   分两层——外层 .xterm-viewport（xterm.css 硬编码 background-color:#000，且不随主题变化）
-   套着内层 SmoothScrollableElement 节点（终端主题背景色应用在这层）。terminal-view.tsx 已把
-   内层主题背景改成 alpha 0（透明），但外层那层黑底会透出来，终端仍是黑块。这里把外层也改
-   透明——两层皆透，终端画布才透出下方磨砂面板。选择器 .xterm .xterm-viewport 特异性(0,3,0)
-   高于 xterm.css 同名规则(0,2,0)，无需 !important；纯透明不依赖 color-mix，关图无此规则，
-   零回归。 */
-[data-workspace-bg="on"] .xterm .xterm-viewport {
-  background-color: transparent;
-}
 
 /* Monaco sticky scroll（钉住的父级作用域行）：开背景图时编辑器画布透明（WSBG_CANVAS_ALPHA=0），
    sticky 头部也随画布透明（monaco-themes.ts 里 sticky 背景跟随 canvas）。放任透明则滚动的代码
@@ -2108,15 +2097,6 @@
   --qa-fade-end: 1.5rem;
 }
 
-/* Workspace panel show/hide slide. Toggling the left sidebar, right aux panel,
-   or bottom terminal recomputes the react-resizable-panels layout and snaps
-   each panel's `flex-grow` (0 ↔ N). FolderWorkspaceShell tags the affected
-   panel group with `.panel-slide-animating` for the duration of the toggle
-   only — never during handle drags or container/window resizes — so the
-   neighboring panes get pushed smoothly instead of jumping. The `>` child
-   combinator scopes the transition to the group's own panels, so a horizontal
-   (sidebar/aux) toggle never animates the nested vertical (terminal) group,
-   and vice versa. */
 .panel-slide-animating > [data-panel] {
   transition: flex-grow 240ms ease-out;
 }

@@ -10,7 +10,7 @@ import type {
   IDisposable,
   IPosition,
 } from "monaco-editor"
-import type { Monaco, OnChange, OnMount } from "@monaco-editor/react"
+import type { Monaco, OnMount } from "@monaco-editor/react"
 import { toast } from "sonner"
 import { useTranslations } from "next-intl"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
@@ -53,7 +53,6 @@ import {
   useMonacoWorkspaceTheme,
 } from "@/lib/monaco-themes"
 import { useZoomLevel, useEditorFont } from "@/hooks/use-appearance"
-import { useImeSafeEditorValue } from "@/hooks/use-ime-safe-editor-value"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   getAddToChatPillPlacement,
@@ -61,8 +60,6 @@ import {
 } from "@/lib/add-to-chat-pill-placement"
 
 import "@/lib/monaco-local"
-
-const AUTO_SAVE_DELAY_MS = 5000
 
 interface AddToChatPill {
   widget: MonacoEditorNs.IContentWidget
@@ -782,9 +779,6 @@ function FileWorkspacePanelBody() {
     openCommitDiff,
     openFilePreview,
     openWorkingTreeDiff,
-    saveActiveFile,
-    setFileTabComposing,
-    updateFileTabContent,
   } = useWorkspaceActions()
   const tabs = useTabStore((s) => s.tabs)
   const activeTabId = useTabStore((s) => s.activeTabId)
@@ -909,39 +903,7 @@ function FileWorkspacePanelBody() {
     {}
   )
   const renderedContent = activeFileTab?.content ?? ""
-  const handleCompositionChange = useCallback(
-    (composing: boolean, tabId: string) => {
-      setFileTabComposing(tabId, composing)
-    },
-    [setFileTabComposing]
-  )
-  const {
-    value: imeSafeEditorValue,
-    isComposing,
-    bindEditor: bindImeEditor,
-  } = useImeSafeEditorValue(
-    renderedContent,
-    activeScope,
-    handleCompositionChange
-  )
   const isFileTab = activeFileTab?.kind === "file"
-  const fileReadonly = isFileTab ? Boolean(activeFileTab.readonly) : true
-  const fileSaveState = isFileTab ? (activeFileTab.saveState ?? "idle") : "idle"
-  const fileIsDirty = isFileTab ? Boolean(activeFileTab.isDirty) : false
-  const canEdit = isFileTab && !fileReadonly
-  const handleEditorChange: OnChange = useCallback(
-    (value) => {
-      if (!isFileTab) return
-      const currentModelUri = editorRef.current?.getModel()?.uri.toString()
-      const expectedModelUri =
-        monacoRef.current?.Uri.parse(editorModelPath).toString()
-      if (!currentModelUri || currentModelUri !== expectedModelUri) {
-        return
-      }
-      updateFileTabContent(activeScope, value ?? "")
-    },
-    [activeScope, editorModelPath, isFileTab, updateFileTabContent]
-  )
   // The conversation a selection attaches to: the active top-bar tab when it is
   // a conversation (mirrors aux-panel-file-tree-tab's "Attach to Current
   // Session"). Null when no conversation is focused.
@@ -1166,12 +1128,6 @@ function FileWorkspacePanelBody() {
     registerWordWrapAction,
   ])
 
-  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const autoSaveGuardRef = useRef({
-    canEdit: false,
-    fileIsDirty: false,
-    fileSaveState: "idle" as "idle" | "saving" | "error",
-  })
   const diffListContext = useMemo<DiffListContext | null>(() => {
     if (!activeFileTab) return null
     if (activeFileTab.kind !== "diff") return null
@@ -1380,7 +1336,6 @@ function FileWorkspacePanelBody() {
     (editorInstance, monaco) => {
       editorRef.current = editorInstance
       setEditorMonaco(monaco)
-      bindImeEditor(editorInstance)
       cursorListenerRef.current?.dispose()
       cursorListenerRef.current = editorInstance.onDidChangeCursorPosition(
         (event) => {
@@ -1468,8 +1423,7 @@ function FileWorkspacePanelBody() {
       // out and re-uses it for every later render, so a visible pill keeps a
       // stale above/below choice until something lays it out again. Every input
       // to that choice can change while the pill sits on screen: the room above
-      // the anchor (vertical scroll), the viewport height (the user dragging
-      // the terminal splitter up), and the pill's own height (zoom, which
+      // the anchor (vertical scroll), the viewport height, and the pill's own height (zoom, which
       // scales the rem-based pill and the editor font together). Refresh on
       // each — a layout change covers zoom, because the panel feeds the zoomed
       // font size to Monaco as an option. Nothing in the decision depends on
@@ -1508,7 +1462,6 @@ function FileWorkspacePanelBody() {
       teardownAddToChat,
       applyGitChangeDecorations,
       applyHiddenAreas,
-      bindImeEditor,
     ]
   )
 
@@ -1607,101 +1560,6 @@ function FileWorkspacePanelBody() {
     jumpToLine,
     pendingFileReveal,
   ])
-
-  useEffect(() => {
-    autoSaveGuardRef.current = {
-      canEdit,
-      fileIsDirty,
-      fileSaveState,
-    }
-  }, [canEdit, fileIsDirty, fileSaveState])
-
-  useEffect(() => {
-    if (autoSaveTimerRef.current) {
-      clearTimeout(autoSaveTimerRef.current)
-      autoSaveTimerRef.current = null
-    }
-
-    if (!canEdit || !fileIsDirty || fileSaveState !== "idle" || isComposing) {
-      return
-    }
-
-    autoSaveTimerRef.current = setTimeout(() => {
-      const guard = autoSaveGuardRef.current
-      if (
-        !guard.canEdit ||
-        !guard.fileIsDirty ||
-        guard.fileSaveState !== "idle"
-      ) {
-        return
-      }
-      void saveActiveFile()
-    }, AUTO_SAVE_DELAY_MS)
-
-    return () => {
-      if (autoSaveTimerRef.current) {
-        clearTimeout(autoSaveTimerRef.current)
-        autoSaveTimerRef.current = null
-      }
-    }
-  }, [
-    canEdit,
-    fileIsDirty,
-    fileSaveState,
-    isComposing,
-    saveActiveFile,
-    renderedContent,
-  ])
-
-  useEffect(() => {
-    if (!isFileTab) return
-
-    const saveOnDeactivation = () => {
-      const guard = autoSaveGuardRef.current
-      if (
-        !guard.canEdit ||
-        !guard.fileIsDirty ||
-        guard.fileSaveState === "saving"
-      ) {
-        return
-      }
-      void saveActiveFile()
-    }
-
-    const onWindowBlur = () => {
-      saveOnDeactivation()
-    }
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState !== "hidden") return
-      saveOnDeactivation()
-    }
-
-    window.addEventListener("blur", onWindowBlur)
-    document.addEventListener("visibilitychange", onVisibilityChange)
-    return () => {
-      window.removeEventListener("blur", onWindowBlur)
-      document.removeEventListener("visibilitychange", onVisibilityChange)
-    }
-  }, [isFileTab, saveActiveFile])
-
-  useEffect(() => {
-    if (!isFileTab) return
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      const isSaveShortcut =
-        (event.metaKey || event.ctrlKey) && event.key === "s"
-      if (!isSaveShortcut) return
-      event.preventDefault()
-      if (!canEdit) return
-      void saveActiveFile()
-    }
-
-    window.addEventListener("keydown", onKeyDown)
-    return () => {
-      window.removeEventListener("keydown", onKeyDown)
-    }
-  }, [canEdit, isFileTab, saveActiveFile])
 
   useEffect(
     () => () => {
@@ -2112,18 +1970,13 @@ function FileWorkspacePanelBody() {
               onMount={handleEditorMount}
               path={editorModelPath}
               defaultValue={renderedContent}
-              value={isFileTab ? imeSafeEditorValue : renderedContent}
-              onChange={handleEditorChange}
+              value={renderedContent}
               language={activeFileTab.language}
               theme={editorTheme}
               loading={<FileLoadingSkeleton label={t("loadingEditor")} />}
               options={{
-                // Lock the editor while a refresh is in flight. Otherwise
-                // keystrokes that arrive during the refresh window survive
-                // in Monaco's internal model but get clobbered by the
-                // value-prop sync when the fetch resolves, silently
-                // dropping user input.
-                readOnly: !canEdit || activeFileTab.loading,
+                readOnly: true,
+                domReadOnly: true,
                 minimap: { enabled: false },
                 automaticLayout: true,
                 fontSize: (editorFontSize * zoomLevel) / 100,

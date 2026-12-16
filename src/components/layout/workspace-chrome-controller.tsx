@@ -6,7 +6,6 @@ import { useActiveFolder } from "@/contexts/active-folder-context"
 import { useIsActiveChatMode } from "@/hooks/use-is-active-chat-mode"
 import { useSidebarContext } from "@/contexts/sidebar-context"
 import { useAuxPanelContext } from "@/contexts/aux-panel-context"
-import { useTerminalContext } from "@/contexts/terminal-context"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
 import {
   useWorkspaceActions,
@@ -44,7 +43,6 @@ export function WorkspaceChromeController() {
   const isChatMode = useIsActiveChatMode()
   const { toggle } = useSidebarContext()
   const { toggle: toggleAuxPanel } = useAuxPanelContext()
-  const { toggle: toggleTerminal } = useTerminalContext()
   const {
     openNewConversationTab,
     openTab,
@@ -90,11 +88,6 @@ export function WorkspaceChromeController() {
       if (matchShortcutEvent(e, shortcuts.toggle_sidebar)) {
         e.preventDefault()
         toggle()
-        return
-      }
-      if (matchShortcutEvent(e, shortcuts.toggle_terminal)) {
-        e.preventDefault()
-        toggleTerminal()
         return
       }
       if (matchShortcutEvent(e, shortcuts.toggle_aux_panel)) {
@@ -153,21 +146,6 @@ export function WorkspaceChromeController() {
 
       const numberedIndex = numberedTabIndexFromEvent(e, shortcuts)
       if (numberedIndex !== null) {
-        // A Ctrl chord belongs to a focused terminal — with the defaults it is
-        // a control code, and Ctrl+6 is the Ctrl+^ that switches vim's
-        // alternate file — so decline there, the same way the zoom listener
-        // declines Ctrl+-/Ctrl+= (see appearance-provider). This covers a
-        // remapped Ctrl binding too, which is the behaviour we want. Cmd
-        // carries no shell meaning, so on macOS the jump keeps working over a
-        // focused terminal.
-        if (
-          e.ctrlKey &&
-          !e.metaKey &&
-          e.target instanceof Element &&
-          e.target.closest('[data-terminal-panel-region="true"]')
-        ) {
-          return
-        }
         if (conversationPaneActive) {
           const tabId = pickNumberedTabId(
             Object.values(selections),
@@ -266,7 +244,6 @@ export function WorkspaceChromeController() {
     shortcuts,
     toggle,
     toggleAuxPanel,
-    toggleTerminal,
     isChatMode,
     selections,
     activeTabId,

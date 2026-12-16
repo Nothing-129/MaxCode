@@ -4485,14 +4485,6 @@ export interface FileEditContent {
   line_ending: "lf" | "crlf" | "mixed" | "none"
 }
 
-export interface FileSaveResult {
-  path: string
-  etag: string
-  mtime_ms: number | null
-  readonly: boolean
-  line_ending: "lf" | "crlf" | "mixed" | "none"
-}
-
 export interface WorkspaceGitEntry {
   path: string
   status: string
@@ -4555,17 +4547,6 @@ export interface GitLogFileChange {
   status: string
   additions: number
   deletions: number
-}
-
-// Terminal types
-export interface TerminalInfo {
-  id: string
-  title: string
-}
-
-export interface TerminalEvent {
-  terminal_id: string
-  data: string
 }
 
 export interface TokenBreakdown {

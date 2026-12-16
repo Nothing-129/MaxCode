@@ -190,8 +190,8 @@ describe("interaction feedback", () => {
   it("preserves panel mounts and ties success feedback to confirmed success", () => {
     const layout = source("src/app/workspace/layout.tsx")
     expect(layout).toContain("<Sidebar keepVisible={sidebarAnimating}")
-    expect(layout).toContain("inert={!terminalOpen}")
-    expect(layout).toContain("data-panel-open={terminalOpen}")
+    expect(layout).toContain("inert={!auxOpen}")
+    expect(layout).toContain("data-panel-open={auxOpen}")
     const css = source("src/app/motion.css")
     expect(css).toContain(
       '[data-sonner-toast][data-type="success"] [data-icon]'
