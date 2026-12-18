@@ -8,9 +8,11 @@ import {
   within,
 } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
+import { NextIntlClientProvider } from "next-intl"
+import messages from "@/i18n/messages/en.json"
+import { HistoricalMessageGroup } from "@/components/message/message-list-view"
 import {
   ReplySuggestionOptions,
-  ReplySuggestionSlot,
   ReplySuggestionSlotContext,
 } from "@/components/chat/composer/reply-suggestion-options"
 import {
@@ -18,6 +20,13 @@ import {
   type RichComposerHandle,
 } from "@/components/chat/composer/rich-composer"
 import { clientSuggestion } from "@/lib/prediction-model"
+
+vi.mock("@/components/message/use-new-chat-from-message", () => ({
+  useNewChatFromMessage: () => vi.fn(),
+}))
+vi.mock("@/components/message/use-todo-from-message", () => ({
+  useTodoFromMessage: () => vi.fn(),
+}))
 
 const replies = ["Show the failure", "Fix the test", "Rerun the suite"]
 afterEach(cleanup)
@@ -30,8 +39,16 @@ function mount(options: string[]) {
     return (
       <ReplySuggestionSlotContext.Provider value={{ slot, setSlot }}>
         <section aria-label="Transcript">
-          <p>One test failed.</p>
-          <ReplySuggestionSlot />
+          <HistoricalMessageGroup
+            group={{
+              id: "reply",
+              role: "assistant",
+              parts: [{ type: "text", text: "One test failed." }],
+              resources: [],
+              images: [],
+            }}
+            showReplySuggestions
+          />
         </section>
         <form onSubmit={onSubmit}>
           <RichComposer ref={editorRef} ariaLabel="Message" />
@@ -40,7 +57,11 @@ function mount(options: string[]) {
       </ReplySuggestionSlotContext.Provider>
     )
   }
-  render(<Conversation />)
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <Conversation />
+    </NextIntlClientProvider>
+  )
   return { onSubmit, getEditor: () => editorRef.current }
 }
 
@@ -53,13 +74,26 @@ it.each([0, 1, 2, 3, 4])(
       screen.getByRole("region", { name: "Transcript" })
     )
     expect(
-      transcript.queryAllByRole("button").map((button) => button.textContent)
+      (transcript.queryByRole("list")
+        ? within(transcript.getByRole("list")).getAllByRole("button")
+        : []
+      ).map((button) => button.textContent)
     ).toEqual(options.slice(0, 3))
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveTextContent(
       ""
     )
   }
 )
+
+it("places suggestions directly after the reply actions, inside the reply row", () => {
+  mount(replies)
+  const suggestions = screen.getByRole("list")
+  const actions = screen
+    .getByRole("button", { name: "Copy" })
+    .closest(".maxcode-turn-actions")
+  expect(actions?.nextElementSibling).toBe(suggestions.parentElement)
+  expect(suggestions).toHaveClass("pt-2")
+})
 
 it("fills exactly the selected option as an editable draft and does not submit", () => {
   const { onSubmit, getEditor } = mount(replies)

@@ -920,8 +920,10 @@ export const HistoricalMessageGroup = memo(function HistoricalMessageGroup({
   onForkFromTurn,
   forkBusy,
   pendingLabel,
+  showReplySuggestions = false,
 }: {
   pendingLabel?: string
+  showReplySuggestions?: boolean
   onForkFromTurn?: (turnId: string) => void
   forkBusy?: boolean
   group: ResolvedMessageGroup
@@ -1047,6 +1049,9 @@ export const HistoricalMessageGroup = memo(function HistoricalMessageGroup({
           completedAt={group.completed_at}
         />
       )}
+      {showReplySuggestions &&
+        group.role === "assistant" &&
+        isResponseComplete && <ReplySuggestionSlot />}
     </div>
   )
 })
@@ -1540,6 +1545,12 @@ export function MessageListView({
   const waitingLabel = feedbackText("thinkingPending")
 
   const forkBusy = forking || connStatus === "prompting"
+  const mayShowReplySuggestions =
+    showReplySuggestionSlot &&
+    visible &&
+    connStatus === "connected" &&
+    !waiting &&
+    !hasPendingSubmissions
   const renderThreadItem = useCallback(
     (item: ThreadRenderItem) => {
       switch (item.kind) {
@@ -1611,6 +1622,9 @@ export function MessageListView({
                   roundOpen={fold.roundOpen}
                   onRoundOpenChange={handleRoundOpenChange}
                   foldEpoch={fold.epoch}
+                  showReplySuggestions={
+                    mayShowReplySuggestions && item.isLastAssistantRun
+                  }
                 />
               </div>
             </TurnFeedback>
@@ -1645,6 +1659,7 @@ export function MessageListView({
       onEditMessage,
       onForkFromTurn,
       forkBusy,
+      mayShowReplySuggestions,
       fold.armed,
       fold.roundOpen,
       fold.epoch,
@@ -1884,16 +1899,6 @@ export function MessageListView({
             getItemKey={getThreadItemKey}
             renderItem={renderThreadItem}
             emptyState={hasPendingSubmissions ? null : emptyState}
-            footer={
-              showReplySuggestionSlot &&
-              visible &&
-              connStatus === "connected" &&
-              !waiting &&
-              !hasPendingSubmissions &&
-              hasRenderableContent ? (
-                <ReplySuggestionSlot />
-              ) : null
-            }
             scrollApiRef={scrollApiRef}
             onVisibleIndexChange={visibleThreadIndex.setState}
             onOverflowChange={setThreadOverflows}

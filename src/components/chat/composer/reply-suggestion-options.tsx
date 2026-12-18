@@ -16,12 +16,7 @@ export function ReplySuggestionSlot() {
     (node: HTMLDivElement | null) => setSlot?.(node),
     [setSlot]
   )
-  return setSlot ? (
-    <div
-      ref={attach}
-      className="mx-auto w-full maxcode-chat-column px-4 empty:hidden"
-    />
-  ) : null
+  return setSlot ? <div ref={attach} className="empty:hidden" /> : null
 }
 
 export function ReplySuggestionOptions({
@@ -34,7 +29,7 @@ export function ReplySuggestionOptions({
   const target = useContext(ReplySuggestionSlotContext)
   if (!target?.slot || !options.length) return null
   return createPortal(
-    <ul role="list" className="flex flex-col items-start gap-1.5 pb-3">
+    <ul role="list" className="flex flex-col items-start gap-1.5 pt-2">
       {options.slice(0, 3).map((option) => (
         <li key={option} className="max-w-full">
           <button
