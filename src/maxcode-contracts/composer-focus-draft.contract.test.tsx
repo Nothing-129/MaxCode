@@ -501,7 +501,7 @@ describe("MaxCode pending steering draft preservation", () => {
   }
 
   it.each([true, false])(
-    "keeps the empty Codex composer blank during replies (live feedback %s)",
+    "shows the responding hint during Codex replies (live feedback %s)",
     async (enabled) => {
       const editor = await mountPrompting({
         agentType: "codex",
@@ -510,9 +510,14 @@ describe("MaxCode pending steering draft preservation", () => {
         promptSuggestion: "Previous suggestion",
       })
       const hint = editor.view.dom.querySelector("[data-placeholder]")
-      expect(hint?.getAttribute("data-placeholder") ?? "").toBe("")
-      expect(editor.view.dom).toHaveAttribute("aria-label", MI.askAnything)
+      expect(hint).toHaveAttribute("data-placeholder", "Codex is responding...")
+      expect(editor.view.dom).toHaveAttribute(
+        "aria-label",
+        "Codex is responding..."
+      )
       expect(screen.queryByText("Previous suggestion")).toBeNull()
+      typeDraft(editor, "More context")
+      expect(editor.view.dom.querySelector("[data-placeholder]")).toBeNull()
     }
   )
 

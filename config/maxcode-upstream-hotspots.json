@@ -181,6 +181,28 @@
       ]
     },
     {
+      "id": "web.p2p-direct-reads",
+      "category": "product",
+      "origins": ["worktree-2026-12-18"],
+      "description": "Opt-in authenticated WebRTC delivery of large read-only responses over a fixed UDP port with HTTP fallback.",
+      "paths": [
+        "src-tauri/Cargo.toml",
+        "src-tauri/src/web/p2p/",
+        "src-tauri/src/web/ws.rs",
+        "src-tauri/src/web/mod.rs",
+        "src-tauri/src/web/router.rs",
+        "src/lib/api.ts",
+        "src/lib/transport/direct-reads.ts",
+        "src/lib/transport/web-transport.ts",
+        "src/components/settings/web-service-settings.tsx",
+        "src/maxcode-contracts/p2p-direct-reads.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/p2p-direct-reads.contract.test.ts",
+        "src/maxcode-contracts/web-service-share-save.contract.test.tsx"
+      ]
+    },
+    {
       "id": "settings.web-service-lan-default",
       "category": "product",
       "origins": ["worktree-2026-11-18"],
@@ -3073,10 +3095,11 @@
     {
       "id": "chat.codex-prompt-suggestions",
       "category": "runtime",
-      "description": "After a successful interactive reply, Codex offers an editable next message. Use only explicit client-local prediction settings, disabled and blank by default. Support Responses or Chat Completions, custom headers and parameters, low effort and an editable codex-acp 2.13.1-preview.13 prompt. Accept JSON or plain text and scope drafts to the requesting client. Limit input to 4000 tokens including instructions and the last three user and final assistant text pairs. Exclude project instructions, skills and tools. Meter completed samples separately by conversation and show the returned model, cache coverage and estimated cost in the lower-right usage popover. Never send the suggestion automatically, persist it to history or show a stale result.",
+      "description": "After a successful interactive reply, all seven maintained agents offer an editable next message. Share the enabled switch and profile per backend across desktop, browser and mobile. Never return the key or header values. Automatically copy the saved desktop profile and enabled flag on workspace startup only to an empty local server. Browser import requires explicit confirmation. Preserve the local original, existing server settings and unsaved edits. Codex uses native history; the other six use scoped live turns. Toggle suggestions immediately without committing draft edits. Invalidate old suggestions on each change. Default to disabled and blank. Support Responses or Chat Completions, custom headers and parameters, low effort and an editable codex-acp 2.13.1-preview.13 prompt. Accept JSON or plain text and scope drafts to the active server profile revision. Limit input to 4000 tokens including instructions and the last three user and final assistant text pairs. Exclude project instructions, skills and tools. Meter completed samples separately by conversation and show the returned model, cache coverage and estimated cost in the lower-right usage popover. Never send the suggestion automatically, persist it to history or show a stale result.",
       "origins": [
         "worktree-2026-12-13",
-        "worktree-2026-12-15"
+        "worktree-2026-12-15",
+        "worktree-2026-12-16"
       ],
       "paths": [
         "src/lib/prediction-model.ts",
@@ -3091,7 +3114,13 @@
         "src-tauri/src/acp/connection/codex/rpc.rs",
         "src-tauri/src/acp/connection/codex/suggestions.rs",
         "src-tauri/src/acp/connection/codex/suggestion-prompt.txt",
-        "src-tauri/src/acp/connection/codex/prediction.rs",
+        "src-tauri/src/acp/prediction.rs",
+        "src-tauri/src/acp/reply_suggestions.rs",
+        "src-tauri/src/commands/mod.rs",
+        "src-tauri/src/commands/prediction_settings.rs",
+        "src-tauri/src/acp/mod.rs",
+        "src-tauri/src/web/event_bridge.rs",
+        "src/lib/maintained-agents.ts",
         "src-tauri/src/acp/lifecycle.rs",
         "src-tauri/src/acp/types.rs",
         "src-tauri/src/acp/session_state.rs",
@@ -3114,6 +3143,8 @@
         "electron/scripts/upgrade-smoke.mjs",
         "src/maxcode-contracts/codex-app-server.contract.rs",
         "src/maxcode-contracts/codex-suggestions.contract.rs",
+        "src/maxcode-contracts/agent-reply-suggestions.contract.rs",
+        "src/maxcode-contracts/shared-prediction-settings.contract.rs",
         "src/maxcode-contracts/codex-app-server-web.contract.rs",
         "src/maxcode-contracts/fixtures/codex-app-server.cjs"
       ],
@@ -3127,7 +3158,7 @@
     {
       "id": "chat.codex-native-steering",
       "category": "runtime",
-      "description": "Codex live feedback defaults on independently of MCP feedback. With a confirmed native channel, the submit shortcut and primary button use turn/steer with expectedTurnId. The menu queues one message. The empty Codex composer stays visually blank during replies and retains its accessible label. Queue edits, other agents, IME input and newline shortcuts retain their behavior. A closed turn routes the whole draft to the queue. Uncertain delivery leaves the draft intact without automatic retry.",
+      "description": "Codex live feedback defaults on independently of MCP feedback. With a confirmed native channel, the submit shortcut and primary button use turn/steer with expectedTurnId. The menu queues one message. During replies the empty Codex composer shows the localized agent responding hint with or without live feedback, never a stale suggestion. Queue edits, other agents, IME input and newline shortcuts retain their behavior. A closed turn routes the whole draft to the queue. Uncertain delivery leaves the draft intact without automatic retry.",
       "origins": [
         "worktree-2026-10-17",
         "worktree-2026-12-13"
@@ -5243,6 +5274,22 @@
       ]
     },
     {
+      "id": "history.deepseek-chat-resume",
+      "category": "runtime",
+      "description": "DeepSeek chat resumes use the persisted chat directory. A failed native reopen never silently replaces the session or splits its history.",
+      "origins": [
+        "worktree-2026-12-17"
+      ],
+      "paths": [
+        "src-tauri/src/web/handlers/acp.rs",
+        "src-tauri/src/acp/connection.rs",
+        "src/maxcode-contracts/deepseek-chat-resume.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/deepseek-chat-resume.contract.test.ts"
+      ]
+    },
+    {
       "id": "history.deepseek-rejected-prompts",
       "category": "runtime",
       "description": "A DeepSeek prompt rejected before the harness logs it remains in conversation history with its text, images, and rejection reason; subsequent turns retain their order.",
@@ -6274,7 +6321,7 @@
     {
       "id": "workspace.mobile-header",
       "category": "product",
-      "description": "Mobile shares a single canvas-colored header with the active title. Long titles stay on one line between the controls and show an ellipsis. On both platforms the header shows the hostname for an unlocked bare-URL title while it waits for the generated topic. Automatic title changes crossfade in place within the same tab. Tab switches and manually named titles show the current title immediately. Use the desktop sidebar drawing at 22px with a 48px mobile touch target. Secondary workspace actions stay in the tools menu to preserve title width. Omit the terminal toggle and the duplicate settings entry from the mobile tools menu; settings remain in the sidebar. Desktop title placement is unchanged.",
+      "description": "Mobile shares a single canvas-colored header with the active title. Long titles stay on one line between the controls and show an ellipsis. On both platforms the header shows the hostname for an unlocked bare-URL title while it waits for the generated topic. Automatic title changes crossfade in place within the same tab. Tab switches and manually named titles show the current title immediately. Use the desktop sidebar drawing at 22px with a 48px mobile touch target. Secondary workspace actions stay in the tools menu to preserve title width. Keep settings available in both the mobile tools menu and the sidebar. Omit the terminal toggle from the mobile tools menu. Desktop title placement is unchanged.",
       "origins": [
         "worktree-2026-09-08",
         "worktree-2026-11-19",
@@ -8100,7 +8147,7 @@
         "worktree-2026-12-10",
         "worktree-2026-12-11"
       ],
-      "description": "Automation and task editors, task settings and delegation defaults reuse the composer model and mode menus while preserving inherited and explicit overrides. Project, model, reasoning and permission menus share soft neutral floating surfaces, trailing checkmarks and consistent label/description hierarchy, retaining keyboard behavior and available viewport bounds. Adapt reference proportions to the workbench: 296px detail menus, theme-scaled outer radius, 6px inset, 8px vertical row padding and 14px/12px text hierarchy. Keep Fast visible outside the options scroller in regular, searchable and compact model menus. Draw the divider between Fast and the model list, below Fast in compact menus and above Fast in wide menus. The Codex chat composer combines model search, current-model reasoning, available speed tiers, and permission in one popover with a per-conversation model, reasoning and speed summary trigger. The summary uses the compact Codex model label without a GPT prefix. The model panel opens permissions in a separate anchored overlay so the panel does not grow; permission rows keep their full height and the overlay scrolls independently when space is limited, showing permission names, existing icons and the selected checkmark without descriptions. The composer summary shows model and reasoning in the previous selector’s medium-weight muted foreground. Picker labels reuse existing Codex option names and recommendations. Searchable model popovers focus the popup on mobile layouts or with a coarse primary pointer, leaving search unfocused until tapped. The model search and reasoning columns share aligned dividers that do not change color on focus. Center both desktop headings vertically between the panel top and these dividers. The reasoning column visually shows only the current model in its heading. Model and reasoning rows are borderless, with a fill and checkmark for the selection. The model column includes historical options by default and uses an auto-hiding overlay scrollbar. The picker footer uses compact vertical spacing with equal top and bottom padding on desktop and borderless speed and permission controls. The speed control uses segmented choices, mapping binary Fast to Standard and Fast, with a thin outline lightning icon on the Fast option and the same icon-only Fast state in the composer summary. Standard is visible only inside the picker. When Codex advertises its separate ultrafast-mode option, show Ultrafast to the right of Fast in the chat picker and use the adapter’s advertised on/off values. Use one compact outline icon with a large lower-left bolt and a small upper-right bolt on the Ultrafast option and in the selected composer summary. The panel caps its desktop width at 30rem. Reasoning rows grow with the available levels on desktop and mobile without a nested scrollbar. The model list scrolls after seven standard rows on both layouts. Phone layouts keep the viewport-bounded panel and truncate the model summary to available space. All automation editors reuse the chat model picker and expose a direct per-job permission control when supported. Keep standalone agent modes selectable alongside models when no permission option exists. Preserve block-only prompts on permission edits and save the original option IDs, including mutually exclusive Codex Fast and Ultrafast values. Task and automation editors resolve older Codex Fast aliases and switch values against the current catalog for both display and save.",
+      "description": "Automation and task editors, task settings and delegation defaults reuse the composer model and mode menus while preserving inherited and explicit overrides. Project, model, reasoning and permission menus share soft neutral floating surfaces, trailing checkmarks and consistent label/description hierarchy, retaining keyboard behavior and available viewport bounds. Adapt reference proportions to the workbench: 296px detail menus, theme-scaled outer radius, 6px inset, 8px vertical row padding and 14px/12px text hierarchy. Keep Fast visible outside the options scroller in regular, searchable and compact model menus. Draw the divider between Fast and the model list, below Fast in compact menus and above Fast in wide menus. The Codex chat composer combines model search, current-model reasoning, available speed tiers, and permission in one popover with a per-conversation model, reasoning and speed summary trigger. The summary uses the compact Codex model label without a GPT prefix. The model panel opens permissions in a separate anchored overlay so the panel does not grow; permission rows keep their full height and the overlay scrolls independently when space is limited, showing permission names, existing icons and the selected checkmark without descriptions. The composer summary shows model and reasoning in the previous selector’s medium-weight muted foreground. Picker labels reuse existing Codex option names and recommendations. Searchable model popovers focus the popup on mobile layouts or with a coarse primary pointer, leaving search unfocused until tapped. The model search and reasoning columns share aligned dividers that do not change color on focus. Center both desktop headings vertically between the panel top and these dividers. The reasoning column visually shows only the current model in its heading. Model and reasoning rows are borderless, with a fill and checkmark for the selection. The model column includes historical options by default and uses an auto-hiding overlay scrollbar. The picker footer uses compact vertical spacing with equal top and bottom padding on desktop and borderless speed and permission controls. The speed control uses segmented choices, mapping binary Fast to Standard and Fast, with a thin outline lightning icon on the Fast option and the same icon-only Fast state in the composer summary. Standard is visible only inside the picker. When Codex advertises its separate ultrafast-mode option, show Ultrafast to the right of Fast in the chat picker and use the adapter’s advertised on/off values. Use one compact outline icon with a large lower-left bolt and a small upper-right bolt on the Ultrafast option and in the selected composer summary. The panel caps its desktop width at 30rem. Reasoning rows grow with the available levels on desktop and mobile without a nested scrollbar. The model list scrolls after seven standard rows on both layouts. Phone layouts keep the viewport-bounded panel and truncate the model summary to available space. Automation editors show permissions inside the model picker only, falling back to a standalone control without a model picker. Never offer Codex collaboration mode or pin its chat default in automation editors; preserve existing overrides. Keep standalone agent modes selectable alongside models when no permission option exists. Preserve block-only prompts on permission edits and save the original option IDs, including mutually exclusive Codex Fast and Ultrafast values. Task and automation editors resolve older Codex Fast aliases and switch values against the current catalog for both display and save.",
       "paths": [
         "src/components/ui/popover.tsx",
         "src/components/shared/agent-option-picker.tsx",

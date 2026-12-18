@@ -31,6 +31,7 @@ pub mod model_provider;
 pub mod office_tools;
 pub mod open_in;
 pub mod pet;
+pub mod prediction_settings;
 pub mod project_boot;
 pub mod question;
 pub mod quick_messages;

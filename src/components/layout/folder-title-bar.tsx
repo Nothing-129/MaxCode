@@ -1,7 +1,14 @@
 "use client"
 
 import { useCallback } from "react"
-import { Ellipsis, PanelRight, Search, Share2, SquarePen } from "lucide-react"
+import {
+  Ellipsis,
+  PanelRight,
+  Search,
+  Settings,
+  Share2,
+  SquarePen,
+} from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useActiveFolder } from "@/contexts/active-folder-context"
 import { useCollapseSidebarOnNavigate } from "@/hooks/use-collapse-sidebar-on-navigate"
@@ -12,6 +19,7 @@ import { useSearchDialog } from "@/contexts/search-dialog-context"
 import { useSidebarContext } from "@/contexts/sidebar-context"
 import { useAuxPanelContext } from "@/contexts/aux-panel-context"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
+import { openSettingsWindow } from "@/lib/api"
 import { openConversationShare } from "@/lib/conversation-share-events"
 import { useWorkbenchRoute } from "@/contexts/workbench-route-context"
 import { WorkbenchRouteChromeActions } from "@/components/workbench/workbench-content"
@@ -150,6 +158,13 @@ export function FolderTitleBar() {
             </>
           )}
           <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="min-h-11"
+            onSelect={() => void openSettingsWindow().catch(console.error)}
+          >
+            <Settings />
+            {tTitleBar("openSettings")}
+          </DropdownMenuItem>
           <MobileFrontendRefreshItem />
         </DropdownMenuContent>
       </DropdownMenu>

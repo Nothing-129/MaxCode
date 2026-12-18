@@ -489,10 +489,7 @@ export function MessageInput({
     steerChannel === "native" &&
     !!onSteer &&
     !!onEnqueue
-  const resolvedPlaceholder =
-    isPrompting && agentType === "codex"
-      ? ""
-      : (placeholder ?? t("askAnything"))
+  const resolvedPlaceholder = placeholder ?? t("askAnything")
   // The predicted follow-up prompt, only where sending it could follow: never
   // mid-turn (Enter then queues or steers), never into a queued message being
   // edited, never into a composer that cannot send.

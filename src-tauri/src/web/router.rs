@@ -30,6 +30,9 @@ pub fn build_router(
         .allow_headers(Any);
 
     let token_for_ws = token.clone();
+    // Never negotiate a direct path on an anonymous or private Electron listener.
+    let direct =
+        !token.is_empty() && Arc::ptr_eq(&shutdown_signal, &state.web_server_state.shutdown_signal);
 
     let api = Router::new()
         .route("/health", post(health_check))
@@ -874,6 +877,14 @@ pub fn build_router(
         .route(
             "/acp_probe_connection",
             post(handlers::acp::acp_probe_connection),
+        )
+        .route(
+            "/get_prediction_model",
+            post(handlers::system_settings::get_prediction_model),
+        )
+        .route(
+            "/update_prediction_model",
+            post(handlers::system_settings::update_prediction_model),
         )
         .route(
             "/test_prediction_model",
@@ -1816,8 +1827,17 @@ pub fn build_router(
             "/pet_list_active_sessions",
             post(handlers::pet::pet_list_active_sessions),
         )
+        .route("/set_p2p_port", post(super::p2p::configure))
+        .merge(if direct {
+            Router::new().route("/p2p_offer", post(super::p2p::offer))
+        } else {
+            Router::new()
+        })
         // Catch-all
         .fallback(api_not_found)
+        .layer(middleware::from_fn(move |req, next| {
+            super::p2p::deliver(req, next, direct)
+        }))
         .layer(middleware::from_fn(move |req, next| {
             auth::require_token(req, next, token.clone())
         }));

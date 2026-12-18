@@ -1,7 +1,6 @@
 import { filterMaintainedAgents } from "@/lib/maintained-agents"
 import { requestInAppSettings } from "./in-app-settings"
 import { isElectron } from "./electron"
-import type { PredictionModel } from "./prediction-model"
 import { getTransport } from "./transport"
 import { getMaxCodeToken } from "./transport/web-auth"
 import { notifyWebUnauthorized } from "./transport/web-connection-store"
@@ -281,12 +280,10 @@ export async function acpPrompt(
   blocks: PromptInputBlock[],
   folderId: number | null = null,
   conversationId: number | null = null,
-  clientMessageId: string | null = null,
-  prediction?: PredictionModel
+  clientMessageId: string | null = null
 ): Promise<void> {
   try {
     await getTransport().call("acp_prompt", {
-      ...(prediction ? { prediction } : {}),
       connectionId,
       // Uploaded bytes already live on the server; keep the HTTP body small.
       blocks: stripUploadedImagePayloads(blocks, true),
@@ -4437,6 +4434,11 @@ export interface WebServiceConfig {
   port: number | null
   autoStart: boolean
   publicShareUrl: string | null
+  p2pPort?: number | null
+}
+
+export function setP2pPort(port: number): Promise<number> {
+  return getTransport().call("set_p2p_port", { port })
 }
 
 export async function getWebServiceConfig(): Promise<WebServiceConfig> {

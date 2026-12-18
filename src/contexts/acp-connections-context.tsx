@@ -1,6 +1,9 @@
 "use client"
 
-import { activePredictionModel, clientSuggestion } from "@/lib/prediction-model"
+import {
+  clientSuggestion,
+  subscribePredictionSettings,
+} from "@/lib/prediction-model"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
 import {
@@ -342,6 +345,7 @@ export interface ConnectionState {
    * backend keeps the same value for the snapshot.
    */
   promptSuggestion: string | null
+  predictionClient?: string | null
   /**
    * Claude Code's Remote Control while it is on (claude-agent-acp 0.93.0's
    * `/remote-control`): the session can be continued from claude.ai/code or a
@@ -995,6 +999,7 @@ type Action =
       type: "PROMPT_SUGGESTION"
       contextKey: string
       text: string | null
+      predictionClient?: string | null
     }
   | {
       type: "REMOTE_CONTROL"
@@ -2320,6 +2325,7 @@ function connectionsReducer(
         // Current state like `usage`; a stale snapshot never reaches here, so
         // it cannot bring back a prediction a later prompt already spent.
         promptSuggestion: action.patch.promptSuggestion,
+        predictionClient: action.patch.predictionClient,
         remoteControl: action.patch.remoteControl,
         claudeApiRetry: action.patch.claudeApiRetry ?? null,
         liveMessage: hydratedLiveMessage,
@@ -3494,9 +3500,18 @@ function connectionsReducer(
 
     case "PROMPT_SUGGESTION": {
       const conn = state.get(action.contextKey)
-      if (!conn || conn.promptSuggestion === action.text) return state
+      if (
+        !conn ||
+        (conn.promptSuggestion === action.text &&
+          conn.predictionClient === action.predictionClient)
+      )
+        return state
       const next = new Map(state)
-      next.set(action.contextKey, { ...conn, promptSuggestion: action.text })
+      next.set(action.contextKey, {
+        ...conn,
+        promptSuggestion: action.text,
+        predictionClient: action.predictionClient,
+      })
       return next
     }
 
@@ -4737,6 +4752,22 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
       }
     },
     [flushStreamingQueue]
+  )
+
+  useEffect(
+    () =>
+      subscribePredictionSettings(() => {
+        for (const [contextKey, conn] of storeRef.current.connections) {
+          if (
+            conn.predictionClient &&
+            conn.promptSuggestion &&
+            !clientSuggestion(conn.promptSuggestion, conn.predictionClient)
+          ) {
+            dispatch({ type: "PROMPT_SUGGESTION", contextKey, text: null })
+          }
+        }
+      }),
+    [dispatch]
   )
 
   // Mobile browsers freeze `setTimeout` while the tab is backgrounded or
@@ -6006,6 +6037,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
             type: "PROMPT_SUGGESTION",
             contextKey,
             text: clientSuggestion(e.text, e.prediction_client),
+            predictionClient: e.prediction_client,
           })
           break
         case "remote_control":
@@ -7967,8 +7999,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
           blocks,
           opts?.folderId ?? null,
           opts?.conversationId ?? null,
-          opts?.clientMessageId ?? null,
-          conn.agentType === "codex" ? activePredictionModel() : undefined
+          opts?.clientMessageId ?? null
         )
       } catch (e) {
         // Same reasoning as `cancel`: the backend disowning this id proves the

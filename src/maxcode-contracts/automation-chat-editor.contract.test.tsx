@@ -192,9 +192,9 @@ describe("Chat automation editor", () => {
       agent_type: "claude_code",
       config: { ...draft.config, display_text: "", prompt_blocks: blocks },
     })
+    fireEvent.click(screen.getByRole("button", { name: "Sonnet" }))
     fireEvent.click(screen.getByRole("button", { name: "Permission: Default" }))
     fireEvent.click(screen.getByRole("button", { name: "Accept edits" }))
-    fireEvent.click(screen.getByRole("button", { name: "Sonnet" }))
     fireEvent.click(
       within(screen.getByRole("dialog", { name: "Agent settings" })).getByRole(
         "button",
@@ -251,6 +251,10 @@ describe("Chat automation editor", () => {
       available_commands: [],
       config_options: [
         configOption("model", "Model", [{ value: "astra", name: "Astra" }]),
+        configOption("collaboration_mode", "Collaboration mode", [
+          { value: "default", name: "Default" },
+          { value: "plan", name: "Plan" },
+        ]),
         configOption("mode", "Approval Preset", [
           { value: "read-only", name: "Read-only" },
           { value: "agent-full-access", name: "Full access" },
@@ -263,9 +267,16 @@ describe("Chat automation editor", () => {
       cron: "30 18 * * *",
       config: { ...draft.config, config_values: { mode: "agent-full-access" } },
     })
+    const user = userEvent.setup()
     expect(
-      screen.getByRole("button", { name: "Approval Preset: Full access" })
+      screen.queryByRole("button", { name: /Default|Full access/ })
+    ).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Astra" }))
+    const panel = within(screen.getByRole("dialog", { name: "Agent settings" }))
+    expect(
+      panel.getByRole("button", { name: "Approval Preset: Full access" })
     ).toBeInTheDocument()
+    expect(panel.queryByText(/^(Default|Plan)$/)).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: en.Automations.save }))
     await waitFor(() =>
       expect(submit).toHaveBeenCalledWith(
@@ -351,8 +362,8 @@ describe("Chat automation editor", () => {
     })
     expect(screen.queryByRole("button", { name: /^Reasoning:/ })).toBeNull()
     expect(
-      screen.getByRole("button", { name: "Permission: Workspace" })
-    ).toBeInTheDocument()
+      screen.queryByRole("button", { name: "Permission: Workspace" })
+    ).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "6.1 · Low" }))
     const panel = within(screen.getByRole("dialog", { name: "Agent settings" }))
     expect(panel.getByRole("button", { name: "6.1" })).toHaveAttribute(

@@ -102,6 +102,43 @@ pub struct AcpConnectParams {
     pub preferred_config_values: Option<BTreeMap<String, String>>,
 }
 
+// A reopened chat can arrive before the client has hydrated its folder.
+// DeepSeek binds the native session to the original chat directory, not the
+// server's process cwd. Resolve it before connection reuse and process launch.
+async fn connect_working_dir(
+    db: &sea_orm::DatabaseConnection,
+    agent: AgentType,
+    row: Option<&crate::db::entities::conversation::Model>,
+    session_id: Option<&str>,
+    requested: Option<String>,
+) -> Result<Option<String>, crate::db::error::DbError> {
+    use crate::db::entities::conversation::ConversationKind;
+    use crate::db::error::DbError;
+    use crate::db::service::folder_service;
+
+    let Some(row) = row.filter(|row| {
+        agent == AgentType::DeepSeek && row.kind == ConversationKind::Chat && session_id.is_some()
+    }) else {
+        return Ok(requested);
+    };
+    if row.external_id.as_deref() != session_id {
+        return Err(DbError::Validation(
+            "DeepSeek chat session changed; reload the conversation".into(),
+        ));
+    }
+    let folder = folder_service::get_folder_by_id(db, row.folder_id)
+        .await?
+        .ok_or_else(|| DbError::NotFound("DeepSeek chat folder".into()))?;
+    let path = std::path::Path::new(&folder.path);
+    if !path.is_absolute() || !tokio::fs::metadata(path).await.is_ok_and(|m| m.is_dir()) {
+        return Err(DbError::NotFound(format!(
+            "DeepSeek chat directory: {}",
+            folder.path
+        )));
+    }
+    Ok(Some(folder.path))
+}
+
 pub async fn acp_connect(
     Extension(state): Extension<Arc<AppState>>,
     Json(params): Json<AcpConnectParams>,
@@ -143,12 +180,22 @@ pub async fn acp_connect(
         &mut preferred_config_values,
     );
 
+    let working_dir = connect_working_dir(
+        &db.conn,
+        params.agent_type,
+        conversation.as_ref(),
+        params.session_id.as_deref(),
+        params.working_dir,
+    )
+    .await
+    .map_err(|e| AppCommandError::task_execution_failed(e.to_string()))?;
+
     let checked = std::time::Instant::now();
     let emitter = state.emitter.clone();
     let connection_id = manager
         .spawn_agent(
             params.agent_type,
-            params.working_dir,
+            working_dir,
             params.session_id,
             runtime_env,
             "web".to_string(),
@@ -239,7 +286,6 @@ pub async fn acp_probe_connection(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpPromptParams {
-    pub prediction: Option<crate::acp::types::PredictionConfig>,
     pub connection_id: String,
     pub blocks: Vec<crate::acp::types::PromptInputBlock>,
     pub folder_id: Option<i32>,
@@ -252,6 +298,13 @@ pub async fn acp_prompt(
     Extension(state): Extension<Arc<AppState>>,
     Json(params): Json<AcpPromptParams>,
 ) -> Result<Json<()>, AppCommandError> {
+    // Prediction is optional: a corrupt profile must not block normal chat.
+    let prediction = crate::commands::prediction_settings::runtime(&state.db.conn)
+        .await
+        .unwrap_or_else(|_| {
+            tracing::warn!("Could not load shared prediction settings; skipping this turn");
+            None
+        });
     state
         .connection_manager
         .send_client_prompt(
@@ -262,7 +315,7 @@ pub async fn acp_prompt(
             params.conversation_id,
             None,
             params.client_message_id,
-            params.prediction,
+            prediction,
         )
         .await
         .map_err(|e| {
@@ -1565,6 +1618,41 @@ mod tests {
     use super::*;
 
     use crate::acp::agent_mentions::append_agent_routes;
+
+    #[tokio::test]
+    async fn deepseek_chat_resume_uses_persisted_folder_only_for_bound_chat() {
+        use crate::db::service::{conversation_service, folder_service};
+        let db = crate::db::test_helpers::fresh_in_memory_db().await;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_str().unwrap();
+        let folder = folder_service::add_chat_folder(&db.conn, path)
+            .await
+            .unwrap();
+        let agent = AgentType::DeepSeek;
+        let mut row = conversation_service::create_chat(&db.conn, folder.id, agent, None, None)
+            .await
+            .unwrap();
+        row.external_id = Some("original".into());
+        let resolve = |agent, sid, requested| {
+            connect_working_dir(&db.conn, agent, Some(&row), sid, requested)
+        };
+        let wrong = Some("/app/backend".to_string());
+        let sid = Some("original");
+        for requested in [None, wrong.clone()] {
+            assert_eq!(
+                resolve(agent, sid, requested).await.unwrap().as_deref(),
+                Some(path)
+            );
+        }
+        assert_eq!(resolve(agent, None, wrong.clone()).await.unwrap(), wrong);
+        assert_eq!(
+            resolve(AgentType::Pi, sid, wrong.clone()).await.unwrap(),
+            wrong
+        );
+        assert!(resolve(agent, Some("stale"), None).await.is_err());
+        drop(dir);
+        assert!(resolve(agent, sid, None).await.is_err());
+    }
 
     #[test]
     fn prompt_params_deserialize_camel_case_fields() {

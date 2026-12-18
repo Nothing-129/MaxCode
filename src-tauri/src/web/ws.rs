@@ -112,10 +112,24 @@ async fn handle_ws_connection(
     // keeps this so unmigrated transports still gate `acp_connect` on the
     // server-side receiver being subscribed. New attach-protocol clients
     // ignore this frame (channel name doesn't match any attach payload).
-    let ready_payload = serde_json::json!({
+    let mut ready_payload = serde_json::json!({
         "channel": WS_READY_CHANNEL,
         "payload": null,
     });
+    // An optional hint only. Don't create WebRTC peers on disabled installations
+    // or make normal WS startup depend on a slow settings read.
+    if Arc::ptr_eq(&shutdown_signal, &state.web_server_state.shutdown_signal)
+        && matches!(
+            tokio::time::timeout(
+                std::time::Duration::from_millis(100),
+                super::p2p::port(&state.db.conn)
+            )
+            .await,
+            Ok(Ok(Some(_)))
+        )
+    {
+        ready_payload["directReads"] = true.into();
+    }
     match serde_json::to_string(&ready_payload) {
         Ok(text) => {
             if let Err(e) = socket.send(Message::Text(text.into())).await {

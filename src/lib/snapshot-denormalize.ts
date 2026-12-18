@@ -52,6 +52,7 @@ export interface SnapshotPatch {
   /** The follow-up prompt the agent last predicted, or `null`. Current state,
    *  like `usage`: applied on the fresh hydrate branch only. */
   promptSuggestion: string | null
+  predictionClient?: string | null
   /** Claude Code's Remote Control while it is on, or `null`. Current state,
    *  like `usage`: applied on the fresh hydrate branch only. */
   remoteControl: RemoteControlInfo | null
@@ -137,6 +138,7 @@ export function denormalizeSnapshot(wire: LiveSessionSnapshot): SnapshotPatch {
     configOptions: wire.config_options,
     availableCommands: wire.available_commands ?? null,
     usage: wire.usage,
+    predictionClient: wire.prediction_client,
     promptSuggestion: clientSuggestion(
       wire.prompt_suggestion,
       wire.prediction_client

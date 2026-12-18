@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 use crate::app_error::AppCommandError;
 use crate::app_state::AppState;
+use crate::commands::prediction_settings;
 use crate::commands::system_settings as settings_commands;
 use crate::commands::system_settings::{
     LANGUAGE_SETTINGS_UPDATED_EVENT, SYSTEM_LANGUAGE_SETTINGS_KEY, SYSTEM_PROXY_SETTINGS_KEY,
@@ -181,11 +182,30 @@ pub async fn test_system_title_model_settings(
     Ok(Json(result))
 }
 
+pub async fn get_prediction_model(
+    Extension(state): Extension<Arc<AppState>>,
+) -> Result<Json<Option<prediction_settings::View>>, AppCommandError> {
+    prediction_settings::get(&state.db.conn).await.map(Json)
+}
+
+pub async fn update_prediction_model(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(update): Json<prediction_settings::Update>,
+) -> Result<Json<prediction_settings::View>, AppCommandError> {
+    let view = prediction_settings::save(&state.db.conn, update).await?;
+    crate::web::event_bridge::emit_event(
+        &state.emitter,
+        "prediction-model://changed",
+        &view.revision,
+    );
+    Ok(Json(view))
+}
+
 pub async fn test_prediction_model(
-    Json(config): Json<crate::acp::types::PredictionConfig>,
+    Extension(state): Extension<Arc<AppState>>,
+    Json(update): Json<prediction_settings::Update>,
 ) -> Result<Json<String>, AppCommandError> {
-    crate::acp::test_prediction(config)
+    prediction_settings::test(&state.db.conn, update)
         .await
         .map(Json)
-        .ok_or_else(|| AppCommandError::task_execution_failed("No valid suggestion returned"))
 }

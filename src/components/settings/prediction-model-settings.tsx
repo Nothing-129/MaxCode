@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { MessageSquareText, Plus, Trash2 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { toast } from "sonner"
@@ -12,8 +12,11 @@ import { Textarea } from "@/components/ui/textarea"
 import { getTransport } from "@/lib/transport"
 import {
   DEFAULT_PREDICTION_PROMPT,
-  readPredictionSettings,
+  legacyPredictionSettings,
   savePredictionSettings,
+  subscribePredictionSettings,
+  type PredictionModel,
+  type PredictionSettings,
 } from "@/lib/prediction-model"
 
 type Row = { id: number; key: string; value: string }
@@ -111,26 +114,72 @@ function Fields({
 
 export function PredictionModelSettings() {
   const t = useTranslations("SystemSettings")
-  const [initial] = useState(readPredictionSettings)
-  const [enabled, setEnabled] = useState(initial?.enabled ?? false)
-  const [baseUrl, setBaseUrl] = useState(initial?.baseUrl ?? "")
-  const [model, setModel] = useState(initial?.model ?? "")
-  const [apiKey, setApiKey] = useState(initial?.apiKey ?? "")
-  const [prompt, setPrompt] = useState(
-    initial?.prompt ?? DEFAULT_PREDICTION_PROMPT
-  )
-  const [headers, setHeaders] = useState(() => rows(initial?.headers, true))
-  const [params, setParams] = useState(() => rows(initial?.params))
+  const [profile, setProfile] = useState<PredictionSettings | null>()
+  const [legacy, setLegacy] = useState<PredictionModel | null>(null)
+  const [baseUrl, setBaseUrl] = useState("")
+  const [model, setModel] = useState("")
+  const [apiKey, setApiKey] = useState("")
+  const [clearApiKey, setClearApiKey] = useState(false)
+  const [prompt, setPrompt] = useState(DEFAULT_PREDICTION_PROMPT)
+  const [headers, setHeaders] = useState<Row[]>([])
+  const [params, setParams] = useState<Row[]>([])
+  const previous = useRef<PredictionSettings | null | undefined>(undefined)
+  const editing = useRef(false)
+  const saving = useRef(false)
+  const keySaved =
+    profile?.apiKeyConfigured &&
+    profile.baseUrl === baseUrl.trim().replace(/\/+$/, "")
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState("")
-  const [error, setError] = useState(false)
+  const [error, setError] = useState("")
+  useEffect(
+    () =>
+      subscribePredictionSettings(
+        (view) => {
+          const before = previous.current
+          if (before?.revision === view?.revision && before !== undefined)
+            return
+          previous.current = view
+          setProfile(view)
+          setError("")
+          const local = view ? null : legacyPredictionSettings()
+          setLegacy(local)
+          // A switch or another device may publish a revision mid-edit. Sync
+          // the switch but don't replace the form until its own save succeeds.
+          if (editing.current && !saving.current) return
+          editing.current = false
+          const initial = view ?? local
+          setBaseUrl(initial?.baseUrl ?? "")
+          setModel(initial?.model ?? "")
+          setApiKey(local?.apiKey ?? "")
+          setClearApiKey(false)
+          setPrompt(initial?.prompt ?? DEFAULT_PREDICTION_PROMPT)
+          setHeaders(rows(initial?.headers, true))
+          setParams(rows(initial?.params))
+        },
+        () => setError(t("predictionError"))
+      ),
+    [t]
+  )
   const reset = () => {
     setResult("")
-    setError(false)
+    setError("")
   }
-  async function submit(test: boolean) {
+  const editDraft = () => {
+    editing.current = true
     reset()
-    const url = baseUrl.trim().replace(/\/+$/, "")
+  }
+  async function submit(action: "test" | "save" | "enable" | "disable") {
+    reset()
+    const toggle = action === "enable" || action === "disable"
+    // Never commit an unfinished endpoint or credentials with the switch.
+    const saved = toggle ? (profile ?? legacy) : null
+    const revision = profile?.revision ?? null
+    if (toggle && !saved) {
+      setError(t("predictionSaveFirst"))
+      return
+    }
+    const url = (saved?.baseUrl ?? baseUrl).trim().replace(/\/+$/, "")
     const invalidRows = (list: Row[], header: boolean) => {
       const keys = list.map((x) =>
         header ? x.key.trim().toLowerCase() : x.key.trim()
@@ -168,28 +217,32 @@ export function PredictionModelSettings() {
       )
     }
     if (
-      (test || enabled) &&
+      action !== "disable" &&
       (!/^https?:\/\//i.test(url) ||
         !URL.canParse(url) ||
         !!new URL(url).username ||
         !!new URL(url).password ||
         !!new URL(url).search ||
         !!new URL(url).hash ||
-        !model.trim() ||
-        !prompt.trim() ||
-        invalidRows(headers, true) ||
-        invalidRows(params, false))
+        !(saved?.model ?? model).trim() ||
+        !(saved?.prompt ?? prompt).trim() ||
+        invalidRows(saved ? rows(saved.headers, true) : headers, true) ||
+        invalidRows(saved ? rows(saved.params) : params, false))
     ) {
-      setError(true)
+      setError(t(toggle ? "predictionSaveFirst" : "predictionError"))
       return
     }
     setBusy(true)
     try {
-      const clientId = Array.from(
-        crypto.getRandomValues(new Uint32Array(4))
-      ).join("-")
+      if (saved) {
+        await savePredictionSettings({
+          revision,
+          enabled: action === "enable",
+          ...(legacy ? { config: legacy } : {}),
+        })
+        return
+      }
       const config = {
-        clientId,
         baseUrl: url,
         model: model.trim(),
         prompt,
@@ -201,11 +254,11 @@ export function PredictionModelSettings() {
           params.map((r) => [r.key.trim(), parse(r.value)])
         ),
       }
-      if (test) {
+      if (action === "test") {
         const start = performance.now()
         const title = await getTransport().call<string>(
           "test_prediction_model",
-          config
+          { revision, config, clearApiKey }
         )
         setResult(
           t("titleModelTestResult", {
@@ -214,12 +267,18 @@ export function PredictionModelSettings() {
           })
         )
       } else {
-        savePredictionSettings({ ...config, enabled })
+        saving.current = true
+        await savePredictionSettings({ revision, config, clearApiKey })
         toast.success(t("predictionSaved"))
       }
-    } catch {
-      setError(true)
+    } catch (err) {
+      setError(
+        action === "test"
+          ? t("predictionError")
+          : t("saveFailed", { message: err instanceof Error ? err.name : "" })
+      )
     } finally {
+      saving.current = false
       setBusy(false)
     }
   }
@@ -232,21 +291,31 @@ export function PredictionModelSettings() {
         </div>
       }
     >
-      <fieldset disabled={busy} className="min-w-0 space-y-4" onChange={reset}>
+      <fieldset
+        disabled={busy || profile === undefined}
+        className="min-w-0 space-y-4"
+        onChange={(e) => {
+          if (
+            e.target instanceof HTMLTextAreaElement ||
+            (e.target instanceof HTMLInputElement &&
+              e.target.type !== "checkbox")
+          )
+            editDraft()
+        }}
+      >
+        <legend className="sr-only">{t("predictionTitle")}</legend>
         <div className="flex items-center justify-between gap-3">
           <label htmlFor="prediction-enabled" className="text-sm">
             {t("predictionEnable")}
           </label>
           <Switch
             id="prediction-enabled"
-            checked={enabled}
-            onCheckedChange={(v) => {
-              setEnabled(v)
-              reset()
-            }}
+            checked={profile?.enabled ?? false}
+            onCheckedChange={(v) => void submit(v ? "enable" : "disable")}
           />
         </div>
         <p className="text-2xs leading-5 text-muted-foreground">
+          {legacy && <strong>{t("predictionLegacy")} </strong>}
           {t("predictionHint")}
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -287,23 +356,40 @@ export function PredictionModelSettings() {
               type="password"
               autoComplete="off"
               value={apiKey}
-              placeholder={t("titleModelApiKeyOptional")}
+              placeholder={t(
+                keySaved ? "titleModelApiKeySaved" : "titleModelApiKeyOptional"
+              )}
+              disabled={clearApiKey && !!keySaved}
               onChange={(e) => setApiKey(e.target.value)}
             />
           </label>
         </div>
+        {keySaved && (
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={clearApiKey}
+              onChange={(e) => {
+                editDraft()
+                setClearApiKey(e.target.checked)
+                setApiKey("")
+              }}
+            />
+            {t("titleModelClearApiKey")}
+          </label>
+        )}
         <Fields
           headers
           items={headers}
           onChange={(v) => {
-            reset()
+            editDraft()
             setHeaders(v)
           }}
         />
         <Fields
           items={params}
           onChange={(v) => {
-            reset()
+            editDraft()
             setParams(v)
           }}
         />
@@ -324,7 +410,7 @@ export function PredictionModelSettings() {
               variant="ghost"
               disabled={prompt === DEFAULT_PREDICTION_PROMPT}
               onClick={() => {
-                reset()
+                editDraft()
                 setPrompt(DEFAULT_PREDICTION_PROMPT)
               }}
             >
@@ -340,7 +426,7 @@ export function PredictionModelSettings() {
         </div>
         {error && (
           <p role="alert" className="text-xs text-destructive">
-            {t("predictionError")}
+            {error}
           </p>
         )}
         {result && (
@@ -353,11 +439,11 @@ export function PredictionModelSettings() {
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => void submit(true)}
+            onClick={() => void submit("test")}
           >
             {busy ? t("titleModelTesting") : t("titleModelTest")}
           </Button>
-          <Button type="button" size="sm" onClick={() => void submit(false)}>
+          <Button type="button" size="sm" onClick={() => void submit("save")}>
             {t("save")}
           </Button>
         </div>

@@ -11,6 +11,7 @@ import { useConnectionStore } from "@/contexts/acp-connections-context"
 import { useTabStore } from "@/contexts/tab-context"
 import { useConversationRuntimeStore } from "@/stores/conversation-runtime-store"
 import { formatTokenCount } from "@/lib/token-format"
+import { isMaintainedAgent } from "@/lib/maintained-agents"
 import { formatContextWindowPercent } from "@/lib/context-window"
 import { PredictionUsageDetails } from "./prediction-usage-details"
 import { ComposerUsageDetails } from "./composer-usage-details"
@@ -220,7 +221,7 @@ export function ComposerContextUsage({ tabId }: { tabId: string | null }) {
           <ComposerCostDetails cost={cost} />
           {open &&
             runtimeConversationId != null &&
-            (conn?.agentType ?? agentType) === "codex" && (
+            isMaintainedAgent(conn?.agentType ?? agentType ?? "") && (
               <PredictionUsageDetails
                 key={runtimeConversationId}
                 conversationId={runtimeConversationId}

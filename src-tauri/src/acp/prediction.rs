@@ -1,7 +1,7 @@
-//! Stateless Responses request. Never inherit a Codex thread's instructions,
-//! tools, prompt cache identity, attachments, or previous response id.
-use super::*;
-use crate::acp::types::PredictionConfig;
+//! Stateless prediction for all interactive agents. Never inherit agent tools,
+//! project instructions, attachments, prompt cache identity or a previous response id.
+use super::{types::PredictionConfig, AcpEvent};
+use serde_json::{json, Value};
 
 pub(super) const LIMIT: usize = 4000;
 // Reserve room for the provider's message framing in addition to counting
@@ -156,7 +156,7 @@ pub(super) async fn predict(config: PredictionConfig, turns: Vec<Value>) -> Opti
         return None;
     }
     let mut headers = reqwest::header::HeaderMap::new();
-    for (key, value) in config.headers {
+    for (key, value) in &config.headers {
         let name = reqwest::header::HeaderName::from_bytes(key.trim().as_bytes()).ok()?;
         if matches!(
             name.as_str(),
@@ -179,10 +179,15 @@ pub(super) async fn predict(config: PredictionConfig, turns: Vec<Value>) -> Opti
         .ok()?;
     let mut request = client.post(endpoint);
     if !config.api_key.is_empty() && !headers.contains_key("authorization") {
-        request = request.bearer_auth(config.api_key)
+        request = request.bearer_auth(&config.api_key)
     }
     if !chat && !headers.contains_key("accept") {
         request = request.header("Accept", "text/event-stream")
+    }
+    // A turn may have started minutes before another device switched off or
+    // replaced the profile. Recheck immediately before forwarding any text.
+    if !crate::commands::prediction_settings::is_current(&config).await {
+        return None;
     }
     let mut response = request
         .headers(headers)
@@ -221,4 +226,55 @@ pub(super) async fn predict(config: PredictionConfig, turns: Vec<Value>) -> Opti
         );
     }
     (result["status"] == "completed").then(|| result.take())
+}
+
+pub(super) fn usage(
+    conversation_id: i32,
+    request_id: String,
+    model: &str,
+    result: &Value,
+) -> AcpEvent {
+    let usage = &result["usage"];
+    AcpEvent::PredictionUsage {
+        conversation_id,
+        request_id,
+        model: result["model"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(model)
+            .to_owned(),
+        input_tokens: usage["input_tokens"].as_i64().filter(|n| *n >= 0),
+        cached_input_tokens: usage["input_tokens_details"]["cached_tokens"]
+            .as_i64()
+            .filter(|n| *n >= 0),
+        output_tokens: usage["output_tokens"].as_i64().filter(|n| *n >= 0),
+    }
+}
+
+pub(super) fn draft(result: &Value) -> Option<String> {
+    let text = result["output"]
+        .as_array()?
+        .iter()
+        .filter(|m| m["role"] == "assistant")
+        .filter_map(|m| m["content"].as_array())
+        .flatten()
+        .filter(|c| c["type"] == "output_text")
+        .filter_map(|c| c["text"].as_str())
+        .collect::<String>();
+    let text = text.trim();
+    let parsed = serde_json::from_str::<Value>(text);
+    let draft = match &parsed {
+        Ok(value) => value["suggestion"].as_str()?.trim(),
+        Err(_) if !text.starts_with(['{', '[', '`', '"']) => text,
+        _ => return None,
+    };
+    if draft.is_empty()
+        || draft.eq_ignore_ascii_case("NONE")
+        || draft.chars().any(char::is_control)
+        || draft.chars().count() > 240
+    {
+        return None;
+    }
+    Some(draft.to_owned())
 }

@@ -12,11 +12,13 @@ const h = vi.hoisted(() => ({
     publicShareUrl: "https://old.example.com",
   },
   update: vi.fn(),
+  udp: vi.fn(async (port: number) => port),
   status: vi.fn(),
   copy: vi.fn(),
 }))
 vi.mock("@/lib/api", () => ({
   getWebServiceConfig: async () => h.config,
+  setP2pPort: h.udp,
   getWebServerStatus: () => h.status(),
   probeWebServicePort: async () => null,
   updateWebServiceConfig: (config: typeof h.config) => h.update(config),
@@ -55,6 +57,24 @@ async function setup() {
   await waitFor(() => expect(input).toHaveValue("https://old.example.com"))
   return { ...view, input }
 }
+
+it("only maps a configured UDP port on explicit opt-in and releases it on disable", async () => {
+  const view = await setup()
+  const port = view.getByLabelText("UDP")
+  const toggle = view.getByLabelText(enMessages.WebServiceSettings.directReads)
+  expect(toggle).toHaveAttribute("aria-checked", "false")
+  fireEvent.change(port, { target: { value: "80" } })
+  expect(toggle).toBeDisabled()
+  fireEvent.change(port, { target: { value: "39087" } })
+  expect(h.udp).not.toHaveBeenCalled()
+  fireEvent.click(toggle)
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"))
+  expect(h.udp).toHaveBeenCalledWith(39087)
+  expect(port).toBeDisabled()
+  fireEvent.click(toggle)
+  await waitFor(() => expect(port).toBeEnabled())
+  expect(h.udp).toHaveBeenLastCalledWith(0)
+})
 
 describe("MaxCode contract: explicit public share URL save", () => {
   it("keeps drafts out of auto-save and persists them only on Save", async () => {

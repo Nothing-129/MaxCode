@@ -442,6 +442,14 @@ where
             return false;
         };
         s.apply_event(&payload);
+        if let AcpEvent::TurnComplete {
+            stop_reason,
+            origin,
+            ..
+        } = &payload
+        {
+            crate::acp::reply_suggestions::complete(&mut s, state, emitter, stop_reason, *origin);
+        }
         s.event_seq += 1;
         let envelope = Arc::new(EventEnvelope {
             seq: s.event_seq,

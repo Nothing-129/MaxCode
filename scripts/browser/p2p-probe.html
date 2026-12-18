@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MaxCode · P2P 直连测试</title>
+  <style>
+    body {
+      max-width: 640px;
+      margin: 4vh auto;
+      padding: 0 16px;
+      font: 16px/1.6 system-ui;
+      color: #182c40;
+    }
+    textarea,
+    button {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #abc;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+    button {
+      background: #075985;
+      color: white;
+      margin: 6px 0;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    pre {
+      white-space: pre-wrap;
+      background: #eef6fa;
+      padding: 12px;
+    }
+    small {
+      display: block;
+    }
+  </style>
+  <h1>MaxCode · P2P 直连测试</h1>
+  <p>
+    两端打开本文件，切到不同网络后再开始。Mac
+    发起，另一端粘贴邀请并生成应答，Mac 再粘贴应答。保持页面打开。
+  </p>
+  <small
+    >仅使用公共 STUN 获取网络地址，不使用
+    TURN。配对码包含网络地址和临时连接凭据，只在自己的设备间私下传递。仅发送 1
+    MiB 测试数据，不读取 MaxCode。</small
+  >
+  <pre id="status" role="status">等待配对</pre>
+  <button id="start">Mac · 生成邀请</button>
+  <label
+    >对方的配对码<textarea id="incoming" spellcheck="false"></textarea>
+  </label>
+  <button id="apply">接收邀请并生成应答</button>
+  <label
+    >本机配对码（点选后复制）<textarea id="outgoing" readonly></textarea>
+  </label>
+  <button id="reset">断开并重置</button>
+  <script>
+    const el = (id) => document.getElementById(id)
+    const log = (text) => (el("status").textContent += "\n" + text)
+    const size = 1024 * 1024
+    let pc, timer, started, rtt
+    el("reset").onclick = () => location.reload()
+    el("outgoing").onclick = (e) => e.target.select()
+    function stop(message) {
+      clearTimeout(timer)
+      log(message)
+      pc?.close()
+      el("apply").disabled = el("start").disabled = true
+      el("incoming").value = el("outgoing").value = ""
+    }
+    function deadline(ms) {
+      clearTimeout(timer)
+      timer = setTimeout(() => stop("超时，请双方重置后重试"), ms)
+    }
+    async function path() {
+      const stats = await pc.getStats()
+      const transport = [...stats.values()].find((s) => s.type === "transport")
+      const pair = stats.get(transport?.selectedCandidatePairId)
+      const local = stats.get(pair?.localCandidateId)
+      const remote = stats.get(pair?.remoteCandidateId)
+      log(
+        local && remote
+          ? `选中路径：${local.protocol} ${local.candidateType} ↔ ${remote.candidateType}`
+          : "浏览器未报告选中路径"
+      )
+    }
+    function wire(channel, sender) {
+      channel.binaryType = "arraybuffer"
+      let bytes = 0
+      channel.onopen = () => {
+        deadline(45000)
+        log("DataChannel 已连接")
+        path().catch(() => log("无法读取路径"))
+        if (sender) {
+          started = performance.now()
+          channel.send("ping")
+        }
+      }
+      channel.onmessage = ({ data }) => {
+        if (!sender) {
+          if (data === "ping") channel.send("pong")
+          else if (data instanceof ArrayBuffer) {
+            bytes += data.byteLength
+            if (bytes === size) {
+              channel.send("ack")
+              clearTimeout(timer)
+              log("测试完成：收到 1 MiB，可返回聊天查看 Mac 结果")
+            }
+          }
+        } else if (data === "pong" && !rtt) {
+          rtt = performance.now() - started
+          started = performance.now()
+          const chunk = new Uint8Array(16384)
+          const pump = () => {
+            while (bytes < size && channel.bufferedAmount < 262144) {
+              channel.send(chunk)
+              bytes += chunk.length
+            }
+          }
+          channel.bufferedAmountLowThreshold = 65536
+          channel.onbufferedamountlow = pump
+          pump()
+        } else if (data === "ack" && bytes === size) {
+          const rate = (size * 8) / (performance.now() - started) / 1000
+          stop(
+            `完成：RTT ${rtt.toFixed(1)} ms，1 MiB 含确认 ${rate.toFixed(2)} Mbps`
+          )
+        }
+      }
+    }
+    async function connect(receive) {
+      el("start").disabled = el("apply").disabled = true
+      try {
+        const other = receive
+          ? JSON.parse(atob(el("incoming").value.trim()))
+          : null
+        if (receive && other?.type !== (pc ? "answer" : "offer"))
+          throw Error("配对码类型不对")
+        if (pc) {
+          await pc.setRemoteDescription(other)
+          deadline(45000)
+          return
+        }
+        if (!window.RTCPeerConnection) throw Error("当前浏览器不支持 WebRTC")
+        pc = new RTCPeerConnection({
+          iceServers: [
+            { urls: "stun:stun.cloudflare.com:3478" },
+            { urls: "stun:stun.nextcloud.com:3478" },
+          ],
+        })
+        pc.oniceconnectionstatechange = () =>
+          log("ICE: " + pc.iceConnectionState)
+        if (other) {
+          pc.ondatachannel = (e) => wire(e.channel, false)
+          await pc.setRemoteDescription(other)
+        } else wire(pc.createDataChannel("probe"), true)
+        log("收集候选地址…")
+        const gathered = new Promise((resolve) => {
+          const timeout = setTimeout(resolve, 8000)
+          pc.onicecandidate = (e) => {
+            if (!e.candidate) {
+              clearTimeout(timeout)
+              resolve()
+            }
+          }
+        })
+        await pc.setLocalDescription(
+          other ? await pc.createAnswer() : await pc.createOffer()
+        )
+        await gathered
+        const { type, sdp } = pc.localDescription
+        const types = [...sdp.matchAll(/ typ (\w+)/g)].map((m) => m[1])
+        log("本机候选：" + (types.join(", ") || "无"))
+        if (!types.length) throw Error("无可用候选")
+        el("outgoing").value = btoa(JSON.stringify({ type, sdp }))
+        if (!window.autoProbe)
+          log(other ? "请把应答传回 Mac" : "请把邀请传到另一端")
+        if (!other) {
+          el("apply").textContent = "Mac · 接收应答并测速"
+          el("apply").disabled = false
+        }
+        deadline(window.autoProbe ? 60000 : 180000)
+      } catch (e) {
+        stop(
+          "请重置后重试：" +
+            e.name +
+            " " +
+            (e.name === "Error" ? e.message : "")
+        )
+      }
+    }
+    el("start").onclick = () => connect(false)
+    el("apply").onclick = () => connect(true)
+  </script>
+</html>

@@ -422,6 +422,7 @@ pub struct SessionState {
     pub prompt_suggestion: Option<String>,
     pub prediction_client: Option<String>,
     pub(crate) prediction_config: Option<crate::acp::types::PredictionConfig>,
+    pub(crate) reply_history: super::reply_suggestions::History,
     /// Whether this connection's sessions ask the agent to predict the next
     /// prompt (claude-agent-acp's `promptSuggestions`, which costs one request
     /// after every turn; see `connection::claude_raw_sdk_session_meta`). Fixed
@@ -773,6 +774,7 @@ impl SessionState {
             prompt_suggestion: None,
             prediction_client: None,
             prediction_config: None,
+            reply_history: Default::default(),
             wants_prompt_suggestions,
             remote_control: None,
             selectors_ready: false,
@@ -1030,6 +1032,7 @@ impl SessionState {
                     // made in; a fork starts from an earlier point of it.
                     self.prompt_suggestion = None;
                     self.prediction_client = None;
+                    self.reply_history = Default::default();
                     // Remote Control belongs to the session left behind, whose
                     // CLI goes when MaxCode closes it after the fork.
                     self.remote_control = None;
@@ -1071,6 +1074,7 @@ impl SessionState {
                     status,
                     ConnectionStatus::Disconnected | ConnectionStatus::Error
                 ) {
+                    self.reply_history = Default::default();
                     // Remote Control ran in the agent CLI, which is gone.
                     self.remote_control = None;
                 }

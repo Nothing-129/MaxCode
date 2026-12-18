@@ -18,11 +18,11 @@
 
 2026-12-14 对话侧栏对齐 macOS 标志、新对话和置顶标题，右侧日历、布局切换、折叠箭头和图钉共用中心线。有置顶会话时，新对话与已置顶之间显示一条左右各缩进 16px 的细分割线，置顶区域上下分割线统一使用侧栏边框色的 60% 不透明度。上方分割线居中，桌面间距为 12px，手机间距为 14px。热点 `sidebar.experimental-conversation-inbox`，契约 `conversation-lab.contract.test.tsx`、`web-sidebar-header.contract.test.ts`。
 
-2026-12-15 [Codex 下一句建议](codex-app-server.md#下一句建议)。正常回复后，空输入框可显示建议。按 Tab 或点箭头只把建议填进草稿。独立预测只取最近 3 轮用户文字和最终回复，含提示词预算为 4,000 Token，排除项目规范、技能和工具记录。每个客户端单独配置，默认关闭，地址、模型、密钥留空，不回退到对话或标题模型。支持自定义请求头和参数，默认 Low，可编辑或恢复 codex-acp 2.13.1-preview.13 原版提示词。右下角用量弹窗单列预测模型、返回次数、Token、缓存命中率和估算费用。热点 `chat.codex-prompt-suggestions`，契约 `prediction-model.contract.test.tsx`、`prediction-usage.contract.test.tsx`、`codex-suggestions.contract.rs`、`codex-app-server.contract.test.ts` 和 `composer-touch-suggestion.contract.test.tsx`。
+2026-12-16 [七种智能体的下一句建议](codex-app-server.md#下一句建议)。Codex 读取原生历史，其余六种只使用当前连接内同一会话和配置版本的已授权问答。桌面、浏览器和手机共用后端配置；本机后端为空时，桌面工作区启动自动复制旧配置及开关，保留原件，不覆盖已有后端配置和编辑中的草稿；浏览器仅手动导入。密钥和请求头值不回传，聊天请求不携带凭据。开关即时保存并清除旧建议，只使用已保存的配置，不提交表单草稿。正常回复后，空输入框可显示建议。按 Tab 或点箭头只把建议填进草稿。独立预测只取最近 3 轮用户文字和最终回复，含提示词预算为 4,000 Token，排除项目规范、技能和工具记录。每个后端独立配置，默认关闭，地址、模型、密钥留空，不回退到对话或标题模型。支持自定义请求头和参数，默认 Low，可编辑或恢复 codex-acp 2.13.1-preview.13 原版提示词。右下角用量弹窗单列预测模型、返回次数、Token、缓存命中率和估算费用。热点 `chat.codex-prompt-suggestions`，契约 `prediction-model.contract.test.tsx`、`prediction-usage.contract.test.tsx`、`agent-reply-suggestions.contract.rs`、`shared-prediction-settings.contract.rs`、`codex-suggestions.contract.rs`、`codex-app-server.contract.test.ts` 和 `composer-touch-suggestion.contract.test.tsx`。
 
 2026-12-13 [MaxCode 名称与设置升级](maxcode-storage-upgrade.md)。新进程、登录、链接和配置键统一使用 MaxCode。Electron 打开窗口前自动备份并转换偏好。浏览器和移动端沿用旧登录、草稿、未读状态和历史链接。保留自定义 CSS 原文，应用时兼容旧类名。Codex 会话绑定保持原值。热点 `platform.maxcode-brand-upgrade`，契约 `brand-upgrade.contract.test.ts`、`brand-upgrade.contract.rs`。
 
-2026-12-13 Codex 实时反馈独立设置，默认开启。回复时空输入框保持空白，回复结束后可显示下一句建议。回复中按回车或点闪电按钮直接插话，展开菜单可选择「加入队列」。契约 `composer-focus-draft.contract.test.tsx`，热点 `chat.codex-native-steering`。
+2026-12-13 Codex 实时反馈独立设置，默认开启。回复时空输入框显示「Codex 正在响应...」，回复结束后可显示下一句建议。回复中按回车或点闪电按钮直接插话，展开菜单可选择「加入队列」。契约 `composer-focus-draft.contract.test.tsx`，热点 `chat.codex-native-steering`。
 
 2026-12-13 [Codex 改用官方 App Server](codex-app-server.md)。默认安装官方 CLI 0.177.1，复用原提供商和会话文件。热点 `runtime.codex-app-server`，契约 `codex-app-server.contract.rs`。
 
@@ -301,7 +301,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 会话状态常驻 | 悬停和打开操作菜单时保持运行中、未读及时间提示；置顶收进独立菜单，支持键盘与触屏且不误选会话。手机双行会话的运行图标独占右侧位置，可从行菜单打开操作。 | `worktree-2026-10-11` | `conversations.persistent-sidebar-status` |
 | Codex 聊天设置 | 桌面和手机都使用新版选择器。两端均按思考等级数量自动增高，空间不足时整体滚动。左栏默认最多显示七行模型，更多模型可滚动查看。滚动条位于列表末端的留白中，避开选中行和勾选标记。面板上限为 480 像素（默认字号），手机端按屏幕宽度缩放。聊天框底栏的摘要显示当前会话的模型短名（如 6.2 Sol）和推理强度，沿用旧版选择器的灰色和中字重。权限从模型面板里的按钮打开浮层，只显示权限名、旧版 Full access 图标和选中勾，展开时不撑高外层面板，空间不足时仅滚动权限列表。点开摘要后，左侧搜索和选择模型，右侧选推理强度，右栏顶部仅显示当前模型名。手机或触屏端打开模型选择器时，点搜索框后才弹出键盘。桌面端搜索框和右侧模型名在面板顶边与分隔线之间垂直居中。两列标题分割线使用同一颜色，搜索聚焦时不加深。底部以紧凑间距排列无边框的速度和权限控件，桌面端底栏上下留白相等。模型、推理档位和推荐标签沿用原选择器文案；模型和推理档位的选项行无边框，选中时显示浅底和勾标。历史模型直接列出，左列滚动条默认隐藏，滚动时出现。速度保留 Standard 和 Fast 横排选择，Fast 选项带细线闪电图标，选中后底栏摘要仅用同样的闪电表示 Fast。Standard 仅在选择器内显示。Codex 提供 Ultrafast 时，聊天选择器将其放在 Fast 右边，并按适配器支持的值切换速度。Ultrafast 选项和选中后的聊天框摘要共用一个双闪电图标，左下是大闪电，右上是小闪电。单独切换 Fast 或 Ultrafast 时，收到确认后同步更新速度选项和输入框摘要。恢复旧对话时区分速度和思考等级，兼容旧版开关值。新草稿按最近选择显示速度，避免同时选中 Fast 和 Ultrafast。 | `worktree-2026-11-26`、`worktree-2026-12-10`、`worktree-2026-12-11` | `composer.unified-selector-menus` |
 | 七种智能体的聊天模型选择器 | Claude Code、Grok、Pi、DeepSeek、Google Antigravity 和 ZCode 在桌面和手机上复用 Codex 的聊天选择器。按会话提供的配置显示推理、速度和权限；只有模型时显示单栏搜索。保留提供商、原始模型名和配置值，长列表支持虚拟滚动和键盘选择。仅 Codex 缩写 GPT 模型名。 | `worktree-2026-12-15` | `composer.maintained-agent-model-picker` |
-| 自动化模型和权限 | 所有自动任务的新建和编辑页复用聊天模型选择器，按智能体支持情况显示推理强度、速度和独立权限入口。智能体单独提供的模式可与模型同时选择。Codex 的 Fast 和 Ultrafast 互斥。仅修改权限时保留原提示词块。打开时显示任务已保存的值，未设置的选项显示智能体当前默认值。自动化和任务编辑器按当前目录识别旧版 Fast 名称和开关值，保存时与界面一致。 | `worktree-2026-11-28` | `composer.unified-selector-menus` |
+| 自动化模型和权限 | 所有自动任务的新建和编辑页复用聊天模型选择器，在选择器内按智能体支持情况显示推理强度、速度和权限。仅在没有模型选择器时单独显示权限。自动化不展示 Codex 协作模式，也不写入其聊天默认值，保留旧任务已有配置。智能体单独提供的模式可与模型同时选择。Codex 的 Fast 和 Ultrafast 互斥。仅修改权限时保留原提示词块。打开时显示任务已保存的值，未设置的选项显示智能体当前默认值。自动化和任务编辑器按当前目录识别旧版 Fast 名称和开关值，保存时与界面一致。 | `worktree-2026-11-28` | `composer.unified-selector-menus` |
 | Codex 新对话预热 | 同一项目和启动配置最多保留一个备用官方 CLI。备用进程只执行 App Server 的 `initialize`。前台会话和备用握手都成功后才可独占领用，领用后发送 `initialized` 和创建线程请求。备用进程尚未就绪时最多等 100 毫秒。无文件夹聊天跳过预热，空闲清理按现有设置执行。 | `runtime.codex-draft-standby` |
 | 连接中提交 | 欢迎页或会话中按发送，正文和附件立即出现在对话里。智能体选择栏只显示在新建会话的欢迎页。点击发送满 2 秒仍在等待时居中显示「正在连接中」和持续旋转的图标，慢连接和失败提示也在会话栏内居中，待发送气泡下方不显示操作按钮，慢连接或失败时可重连。智能体、工作目录和模型就绪后按顺序发送一次。回复期间可在输入框选择排队，预览标签自动固定 | `worktree-2026-10-10`、`worktree-2026-12-04` | `chat.connection-submit-queue` |
 | 设置加载 | 七种智能体并发检查版本，卡住的 npm 元数据命令会超时终止。打开对话和设置同时检查同一 CLI 时共用一次结果。探测成功后按程序修改时间复用，失败结果在 5 秒后过期。Electron 安装包冒烟验证设置子窗口加载智能体目录。 | `worktree-2026-10-10`、`worktree-2026-12-04` | `settings.agent-probe-deadline` |
@@ -336,6 +336,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 图片查看器 | 对话图片打开时适应屏幕，支持双指、滚轮和按钮缩放，放大后可拖动。旋转按钮每次顺时针转 90° 并重新适应屏幕。点击倍率恢复适应屏幕并保留方向。 | `worktree-2026-11-24`、`worktree-2026-11-27` | `chat.image-preview-zoom` |
 | 输入框右键 | 右键先选中指针下的词，剪切/复制可用；链接/邮箱/本地路径多一行打开，沿用现有打开器白名单 | `06a2a503`、`0ebad4aa`、`worktree-2026-09-14` | `chat.composer-token-action` |
 | 文件徽章 | 网页/远程工作区的文件名右键可下载；本机桌面仍用打开/显示/复制路径 | `f39ff3e2`、`worktree-2026-09-14` | `chat.file-badge-download` |
+| DeepSeek 聊天恢复 | 恢复已绑定的聊天时使用保存的聊天目录；目录不可用或原生会话恢复失败时提示错误，不自动新建同名会话 | `worktree-2026-12-17` | `history.deepseek-chat-resume` |
 | DeepSeek 模型目录 | 设置页保留 Key/URL 面板，并编辑 Harness 模型列表；适配器 0.9.0。v3 历史与首 token 计时保留 | `5a20a569`、`193046cb`、`worktree-2026-09-14` | `settings.deepseek-model-catalog` |
 | 图片 Diff | PNG/JPEG/WebP/GIF/BMP/ICO 等二进制图片在工作区、提交、推送和恢复暂存评审中显示有界的前后对比；缺失、过大与读取失败分别呈现，非预览桌面产物仍交给系统应用 | `504fc279`、`worktree-2026-09-15` | `workspace.binary-image-diffs` |
 | 命令颜色 | Agent 命令默认不强制 ANSI；用户可在通用设置显式开启完整颜色环境，保存时不覆盖默认 Shell，Agent 自定义环境仍优先 | `1d4d0074` 至 `c9e25be7`、`worktree-2026-09-15` | `settings.command-color-opt-in` |
@@ -406,7 +407,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 分隔线 | 面板拖动分隔线默认 1px，悬停和拖动时 2px，保留宽鼠标命中范围 | `worktree-2026-09-09` | `workspace.subtle-resize-handles` |
 | 会话标题 | 桌面标题旁的三个点默认隐藏并保留位置，鼠标移入顶栏、键盘聚焦按钮或菜单打开时显示。仅触屏的桌面布局常显。重命名收进菜单，移除独立铅笔按钮 | `worktree-2026-09-09`、`worktree-2026-12-12` | `conversations.title-overflow-menu` |
 | 设置 | 智能体初始顺序固定为 Codex、Grok、DeepSeek、Pi、Antigravity、Claude、Gemini、OpenClaw、OpenCode、Cline、Hermes、CodeBuddy、Kimi、Cursor、Qoder；保留已保存的手动排序 | `worktree-2026-09-08` | `settings.default-agent-order` |
-| 手机导航 | 单行会话标题和操作共用顶部导航，长标题在两侧按钮之间用省略号截断，统一 44px 触摸按钮，次要操作收进工具菜单。手机和桌面的顶部标题在仅有自动生成的原始网址时先显示域名。同一会话的自动标题更新时淡入淡出，切换会话、手动改名时直接显示 | `worktree-2026-09-08`、`worktree-2026-11-19` | `workspace.mobile-header` |
+| 手机导航 | 单行会话标题和操作共用顶部导航，长标题在两侧按钮之间用省略号截断，统一 44px 触摸按钮，次要操作收进工具菜单。右上角三点菜单和侧边栏均可打开系统设置。手机和桌面的顶部标题在仅有自动生成的原始网址时先显示域名。同一会话的自动标题更新时淡入淡出，切换会话、手动改名时直接显示 | `worktree-2026-09-08`、`worktree-2026-11-19` | `workspace.mobile-header` |
 | 桌面会话标题栏 | 默认缩放下顶栏高 48px，会话标题使用 16px 半粗体。项目会话单行依次显示标题、细竖线、智能体图标和 13px 灰色项目别名或名称，智能体未知时显示文件夹。普通聊天同样在标题右侧显示细竖线和智能体图标，智能体未知时只显示标题。智能体图标为 14px、60% 不透明度，悬停显示名称，草稿和分屏跟随各自标签。标题和项目名各自截断，项目区域宽度不超过可用宽度的 32% 和 16rem，更多菜单在右侧。点击项目或会话标题都在该会话所属的文件夹内打开草稿。顶栏移除独立的新建会话图标。手机标题保持居中 | `worktree-2026-11-24`、`worktree-2026-11-30`、`worktree-2026-12-12` | `chat.centered-header` |
 | 消息 | 宽屏工作区有输入框时，铅笔与复制按钮同时可用，无需等待智能体连接。宽屏触摸设备可直接看到铅笔。点击后将原文填入已就绪的输入框并请求聚焦，同时请求停止正在生成的回复。输入框仍在恢复草稿或退出队列编辑时，待它能接收文本后填入。修改后由用户发送 | `worktree-2026-09-08`、`worktree-2026-12-02`、`worktree-2026-12-07` | `messages.edit-sent-message` |
 | 侧边栏 | 主页和对话页的“最近”标题不显示新建按钮。顶部“新对话”和“聊天”分区的新建入口仍可创建独立聊天 | `worktree-2026-09-08` | `conversations.recent-new-chat` |
@@ -415,6 +416,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 发布 | Electron 原生架构安装包、打包后启动验证、完整产物与签名门禁；旧 Tauri 壳与兼容 CI 已退役 | `worktree-2026-09-08` | `desktop.electron-release-pipeline` |
 | 桌面更新 | Electron 稳定版差分下载、完整包回退、跨窗口进度与后端退出后安装；更新响应错误及多段差分断流交给下载失败处理，允许完整包和备用源回退，避免主进程未捕获异常；Windows 强制退出有超时，未确认退出时提示错误并重新启动应用；架构独立清单和 blockmap；GitHub 过慢或不可达时走 maxcode-update.aifalao.net | `worktree-2026-09-08`、`worktree-2026-12-02` | `desktop.differential-updates` |
 | 桌面 Web 服务 | Electron 独立对外监听供手机 URL 访问，保留端口、Token、自动启动，关闭对外服务不影响桌面连接 | `worktree-2026-09-09` | `desktop.electron-web-service` |
+| Web 服务 P2P 直连加速 | 默认关闭。在路由器为每台电脑映射不同的 UDP 端口（内外一致），在 Web 服务设置填写同一端口并启用，刷新远端 HTTPS 页面。已认证浏览器通过 HTTP 协商，服务端用公共 STUN 发现公网 IPv4。仅加速 32 KiB 至 16 MiB 的会话详情、ACP 快照及工作区文件 Base64 响应，失败回退 HTTP；命令与实时事件不迁移。关闭后停止监听，路由器映射需手动移除。 | `worktree-2026-12-18` | `web.p2p-direct-reads` |
 | Web 服务访问地址 | 无有效手动选择时默认局域网 IP，无局域网地址时回退本机；手动选择跨设置页面和端口变更保留，复制、二维码及打开使用当前地址 | `worktree-2026-11-18` | `settings.web-service-lan-default` |
 | 手机侧栏 | 搜索、定位当前对话、更多设置与侧栏标题同排，移除独立工具行；44px 触控区域，展开/折叠收进更多菜单，打开搜索时收起侧栏 | `worktree-2026-09-09` | `sidebar.search-tools` |
 | 手机布局 | 浏览器由工作区预留底部安全区；Android APP 由原生层避让导航栏/键盘，注入样式取消新旧网页外壳的重复底部安全区（所有机型），输入框仅保留 8px 间距 | `worktree-2026-09-09` | `mobile.composer-bottom-gap` |
@@ -552,7 +554,7 @@ Electron 从 Finder 启动时恢复登录 shell 的 PATH，并兜底标准 Node 
 | --- | --- | --- |
 | Codex 限流重试可见性 | 当前 Codex prompt 内只读跟踪原生日志中本会话、本轮开始后的重试记录，弥补 app-server 等待 Retry-After 时不发事件的缺口。显示限流原因、HTTP 状态、次数与绝对截止时间倒计时；刷新可恢复，输出恢复或轮次退出清除；不因等待时间猜测重试、不重发消息、不写原生日志。来源：`worktree-2026-10-26`。 | `chat.codex-retry-status` |
 | Codex 官方 App Server | 桌面和服务器均由 Rust 后端通过标准输入输出直连官方 `codex app-server`。每个连接独占进程，使用原生模型、权限、流式消息、审批、目标和分叉协议。恢复先读取原线程的提供商，核对线程与提供商后才可继续。恢复失败保留原会话。核验成功后，同一 CLI、账号、配置及提供商的完整模型列表在后端复用 10 分钟。并发加载合并为一次，过期后优先显示一小时内的旧列表并后台刷新。每个会话独立选择模型和思考等级。托管版首次连接复用安装时验证的版本，其他路径仍执行版本检查。首次加载模型列表最多等 75 毫秒，剩余分页和未返回的目标转入后台，首条消息只发送一次（来源 `worktree-2026-12-14`）。未指定权限预设时沿用 Codex 配置。思考等级首字母大写（如 Xhigh），提交给 Codex 的值保持小写。来源 `worktree-2026-12-13`。 | `runtime.codex-app-server` |
-| Codex 原生插话 | `feedback.codex_enabled` 默认开启，独立于其他智能体。回复中确认原生通道后，发送快捷键和闪电按钮使用 `turn/steer` 追加文字与附件，菜单可选择「加入队列」。回合刚结束或有权限待确认时转入队列。投递结果不明时保留草稿，不自动重发。 | `chat.codex-native-steering` |
+| Codex 原生插话 | `feedback.codex_enabled` 默认开启，独立于其他智能体。无论是否开启，回复时空输入框均显示「Codex 正在响应...」。回复中确认原生通道后，发送快捷键和闪电按钮使用 `turn/steer` 追加文字与附件，菜单可选择「加入队列」。回合刚结束或有权限待确认时转入队列。投递结果不明时保留草稿，不自动重发。 | `chat.codex-native-steering` |
 | 实时反馈回执 | 回执位于输入框外侧上方。状态与留言摘要靠左显示在同一行，无底色和边框。悬停摘要可查看全文。 | `composer.feedback-receipt` |
 | 排队消息恢复 | 已有会话将排队消息、附件、模式和顺序保存到工作区。刷新或手机重新进入后可继续发送。多个客户端同时就绪时，同一条消息只由一个客户端投递。发送结果待确认时保留原文，供核对和编辑。 | `conversation.queued-task-retention` |
 | 队列追加 | 每条排队消息提供一个「调整方向」按钮。Codex 已确认原生通道时直接追加到当前轮次。其他六种智能体均沿用停止后优先发送，Codex 未确认原生通道时也保留原逻辑。投递期间锁定队列操作。完整附件和队列持有的在途状态禁止降级为待读备注、重复发送或面板卸载丢失。 | `chat.claude-native-queued-steering` |

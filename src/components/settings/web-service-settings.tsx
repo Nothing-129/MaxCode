@@ -6,7 +6,18 @@ import {
   InputGroupInput,
   InputGroupButton,
 } from "@/components/ui/input-group"
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
+import {
+  directReadStatus,
+  subscribeDirectReads,
+} from "@/lib/transport/direct-reads"
 import {
   AlertTriangle,
   Check,
@@ -40,6 +51,7 @@ import {
   stopWebServer,
   getWebServerStatus,
   getWebServiceConfig,
+  setP2pPort,
   updateWebServiceConfig,
   probeWebServicePort,
   type WebServerInfo,
@@ -318,6 +330,15 @@ export function WebServiceSettings() {
   const [error, setError] = useState("")
   const [portProbe, setPortProbe] = useState<WebServicePortProbe | null>(null)
   const [autoStart, setAutoStart] = useState(false)
+  const directStatus = useSyncExternalStore(
+    subscribeDirectReads,
+    directReadStatus,
+    () => ""
+  )
+  const [directPort, setDirectPort] = useState("39086")
+  const [directEnabled, setDirectEnabled] = useState(false)
+  const [savingDirect, setSavingDirect] = useState(false)
+  const [directError, setDirectError] = useState("")
   const [publicShareUrl, setPublicShareUrl] = useState("")
   const configWriteQueue = useRef<Promise<unknown>>(Promise.resolve())
   const savedPublicShareUrl = useRef<string | null>(null)
@@ -354,6 +375,9 @@ export function WebServiceSettings() {
       const savedConfig = configResult.config
       setStatus(info)
       setAutoStart(savedConfig.autoStart ?? false)
+      const udp = configResult.ok ? configResult.config.p2pPort : null
+      setDirectEnabled(Boolean(udp))
+      if (udp) setDirectPort(String(udp))
       setPublicShareUrl(savedConfig.publicShareUrl ?? "")
       savedPublicShareUrl.current = savedConfig.publicShareUrl
       if (info) {
@@ -493,6 +517,27 @@ export function WebServiceSettings() {
     "web_server.permission_denied": "errors.permissionDenied",
     "web_server.address_unavailable": "errors.addressUnavailable",
     "web_server.bind_failed": "errors.bindFailed",
+  }
+
+  async function toggleDirect(enabled: boolean) {
+    const udp = enabled ? Number(directPort) : 0
+    setSavingDirect(true)
+    setDirectError("")
+    try {
+      const saved = await setP2pPort(udp)
+      setDirectEnabled(Boolean(saved))
+    } catch (e) {
+      setDirectError(
+        e &&
+          typeof e === "object" &&
+          "message" in e &&
+          e.message === "web_server.port_in_use"
+          ? t("errors.portInUse", { port: udp })
+          : t("saveConfigFailed")
+      )
+    } finally {
+      setSavingDirect(false)
+    }
   }
 
   async function handleStart() {
@@ -641,6 +686,54 @@ export function WebServiceSettings() {
                 }}
               />
             </div>
+          </div>
+
+          <div data-settings-group="">
+            <label htmlFor="web-direct-enabled" className="text-sm font-medium">
+              {t("directReads")}
+            </label>
+            <div className="flex items-center gap-3">
+              <Switch
+                id="web-direct-enabled"
+                checked={directEnabled}
+                disabled={
+                  !configLoaded ||
+                  savingDirect ||
+                  (!directEnabled &&
+                    (!Number.isInteger(Number(directPort)) ||
+                      Number(directPort) < 1024 ||
+                      Number(directPort) > 65535))
+                }
+                onCheckedChange={(value) => void toggleDirect(value)}
+              />
+              <label htmlFor="web-direct-port" className="text-sm">
+                UDP
+              </label>
+              <Input
+                type="number"
+                id="web-direct-port"
+                min={1024}
+                max={65535}
+                value={directPort}
+                disabled={directEnabled || savingDirect || !configLoaded}
+                onChange={(e) => {
+                  setDirectPort(e.target.value)
+                  setDirectError("")
+                }}
+                className="w-28"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t("directReadsHint")}
+            </p>
+            {directEnabled && directStatus && (
+              <output className="text-xs tabular-nums">{directStatus}</output>
+            )}
+            {directError && (
+              <p role="alert" className="text-sm text-destructive">
+                {directError}
+              </p>
+            )}
           </div>
 
           {/* Start/Stop button */}

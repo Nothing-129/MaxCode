@@ -3,7 +3,7 @@
 mod catalog;
 mod events;
 mod metadata;
-mod prediction;
+use crate::acp::prediction;
 mod requests;
 mod rpc;
 mod settings;

@@ -117,7 +117,9 @@ describe("mobile workspace header", () => {
       )
     }
     expect(chrome).not.toContain("toggleTerminal")
-    expect(chrome).not.toContain("openSettings")
+    expect(chrome).toMatch(
+      /<DropdownMenuItem\s+className="min-h-11"\s+onSelect=\{\(\) => void openSettingsWindow\(\)\.catch\(console\.error\)\}\s*>\s*<Settings \/>\s*\{tTitleBar\("openSettings"\)\}\s*<\/DropdownMenuItem>\s*<MobileFrontendRefreshItem \/>/
+    )
     expect(source("src/components/layout/sidebar.tsx")).toContain(
       "openSettingsWindow()"
     )

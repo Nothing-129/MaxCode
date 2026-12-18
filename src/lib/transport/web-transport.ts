@@ -1,4 +1,5 @@
 import { WS_READY_CHANNEL } from "./constants"
+import { DirectReads } from "./direct-reads"
 import type { AttachTransportHost } from "./web-event-stream"
 import { WebEventStream } from "./web-event-stream"
 import type {
@@ -91,6 +92,7 @@ export type WebConnState =
   | "unauthorized"
 
 interface WebEvent {
+  directReads?: boolean
   channel: string
   payload: unknown
 }
@@ -98,6 +100,7 @@ interface WebEvent {
 const getToken = getMaxCodeToken
 
 export class WebTransport implements Transport {
+  private readonly direct = new DirectReads()
   private ws: WebSocket | null = null
   private handlers = new Map<string, Set<(payload: unknown) => void>>()
   private baseUrl: string
@@ -252,19 +255,23 @@ export class WebTransport implements Transport {
         acquired = true
         if (this.destroyed) throw new Error("Transport destroyed")
       }
-      const res = await fetch(`${this.baseUrl}/api/${command}`, {
-        ...(desktop &&
-          connectionRequests.has(command) && { priority: "high" as const }),
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(args ?? {}),
-        signal: options?.signal
-          ? AbortSignal.any([controller.signal, options.signal])
-          : controller.signal,
-      })
+      const res = await this.direct.fetch(
+        command,
+        `${this.baseUrl}/api/${command}`,
+        {
+          ...(desktop &&
+            connectionRequests.has(command) && { priority: "high" as const }),
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(args ?? {}),
+          signal: options?.signal
+            ? AbortSignal.any([controller.signal, options.signal])
+            : controller.signal,
+        }
+      )
       if (res.status === 401) {
         // A rejected credential is a definitive auth failure; an empty token is
         // merely the expected logged-out state (the login page still mounts
@@ -537,6 +544,9 @@ export class WebTransport implements Transport {
           this.wsFailCount = 0
           this.setConnState("connected")
           this.startHeartbeat()
+          if (event.directReads === true && !isElectron()) {
+            void this.direct.connect(this.baseUrl, token)
+          }
           if (this.hasReadiedOnce) {
             // Reconnect path: server-side receiver_count was 0 during the
             // disconnect window, so any event fired in that gap was dropped.
@@ -573,6 +583,7 @@ export class WebTransport implements Transport {
     }
 
     ws.onclose = () => {
+      if (this.ws === ws) this.direct.close()
       if (this.ws !== ws || this.destroyed) return
       this.ws = null
       this.wsOpen = false
@@ -681,6 +692,7 @@ export class WebTransport implements Transport {
   // Shared by connectWs (pre-rebuild), reconnectNow, markUnauthorized, and
   // destroy. Idempotent — a no-op when there's no live socket.
   private teardownWs() {
+    this.direct.close()
     this.clearConnectWait()
     if (this.ws) {
       this.ws.onopen = null

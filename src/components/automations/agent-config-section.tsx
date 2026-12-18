@@ -66,6 +66,10 @@ interface AgentConfigSectionProps {
   composerPicker?: boolean
 }
 
+function isChatOnlyOption(agentType: AgentType | null | undefined, id: string) {
+  return agentType === "codex" && id === "collaboration_mode"
+}
+
 function isPermissionOption(option: SessionConfigOptionInfo) {
   return (
     !isModelConfigOption(option) &&
@@ -316,6 +320,7 @@ export function AgentConfigSection({
         .filter(
           (option) =>
             option !== fastOption &&
+            !(composerPicker && isChatOnlyOption(agentType, option.id)) &&
             option !== reasoningOption &&
             option !== speedOption &&
             option !== ultra &&
@@ -367,7 +372,7 @@ export function AgentConfigSection({
             </div>
           )
         })}
-      {permission && (
+      {permission && !modelOption && (
         <PermissionPicker setting={permission} className="max-w-full" />
       )}
     </div>
@@ -407,6 +412,7 @@ export function effectiveSelections(
         configValues[option.id] ?? String(option.kind.current_value)
     }
     if (option.kind.type !== "select") continue
+    if (composerPicker && isChatOnlyOption(agentType, option.id)) continue
     const effective =
       configValues[option.id] ??
       (composerPicker && option.id === "mode" ? modeId : null) ??

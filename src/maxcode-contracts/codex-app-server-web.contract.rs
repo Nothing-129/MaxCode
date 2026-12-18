@@ -164,10 +164,22 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
         json!({"connectionId":id,"configId":"model","valueId":"two"}),
     )
     .await;
+    assert_eq!(
+        post(&server, "get_prediction_model", json!({})).await,
+        Value::Null
+    );
+    let saved = post(&server, "update_prediction_model", json!({"enabled":true,"config":{"model":"reply-only","baseUrl":url,"apiKey":"fixture-key","headers":{"X-Client":"test"},"params":{"temperature":0.1},"prompt":"Custom prompt"}})).await;
+    assert_eq!(
+        saved,
+        post(&server, "get_prediction_model", json!({})).await
+    );
+    assert_eq!(saved["apiKeyConfigured"], true);
+    assert!(!saved.to_string().contains("fixture-key"));
+    assert_eq!(saved["headers"]["X-Client"], "");
     post(
         &server,
         "acp_prompt",
-        json!({"connectionId":id,"folderId":folder["id"],"blocks":[{"type":"text","text":"web prompt"}],"prediction":{"clientId":"web-client","model":"reply-only","baseUrl":url,"apiKey":"fixture-key","headers":{"X-Client":"test"},"params":{"temperature":0.1},"prompt":"Custom prompt"}}),
+        json!({"connectionId":id,"folderId":folder["id"],"blocks":[{"type":"text","text":"web prompt"}]}),
     )
     .await;
     let mut text = String::new();
@@ -200,7 +212,7 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
     let snapshot = post(&server, "acp_get_session_snapshot", connection.clone()).await;
     assert_eq!(snapshot["external_id"], "parent");
     assert_eq!(snapshot["prompt_suggestion"], "next");
-    assert_eq!(snapshot["prediction_client"], "web-client");
+    assert_eq!(snapshot["prediction_client"], saved["revision"]);
     assert!(!snapshot.to_string().contains("fixture-key"));
     assert_eq!(snapshot["folder_id"], folder["id"]);
     assert!(snapshot["conversation_id"].is_number());

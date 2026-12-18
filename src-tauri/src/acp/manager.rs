@@ -1208,7 +1208,7 @@ impl ConnectionManager {
                 );
                 return Err(AcpError::TurnInProgress);
             }
-            s.prediction_config = prediction;
+            super::reply_suggestions::admit(&mut s, prediction, &blocks);
             s.turn_in_flight = true;
         }
         permit.send(ConnectionCommand::Prompt {

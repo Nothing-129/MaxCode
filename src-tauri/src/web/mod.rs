@@ -3,6 +3,7 @@ pub mod compression;
 pub mod event_bridge;
 pub mod frontend_cache;
 pub mod handlers;
+mod p2p;
 pub mod port_probe;
 pub mod router;
 pub mod security_headers;
@@ -34,6 +35,7 @@ const WEB_SERVICE_PUBLIC_SHARE_URL_KEY: &str = "web_service_public_share_url";
 pub const DEFAULT_WEB_SERVICE_PORT: u16 = 3080;
 
 pub struct WebServerState {
+    p2p: p2p::Service,
     handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
     shutdown_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     /// Coordinates shutdown of live WebSocket handlers. Sticky flag +
@@ -60,6 +62,7 @@ impl Default for WebServerState {
 impl WebServerState {
     pub fn new() -> Self {
         Self {
+            p2p: Default::default(),
             handle: Mutex::new(None),
             shutdown_tx: Mutex::new(None),
             shutdown_signal: Arc::new(ShutdownSignal::new()),
@@ -237,6 +240,8 @@ pub struct WebServiceConfig {
     pub token: Option<String>,
     pub port: Option<u16>,
     pub auto_start: bool,
+    #[serde(default)]
+    pub p2p_port: Option<u16>,
     /// Public root origin used to construct share links. It does not change the
     /// listener bind address; a reverse proxy or tunnel must route it here.
     #[serde(default)]
@@ -299,6 +304,7 @@ pub async fn load_web_service_config(
         token: token.filter(|value| !value.trim().is_empty()),
         port,
         auto_start,
+        p2p_port: p2p::port(conn).await?,
         public_share_url,
     })
 }
@@ -695,6 +701,7 @@ pub async fn do_stop_web_server(state: &WebServerState) {
     // Without this, hyper's graceful drain would wait for live WS
     // connections and we'd always fall through to the abort branch.
     state.shutdown_signal.trigger();
+    state.p2p.stop().await;
 
     // Signal graceful shutdown so axum stops accepting new connections
     // and drops the listening socket once the serve future resolves.
@@ -1019,6 +1026,7 @@ mod desktop_public_listener_tests {
                 token: Some("saved-phone-token".into()),
                 auto_start: true,
                 public_share_url: None,
+                p2p_port: None,
             },
         )
         .await

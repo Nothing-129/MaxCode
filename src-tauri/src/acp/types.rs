@@ -1986,11 +1986,17 @@ mod envelope_tests {
     }
 }
 
-// Client-local, supplied only for the admitted turn. Never serialize this into
-// events, transcripts, snapshots, model instructions or debug logs.
-#[derive(serde::Deserialize, Clone)]
+// Private server profile. Never include it in events, transcripts, snapshots,
+// model instructions, debug logs or settings responses.
+#[derive(serde::Deserialize, serde::Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PredictionConfig {
+    // Only server-admitted turns are bound to a saved revision. Tests of an
+    // unsaved form are intentionally independent of the enabled switch.
+    #[serde(skip)]
+    pub(crate) source: Option<sea_orm::DatabaseConnection>,
+    // Historical wire name; now the shared settings revision.
+    #[serde(default)]
     pub client_id: String,
     pub base_url: String,
     pub model: String,

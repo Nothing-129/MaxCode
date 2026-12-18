@@ -6755,7 +6755,11 @@ async fn run_connection(
                             return Err(e);
                         }
                         let err_str = agent_error_text(&e);
-                        let forgotten_session = classify_session_load_error(&e);
+                        // DeepSeek has native history and no transcript linking. A fresh
+                        // session here would split the chat, notably on cwd mismatch.
+                        let forgotten_session = classify_session_load_error(&e).or_else(|| {
+                            (agent_type == AgentType::DeepSeek).then_some("session_unavailable")
+                        });
                         let recovers_locally =
                             recovers_load_failure_locally(agent_type, forgotten_session);
                         if let Some(code) = forgotten_session.filter(|_| !recovers_locally) {
@@ -26706,7 +26710,7 @@ mod tests {
 
     impl HandshakeRun {
         async fn start(client_end: agent_client_protocol::Channel) -> Self {
-            Self::start_reopening(client_end, None).await
+            Self::start_reopening(client_end, None, AgentType::OpenClaw).await
         }
 
         /// [`Self::start`] for a conversation that already has the agent
@@ -26714,13 +26718,11 @@ mod tests {
         async fn start_reopening(
             client_end: agent_client_protocol::Channel,
             session_id: Option<&str>,
+            agent_type: AgentType,
         ) -> Self {
             let session_id = session_id.map(str::to_string);
             let dir = tempfile::tempdir().expect("tempdir");
             let cwd = dir.path().to_path_buf();
-            // An agent MaxCode forwards no MCP servers to, so the handshake reads
-            // no MCP config from the machine running the test.
-            let agent_type = AgentType::OpenClaw;
             let state = Arc::new(RwLock::new(SessionState::new(
                 "conn-handshake".to_string(),
                 agent_type,
@@ -26884,9 +26886,16 @@ mod tests {
     async fn reopen_with(
         script: HandshakeScript,
     ) -> (Result<(), AcpError>, Vec<AcpEvent>, Vec<String>) {
+        reopen_as(AgentType::OpenClaw, script).await
+    }
+
+    async fn reopen_as(
+        agent_type: AgentType,
+        script: HandshakeScript,
+    ) -> (Result<(), AcpError>, Vec<AcpEvent>, Vec<String>) {
         let (client_end, agent_end) = agent_client_protocol::Channel::duplex();
         let mut agent = HandshakeAgent::start(agent_end, script);
-        let run = HandshakeRun::start_reopening(client_end, Some("s-old")).await;
+        let run = HandshakeRun::start_reopening(client_end, Some("s-old"), agent_type).await;
         let mut requests = vec![agent.next_request().await];
         // A `session/new` fallback is held by the agent until released: let
         // the handshake go there, as `a_cancelled_handshake_stops_waiting_for_the_session`.
@@ -26932,6 +26941,11 @@ mod tests {
         })
         .await
     }
+
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../src/maxcode-contracts/deepseek-chat-resume.contract.rs"
+    ));
 
     include!(concat!(
         env!("CARGO_MANIFEST_DIR"),

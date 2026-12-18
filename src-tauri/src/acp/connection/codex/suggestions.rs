@@ -128,23 +128,13 @@ impl Driver {
             return;
         }
         if let Some(conversation_id) = p.conversation_id {
-            let usage = &result["usage"];
             self.session
-                .emit(AcpEvent::PredictionUsage {
+                .emit(prediction::usage(
                     conversation_id,
-                    request_id: p.request_id,
-                    model: result["model"]
-                        .as_str()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or(&p.model)
-                        .to_owned(),
-                    input_tokens: usage["input_tokens"].as_i64().filter(|n| *n >= 0),
-                    cached_input_tokens: usage["input_tokens_details"]["cached_tokens"]
-                        .as_i64()
-                        .filter(|n| *n >= 0),
-                    output_tokens: usage["output_tokens"].as_i64().filter(|n| *n >= 0),
-                })
+                    p.request_id,
+                    &p.model,
+                    &result,
+                ))
                 .await;
         }
         let Some(text) = draft(&result) else { return };
@@ -165,32 +155,7 @@ impl Driver {
     }
 }
 
-pub(super) fn draft(result: &Value) -> Option<String> {
-    let text = result["output"]
-        .as_array()?
-        .iter()
-        .filter(|m| m["role"] == "assistant")
-        .filter_map(|m| m["content"].as_array())
-        .flatten()
-        .filter(|c| c["type"] == "output_text")
-        .filter_map(|c| c["text"].as_str())
-        .collect::<String>();
-    let text = text.trim();
-    let parsed = serde_json::from_str::<Value>(text);
-    let draft = match &parsed {
-        Ok(value) => value["suggestion"].as_str()?.trim(),
-        Err(_) if !text.starts_with(['{', '[', '`', '"']) => text,
-        _ => return None,
-    };
-    if draft.is_empty()
-        || draft.eq_ignore_ascii_case("NONE")
-        || draft.chars().any(char::is_control)
-        || draft.chars().count() > 240
-    {
-        return None;
-    }
-    Some(draft.to_owned())
-}
+pub(super) use prediction::draft;
 
 pub(crate) async fn test_prediction(config: PredictionConfig) -> Option<String> {
     let turns = vec![json!({"status":"completed","items":[
