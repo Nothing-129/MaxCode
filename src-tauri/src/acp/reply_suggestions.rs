@@ -129,25 +129,17 @@ pub(crate) fn complete(
             prediction::usage(cid, uuid::Uuid::new_v4().to_string(), &model, &result),
         )
         .await;
-        let Some(text) = prediction::draft(&result) else {
+        let Some(offer) = prediction::offer(&result, client) else {
             return;
         };
-        emit_with_state_gated(
-            &state,
-            &emitter,
-            AcpEvent::PromptSuggestion {
-                text: Some(text),
-                prediction_client: Some(client),
-            },
-            |s| {
-                s.turns_completed == turn
-                    && !s.turn_in_flight
-                    && !s.agent_initiated_turn
-                    && s.external_id == sid
-                    && s.conversation_id == Some(cid)
-                    && matches!(s.status, ConnectionStatus::Connected)
-            },
-        )
+        emit_with_state_gated(&state, &emitter, offer, |s| {
+            s.turns_completed == turn
+                && !s.turn_in_flight
+                && !s.agent_initiated_turn
+                && s.external_id == sid
+                && s.conversation_id == Some(cid)
+                && matches!(s.status, ConnectionStatus::Connected)
+        })
         .await;
     })));
 }

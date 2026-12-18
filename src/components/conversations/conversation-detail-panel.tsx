@@ -2294,6 +2294,7 @@ const ConversationTabView = memo(function ConversationTabView({
           imageRoot={workingDirForConnection ?? null}
           agentType={selectedAgent}
           connStatus={connStatus}
+          showReplySuggestionSlot={composerAvailable}
           retrying={!!conn.claudeApiRetry}
           awaitingUser={
             !!(

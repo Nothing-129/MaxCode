@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react"
+import type { PromptSuggestion } from "@/lib/prediction-model"
 import {
   useAcpActions,
   useConnectionStore,
@@ -80,7 +81,7 @@ export interface UseConnectionReturn {
   /** The prompt the agent predicts the user will send next, offered by the
    *  empty composer (Tab fills it in), or `null`. See
    *  `ConnectionState.promptSuggestion`. */
-  promptSuggestion: string | null
+  promptSuggestion: PromptSuggestion | null
   /** Claude Code's Remote Control while it is on, or `null`. See
    *  `ConnectionState.remoteControl`. */
   remoteControl: RemoteControlInfo | null

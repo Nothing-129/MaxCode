@@ -67,10 +67,7 @@ const fill = (label: string, value: string) =>
 it("starts blank and disabled; tests do not save, and prompts never carry credentials", async () => {
   const toggle = await show()
   expect(DEFAULT_PREDICTION_PROMPT).toBe(
-    readFileSync(
-      "src-tauri/src/acp/connection/codex/suggestion-prompt.txt",
-      "utf8"
-    )
+    readFileSync("src-tauri/src/acp/prediction-prompt.txt", "utf8").trimEnd()
   )
   expect(toggle).not.toBeChecked()
   fireEvent.click(toggle)

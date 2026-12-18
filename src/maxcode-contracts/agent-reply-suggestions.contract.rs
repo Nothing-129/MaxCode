@@ -74,13 +74,13 @@ fn session(agent: AgentType, owner: &str) -> Arc<RwLock<SessionState>> {
 }
 
 #[tokio::test]
-async fn six_live_adapters_offer_and_meter_one_client_scoped_draft_per_reply() {
+async fn six_live_adapters_offer_ranked_drafts_and_meter_one_sample_per_reply() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/chat/completions", listener.local_addr().unwrap());
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let app = Router::new().route("/chat/completions",post(move |Json(body):Json<Value>|async move {
         tx.send(body).unwrap();
-        Json(json!({"model":"actual","choices":[{"message":{"content":"next"}}],"usage":{"prompt_tokens":10,"completion_tokens":1}}))
+        Json(json!({"model":"actual","choices":[{"message":{"content":json!({"suggestions":["next","check the result"]}).to_string()}}],"usage":{"prompt_tokens":10,"completion_tokens":1}}))
     }));
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     for agent in [
@@ -117,6 +117,10 @@ async fn six_live_adapters_offer_and_meter_one_client_scoped_draft_per_reply() {
             assert_eq!(body["messages"][2 * pairs]["content"], "answer");
             let s = state.read().await;
             assert_eq!(s.prompt_suggestion.as_deref(), Some("next"));
+            assert_eq!(
+                s.to_snapshot().prompt_suggestions,
+                ["next", "check the result"]
+            );
             assert_eq!(s.prediction_client.as_deref(), Some(client));
             assert_eq!(s.recent_events_after(seq).unwrap().iter().filter(|e|matches!(&e.payload,AcpEvent::PredictionUsage { conversation_id:42,model,input_tokens:Some(10), .. } if model == "actual")).count(),1);
         }

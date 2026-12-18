@@ -2773,6 +2773,7 @@ export type AcpEvent =
       type: "prompt_suggestion"
       prediction_client?: string | null
       text: string | null
+      suggestions?: string[]
     }
   /**
    * Claude Code's Remote Control turned on (an object) or off (`null`), read
@@ -3352,6 +3353,7 @@ export interface LiveSessionSnapshot {
   /** The follow-up prompt the agent last predicted (see the
    *  `prompt_suggestion` event). Absent when there is none. */
   prompt_suggestion?: string | null
+  prompt_suggestions?: string[]
   prediction_client?: string | null
   /** Claude Code's Remote Control while it is on (see the `remote_control`
    *  event). Absent when it is off. */

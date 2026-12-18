@@ -8,6 +8,14 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const KEY: &str = "system_prediction_model_settings";
+const OLD_DEFAULT: &str = include_str!("../acp/connection/codex/suggestion-prompt.txt");
+const DEFAULT: &str = include_str!("../acp/prediction-prompt.txt");
+
+fn upgrade_default_prompt(config: &mut PredictionConfig) {
+    if config.prompt.trim() == OLD_DEFAULT.trim() {
+        config.prompt = DEFAULT.trim_end().to_owned();
+    }
+}
 
 #[derive(Deserialize, Serialize)]
 struct Stored {
@@ -62,9 +70,11 @@ async fn load(conn: &impl sea_orm::ConnectionTrait) -> Result<Option<Stored>, Ap
     app_metadata_service::get_value_conn(conn, KEY)
         .await?
         .map(|raw| {
-            serde_json::from_str(&raw).map_err(|_| {
+            let mut stored: Stored = serde_json::from_str(&raw).map_err(|_| {
                 AppCommandError::configuration_invalid("Invalid saved prediction profile")
-            })
+            })?;
+            upgrade_default_prompt(&mut stored.config);
+            Ok(stored)
         })
         .transpose()
 }
@@ -135,6 +145,7 @@ fn merge(old: Option<Stored>, update: Update) -> Result<Stored, AppCommandError>
     };
     // Reuse the existing wire field as an opaque profile generation. Never
     // accept a caller-supplied generation, or reuse one after toggling off/on.
+    upgrade_default_prompt(&mut config);
     config.client_id = uuid::Uuid::new_v4().to_string();
     Ok(Stored { enabled, config })
 }

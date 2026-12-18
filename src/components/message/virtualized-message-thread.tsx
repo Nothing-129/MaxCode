@@ -43,6 +43,7 @@ interface VirtualizedMessageThreadProps<T> {
   emptyState?: ReactNode
   /** Content following the virtual rows in the same transcript scroll area. */
   children?: ReactNode
+  footer?: ReactNode
   /**
    * Hint for the initial height (px) of an unmeasured item.
    * Virtua auto-measures every item once mounted, so this only
@@ -173,6 +174,7 @@ function VirtualizedMessageThreadImpl<T>({
   renderItem,
   emptyState,
   children,
+  footer,
   itemSize,
   bufferSize = 800,
   gap = 32,
@@ -449,6 +451,7 @@ function VirtualizedMessageThreadImpl<T>({
             {children}
           </div>
         )}
+        {footer}
       </MessageThreadContent>
     </MessageScrollProvider>
   )

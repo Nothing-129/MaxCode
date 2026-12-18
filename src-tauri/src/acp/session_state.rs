@@ -420,6 +420,7 @@ pub struct SessionState {
     /// Carried on `to_snapshot()` so a client attaching between turns offers it
     /// too.
     pub prompt_suggestion: Option<String>,
+    pub prompt_suggestions: Vec<String>,
     pub prediction_client: Option<String>,
     pub(crate) prediction_config: Option<crate::acp::types::PredictionConfig>,
     pub(crate) reply_history: super::reply_suggestions::History,
@@ -772,6 +773,7 @@ impl SessionState {
             available_commands: Vec::new(),
             usage: None,
             prompt_suggestion: None,
+            prompt_suggestions: Vec::new(),
             prediction_client: None,
             prediction_config: None,
             reply_history: Default::default(),
@@ -1031,6 +1033,7 @@ impl SessionState {
                     // A prediction follows the last turn of the session it was
                     // made in; a fork starts from an earlier point of it.
                     self.prompt_suggestion = None;
+                    self.prompt_suggestions.clear();
                     self.prediction_client = None;
                     self.reply_history = Default::default();
                     // Remote Control belongs to the session left behind, whose
@@ -1068,6 +1071,7 @@ impl SessionState {
                     // resurrected by a later snapshot attach.
                     self.last_error = None;
                     self.prompt_suggestion = None;
+                    self.prompt_suggestions.clear();
                     self.prediction_client = None;
                 }
                 if matches!(
@@ -1123,10 +1127,12 @@ impl SessionState {
             }
             AcpEvent::PromptSuggestion {
                 text,
+                suggestions,
                 prediction_client,
             } => {
                 self.prediction_client = prediction_client.clone();
                 self.prompt_suggestion = text.clone();
+                self.prompt_suggestions.clone_from(suggestions);
             }
             AcpEvent::RemoteControl { remote_control } => {
                 self.remote_control = remote_control.clone();
@@ -2405,6 +2411,7 @@ impl SessionState {
             prompt_capabilities: self.prompt_capabilities.clone(),
             usage: self.usage.clone(),
             prompt_suggestion: self.prompt_suggestion.clone(),
+            prompt_suggestions: self.prompt_suggestions.clone(),
             prediction_client: self.prediction_client.clone(),
             remote_control: self.remote_control.clone(),
             fork_supported: self.fork_supported,
@@ -2577,6 +2584,8 @@ pub struct LiveSessionSnapshot {
     /// common snapshot keeps its pre-feature wire shape.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_suggestion: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prompt_suggestions: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prediction_client: Option<String>,
     /// Claude Code's Remote Control while it is on (see
@@ -3665,6 +3674,7 @@ mod tests {
         s.apply_event(&AcpEvent::PromptSuggestion {
             prediction_client: None,
             text: Some("Run the tests".into()),
+            suggestions: vec!["Run the tests".into(), "Show me the diff".into()],
         });
         let snap = s.to_snapshot();
         assert_eq!(snap.prompt_suggestion.as_deref(), Some("Run the tests"));
@@ -3672,23 +3682,32 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&snap).expect("serialize"))
                 .expect("deserialize");
         assert_eq!(back.prompt_suggestion.as_deref(), Some("Run the tests"));
+        assert_eq!(
+            back.prompt_suggestions,
+            ["Run the tests", "Show me the diff"]
+        );
 
         // Withdrawn by the adapter.
         s.apply_event(&AcpEvent::PromptSuggestion {
             prediction_client: None,
             text: None,
+            suggestions: Vec::new(),
         });
         assert_eq!(s.to_snapshot().prompt_suggestion, None);
+        assert!(s.to_snapshot().prompt_suggestions.is_empty());
 
         // Spent by the next prompt, whatever it says.
         s.apply_event(&AcpEvent::PromptSuggestion {
             prediction_client: None,
             text: Some("Run the tests".into()),
+            suggestions: vec!["Run the tests".into()],
         });
         s.apply_event(&AcpEvent::StatusChanged {
             status: ConnectionStatus::Prompting,
         });
         assert_eq!(s.to_snapshot().prompt_suggestion, None);
+
+        assert!(s.to_snapshot().prompt_suggestions.is_empty());
 
         // Ending a turn keeps what arrives after it.
         s.apply_event(&AcpEvent::StatusChanged {
@@ -3700,6 +3719,7 @@ mod tests {
         s.apply_event(&AcpEvent::PromptSuggestion {
             prediction_client: None,
             text: Some("commit this".into()),
+            suggestions: Vec::new(),
         });
         // The same session announced again keeps it; another one (a fork)
         // drops it, since it predicted what follows the session left behind.

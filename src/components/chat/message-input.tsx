@@ -32,6 +32,8 @@ import { isImeCompositionKey } from "@/lib/ime-composition"
 import { Button } from "@/components/ui/button"
 import { GenerationActionIcon } from "./composer/generation-action-icon"
 import { AcceptPromptSuggestion } from "./composer/accept-prompt-suggestion"
+import { ReplySuggestionOptions } from "./composer/reply-suggestion-options"
+import type { PromptSuggestion } from "@/lib/prediction-model"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   ArrowUp,
@@ -251,7 +253,7 @@ interface MessageInputProps {
    * a bare Tab fills it in, sending nothing. Not offered while a turn runs,
    * while the composer is disabled, or while a queued message is being edited.
    */
-  promptSuggestion?: string | null
+  promptSuggestion?: PromptSuggestion | null
   /**
    * The agent's command list is still on its way (the connection is being
    * established). The editor stays typable throughout, so `/` opens its panel
@@ -493,9 +495,10 @@ export function MessageInput({
   // The predicted follow-up prompt, only where sending it could follow: never
   // mid-turn (Enter then queues or steers), never into a queued message being
   // edited, never into a composer that cannot send.
+  const canOfferSuggestion = !isPrompting && !disabled && !isEditingQueueItem
   const offeredSuggestion =
-    !isPrompting && !disabled && !isEditingQueueItem
-      ? promptSuggestion?.trim() || null
+    canOfferSuggestion && typeof promptSuggestion === "string"
+      ? promptSuggestion.trim() || null
       : null
   const shownPlaceholder = offeredSuggestion ?? resolvedPlaceholder
   const editorRef = useRef<RichComposerHandle>(null)
@@ -2441,6 +2444,16 @@ export function MessageInput({
           </div>
         </div>
       )}
+      {canOfferSuggestion &&
+        composerReady &&
+        !hasSendableContent &&
+        promptSuggestion &&
+        typeof promptSuggestion !== "string" && (
+          <ReplySuggestionOptions
+            editorRef={editorRef}
+            options={promptSuggestion}
+          />
+        )}
       {/* The editor owns its chrome; metadata sits below as an independent row. */}
       <div className="contents">
         <ContextMenu onOpenChange={handleContextMenuOpenChange}>

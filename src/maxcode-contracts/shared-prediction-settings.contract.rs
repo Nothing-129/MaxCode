@@ -7,6 +7,45 @@ fn update(value: Value) -> Update {
 }
 
 #[tokio::test]
+async fn upgrades_only_the_old_default_without_changing_the_saved_profile() {
+    let db = fresh_in_memory_db().await;
+    let conn = &db.conn;
+    let mut stored = Stored {
+        enabled: true,
+        config: serde_json::from_value(json!({
+            "clientId":"existing", "baseUrl":"https://example.invalid/v1",
+            "model":"reply", "apiKey":"keep", "prompt":OLD_DEFAULT
+        }))
+        .unwrap(),
+    };
+    for prompt in [OLD_DEFAULT, "My custom instructions"] {
+        stored.config.prompt = prompt.to_owned();
+        let raw = serde_json::to_string(&stored).unwrap();
+        app_metadata_service::upsert_value(conn, KEY, &raw)
+            .await
+            .unwrap();
+        let expected = if prompt == OLD_DEFAULT {
+            DEFAULT.trim_end()
+        } else {
+            prompt
+        };
+        let view = get(conn).await.unwrap().unwrap();
+        assert_eq!(view.prompt, expected);
+        assert_eq!(view.revision, "existing");
+        let active = runtime(conn).await.unwrap().unwrap();
+        assert_eq!(active.prompt, expected);
+        assert_eq!(active.api_key, "keep");
+        assert_eq!(
+            app_metadata_service::get_value_conn(conn, KEY)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some(raw.as_str())
+        );
+    }
+}
+
+#[tokio::test]
 async fn shared_profile_is_redacted_versioned_and_scoped_to_one_server() {
     let db = fresh_in_memory_db().await;
     let other = fresh_in_memory_db().await;

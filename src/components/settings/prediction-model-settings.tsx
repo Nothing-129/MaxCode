@@ -430,7 +430,10 @@ export function PredictionModelSettings() {
           </p>
         )}
         {result && (
-          <p role="status" className="text-xs text-emerald-500">
+          <p
+            role="status"
+            className="whitespace-pre-wrap text-xs text-emerald-500"
+          >
             {result}
           </p>
         )}

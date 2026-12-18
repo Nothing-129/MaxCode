@@ -1,5 +1,7 @@
 import type { ConversationFolderPickerOverride } from "@/components/chat/conversation-context-bar"
-import type { ReactNode, Ref } from "react"
+import { useMemo, useState, type ReactNode, type Ref } from "react"
+import type { PromptSuggestion } from "@/lib/prediction-model"
+import { ReplySuggestionSlotContext } from "./composer/reply-suggestion-options"
 import { ApiRetryBanner } from "@/components/chat/api-retry-banner"
 import type {
   AgentType,
@@ -102,7 +104,7 @@ interface ConversationShellProps {
   availableCommands?: AvailableCommandInfo[] | null
   /** The prompt the agent predicts the user will send next; the empty
    *  composer offers it (see `MessageInput.promptSuggestion`). */
-  promptSuggestion?: string | null
+  promptSuggestion?: PromptSuggestion | null
   attachmentTabId?: string | null
   /** Pass-through: see `MessageInput`. */
   folderPickerOverride?: ConversationFolderPickerOverride
@@ -236,7 +238,9 @@ export function ConversationShell({
   onInjectConsumed,
   composerDraftRef,
 }: ConversationShellProps) {
-  return (
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null)
+  const suggestionTarget = useMemo(() => ({ slot, setSlot }), [slot])
+  const shell = (
     <div className="relative flex h-full min-h-0 flex-col">
       {topBanner}
       {remoteControl && (
@@ -373,5 +377,10 @@ export function ConversationShell({
           relative 且宽度 === 列包含块宽度。欢迎页经 columnResize 关闭。 */}
       {columnResize ? <ChatColumnResizeHandle /> : null}
     </div>
+  )
+  return (
+    <ReplySuggestionSlotContext.Provider value={suggestionTarget}>
+      {shell}
+    </ReplySuggestionSlotContext.Provider>
   )
 }

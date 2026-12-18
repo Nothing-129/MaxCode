@@ -882,6 +882,7 @@ export function CanvasConversationSurface({
             acpLoadError={acpLoadError}
             hideEmptyState={isDraft}
             showMessageNav={false}
+            showReplySuggestionSlot
             onSaveNoteSelection={onSaveSelectionAsNote}
           />
         </ConversationShell>

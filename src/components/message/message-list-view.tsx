@@ -99,6 +99,7 @@ import {
 import type { AgentType, ConnectionStatus, MessageTurn } from "@/lib/types"
 import { copyTextToClipboard } from "@/lib/utils"
 import { VirtualizedMessageThread } from "@/components/message/virtualized-message-thread"
+import { ReplySuggestionSlot } from "@/components/chat/composer/reply-suggestion-options"
 import { SelectionActionBubble } from "@/components/message/selection-action-bubble"
 import { ConversationFind } from "./conversation-find"
 import type { MessageScrollContextValue } from "@/components/message/message-scroll-context"
@@ -137,6 +138,7 @@ interface MessageListViewProps {
    * conversation view; disabled in compact embeds (e.g. the sub-agent dialog).
    */
   showMessageNav?: boolean
+  showReplySuggestionSlot?: boolean
   onForkFromTurn?: (turnId: string) => void
   forking?: boolean
   /**
@@ -1409,6 +1411,7 @@ export function MessageListView({
   onReload,
   onNewSession,
   showMessageNav = true,
+  showReplySuggestionSlot = false,
   onForkFromTurn,
   forking = false,
   userTurnHeader = null,
@@ -1881,6 +1884,16 @@ export function MessageListView({
             getItemKey={getThreadItemKey}
             renderItem={renderThreadItem}
             emptyState={hasPendingSubmissions ? null : emptyState}
+            footer={
+              showReplySuggestionSlot &&
+              visible &&
+              connStatus === "connected" &&
+              !waiting &&
+              !hasPendingSubmissions &&
+              hasRenderableContent ? (
+                <ReplySuggestionSlot />
+              ) : null
+            }
             scrollApiRef={scrollApiRef}
             onVisibleIndexChange={visibleThreadIndex.setState}
             onOverflowChange={setThreadOverflows}

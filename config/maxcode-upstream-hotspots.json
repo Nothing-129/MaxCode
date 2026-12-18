@@ -3095,14 +3095,25 @@
     {
       "id": "chat.codex-prompt-suggestions",
       "category": "runtime",
-      "description": "After a successful interactive reply, all seven maintained agents offer an editable next message. Share the enabled switch and profile per backend across desktop, browser and mobile. Never return the key or header values. Automatically copy the saved desktop profile and enabled flag on workspace startup only to an empty local server. Browser import requires explicit confirmation. Preserve the local original, existing server settings and unsaved edits. Codex uses native history; the other six use scoped live turns. Toggle suggestions immediately without committing draft edits. Invalidate old suggestions on each change. Default to disabled and blank. Support Responses or Chat Completions, custom headers and parameters, low effort and an editable codex-acp 2.13.1-preview.13 prompt. Accept JSON or plain text and scope drafts to the active server profile revision. Limit input to 4000 tokens including instructions and the last three user and final assistant text pairs. Exclude project instructions, skills and tools. Meter completed samples separately by conversation and show the returned model, cache coverage and estimated cost in the lower-right usage popover. Never send the suggestion automatically, persist it to history or show a stale result.",
+      "description": "After a successful interactive reply, all seven maintained agents offer up to three ranked, distinct next messages below the latest answer; a click only fills and focuses the empty draft. Share the enabled switch and profile per backend across desktop, browser and mobile. Never return the key or header values. Automatically copy the saved desktop profile and enabled flag on workspace startup only to an empty local server. Browser import requires explicit confirmation. Preserve the local original, existing server settings and unsaved edits. Codex uses native history; the other six use scoped live turns. Toggle suggestions immediately without committing draft edits. Invalidate old suggestions on each change. Default to disabled and blank. Support Responses or Chat Completions, custom headers and parameters, low effort and an editable multi-option prompt; upgrade only the old default. Accept ranked JSON plus legacy single JSON or plain text and scope drafts to the active server profile revision. Limit input to 4000 tokens including instructions and the last three user and final assistant text pairs. Exclude project instructions, skills and tools. Meter completed samples separately by conversation and show the returned model, cache coverage and estimated cost in the lower-right usage popover. Never send the suggestion automatically, persist it to history or show a stale result.",
       "origins": [
         "worktree-2026-12-13",
         "worktree-2026-12-15",
-        "worktree-2026-12-16"
+        "worktree-2026-12-16",
+        "worktree-2026-12-18"
       ],
       "paths": [
         "src/lib/prediction-model.ts",
+        "src-tauri/src/acp/prediction-prompt.txt",
+        "src-tauri/src/acp/connection.rs",
+        "src/hooks/use-connection.ts",
+        "src/components/chat/conversation-shell.tsx",
+        "src/components/chat/chat-input.tsx",
+        "src/components/chat/composer/reply-suggestion-options.tsx",
+        "src/components/message/message-list-view.tsx",
+        "src/components/message/virtualized-message-thread.tsx",
+        "src/components/canvas/canvas-conversation-surface.tsx",
+        "src/components/conversations/conversation-detail-panel.tsx",
         "src/components/settings/prediction-model-settings.tsx",
         "src/components/settings/system-network-settings.tsx",
         "src/components/settings/settings-search.ts",
@@ -3152,7 +3163,8 @@
         "src/maxcode-contracts/prediction-model.contract.test.tsx",
         "src/maxcode-contracts/codex-app-server.contract.test.ts",
         "src/maxcode-contracts/prediction-usage.contract.test.tsx",
-        "src/maxcode-contracts/composer-touch-suggestion.contract.test.tsx"
+        "src/maxcode-contracts/composer-touch-suggestion.contract.test.tsx",
+        "src/maxcode-contracts/reply-suggestion-options.contract.test.tsx"
       ]
     },
     {

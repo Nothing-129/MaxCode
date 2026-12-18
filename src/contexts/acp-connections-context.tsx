@@ -3,6 +3,7 @@
 import {
   clientSuggestion,
   subscribePredictionSettings,
+  type PromptSuggestion,
 } from "@/lib/prediction-model"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
@@ -344,7 +345,7 @@ export interface ConnectionState {
    * prompt starts (STATUS_CHANGED → prompting): it predicted that prompt. The
    * backend keeps the same value for the snapshot.
    */
-  promptSuggestion: string | null
+  promptSuggestion: PromptSuggestion | null
   predictionClient?: string | null
   /**
    * Claude Code's Remote Control while it is on (claude-agent-acp 0.93.0's
@@ -998,7 +999,7 @@ type Action =
   | {
       type: "PROMPT_SUGGESTION"
       contextKey: string
-      text: string | null
+      text: PromptSuggestion | null
       predictionClient?: string | null
     }
   | {
@@ -6036,7 +6037,10 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
           dispatch({
             type: "PROMPT_SUGGESTION",
             contextKey,
-            text: clientSuggestion(e.text, e.prediction_client),
+            text: clientSuggestion(
+              e.suggestions ?? e.text,
+              e.prediction_client
+            ),
             predictionClient: e.prediction_client,
           })
           break

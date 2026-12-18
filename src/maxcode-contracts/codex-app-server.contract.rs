@@ -37,7 +37,7 @@ async fn prediction_endpoint(root: PathBuf) -> String {
         assert_eq!(body["temperature"],0.1);
         let mut file=fs::OpenOptions::new().create(true).append(true).open(root.join("wire.jsonl")).unwrap();
         file.write_all(format!("{}\n",json!({"prediction":body})).as_bytes()).unwrap();
-        Json(json!({"status":"completed","model":"actual-reply","output":[{"role":"assistant","content":[{"type":"output_text","text":"next"}]}],"usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":800},"output_tokens":12}}))
+        Json(json!({"status":"completed","model":"actual-reply","output":[{"role":"assistant","content":[{"type":"output_text","text":json!({"suggestions":["next","review the changes"]}).to_string()}]}],"usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":800},"output_tokens":12}}))
     }));
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     format!("http://{addr}/v1")

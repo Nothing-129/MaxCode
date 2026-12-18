@@ -19014,6 +19014,7 @@ async fn emit_conversation_update(
                     emitter,
                     AcpEvent::PromptSuggestion {
                         text,
+                        suggestions: Vec::new(),
                         prediction_client: None,
                     },
                 )

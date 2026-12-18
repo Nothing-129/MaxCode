@@ -755,6 +755,9 @@ pub enum AcpEvent {
         prediction_client: Option<String>,
         #[serde(default)]
         text: Option<String>,
+        /// Ranked prediction options. Older producers may send only `text`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        suggestions: Vec<String>,
     },
     /// Claude Code's Remote Control turned on (`Some`) or off (`None`) for the
     /// session, read from claude-agent-acp's reply to a `/remote-control`

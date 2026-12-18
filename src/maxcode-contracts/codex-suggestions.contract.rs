@@ -24,6 +24,10 @@ async fn bounds_predictions_to_three_visible_exchanges() {
     c.send("hello").await;
     c.turn("end_turn").await;
     assert_eq!(next_offer(&mut c).await, "next");
+    assert_eq!(
+        c.state.read().await.to_snapshot().prompt_suggestions,
+        ["next", "review the changes"]
+    );
     let wire = c.wire();
     let list = &wire
         .iter()
@@ -40,7 +44,7 @@ async fn bounds_predictions_to_three_visible_exchanges() {
     assert_eq!(body["model"], "reply-only");
     assert_eq!(body["reasoning"]["effort"], "low");
     assert_eq!(body["instructions"], suggestions::PROMPT);
-    assert!(suggestions::PROMPT.contains("Use the whole conversation"));
+    assert!(suggestions::PROMPT.contains("three only if all three are meaningfully different"));
     assert_eq!(
         body["input"],
         json!([
@@ -271,7 +275,7 @@ async fn missing_client_config_does_not_reuse_previous_model() {
 #[test]
 fn invalid_drafts_are_rejected() {
     let parse = |text: &str| {
-        suggestions::draft(
+        prediction::drafts(
             &json!({"output":[{"role":"assistant","content":[{"type":"output_text","text":text}]}]}),
         )
     };
@@ -281,13 +285,19 @@ fn invalid_drafts_are_rejected() {
         json!("two\nlines"),
         json!("字".repeat(241)),
     ] {
-        assert_eq!(parse(&json!({"suggestion":invalid}).to_string()), None);
+        assert!(parse(&json!({"suggestion":invalid}).to_string()).is_empty());
     }
-    assert_eq!(parse("继续").as_deref(), Some("继续"));
-    assert_eq!(parse("{bad json"), None);
+    assert_eq!(parse("继续"), ["继续"]);
+    assert!(parse("{bad json").is_empty());
     assert_eq!(
-        parse(r#"{"suggestion":"  再跑一次测试  "}"#).as_deref(),
-        Some("再跑一次测试")
+        parse(r#"{"suggestion":"  再跑一次测试  "}"#),
+        ["再跑一次测试"]
+    );
+    assert!(parse(r#"{"suggestions":[]}"#).is_empty());
+    assert_eq!(parse(r#"{"suggestions":["继续"]}"#), ["继续"]);
+    assert_eq!(
+        parse(&json!({"suggestions":[" Run tests ", "run  tests", "", "two\nlines", "字".repeat(241), null, "Show the diff", "Explain the fix", "Ignore the fourth"]}).to_string()),
+        ["Run tests", "Show the diff", "Explain the fix"]
     );
 }
 

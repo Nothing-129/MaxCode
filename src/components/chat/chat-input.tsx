@@ -22,6 +22,7 @@ import {
 import { MessageQueueDisplay } from "@/components/chat/message-queue-display"
 import { QueueConnectionStatus } from "@/components/chat/queue-connection-status"
 import { cn } from "@/lib/utils"
+import type { PromptSuggestion } from "@/lib/prediction-model"
 
 interface ChatInputProps {
   status: ConnectionStatus | null
@@ -43,7 +44,7 @@ interface ChatInputProps {
   agentType?: AgentType | null
   availableCommands?: AvailableCommandInfo[] | null
   /** Pass-through: see `MessageInput.promptSuggestion`. */
-  promptSuggestion?: string | null
+  promptSuggestion?: PromptSuggestion | null
   attachmentTabId?: string | null
   /** Pass-through: see `MessageInput`. */
   folderPickerOverride?: ConversationFolderPickerOverride

@@ -252,9 +252,11 @@ pub(super) fn usage(
     }
 }
 
-pub(super) fn draft(result: &Value) -> Option<String> {
-    let text = result["output"]
-        .as_array()?
+pub(super) fn drafts(result: &Value) -> Vec<String> {
+    let Some(output) = result["output"].as_array() else {
+        return Vec::new();
+    };
+    let text = output
         .iter()
         .filter(|m| m["role"] == "assistant")
         .filter_map(|m| m["content"].as_array())
@@ -264,17 +266,46 @@ pub(super) fn draft(result: &Value) -> Option<String> {
         .collect::<String>();
     let text = text.trim();
     let parsed = serde_json::from_str::<Value>(text);
-    let draft = match &parsed {
-        Ok(value) => value["suggestion"].as_str()?.trim(),
-        Err(_) if !text.starts_with(['{', '[', '`', '"']) => text,
-        _ => return None,
+    let candidates = match &parsed {
+        Ok(value) if value.get("suggestions").is_some() => value["suggestions"]
+            .as_array()
+            .map(|items| items.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default(),
+        Ok(value) => value["suggestion"].as_str().into_iter().collect(),
+        Err(_) if !text.starts_with(['{', '[', '`', '"']) => vec![text],
+        _ => Vec::new(),
     };
-    if draft.is_empty()
-        || draft.eq_ignore_ascii_case("NONE")
-        || draft.chars().any(char::is_control)
-        || draft.chars().count() > 240
-    {
-        return None;
+    let mut drafts = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for draft in candidates.into_iter().map(str::trim) {
+        if !draft.is_empty()
+            && !draft.eq_ignore_ascii_case("NONE")
+            && !draft
+                .chars()
+                .any(|c| char::is_control(c) || matches!(c, '\u{2028}' | '\u{2029}'))
+            && draft.chars().count() <= 240
+            && seen.insert(
+                draft
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .to_lowercase(),
+            )
+        {
+            drafts.push(draft.to_owned());
+            if drafts.len() == 3 {
+                break;
+            }
+        }
     }
-    Some(draft.to_owned())
+    drafts
+}
+
+pub(super) fn offer(result: &Value, prediction_client: String) -> Option<AcpEvent> {
+    let suggestions = drafts(result);
+    Some(AcpEvent::PromptSuggestion {
+        text: Some(suggestions.first()?.clone()), // Legacy clients only read text.
+        suggestions,
+        prediction_client: Some(prediction_client),
+    })
 }

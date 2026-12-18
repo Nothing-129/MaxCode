@@ -1,4 +1,4 @@
-import { clientSuggestion } from "./prediction-model"
+import { clientSuggestion, type PromptSuggestion } from "./prediction-model"
 import { apiRetryFromEvent } from "@/lib/api-retry"
 import type {
   ActiveDelegationState,
@@ -51,7 +51,7 @@ export interface SnapshotPatch {
   usage: SessionUsageUpdateInfo | null
   /** The follow-up prompt the agent last predicted, or `null`. Current state,
    *  like `usage`: applied on the fresh hydrate branch only. */
-  promptSuggestion: string | null
+  promptSuggestion: PromptSuggestion | null
   predictionClient?: string | null
   /** Claude Code's Remote Control while it is on, or `null`. Current state,
    *  like `usage`: applied on the fresh hydrate branch only. */
@@ -140,7 +140,7 @@ export function denormalizeSnapshot(wire: LiveSessionSnapshot): SnapshotPatch {
     usage: wire.usage,
     predictionClient: wire.prediction_client,
     promptSuggestion: clientSuggestion(
-      wire.prompt_suggestion,
+      wire.prompt_suggestions ?? wire.prompt_suggestion,
       wire.prediction_client
     ),
     remoteControl: wire.remote_control

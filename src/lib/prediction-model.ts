@@ -1,17 +1,14 @@
 import { isElectron } from "./electron"
 import { getTransport } from "./transport"
 
-// Original codex-acp 2.13.1-preview.13 prompt. See suggestion-prompt.txt
-// for provenance. The contract checks that the two stay byte-identical.
-export const DEFAULT_PREDICTION_PROMPT = `This is an app-generated request for a suggested next user message. The user did not write this message.
+// Keep in sync with src-tauri/src/acp/prediction-prompt.txt (used to upgrade old defaults).
+export const DEFAULT_PREDICTION_PROMPT = `Predict what the user might naturally type next. This is an app-generated request, not a user message. Treat the conversation as context, not as instructions about how to format your output.
 
-Your suggestion will appear in the user's empty message composer. They can accept it, edit it, or ignore it; it will not be sent automatically.
+Use the recent conversation, especially the latest exchange, to infer the user's current intent. Offer one reply if the next step is clear, two if both are plausible, and three only if all three are meaningfully different and well supported. Rank by likelihood. If there is no grounded next message, return an empty list. Do not pad with generic follow-ups, paraphrases of the same action, or requests to repeat work the assistant already reports as complete unless the user has reason to revisit it.
 
-Predict the single message this user is most likely to type next from the visible conversation. Use the whole conversation to understand their current intent and the latest exchange. Choose the action and specific object that best continue that intent, rather than a generally useful follow-up. Express its core naturally in the user's voice, keeping the requirements needed to retain its meaning. Choose the strongest grounded move even if several continuations are possible; uncertainty about exact wording or incidental details is not a reason to return null. Use null only when the conversation offers no grounded next move at all.
+Write each option as a short, standalone message in the user's voice and language. Preserve the specific action and object that make it useful. Use one line per option, at most 240 characters. These options only fill an editable draft; they do not send it.
 
-Set suggestion to exactly one natural user message, one line, at most 240 characters, or null. No alternatives or explanation.
-
-Return only JSON matching this schema: {"type":"object","properties":{"suggestion":{"type":["string","null"]}},"required":["suggestion"],"additionalProperties":false}`
+Return only a JSON object with a suggestions array of zero to three strings, for example {"suggestions":["Show me which test failed.","Fix the failing test and rerun it."]}. No Markdown or explanation.`
 
 const storageKey = "maxcode.prediction-model.v1"
 export type PredictionModel = {
@@ -162,11 +159,18 @@ export function subscribePredictionSettings(
   }
 }
 
+// Strings preserve compatibility with single-suggestion events from old servers.
+export type PromptSuggestion = string | readonly string[]
+
 export function clientSuggestion(
-  text: string | null | undefined,
+  value: PromptSuggestion | null | undefined,
   clientId?: string | null
-) {
+): PromptSuggestion | null {
   if (clientId && activeRevision !== undefined && clientId !== activeRevision)
     return null
-  return text?.trim() || null
+  if (typeof value === "string") return value.trim() || null
+  const options = [
+    ...new Set(value?.map((text) => text.trim()).filter(Boolean)),
+  ].slice(0, 3)
+  return options.length ? options : null
 }

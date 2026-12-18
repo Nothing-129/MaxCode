@@ -43,13 +43,13 @@ MaxCode 通过标准输入输出直连官方 [Codex App Server 协议](https://d
 
 [后端设置](../../src-tauri/src/commands/prediction_settings.rs)与标题模型一样保存到 SQLite 的 `app_metadata`，不是加密存储。请保护数据库及备份，远程连接请使用 HTTPS。设置读取接口只返回密钥配置状态和请求头名称，值留空时沿用相同地址下的凭据；修改地址后需要重新填写。聊天请求不传凭据。开关只修改已保存的配置，立即生效。保存和切换都会更新配置版本，通过 WebSocket 通知其他客户端重新读取；过期写入会被拒绝。建议沿用 `prediction_client` 字段标记共享配置版本，避免显示旧结果。
 
-智能体正常回复后，MaxCode 可以在空输入框显示灰色建议。长建议自动换行，超过输入框高度上限时可滚动查看全文。按 Tab 或点箭头会把它填进输入框，用户仍可编辑和决定是否发送。没有合适的建议时不显示。自动化任务、聊天渠道、取消或失败的回复都跳过预测。环境变量 `CODEX_ACP_PROMPT_SUGGESTIONS=false` 仅关闭 Codex 的预测。
+智能体正常回复后，MaxCode 在最新回复下方显示最多 3 条按可能性排序的建议。下一步明确时只给 1 条；有几个有根据、彼此不同的方向就给几个，不硬凑。没有合适建议、已经有草稿或正在编辑排队消息时不显示。点击只把对应文字填进输入框并聚焦，用户仍可编辑和决定是否发送。旧版只返回单条文字的服务器仍使用输入框内建议。自动化任务、聊天渠道、取消或失败的回复都跳过预测。环境变量 `CODEX_ACP_PROMPT_SUGGESTIONS=false` 仅关闭 Codex 的预测。
 
 Claude Code、Grok、Pi、DeepSeek、Google Antigravity 和 ZCode 通过[共享会话事件](../../src-tauri/src/acp/reply_suggestions.rs)获取用户文本和最后一次工具调用后的主智能体回复。只在内存中保留同一连接、会话和共享配置版本下最近 3 轮已启用预测的问答，不从旧会话补读。新消息、切换会话或断开连接会取消旧请求。
 
 [Codex 建议生成逻辑](../../src-tauri/src/acp/connection/codex/suggestions.rs) 用 `thread/turns/list` 读取当前会话最近 3 轮，核对最新轮次 ID。只取已完成轮次的用户文字和最后一条正式回复，排除附件、工具记录、中间进度、项目规范和技能说明。缺少可用问答或服务商配置时跳过预测，不回退到会继承会话上下文的采样接口。
 
-[独立预测请求](../../src-tauri/src/acp/prediction.rs) 默认使用 Low 推理等级，支持修改和恢复 [codex-acp 2.13.1-preview.13 原版提示词](../../src-tauri/src/acp/connection/codex/suggestion-prompt.txt)。按 o200k_base 计算 4,000 Token 预算，包含提示词、消息及预留的 160 Token 协议开销。超长时优先保留最新问答的末尾。服务端计量以返回用量为准。每次最多请求一次。基础地址自动追加 `/responses`，也可直接填完整的 `/responses` 或 `/chat/completions` 地址。自定义 Authorization 优先于 API Key。额外参数不能覆盖模型、对话历史或工具。接受 JSON 的 `suggestion` 字段或单行纯文本，最多 240 个字符。
+[独立预测请求](../../src-tauri/src/acp/prediction.rs) 默认使用 Low 推理等级，支持修改和恢复 [MaxCode 默认提示词](../../src-tauri/src/acp/prediction-prompt.txt)。仍在使用上一版默认提示词的配置会自动使用新默认，自定义提示词保留。按 o200k_base 计算 4,000 Token 预算，包含提示词、消息及预留的 160 Token 协议开销。超长时优先保留最新问答的末尾。服务端计量以返回用量为准。每次最多请求一次。基础地址自动追加 `/responses`，也可直接填完整的 `/responses` 或 `/chat/completions` 地址。自定义 Authorization 优先于 API Key。额外参数不能覆盖模型、对话历史或工具。接受 JSON 的 `suggestions` 数组，兼容旧 `suggestion` 字段和单行纯文本。过滤无效及重复项，每条最多 240 个字符，最多保留 3 条。
 
 右下角用量弹窗按会话单列预测费用。按服务商返回的模型估算，未返回模型名时使用本轮预测配置的模型名。收到匹配的采样结果时记录模型和用量，即使建议为空也记录。只汇总输入、缓存、输出均有效的记录，缓存命中率为缓存读取总数除以含缓存的输入总数。估算时从输入扣除缓存部分，再按缓存单价计入。未返回用量的结果仅计入返回次数。取消后丢弃的结果、超时和失败请求不在统计范围内。历史数据无法补录，标准 API 单价不代表账号实际扣费。
 

@@ -4,11 +4,8 @@ use super::*;
 use crate::acp::types::PredictionConfig;
 use tokio::time::Instant;
 
-// @agentclientprotocol/codex-acp 2.13.1-preview.13, PromptSuggestionGenerator.ts.
-// Copyright 2025 JetBrains s.r.o. Licensed under Apache-2.0.
-// https://www.apache.org/licenses/LICENSE-2.0
 #[cfg(all(test, unix))]
-pub(super) const PROMPT: &str = include_str!("suggestion-prompt.txt");
+pub(super) const PROMPT: &str = include_str!("../../prediction-prompt.txt");
 
 struct Pending {
     request_id: String,
@@ -137,25 +134,19 @@ impl Driver {
                 ))
                 .await;
         }
-        let Some(text) = draft(&result) else { return };
+        let Some(offer) = prediction::offer(&result, p.client_id) else {
+            return;
+        };
         if self.active.is_some() || self.open_goal.is_some() || p.deadline <= Instant::now() {
             return;
         }
         // A prompt can already be admitted by the manager before begin() runs.
-        emit_with_state_gated(
-            &self.session.state,
-            &self.session.emitter,
-            AcpEvent::PromptSuggestion {
-                text: Some(text),
-                prediction_client: Some(p.client_id),
-            },
-            |s| !s.turn_in_flight && s.external_id.as_deref() == Some(&self.sid),
-        )
+        emit_with_state_gated(&self.session.state, &self.session.emitter, offer, |s| {
+            !s.turn_in_flight && s.external_id.as_deref() == Some(&self.sid)
+        })
         .await;
     }
 }
-
-pub(super) use prediction::draft;
 
 pub(crate) async fn test_prediction(config: PredictionConfig) -> Option<String> {
     let turns = vec![json!({"status":"completed","items":[
@@ -165,5 +156,6 @@ pub(crate) async fn test_prediction(config: PredictionConfig) -> Option<String> 
     let result = tokio::time::timeout(Duration::from_secs(20), prediction::predict(config, turns))
         .await
         .ok()??;
-    draft(&result)
+    let drafts = prediction::drafts(&result);
+    (!drafts.is_empty()).then(|| drafts.join("\n"))
 }
