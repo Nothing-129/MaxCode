@@ -39,7 +39,7 @@ export function ReplySuggestionOptions({
         <li key={option} className="max-w-full">
           <button
             type="button"
-            className="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-muted/50 px-3 py-1.5 text-start text-sm text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-10"
+            className="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-muted/50 px-3 py-1.5 text-start text-sm text-foreground hover:bg-interaction-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-10"
             onClick={() => {
               const editor = editorRef.current
               if (!editor?.isEmpty()) return

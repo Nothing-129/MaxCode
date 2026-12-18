@@ -4,7 +4,7 @@ use super::{
     prediction,
     registry::is_maintained_agent,
     types::{ConnectionStatus, PredictionConfig, PromptInputBlock, TurnCompletionOrigin},
-    AcpEvent, SessionState,
+    SessionState,
 };
 use crate::{
     models::AgentType,

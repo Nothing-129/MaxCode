@@ -509,7 +509,12 @@ if (process.argv[2] !== "--worker") {
       "retained attachment"
     )
     assert.deepEqual(readFileSync(join(legacy, "codeg.db")), before)
-    assert.deepEqual(await request(backend, "get_web_service_config"), config)
+    // A legacy config has no P2P port; the new API must report it as disabled.
+    const migratedConfig = { ...config, p2pPort: null }
+    assert.deepEqual(
+      await request(backend, "get_web_service_config"),
+      migratedConfig
+    )
     const folders = await request(backend, "load_folder_history")
     assert.ok(folders.some((entry) => entry.id === folder.id))
     const database = new DatabaseSync(join(target, "maxcode.db"), {
@@ -611,7 +616,10 @@ if (process.argv[2] !== "--worker") {
       web.ok,
       "Original Web token must authenticate the restored listener"
     )
-    const edited = { ...config, publicShareUrl: "https://edited.example.test" }
+    const edited = {
+      ...migratedConfig,
+      publicShareUrl: "https://edited.example.test",
+    }
     await request(backend, "update_web_service_config", { config: edited })
     await backend.stop()
     backend = null
