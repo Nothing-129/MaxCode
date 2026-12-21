@@ -127,14 +127,14 @@ describe("GeneralSettings", () => {
     renderSettings()
 
     // Terminal section: the heading itself names the picker.
-    const shell = await screen.findByLabelText("Default Terminal")
+    const shell = await screen.findByLabelText("Agent Shell")
     expect(shell).toBeInTheDocument()
     expect(screen.getByText("Currently using: /bin/zsh")).toBeInTheDocument()
 
     // Every child section mounted. A section that is one option is titled by
     // that option, so these double as the labels asserted above.
     for (const heading of [
-      "Default Terminal",
+      "Agent Shell",
       "Colorize command output",
       "Desktop notifications",
       "Notification sounds",
@@ -273,7 +273,7 @@ describe("GeneralSettings", () => {
     )
     renderSettings()
 
-    const picker = await screen.findByLabelText("Default Terminal")
+    const picker = await screen.findByLabelText("Agent Shell")
     expect(picker).toHaveTextContent("Custom path")
     fireEvent.keyDown(picker, { key: "Enter" })
     fireEvent.click(await screen.findByText("System default"))
@@ -325,7 +325,7 @@ describe("GeneralSettings", () => {
     platform.current = "linux"
     renderSettings()
 
-    await screen.findByLabelText("Default Terminal")
+    await screen.findByLabelText("Agent Shell")
     expect(
       screen.queryByLabelText("Disable hardware acceleration")
     ).not.toBeInTheDocument()
@@ -335,7 +335,7 @@ describe("GeneralSettings", () => {
     platform.current = "macos"
     renderSettings()
 
-    await screen.findByLabelText("Default Terminal")
+    await screen.findByLabelText("Agent Shell")
     expect(
       screen.queryByLabelText("Disable hardware acceleration")
     ).not.toBeInTheDocument()

@@ -122,7 +122,8 @@ it("loads system settings without exposing or checking for updates", async () =>
     screen.queryByRole("button", { name: "Check for updates" })
   ).not.toBeInTheDocument()
   expect(screen.queryByText("Version & Updates")).not.toBeInTheDocument()
-  expect(transportCall).not.toHaveBeenCalled()
+  expect(transportCall).toHaveBeenCalledTimes(1)
+  expect(transportCall).toHaveBeenCalledWith("get_prediction_model", {})
 })
 
 it("keeps network settings available without the retired launch-at-login switch", async () => {

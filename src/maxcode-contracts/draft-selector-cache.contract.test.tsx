@@ -329,8 +329,7 @@ it("starts only the confirmed draft while the registry is pending, then reuses t
     blocks,
     null,
     null,
-    null,
-    undefined // No client prediction model configured.
+    null
   )
   expect(app.result.current.registry.fresh).toBe(false)
 

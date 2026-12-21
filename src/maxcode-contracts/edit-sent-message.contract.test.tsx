@@ -67,10 +67,8 @@ describe("MaxCode: edit sent messages", () => {
       "src/components/conversations/conversation-detail-panel.tsx",
       "utf8"
     )
-    const handler = source.slice(
-      source.indexOf("const handleEditSentMessage"),
-      source.indexOf("const messageListNode")
-    )
+    const start = source.indexOf("const handleEditSentMessage")
+    const handler = source.slice(start, source.indexOf("\n  )\n", start) + 5)
     expect(handler).toContain("if (!text.trim()) return")
     expect(handler).toContain("mqCancelEditing()")
     expect(handler).toContain("composerDraftRef.current?.replaceText(text)")

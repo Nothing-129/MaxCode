@@ -56,7 +56,7 @@ async fn p2p_requires_auth_is_opt_in_and_only_diverts_large_reads() {
         .unwrap()
         .status()
         .is_success());
-    let udp = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let udp = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap();
     let port = udp.local_addr().unwrap().port();
     let setting = format!(r#"{{"port":{port}}}"#);
     assert!(!call("set_p2p_port", "test-token", &setting)
