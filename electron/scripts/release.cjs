@@ -14,7 +14,7 @@ const { updateManifestName } = require("../update-config.cjs")
 // Native runners keep Electron and both Rust binaries on the same architecture.
 const platforms = {
   "x86_64-apple-darwin": ["macOS x64", "macos-15-intel", "mac", "x64"],
-  "aarch64-apple-darwin": ["macOS arm64", "macos-15", "mac", "arm64"],
+  "aarch64-apple-darwin": ["macOS arm64", "macos-26", "mac", "arm64"],
   "x86_64-unknown-linux-gnu": ["Linux x64", "ubuntu-22.04", "linux", "x64"],
   "aarch64-unknown-linux-gnu": [
     "Linux arm64",
