@@ -95,7 +95,26 @@ it("places suggestions directly after the reply actions, inside the reply row", 
   expect(suggestions).toHaveClass("pt-2")
 })
 
-it("fills exactly the selected option as an editable draft and does not submit", () => {
+it("keeps the borderless pills compact with a larger touch target", () => {
+  mount(replies)
+  const button = screen.getByRole("button", { name: replies[0] })
+  expect(button).toHaveClass(
+    "text-[0.8125rem]",
+    "min-h-7",
+    "pointer-coarse:min-h-8.5",
+    "bg-black/4",
+    "rounded-[0.875rem]",
+    "pointer-coarse:rounded-[1.0625rem]"
+  )
+  expect(button).not.toHaveClass("border")
+  expect(button.querySelector("svg")).toHaveClass("size-3")
+  expect(screen.getByRole("list")).toHaveClass(
+    "gap-1.25",
+    "pointer-coarse:gap-1.5"
+  )
+})
+
+it("replaces edited text with the selected option without submitting", () => {
   const { onSubmit, getEditor } = mount(replies)
   const button = screen.getByRole("button", { name: replies[1] })
   expect(button).toHaveAttribute("type", "button")
@@ -104,7 +123,8 @@ it("fills exactly the selected option as an editable draft and does not submit",
   expect(onSubmit).not.toHaveBeenCalled()
   act(() => getEditor()?.setText("My edited draft"))
   fireEvent.click(screen.getByRole("button", { name: replies[0] }))
-  expect(getEditor()?.getText()).toBe("My edited draft")
+  expect(getEditor()?.getText()).toBe(replies[0])
+  expect(onSubmit).not.toHaveBeenCalled()
 })
 
 it("normalizes server options without padding them and still accepts a legacy string", () => {

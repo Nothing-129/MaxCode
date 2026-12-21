@@ -12,6 +12,7 @@ import { createRef, type ComponentProps } from "react"
 import type { Editor } from "@tiptap/core"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { ReplySuggestionSlotContext } from "@/components/chat/composer/reply-suggestion-options"
 import type { RichComposerHandle } from "@/components/chat/composer/rich-composer"
 import { serializeDocToText } from "@/components/chat/composer/to-prompt-blocks"
 import {
@@ -196,6 +197,99 @@ function renderInput(
     </NextIntlClientProvider>
   )
 }
+
+describe("ranked reply preview", () => {
+  afterEach(cleanup)
+
+  it("previews the hovered reply without writing a draft and restores the first on leave", async () => {
+    const user = userEvent.setup()
+    const slot = document.createElement("div")
+    const onSend = vi.fn()
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <ReplySuggestionSlotContext.Provider value={{ slot, setSlot: vi.fn() }}>
+          <MessageInput
+            onSend={onSend}
+            promptCapabilities={CAPS}
+            promptSuggestion={["Run tests", "Show diff"]}
+          />
+        </ReplySuggestionSlotContext.Provider>
+      </NextIntlClientProvider>
+    )
+    await screen.findByRole("textbox")
+    const preview = () =>
+      container.querySelector(".maxcode-composer-suggestion-preview")
+    const second = slot.querySelectorAll("button")[1]
+    await user.hover(second)
+    expect(preview()).toHaveTextContent(/^Show diff$/)
+    expect(composerHandle.current!.isEmpty()).toBe(true)
+    await user.unhover(second)
+    expect(preview()).toHaveTextContent(/^Run tests$/)
+    await user.hover(second)
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Tab" })
+    expect(composerHandle.current!.getText()).toBe("Show diff")
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it("keeps pills through typing and repeated replacements until the next turn", async () => {
+    const slot = document.createElement("div")
+    const onSend = vi.fn()
+    const view = (isPrompting: boolean) => (
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <ReplySuggestionSlotContext.Provider value={{ slot, setSlot: vi.fn() }}>
+          <MessageInput
+            onSend={onSend}
+            promptCapabilities={CAPS}
+            promptSuggestion={["Run tests", "Show diff"]}
+            isPrompting={isPrompting}
+          />
+        </ReplySuggestionSlotContext.Provider>
+      </NextIntlClientProvider>
+    )
+    const { container, rerender } = render(view(false))
+    await screen.findByRole("textbox")
+    act(() => composerHandle.current!.setText("My draft"))
+    expect(
+      container.querySelector(".maxcode-composer-suggestion-preview")
+    ).toBeNull()
+    expect(slot.querySelectorAll("button")).toHaveLength(2)
+    fireEvent.click(slot.querySelectorAll("button")[1])
+    expect(composerHandle.current!.getText()).toBe("Show diff")
+    fireEvent.click(slot.querySelectorAll("button")[0])
+    expect(composerHandle.current!.getText()).toBe("Run tests")
+    expect(onSend).not.toHaveBeenCalled()
+    rerender(view(true))
+    expect(slot).toBeEmptyDOMElement()
+  })
+
+  it.each(["Tab", "arrow"])(
+    "previews and adopts only the top reply via %s",
+    async (action) => {
+      const onSend = vi.fn()
+      const { container } = renderInput({
+        promptSuggestion: ["Run the tests", "Show the diff"],
+        onSend,
+      })
+      const editor = await screen.findByRole("textbox")
+      const preview = container.querySelector(
+        ".maxcode-composer-suggestion-preview"
+      )
+      expect(preview).toHaveTextContent(/^Run the tests$/)
+      expect(composerHandle.current!.isEmpty()).toBe(true)
+      if (action === "Tab") {
+        fireEvent.keyDown(editor, { key: "Tab" })
+      } else {
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: enMessages.Folder.chat.messageInput.acceptPromptSuggestion,
+          })
+        )
+      }
+      expect(composerHandle.current!.getText()).toBe("Run the tests")
+      expect(onSend).not.toHaveBeenCalled()
+    }
+  )
+})
 
 describe("shared chat model picker", () => {
   const model = {

@@ -496,10 +496,14 @@ export function MessageInput({
   // mid-turn (Enter then queues or steers), never into a queued message being
   // edited, never into a composer that cannot send.
   const canOfferSuggestion = !isPrompting && !disabled && !isEditingQueueItem
-  const offeredSuggestion =
-    canOfferSuggestion && typeof promptSuggestion === "string"
-      ? promptSuggestion.trim() || null
-      : null
+  const [hoveredReply, setHoveredReply] = useState<string | null>(null)
+  const previewSuggestion =
+    typeof promptSuggestion === "string"
+      ? promptSuggestion
+      : (hoveredReply ?? promptSuggestion?.[0])
+  const offeredSuggestion = canOfferSuggestion
+    ? previewSuggestion?.trim() || null
+    : null
   const shownPlaceholder = offeredSuggestion ?? resolvedPlaceholder
   const editorRef = useRef<RichComposerHandle>(null)
   // Prompt-history navigation. `historyRef` is seeded from `getSentHistory`
@@ -2446,12 +2450,12 @@ export function MessageInput({
       )}
       {canOfferSuggestion &&
         composerReady &&
-        !hasSendableContent &&
         promptSuggestion &&
         typeof promptSuggestion !== "string" && (
           <ReplySuggestionOptions
             editorRef={editorRef}
             options={promptSuggestion}
+            onPreview={setHoveredReply}
           />
         )}
       {/* The editor owns its chrome; metadata sits below as an independent row. */}
