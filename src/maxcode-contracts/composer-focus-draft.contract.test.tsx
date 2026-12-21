@@ -219,15 +219,23 @@ describe("ranked reply preview", () => {
     await screen.findByRole("textbox")
     const preview = () =>
       container.querySelector(".maxcode-composer-suggestion-preview")
+    const reserved = () =>
+      container.querySelector(
+        '[data-composer-suggestion] > .invisible[aria-hidden="true"]'
+      )
+    expect(reserved()).toHaveTextContent(/^Show diff$/)
+    expect(reserved()?.querySelector("button")).toBeNull()
     const second = slot.querySelectorAll("button")[1]
     await user.hover(second)
     expect(preview()).toHaveTextContent(/^Show diff$/)
+    expect(reserved()).toHaveTextContent(/^Run tests$/)
     expect(composerHandle.current!.isEmpty()).toBe(true)
     await user.unhover(second)
     expect(preview()).toHaveTextContent(/^Run tests$/)
     await user.hover(second)
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Tab" })
     expect(composerHandle.current!.getText()).toBe("Show diff")
+    expect(reserved()).toBeNull()
     expect(onSend).not.toHaveBeenCalled()
   })
 
@@ -292,6 +300,21 @@ describe("ranked reply preview", () => {
 })
 
 describe("shared chat model picker", () => {
+  it.each([390, 1280])("places the agent before the model at %ipx", (width) => {
+    vi.stubGlobal("innerWidth", width)
+    try {
+      renderInput({ agentType: "codex", configOptions: [model] })
+      const trigger = screen.getByRole("button", { name: "Test" })
+      const icon = trigger.firstElementChild
+      expect(icon).toHaveAttribute("title", "Codex")
+      expect(icon).toHaveClass("inline-flex", "shrink-0")
+      expect(icon?.firstElementChild).toHaveClass("size-3.5", "opacity-60")
+      expect(icon?.nextElementSibling).toHaveTextContent("Test")
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   const model = {
     id: "model",
     name: "Model",
@@ -614,6 +637,33 @@ describe("MaxCode pending steering draft preservation", () => {
       expect(editor.view.dom.querySelector("[data-placeholder]")).toBeNull()
     }
   )
+
+  it("Pi can queue by tapping without a steering channel or stopping the reply", async () => {
+    const user = userEvent.setup()
+    const onEnqueue = vi.fn()
+    const onCancel = vi.fn()
+    const onSend = vi.fn()
+    const editor = await mountPrompting({
+      agentType: "pi",
+      onEnqueue,
+      onCancel,
+      onSend,
+    })
+    expect(screen.queryByTitle(MI.queueMessage)).toBeNull()
+    typeDraft(editor, "next task")
+    const queue = await screen.findByRole("button", { name: MI.queueMessage })
+    expect(screen.getByTitle(MI.cancel)).toBeInTheDocument()
+    expect(screen.queryByLabelText(MI.steerIntoTurn)).toBeNull()
+    await user.click(queue)
+    expect(onEnqueue).toHaveBeenCalledTimes(1)
+    expect(onEnqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ displayText: "next task" }),
+      null
+    )
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onSend).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByTitle(MI.queueMessage)).toBeNull())
+  })
 
   it("Codex sends Enter and the primary button to the running turn and queues only when requested", async () => {
     const user = userEvent.setup()

@@ -24,6 +24,19 @@ async fn p2p_requires_auth_is_opt_in_and_only_diverts_large_reads() {
         )
     };
     assert_eq!(
+        call("network_probe", "wrong", "").await.unwrap().status(),
+        401
+    );
+    assert_eq!(
+        call("network_probe", "test-token", "foo")
+            .await
+            .unwrap()
+            .status(),
+        400
+    );
+    let probe_response = call("network_probe", "test-token", "").await.unwrap();
+    assert_eq!(probe_response.body().size_hint().exact(), Some(1048576));
+    assert_eq!(
         call("p2p_offer", "wrong", "{}").await.unwrap().status(),
         401
     );
@@ -33,6 +46,10 @@ async fn p2p_requires_auth_is_opt_in_and_only_diverts_large_reads() {
             .unwrap()
             .status(),
         204
+    );
+    assert_eq!(
+        call("p2p_file", "wrong", "{}").await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
     );
     assert!(!call("set_p2p_port", "test-token", r#"{"port":80}"#)
         .await
@@ -100,19 +117,99 @@ async fn p2p_requires_auth_is_opt_in_and_only_diverts_large_reads() {
     assert_eq!(read("/get_conversation").await.unwrap().status(), 200);
 }
 
-// Manual loopback-only interoperability check for a browser DataChannel. No
-// application data, STUN server, router mapping or credentials are used.
+#[tokio::test]
+async fn direct_file_validates_before_publish_and_keeps_workspace_guards() {
+    use sha2::{Digest, Sha256};
+    let db = crate::db::test_helpers::fresh_in_memory_db().await;
+    let dir = tempfile::tempdir().unwrap();
+    let state = Arc::new(AppState::new_for_test(db, dir.path().into()));
+    for (name, corrupt, success) in [
+        ("bad.bin", true, false),
+        ("../escape.bin", false, false),
+        ("ok.bin", false, true),
+        ("ok.bin", false, false),
+    ] {
+        let (tx, mut rx) = mpsc::channel(8);
+        let task = tokio::spawn(async move {
+            let Some(Command::File(_, _, send, ready)) = rx.recv().await else {
+                panic!()
+            };
+            ready.send(()).unwrap();
+            if let Some(Command::Transfer(_, _, ack)) = rx.recv().await {
+                ack.send(true).unwrap();
+                let mut hash = Sha256::digest(b"test").to_vec();
+                if corrupt {
+                    hash[0] ^= 1;
+                }
+                send.send(hash.into()).await.unwrap();
+                send.send(Bytes::from_static(b"test")).await.unwrap();
+            }
+        });
+        *state.web_server_state.p2p.0.lock().await = Some(Worker { tx, task });
+        let meta = serde_json::json!({"kind":"workspace","root_path":dir.path(),"target_path":"","relative_path":name,"name":"data.bin","mime":"application/octet-stream","size":4,"peer":Uuid::new_v4().to_string(),"id":Uuid::new_v4().to_string()});
+        let res = file_transfer(
+            Extension(state.clone()),
+            Json(serde_json::from_value(meta).unwrap()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(res.status().is_success(), success);
+        if corrupt {
+            assert_eq!(res.headers()["x-maxcode-file"], "discarded");
+            assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+        }
+    }
+    assert_eq!(std::fs::read(dir.path().join("ok.bin")).unwrap(), b"test");
+}
+
+#[test]
+fn offers_all_lan_interfaces_even_without_a_public_mapping() {
+    let mut client = str0m::Rtc::new(std::time::Instant::now());
+    let mut api = client.sdp_api();
+    api.add_channel("maxcode-read-v1".into());
+    let (offer, _) = api.apply().unwrap();
+    let addresses =
+        ["192.168.10.12:39086", "10.1.2.3:39086", "203.0.113.9:39086"].map(|v| v.parse().unwrap());
+    for count in [2, 3] {
+        let (_, answer) = peer::Peer::new(&offer.to_sdp_string(), &addresses[..count]).unwrap();
+        let candidates: Vec<_> = answer
+            .lines()
+            .filter(|s| s.starts_with("a=candidate:"))
+            .collect();
+        assert_eq!(candidates.len(), count);
+        for addr in &addresses[..count] {
+            assert!(candidates
+                .iter()
+                .any(|line| line.contains(&format!(" {} 39086 ", addr.ip()))));
+        }
+    }
+}
+
+// Manual browser test. Signaling remains loopback-only. Optionally exercise a
+// local interface with synthetic packets, without touching public mappings.
 #[tokio::test]
 #[ignore = "requires a browser to send an offer"]
 async fn p2p_browser_smoke() {
-    let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let lan = std::env::var_os("MAXCODE_TEST_LAN").is_some();
+    let bind = if lan {
+        Ipv4Addr::UNSPECIFIED
+    } else {
+        Ipv4Addr::LOCALHOST
+    };
+    let socket = UdpSocket::bind((bind, 0)).await.unwrap();
     let addr = socket.local_addr().unwrap();
+    let mut candidates = if lan {
+        local_candidates(addr.port())
+    } else {
+        vec![]
+    };
+    candidates.push((Ipv4Addr::LOCALHOST, addr.port()).into());
     let (tx, mut rx) = mpsc::channel(8);
     tokio::spawn(async move {
         let (worker, input) = mpsc::channel(8);
         let first = rx.recv().await.unwrap();
         worker.send(first).await.unwrap();
-        tokio::spawn(peer::run(socket, addr, input));
+        tokio::spawn(peer::run(socket, input));
         while let Some(cmd) = rx.recv().await {
             if worker.send(cmd).await.is_err() {
                 break;
@@ -120,6 +217,45 @@ async fn p2p_browser_smoke() {
         }
     });
     let send = tx.clone();
+    let db = crate::db::test_helpers::fresh_in_memory_db().await;
+    let dir = tempfile::tempdir().unwrap();
+    let state = Arc::new(AppState::new_for_test(db, dir.path().into()));
+    *state.web_server_state.p2p.0.lock().await = Some(Worker {
+        tx,
+        task: tokio::spawn(std::future::pending()),
+    });
+    let root = dir.path().to_string_lossy().to_string();
+    let ticket = state
+        .workspace_transfer
+        .issue_workspace_download_ticket(crate::workspace_transfer::DownloadTicketSpec {
+            root_path: dir.path().into(),
+            target_path: dir.path().join("test.bin"),
+            relative_path: "test.bin".into(),
+            filename: "test.bin".into(),
+            kind: crate::workspace_transfer::DownloadKind::File,
+        })
+        .await
+        .ticket;
+    let reads = Router::new()
+        .route("/p2p_file",post(move |state:Extension<Arc<AppState>>, Json(value):Json<serde_json::Value>| async move {
+            let mut meta=match value["kind"].as_str(){
+                Some("workspace") => serde_json::json!({"kind":"workspace","root_path":root,"target_path":"","name":"test.bin","mime":"application/octet-stream","size":value["size"]}),
+                Some("download") =>serde_json::json!({"kind":"download","ticket":ticket}),
+                _=>return Err(StatusCode::BAD_REQUEST),
+            };
+            meta["peer"]=value["peer"].clone();
+            meta["id"]=value["id"].clone();
+            file_transfer(state,Json(serde_json::from_value(meta).map_err(|_|StatusCode::BAD_REQUEST)?)).await
+        }))
+        .route(
+            "/get_conversation",
+            post(|| async { vec![42u8; 1024 * 1024] }),
+        )
+        .route("/network_probe", post(probe))
+        .layer(axum::middleware::from_fn(|req, next| {
+            deliver(req, next, true)
+        }))
+        .layer(Extension(state));
     let app = Router::new()
         .route(
             "/",
@@ -130,34 +266,14 @@ async fn p2p_browser_smoke() {
             post(move |Json(o): Json<Offer>| async move {
                 assert!(peer::valid_offer(&o.sdp));
                 let (ack, answer) = oneshot::channel();
-                send.send(Command::Offer(o.sdp, ack)).await.unwrap();
+                send.send(Command::Offer(o.sdp, candidates, ack))
+                    .await
+                    .unwrap();
                 let (id, sdp) = answer.await.unwrap();
-                Json(serde_json::json!({"sdp":sdp,"peer":id.to_string()}))
+                Json(serde_json::json!({"sdp":sdp,"peer":id.to_string(),"files":true}))
             }),
         )
-        .route(
-            "/api/get_conversation",
-            post(move |headers: axum::http::HeaderMap| async move {
-                let (peer, id) = headers["x-maxcode-direct"]
-                    .to_str()
-                    .unwrap()
-                    .split_once(':')
-                    .unwrap();
-                let (ack, rx) = oneshot::channel();
-                tx.send(Command::Transfer(
-                    peer.parse().unwrap(),
-                    Transfer {
-                        id: id.parse().unwrap(),
-                        bytes: Bytes::from(vec![42; 1024 * 1024]),
-                    },
-                    ack,
-                ))
-                .await
-                .unwrap();
-                assert!(rx.await.unwrap());
-                StatusCode::NO_CONTENT
-            }),
-        );
+        .nest("/api", reads);
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
         .await
         .unwrap();

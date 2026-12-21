@@ -2562,9 +2562,7 @@ const ConversationTabView = memo(function ConversationTabView({
         // Any working delivery channel, not just the native push: the pull
         // tool records a waiting note the agent reads on its next check, and
         // `steerChannel` swaps the copy so pull sessions never promise an
-        // instant insert. Sessions with NEITHER channel keep the historical
-        // prompting branch (Stop button alone, Enter queues). The prompting
-        // scope itself is enforced where the button renders.
+        // instant insert. Queueing remains available without either channel.
         feedback.featureEnabled && feedback.steerAvailable
           ? handleSteer
           : undefined
@@ -3259,7 +3257,6 @@ export function ConversationDetailPanel() {
           >
             <ConversationDetailHeader
               tabId={selTab.id}
-              agentType={selTab.agentType}
               selectionActive={selTab.id === activeTabId}
               conversationId={selTab.conversationId}
               runtimeConversationId={selTab.runtimeConversationId ?? null}
@@ -3307,7 +3304,6 @@ export function ConversationDetailPanel() {
         {!showSplitLayout && activeTab && (
           <ConversationDetailHeader
             tabId={activeTab.id}
-            agentType={activeTab.agentType}
             conversationId={activeTab.conversationId}
             runtimeConversationId={activeTab.runtimeConversationId ?? null}
             folderId={activeTab.folderId}

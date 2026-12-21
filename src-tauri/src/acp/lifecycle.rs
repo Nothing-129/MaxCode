@@ -285,8 +285,9 @@ pub(crate) async fn handle_event(
             // The target status depends on the stop reason: `end_turn` is the
             // only success case and goes to `PendingReview`. `refusal`,
             // `max_tokens`, `max_turn_requests`, `unknown`, `empty`,
-            // `auth_required` and `rejected` indicate the turn failed (often a
-            // backend/gateway error masquerading as `Refusal` per the ACP spec
+            // `auth_required`, `rejected` and native Codex's `error` indicate
+            // the turn failed (often a backend/gateway error masquerading as
+            // `Refusal` per the ACP spec
             // gap, or — common with OpenCode — a silent EndTurn that produced no
             // output), so we flip to `Cancelled` and pair the transition with an
             // `AcpEvent::Error` toast emitted upstream by `connection.rs`.
@@ -303,7 +304,7 @@ pub(crate) async fn handle_event(
             let target_status = match stop_reason.as_str() {
                 "end_turn" => Some(ConversationStatus::PendingReview),
                 "refusal" | "max_tokens" | "max_turn_requests" | "unknown" | "empty"
-                | "auth_required" | "rejected" => Some(ConversationStatus::Cancelled),
+                | "auth_required" | "rejected" | "error" => Some(ConversationStatus::Cancelled),
                 // `cancelled` and any future reason: don't write here.
                 _ => None,
             };

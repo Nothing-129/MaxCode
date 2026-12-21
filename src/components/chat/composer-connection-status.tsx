@@ -16,6 +16,7 @@ import {
   useConnectionStore,
 } from "@/contexts/acp-connections-context"
 import { AgentIcon } from "@/components/agent-icon"
+import { HeartbeatNetwork } from "./heartbeat-network"
 import { Button } from "@/components/ui/button"
 import {
   Popover,
@@ -273,7 +274,11 @@ export function ComposerConnectionStatus({ tabId }: { tabId: string | null }) {
           ) : null}
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" className="w-64 gap-2.5 p-3">
+      <PopoverContent
+        side="top"
+        align="end"
+        className="max-h-[min(80dvh,var(--radix-popover-content-available-height))] w-64 gap-2.5 overflow-y-auto overscroll-contain p-3"
+      >
         <div className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1.5">
             {detailAgentType ? (
@@ -322,6 +327,8 @@ export function ComposerConnectionStatus({ tabId }: { tabId: string | null }) {
             {t("viewerNote")}
           </p>
         ) : null}
+
+        {open && !transportUnavailable && <HeartbeatNetwork />}
 
         {canReconnect && destructive ? (
           <p className="text-2xs leading-snug text-amber-600 dark:text-amber-500">

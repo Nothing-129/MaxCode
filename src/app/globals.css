@@ -2694,6 +2694,7 @@ div.monaco-diff-editor.side-by-side .editor.modified {
 .maxcode-composer .maxcode-composer-suggestion-preview {
   color: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
   display: flex;
+  align-self: start;
   align-items: flex-end;
   pointer-events: none;
   user-select: none;
@@ -3390,6 +3391,11 @@ div.monaco-diff-editor.side-by-side .editor.modified {
   /* Layer actions within their turn; sibling virtual items are handled below. */
   z-index: 1;
   align-items: flex-start;
+}
+
+/* The latest reply's slot exists even before suggestions arrive. */
+.maxcode-turn-actions:has(+ .maxcode-reply-suggestions:not(:empty)) {
+  opacity: 1;
 }
 
 /* Tooltips are portalled outside the turn. Their arrow can overlap a trigger

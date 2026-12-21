@@ -35,9 +35,7 @@ import { OPEN_CONVERSATION_SHARE_EVENT } from "@/lib/conversation-share-events"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
 import { getRuntimeSession } from "@/stores/conversation-runtime-store"
-import { AgentIcon } from "@/components/agent-icon"
-import { getAgentLabel } from "@/lib/custom-agents"
-import type { AgentType, FolderDetail } from "@/lib/types"
+import type { FolderDetail } from "@/lib/types"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,7 +69,6 @@ import { SessionDetailsDialog } from "./session-details-dialog"
 
 interface ConversationDetailHeaderProps {
   tabId: string
-  agentType?: AgentType
   selectionActive?: boolean
   /** Persisted DB id — null for an unsaved draft (rename / pin /
    *  details / delete disabled until the first send persists the row). */
@@ -111,7 +108,6 @@ function linkTitleHost(title: string): string | undefined {
  */
 export const ConversationDetailHeader = memo(function ConversationDetailHeader({
   tabId,
-  agentType,
   selectionActive,
   conversationId,
   runtimeConversationId,
@@ -150,8 +146,6 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
     conversationId == null ? undefined : s.childSummaries?.get(conversationId)
   )
   const conversation = summary ?? child
-  const agent = agentType ?? conversation?.agent_type
-  const agentName = agent && getAgentLabel(agent)
   const canLinkTodo =
     conversation?.parent_id == null &&
     (runtimeId == null ||
@@ -309,19 +303,6 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
 
   const titleDivider =
     "relative items-center before:absolute before:-start-2.5 before:h-3.5 before:w-px before:bg-foreground/15"
-  const agentIcon = agent && (
-    <span
-      role="img"
-      aria-label={agentName}
-      title={agentName}
-      className={cn(
-        "hidden shrink-0 md:inline-flex",
-        !projectName && titleDivider
-      )}
-    >
-      <AgentIcon agentType={agent} className="size-3.5 opacity-60" />
-    </span>
-  )
 
   const header = (
     // Transparent (no surface class): the title header reads as part of the
@@ -373,7 +354,7 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
               />
             </ConversationTitleTransition>
           </span>
-          {projectName ? (
+          {projectName && (
             <button
               type="button"
               className={cn(
@@ -387,16 +368,12 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
                 if (folderPath) openNewConversationTab(folderId, folderPath)
               }}
             >
-              {agentIcon ?? (
-                <LabProjectBadge
-                  name={projectName}
-                  folderColor={project?.color}
-                />
-              )}
+              <LabProjectBadge
+                name={projectName}
+                folderColor={project?.color}
+              />
               <span className="truncate">{projectName}</span>
             </button>
-          ) : (
-            agentIcon
           )}
         </div>
         <DropdownMenu>

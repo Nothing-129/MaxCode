@@ -1828,8 +1828,17 @@ pub fn build_router(
             post(handlers::pet::pet_list_active_sessions),
         )
         .route("/set_p2p_port", post(super::p2p::configure))
+        .route(
+            "/network_probe",
+            post(super::p2p::probe).layer(DefaultBodyLimit::max(1024 * 1024)),
+        )
         .merge(if direct {
-            Router::new().route("/p2p_offer", post(super::p2p::offer))
+            Router::new()
+                .route("/p2p_offer", post(super::p2p::offer))
+                .route(
+                    "/p2p_file",
+                    post(super::p2p::file_transfer).layer(DefaultBodyLimit::max(32 * 1024)),
+                )
         } else {
             Router::new()
         })

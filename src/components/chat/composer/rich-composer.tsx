@@ -213,6 +213,7 @@ export interface RichComposerProps {
    * editor rebuild.
    */
   promptSuggestion?: string | null
+  suggestionOptions?: readonly string[]
   suggestionAction?: ReactNode
 }
 
@@ -251,6 +252,7 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
       onDropFiles,
       onPlainPaste,
       promptSuggestion,
+      suggestionOptions,
       suggestionAction,
     },
     ref
@@ -671,6 +673,25 @@ export const RichComposer = forwardRef<RichComposerHandle, RichComposerProps>(
                     {suggestionAction}
                   </div>
                 )}
+                {/* Share the grid cell so hovering never moves the reply pills.
+                    Reserve the accept button's width without extra controls. */}
+                {suggestionPreview &&
+                  suggestionOptions?.slice(0, 3).map((option) =>
+                    option.trim() === suggestionPreview ? null : (
+                      <div
+                        key={option}
+                        aria-hidden="true"
+                        className="maxcode-composer-suggestion-preview invisible"
+                      >
+                        <span className="min-w-0 wrap-anywhere">
+                          {option.trim()}
+                        </span>
+                        {suggestionAction && (
+                          <span className="ms-0.5 w-6 shrink-0" />
+                        )}
+                      </div>
+                    )
+                  )}
                 <EditorContent editor={editor} />
               </div>
             </div>

@@ -22,7 +22,9 @@ export function ReplySuggestionSlot() {
     (node: HTMLDivElement | null) => setSlot?.(node),
     [setSlot]
   )
-  return setSlot ? <div ref={attach} className="empty:hidden" /> : null
+  return setSlot ? (
+    <div ref={attach} className="maxcode-reply-suggestions empty:hidden" />
+  ) : null
 }
 
 export function ReplySuggestionOptions({

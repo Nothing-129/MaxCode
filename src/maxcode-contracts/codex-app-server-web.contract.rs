@@ -67,7 +67,7 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
         let log = fs::read_to_string(cwd.join("wire.jsonl")).unwrap();
         assert!(log.contains(r#""method":"turn/start""#));
         assert!(log.contains(r#""model":"two""#));
-        assert_eq!(log.matches(r#""method":"turn/start""#).count(), 2);
+        assert_eq!(log.matches(r#""method":"turn/start""#).count(), 3);
         assert_eq!(log.matches(r#""method":"turn/steer""#).count(), 1);
         assert_eq!(log.matches(r#""method":"thread/turns/list""#).count(), 1);
         assert!(log.contains(r#""prediction":{"#));
@@ -236,6 +236,40 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
         usage,
         json!([{"model":"actual-reply","requests":1,"measured":1,"input_tokens":1000,"cached_input_tokens":800,"output_tokens":12}])
     );
+    // An exhausted quota ends the turn, not the connection. The sidebar
+    // must receive the new status independently of the open chat's error.
+    let conversation_id = &snapshot["conversation_id"];
+    post(
+        &server,
+        "acp_prompt",
+        json!({"connectionId":id,"folderId":folder["id"],"blocks":[{"type":"text","text":"usage-limit"}]}),
+    )
+    .await;
+    let mut quota_error_seen = false;
+    let mut sidebar_updated = false;
+    while !quota_error_seen || !sidebar_updated {
+        let event = frame(&mut ws).await;
+        let envelope = &event["envelope"];
+        if envelope["type"] == "error" {
+            assert_eq!(envelope["message"], "You’ve hit your usage limit.");
+            quota_error_seen = true;
+        }
+        let summary = &event["payload"]["summary"];
+        if event["channel"] == "conversation://changed"
+            && summary["id"] == *conversation_id
+            && summary["status"] == "cancelled"
+        {
+            sidebar_updated = true;
+        }
+    }
+    let detail = post(
+        &server,
+        "get_folder_conversation",
+        json!({"conversationId":conversation_id}),
+    )
+    .await;
+    assert_eq!(detail["summary"]["status"], "cancelled");
+
     // Native steering works on a running turn with the optional MCP tool off.
     post(
         &server,

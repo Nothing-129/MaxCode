@@ -285,8 +285,8 @@ interface MessageInputProps {
   onCancelQueueEdit?: () => void
   /** Send the draft into the RUNNING turn over the session's live-feedback
    *  channel (see {@link steerChannel}). Present only on sessions with a
-   *  working delivery channel — when absent, the prompting branch renders its
-   *  historical Stop-only form. `text` is the recorded/display form; `blocks`
+   *  working delivery channel. Queueing is independent of this channel.
+   *  `text` is the recorded/display form; `blocks`
    *  carries the full draft whenever it holds more than plain text (image
    *  attachments, file badges), encoded exactly like a normal send. Awaited:
    *  resolve = recorded (clear the draft); reject = failure, where a turn-end
@@ -2265,7 +2265,7 @@ export function MessageInput({
       </Button>
     </div>
   ) : isPrompting && onCancel ? (
-    onSteer && onEnqueue && hasSendableContent ? (
+    onEnqueue && hasSendableContent ? (
       // Keep running actions distinct, with the same circular geometry as send.
       <div className="flex items-center gap-1.5">
         <Button
@@ -2291,6 +2291,7 @@ export function MessageInput({
                 "bg-[#216ae4]/10 text-[#216ae4] hover:bg-[#216ae4]/15 dark:bg-[#216ae4]/25 dark:text-[#8bbaff] dark:hover:bg-[#216ae4]/35"
             )}
             title={t(steerByDefault ? "steerIntoTurn" : "queueMessage")}
+            aria-label={t(steerByDefault ? "steerIntoTurn" : "queueMessage")}
           >
             {steerByDefault ? (
               <Zap className="size-4 fill-current" strokeWidth={1.5} />
@@ -2298,38 +2299,40 @@ export function MessageInput({
               <ArrowUp className="size-4" strokeWidth={2.5} />
             )}
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                disabled={steering}
-                size="icon"
-                variant="ghost"
-                className="h-8 w-8 rounded-full text-muted-foreground"
-                title={secondaryActionLabel}
-                aria-label={secondaryActionLabel}
-              >
-                <ChevronUp className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top">
-              <DropdownMenuItem
-                onSelect={() => {
-                  if (steerByDefault) handleSend()
-                  else void handleSteerClick()
-                }}
-                disabled={steering}
-              >
-                {steerByDefault ? (
-                  <ListPlus className="h-4 w-4" />
-                ) : steerChannel === "pull" ? (
-                  <Clock className="h-4 w-4" />
-                ) : (
-                  <Zap className="h-4 w-4" />
-                )}
-                {secondaryActionLabel}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {onSteer && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  disabled={steering}
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8 rounded-full text-muted-foreground"
+                  title={secondaryActionLabel}
+                  aria-label={secondaryActionLabel}
+                >
+                  <ChevronUp className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top">
+                <DropdownMenuItem
+                  onSelect={() => {
+                    if (steerByDefault) handleSend()
+                    else void handleSteerClick()
+                  }}
+                  disabled={steering}
+                >
+                  {steerByDefault ? (
+                    <ListPlus className="h-4 w-4" />
+                  ) : steerChannel === "pull" ? (
+                    <Clock className="h-4 w-4" />
+                  ) : (
+                    <Zap className="h-4 w-4" />
+                  )}
+                  {secondaryActionLabel}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
     ) : (
@@ -2507,6 +2510,11 @@ export function MessageInput({
                 ariaLabel={resolvedPlaceholder || t("askAnything")}
                 removeFileLabel={(name) => t("removeAttachmentAria", { name })}
                 promptSuggestion={offeredSuggestion}
+                suggestionOptions={
+                  typeof promptSuggestion === "string"
+                    ? undefined
+                    : (promptSuggestion ?? undefined)
+                }
                 suggestionAction={
                   offeredSuggestion && (
                     <AcceptPromptSuggestion
@@ -2552,6 +2560,7 @@ export function MessageInput({
                   {modelSetting && (
                     <ComposerModelSettings
                       key={attachmentTabId}
+                      agentType={agentType}
                       codex={agentType === "codex"}
                       model={modelSetting}
                       reasoning={reasoningSetting}
@@ -2595,7 +2604,7 @@ export function MessageInput({
                               className="shrink-0"
                               aria-label={t("agentSettings")}
                             >
-                              {agentType ? (
+                              {agentType && !modelSetting ? (
                                 <AgentIcon
                                   agentType={agentType}
                                   className="size-3"

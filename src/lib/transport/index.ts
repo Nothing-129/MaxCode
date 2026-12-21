@@ -16,6 +16,12 @@ export function getTransport(): Transport {
   return _transport
 }
 
+/** The heartbeat observes the existing tab; never start a transport on open. */
+export function activeReadTransport() {
+  const current = _transport as import("./web-transport").WebTransport | null
+  return current?.direct ? current : null
+}
+
 /** Base URL for resource URLs that bypass the JSON transport. */
 export function getServerBaseUrl(): string {
   return typeof window !== "undefined" ? window.location.origin : ""

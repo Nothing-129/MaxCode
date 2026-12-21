@@ -9,6 +9,9 @@ import {
   PopoverTrigger,
   focusPopoverWithoutKeyboard,
 } from "@/components/ui/popover"
+import { AgentIcon } from "@/components/agent-icon"
+import { getAgentLabel } from "@/lib/custom-agents"
+import type { AgentType } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { isFullAccessPermission } from "@/lib/permission-config"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -78,6 +81,7 @@ function SpeedIcon({ speed }: { speed: string }) {
 }
 
 interface Props {
+  agentType?: AgentType | null
   model: SessionSelectorSetting
   reasoning?: SessionSelectorSetting
   speed?: SessionSelectorSetting
@@ -92,6 +96,7 @@ export function CodexComposerSettings(props: Props) {
 }
 
 export function ComposerModelSettings({
+  agentType,
   codex,
   model,
   reasoning,
@@ -229,6 +234,18 @@ export function ComposerModelSettings({
           title={activeSpeed ? `${summary} · ${activeSpeed}` : summary}
           aria-label={activeSpeed ? `${summary} · ${activeSpeed}` : summary}
         >
+          {agentType && (
+            <span
+              aria-hidden="true"
+              title={getAgentLabel(agentType)}
+              className="inline-flex shrink-0"
+            >
+              <AgentIcon
+                agentType={agentType}
+                className="size-3.5 opacity-60"
+              />
+            </span>
+          )}
           <span className="truncate">{summary}</span>
           {activeSpeed && <SpeedIcon speed={activeSpeed} />}
           <ChevronDown aria-hidden className="size-3 shrink-0" />

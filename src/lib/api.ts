@@ -1,7 +1,8 @@
 import { filterMaintainedAgents } from "@/lib/maintained-agents"
 import { requestInAppSettings } from "./in-app-settings"
 import { isElectron } from "./electron"
-import { getTransport } from "./transport"
+import { activeReadTransport, getTransport } from "./transport"
+import { directUpload, directDownload } from "./transport/direct-files"
 import { getMaxCodeToken } from "./transport/web-auth"
 import { notifyWebUnauthorized } from "./transport/web-connection-store"
 import { getCurrentEffectiveAppLocale } from "./i18n"
@@ -3939,12 +3940,23 @@ export async function uploadAttachment(
   form.append("file", file, file.name)
   if (sessionId) form.append("session_id", sessionId)
 
-  const res = await fetch(`${window.location.origin}/api/upload_attachment`, {
-    ...(isElectron() && { priority: "high" as const }),
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: form,
-  })
+  const direct = isElectron() ? undefined : activeReadTransport()?.direct
+  const p2p =
+    file.size <= UPLOAD_MAX_BYTES
+      ? await directUpload(direct, token, {
+          kind: "attachment",
+          file,
+          session_id: sessionId,
+        })
+      : undefined
+  const res =
+    p2p ??
+    (await fetch(`${window.location.origin}/api/upload_attachment`, {
+      ...(isElectron() && { priority: "high" as const }),
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    }))
   if (res.status === 401) {
     notifyWebUnauthorized()
     throw new Error("Unauthorized")
@@ -3956,6 +3968,7 @@ export async function uploadAttachment(
     }))
     throw err
   }
+  if (!p2p) direct?.recordFile(file.size, false)
   return res.json()
 }
 
@@ -4030,8 +4043,30 @@ export interface UploadWorkspaceFileArgs {
 export async function uploadWorkspaceFile(
   args: UploadWorkspaceFileArgs
 ): Promise<UploadWorkspaceFileResult> {
+  const token = getMaxCodeToken()
+  const direct = isElectron() ? undefined : activeReadTransport()?.direct
+  const p2p = await directUpload(direct, token, {
+    kind: "workspace",
+    root_path: args.rootPath,
+    target_path: args.targetPath,
+    relative_path: args.relativePath,
+    file: args.file,
+    signal: args.signal,
+    onProgress: args.onProgress,
+  })
+  if (p2p) {
+    if (p2p.status === 401) {
+      notifyWebUnauthorized()
+      throw new Error("Unauthorized")
+    }
+    if (!p2p.ok)
+      throw await p2p
+        .json()
+        .catch(() => ({ code: "network_error", message: `HTTP ${p2p.status}` }))
+    return p2p.json()
+  }
+  args.signal?.throwIfAborted()
   return new Promise<UploadWorkspaceFileResult>((resolve, reject) => {
-    const token = getMaxCodeToken()
     const xhr = new XMLHttpRequest()
     xhr.open("POST", `${window.location.origin}/api/upload_workspace_file`)
     xhr.setRequestHeader("Authorization", `Bearer ${token}`)
@@ -4065,7 +4100,9 @@ export async function uploadWorkspaceFile(
         return
       }
       try {
-        resolve(JSON.parse(xhr.responseText) as UploadWorkspaceFileResult)
+        const result = JSON.parse(xhr.responseText) as UploadWorkspaceFileResult
+        direct?.recordFile(args.file.size, false)
+        resolve(result)
       } catch (e) {
         reject(e instanceof Error ? e : new Error(String(e)))
       }
@@ -4152,12 +4189,7 @@ export async function downloadWorkspaceFile(
   path: string,
   fileName: string
 ): Promise<WorkspaceDownloadResult> {
-  const ticket = await createWorkspaceDownloadTicket({
-    rootPath,
-    path,
-    kind: "file",
-  })
-  openBrowserDownloadUrl(ticket.url, ticket.filename || fileName)
+  await startWorkspaceDownload(rootPath, path, "file", fileName)
   return { status: "started" }
 }
 
@@ -4166,13 +4198,31 @@ export async function downloadWorkspaceDir(
   path: string,
   dirName: string
 ): Promise<WorkspaceDownloadResult> {
-  const ticket = await createWorkspaceDownloadTicket({
-    rootPath,
-    path,
-    kind: "dir",
-  })
-  openBrowserDownloadUrl(ticket.url, ticket.filename || `${dirName}.zip`)
+  await startWorkspaceDownload(rootPath, path, "dir", `${dirName}.zip`)
   return { status: "started" }
+}
+
+async function startWorkspaceDownload(
+  rootPath: string,
+  path: string,
+  kind: WorkspaceDownloadKind,
+  name: string
+) {
+  const args = { rootPath, path, kind }
+  let ticket = await createWorkspaceDownloadTicket(args)
+  const direct = isElectron() ? undefined : activeReadTransport()?.direct
+  if (direct?.activeChannel) {
+    if (
+      await directDownload(direct, getMaxCodeToken(), ticket.ticket, (url) =>
+        openBrowserDownloadUrl(url, ticket.filename || name)
+      )
+    )
+      return
+    // A long-running direct attempt may have outlived the original ticket.
+    if (ticket.expiresAt * 1000 <= Date.now() + 10000)
+      ticket = await createWorkspaceDownloadTicket(args)
+  }
+  openBrowserDownloadUrl(ticket.url, ticket.filename || name)
 }
 
 // File tree and git log commands

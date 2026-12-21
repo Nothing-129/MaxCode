@@ -162,15 +162,23 @@ export function subscribePredictionSettings(
 // Strings preserve compatibility with single-suggestion events from old servers.
 export type PromptSuggestion = string | readonly string[]
 
+function cleanSuggestion(text: string) {
+  // Preserve ellipses and punctuation inside the suggested reply.
+  return text
+    .trim()
+    .replace(/(?:。|(?<!\.)\.)$/, "")
+    .trimEnd()
+}
+
 export function clientSuggestion(
   value: PromptSuggestion | null | undefined,
   clientId?: string | null
 ): PromptSuggestion | null {
   if (clientId && activeRevision !== undefined && clientId !== activeRevision)
     return null
-  if (typeof value === "string") return value.trim() || null
+  if (typeof value === "string") return cleanSuggestion(value) || null
   const options = [
-    ...new Set(value?.map((text) => text.trim()).filter(Boolean)),
+    ...new Set(value?.map(cleanSuggestion).filter(Boolean)),
   ].slice(0, 3)
   return options.length ? options : null
 }

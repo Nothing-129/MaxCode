@@ -24,36 +24,47 @@ pub(super) fn valid_offer(sdp: &str) -> bool {
         && sdp.lines().any(|s| s.starts_with("a=fingerprint:sha-256 "))
         && !sdp.contains("a=candidate:")
 }
-struct Peer {
+pub(super) struct Peer {
     id: Uuid,
     rtc: Rtc,
+    endpoint: SocketAddr,
     channel: Option<ChannelId>,
     transfer: Option<Transfer>,
+    file: Option<(Uuid, mpsc::Sender<axum::body::Bytes>)>,
     expires: Instant,
     wake: Instant,
 }
 impl Peer {
-    fn new(sdp: &str, public: SocketAddr) -> Option<(Self, String)> {
+    pub(super) fn new(sdp: &str, addresses: &[SocketAddr]) -> Option<(Self, String)> {
         let now = Instant::now();
         let offer = SdpOffer::from_sdp_string(sdp).ok()?;
         let mut rtc = Rtc::builder()
             .set_ice_lite(true)
             .set_fingerprint_verification(true)
             .build(now);
-        let candidate = Candidate::from_sdp_string(&format!(
-            "candidate:1 1 udp 2130706431 {} {} typ host",
-            public.ip(),
-            public.port()
-        ))
-        .ok()?;
-        rtc.add_local_candidate(candidate)?;
+        // All advertised routes terminate on the same wildcard UDP socket.
+        // Give each interface a separate foundation and prefer LAN over WAN.
+        let endpoint = *addresses.first()?;
+        for (index, address) in addresses.iter().enumerate() {
+            let priority = 2_130_706_431 - index * 256;
+            let candidate = Candidate::from_sdp_string(&format!(
+                "candidate:{} 1 udp {priority} {} {} typ host",
+                index + 1,
+                address.ip(),
+                address.port()
+            ))
+            .ok()?;
+            rtc.add_local_candidate(candidate)?;
+        }
         let answer = rtc.sdp_api().accept_offer(offer).ok()?.to_sdp_string();
         Some((
             Self {
                 id: Uuid::new_v4(),
                 rtc,
+                endpoint,
                 channel: None,
                 transfer: None,
+                file: None,
                 expires: now + Duration::from_secs(25),
                 wake: now,
             },
@@ -104,6 +115,35 @@ impl Peer {
                     self.expires = Instant::now() + Duration::from_secs(1800);
                 }
                 Output::Event(Event::ChannelBufferedAmountLow(_)) => self.pump()?,
+                // Synthetic ping/upload probes only. Discard the payload and
+                // acknowledge its nonce. Business frames always have >=16 bytes.
+                Output::Event(Event::ChannelData(frame))
+                    if Some(frame.id) == self.channel
+                        && frame.binary
+                        && matches!(frame.data.len(), 16 | 16384)
+                        && frame.data.starts_with(b"MCPROBE1") =>
+                {
+                    self.rtc
+                        .channel(frame.id)?
+                        .write(true, &frame.data[8..16])
+                        .ok()?;
+                }
+                Output::Event(Event::ChannelData(frame))
+                    if Some(frame.id) == self.channel
+                        && frame.binary
+                        && (16..=16384).contains(&frame.data.len()) =>
+                {
+                    // A late packet from a cancelled file must not affect another transfer.
+                    if let Some((id, tx)) = &self.file {
+                        if frame.data.starts_with(id.as_bytes())
+                            && tx
+                                .try_send(axum::body::Bytes::copy_from_slice(&frame.data[16..]))
+                                .is_err()
+                        {
+                            self.file = None;
+                        }
+                    }
+                }
                 Output::Event(
                     Event::ChannelOpen(..)
                     | Event::ChannelClose(_)
@@ -119,10 +159,10 @@ impl Peer {
     }
 }
 
-pub(super) async fn run(socket: UdpSocket, public: SocketAddr, mut rx: mpsc::Receiver<Command>) {
+pub(super) async fn run(socket: UdpSocket, mut rx: mpsc::Receiver<Command>) {
     let mut peers = Vec::<Peer>::new();
     let mut buf = [0; 2048];
-    let mut idle_until = Instant::now() + Duration::from_secs(5);
+    let mut idle_until = Instant::now() + Duration::from_secs(12);
     loop {
         let now = Instant::now();
         peers.retain(|p| p.expires > now && p.rtc.is_alive());
@@ -137,12 +177,18 @@ pub(super) async fn run(socket: UdpSocket, public: SocketAddr, mut rx: mpsc::Rec
         let index = tokio::select! {
             cmd = rx.recv() => match cmd {
                 None => break,
-                Some(Command::Offer(sdp, answer)) => {
+                Some(Command::Offer(sdp, addresses, answer)) => {
                     if peers.len() >= 8 { continue; }
-                    let Some((peer, sdp)) = Peer::new(&sdp, public) else { continue };
+                    let Some((peer, sdp)) = Peer::new(&sdp, &addresses) else { continue };
                     if answer.send((peer.id, sdp)).is_err() { continue; }
                     peers.push(peer);
                     peers.len() - 1
+                }
+                Some(Command::File(peer, id, tx, ack)) => {
+                    let Some(p) = peers.iter_mut().find(|p| p.id == peer && p.channel.is_some() && p.transfer.is_none() && p.file.as_ref().is_none_or(|(_,tx)| tx.is_closed())) else {continue};
+                    p.file = Some((id,tx));
+                    let _ = ack.send(());
+                    continue;
                 }
                 Some(Command::Transfer(peer, transfer, ack)) => {
                     let Some(i) = peers.iter().position(|p| {
@@ -155,11 +201,18 @@ pub(super) async fn run(socket: UdpSocket, public: SocketAddr, mut rx: mpsc::Rec
             },
             result = socket.recv_from(&mut buf) => {
                 let Ok((n, source)) = result else { break };
-                let Ok(packet) = Receive::new(Protocol::Udp, source, public, &buf[..n]) else {
+                let Some(first) = peers.first() else { continue };
+                let Ok(packet) = Receive::new(Protocol::Udp, source, first.endpoint, &buf[..n]) else {
                     continue;
                 };
-                let input = Input::Receive(Instant::now(), packet);
-                let Some(i) = peers.iter().position(|p| p.rtc.accepts(&input)) else { continue };
+                let now = Instant::now();
+                let mut input = Input::Receive(now, packet);
+                let Some(i) = peers.iter().position(|p| {
+                    if let Input::Receive(_, packet) = &mut input {
+                        packet.destination = p.endpoint;
+                    }
+                    p.rtc.accepts(&input)
+                }) else { continue };
                 let _ = peers[i].rtc.handle_input(input);
                 i
             },

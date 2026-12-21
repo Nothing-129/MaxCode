@@ -181,6 +181,50 @@
       ]
     },
     {
+      "id": "web.p2p-files",
+      "category": "product",
+      "origins": ["worktree-2026-12-21"],
+      "description": "Use authenticated, bounded direct file blocks for attachment and workspace uploads and ticketed downloads; retain HTTP safety checks and avoid replay after ambiguous commits.",
+      "paths": ["src/lib/api.ts", "src/lib/transport/direct-files.ts", "src/lib/transport/direct-reads.ts", "src-tauri/src/web/p2p/", "src-tauri/src/web/router.rs", "src/maxcode-contracts/p2p-direct-reads.contract.rs"],
+      "contracts": ["src/maxcode-contracts/p2p-files.contract.test.ts"]
+    },
+    {
+      "id": "web.p2p-lan-priority",
+      "category": "product",
+      "origins": ["worktree-2026-12-21"],
+      "description": "Offer authenticated private IPv4 candidates first, retain public ICE and HTTPS fallback and label the actual route inside the heartbeat only.",
+      "paths": [
+        "src-tauri/src/web/p2p/",
+        "src/lib/transport/direct-route.ts",
+        "src/lib/transport/direct-reads.ts",
+        "src/components/chat/heartbeat-network.tsx",
+        "src/maxcode-contracts/p2p-direct-reads.contract.rs"
+      ],
+      "contracts": ["src/maxcode-contracts/p2p-lan.contract.test.ts"]
+    },
+    {
+      "id": "web.heartbeat-network-probe",
+      "category": "product",
+      "origins": ["worktree-2026-12-21"],
+      "description": "Only inside the existing heartbeat popover, authenticated HTTPS clients can inspect read traffic, retry direct reads and manually benchmark both paths without restarting ACP.",
+      "paths": [
+        "src/components/chat/composer-connection-status.tsx",
+        "src/components/chat/heartbeat-network.tsx",
+        "src/lib/transport/direct-reads.ts",
+        "src/lib/transport/network-probe.ts",
+        "src/lib/transport/web-transport.ts",
+        "src/lib/transport/index.ts",
+        "src-tauri/src/web/p2p/",
+        "src-tauri/src/web/router.rs",
+        "src/maxcode-contracts/p2p-direct-reads.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/heartbeat-network.contract.test.tsx",
+        "src/maxcode-contracts/p2p-direct-reads.contract.test.ts",
+        "src/maxcode-contracts/connection-status-grace.contract.test.tsx"
+      ]
+    },
+    {
       "id": "web.p2p-direct-reads",
       "category": "product",
       "origins": ["worktree-2026-12-18"],
@@ -964,7 +1008,7 @@
         "worktree-2026-12-08",
         "worktree-2026-12-13"
       ],
-      "description": "Long suggestions wrap and grow the scrollable editor up to its existing height limit. The toolbar keeps its height. A single-line draft stays at the same height, and typed or adopted multiline content grows with the document. The inline suggestion action leaves the 32px controls and their 8px bottom inset intact; motion CSS must not override that floor. Compact and tall editable floors include the action row and padding.",
+      "description": "Long suggestions wrap and grow the scrollable editor up to its existing height limit. Ranked previews share the tallest visible option's wrapped height until typing or adoption so hover cannot move the reply buttons. The toolbar keeps its height. A single-line draft stays at the same height, and typed or adopted multiline content grows with the document. The inline suggestion action leaves the 32px controls and their 8px bottom inset intact; motion CSS must not override that floor. Compact and tall editable floors include the action row and padding.",
       "paths": [
         "src/app/interaction-motion.css",
         "src/app/globals.css",
@@ -975,7 +1019,8 @@
         "scripts/browser/composer-suggestion.e2e.mjs"
       ],
       "contracts": [
-        "src/maxcode-contracts/composer-suggestion-height.contract.test.ts"
+        "src/maxcode-contracts/composer-suggestion-height.contract.test.ts",
+        "src/maxcode-contracts/composer-focus-draft.contract.test.tsx"
       ]
     },
     {
@@ -1164,7 +1209,7 @@
         "worktree-2026-11-30",
         "worktree-2026-12-12"
       ],
-      "description": "Keep the desktop header 48px high with a left-aligned 16px semibold conversation title. Show the corresponding tab’s 14px agent icon at 60% opacity on desktop only, including drafts and split panes. On the same line after the title, show a thin divider, the agent icon and the muted 13px project alias or name, falling back to a folder icon when the agent is unknown. In chats without a project place the same divider and agent icon after the title, omitting both when the agent is unknown. Truncate both labels independently and cap the project at 32% of the header content width or 16rem, whichever is smaller. Clicking the project or the title opens a draft in the displayed conversation's folder. Desktop workspace chats without a project use the same left inset as project conversations and show a single title line beside the overflow menu. Mobile conversations keep a centered title. Omit the standalone desktop compose button and omit new conversation from the active conversation overflow menu. Keep the sidebar and menu/aux toggles inside the conversation area with native no-drag controls. The sidebar toggle lives immediately before search inside the expanded desktop sidebar and reappears in main navigation only when collapsed. Settings stays beside search; locate-active-conversation is available only in the sidebar overflow menu on desktop and mobile; aux panel has no empty header strip. The right overlay only receives input on visible buttons; no invisible drag filler may cover the conversation actions menu.",
+      "description": "Keep the desktop header 48px high with a left-aligned 16px semibold conversation title. On desktop and mobile show the current agent’s 14px icon at 60% opacity immediately before the composer model label, not in the header. Project headers show a thin divider, folder badge and muted 13px project alias or name after the title. Chats without a project omit the divider. Truncate both labels independently and cap the project at 32% of the header content width or 16rem, whichever is smaller. Clicking the project or the title opens a draft in the displayed conversation's folder. Desktop workspace chats without a project use the same left inset as project conversations and show a single title line beside the overflow menu. Mobile conversations keep a centered title. Omit the standalone desktop compose button and omit new conversation from the active conversation overflow menu. Keep the sidebar and menu/aux toggles inside the conversation area with native no-drag controls. The sidebar toggle lives immediately before search inside the expanded desktop sidebar and reappears in main navigation only when collapsed. Settings stays beside search; locate-active-conversation is available only in the sidebar overflow menu on desktop and mobile; aux panel has no empty header strip. The right overlay only receives input on visible buttons; no invisible drag filler may cover the conversation actions menu.",
       "paths": [
         "src/components/layout/left-edge-chrome.tsx",
         "src/components/layout/right-edge-chrome.tsx",
@@ -1173,6 +1218,8 @@
         "src/components/conversations/conversation-detail-header.tsx",
         "src/components/conversations/conversation-detail-panel.tsx",
         "src/components/conversations/lab-project-badge.tsx",
+        "src/components/chat/message-input.tsx",
+        "src/components/chat/codex-composer-settings.tsx",
         "src/components/todos/conversation-todo-source-badges.tsx",
         "src/app/workspace/layout.tsx",
         "src/lib/window-chrome.ts",
@@ -1181,6 +1228,7 @@
       ],
       "contracts": [
         "src/maxcode-contracts/conversation-header-layout.contract.test.ts",
+        "src/maxcode-contracts/composer-focus-draft.contract.test.tsx",
         "src/maxcode-contracts/conversation-header-project.contract.test.tsx",
         "src/maxcode-contracts/sidebar-tools.contract.test.tsx"
       ]
@@ -3059,15 +3107,17 @@
     {
       "id": "runtime.codex-app-server",
       "category": "runtime",
-      "description": "Codex uses the official CLI App Server v2 over stdio for desktop and server conversations. Preserve the recorded thread id and provider on resume, keep native defaults until an explicit choice, and share the existing MaxCode event stream, approvals, goal controls, model selectors and task lifecycle. Capitalize the first letter of reasoning effort labels and preserve the lowercase protocol values. Reuse the verified managed Codex installation instead of launching --version on first connect. Still probe other executable paths. After thread and provider verification, give model pages a shared 75 ms grace period and never wait solely for the saved goal. Accept late metadata without blocking or replaying the first turn. Share only complete live model catalogs across matching CLI, account, config and provider scopes for ten minutes. Coalesce concurrent loads, refresh stale entries in the background and keep per-thread choices separate. Other agents retain their own transports.",
+      "description": "Codex uses the official CLI App Server v2 over stdio for desktop and server conversations. Preserve the recorded thread id and provider on resume, keep native defaults until an explicit choice, and share the existing MaxCode event stream, approvals, goal controls, model selectors and task lifecycle. Capitalize the first letter of reasoning effort labels and preserve the lowercase protocol values. Reuse the verified managed Codex installation instead of launching --version on first connect. Still probe other executable paths. After thread and provider verification, give model pages a shared 75 ms grace period and never wait solely for the saved goal. Accept late metadata without blocking or replaying the first turn. Share only complete live model catalogs across matching CLI, account, config and provider scopes for ten minutes. Coalesce concurrent loads, refresh stale entries in the background and keep per-thread choices separate. A failed native turn (including quota exhaustion) clears the sidebar running state and persists the new status without closing the thread. Other agents retain their own transports.",
       "origins": [
         "worktree-2026-12-13",
-        "worktree-2026-12-14"
+        "worktree-2026-12-14",
+        "worktree-2026-12-18"
       ],
       "paths": [
         "electron/scripts/smoke.mjs",
         "src-tauri/src/acp/connection/codex/",
         "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/acp/lifecycle.rs",
         "src-tauri/src/acp/agent_process.rs",
         "src-tauri/src/acp/error.rs",
         "src-tauri/src/acp/manager.rs",
@@ -3095,13 +3145,14 @@
     {
       "id": "chat.codex-prompt-suggestions",
       "category": "runtime",
-      "description": "After a successful interactive reply, all seven maintained agents offer up to three ranked, distinct next messages directly beneath the latest answer’s action row, inside the same virtualized message item. Use borderless neutral 13px pills, 28px high for mouse and 34px for touch at default zoom; keep pills visible while editing until the next message is sent. Clicking any pill replaces the draft text and focuses the composer without sending. Also preview the top-ranked reply in the empty composer with the original Tab and arrow controls. Mouse hover temporarily previews the hovered pill instead; leaving restores the first reply. Share the enabled switch and profile per backend across desktop, browser and mobile. Never return the key or header values. Automatically copy the saved desktop profile and enabled flag on workspace startup only to an empty local server. Browser import requires explicit confirmation. Preserve the local original, existing server settings and unsaved edits. Codex uses native history; the other six use scoped live turns. Toggle suggestions immediately without committing draft edits. Invalidate old suggestions on each change. Default to disabled and blank. Support Responses or Chat Completions, custom headers and parameters, low effort and an editable multi-option prompt; upgrade only the old default. Accept ranked JSON plus legacy single JSON or plain text and scope drafts to the active server profile revision. Limit input to 4000 tokens including instructions and the last three user and final assistant text pairs. Exclude project instructions, skills and tools. Meter completed samples separately by conversation and show the returned model, cache coverage and estimated cost in the lower-right usage popover. Never send the suggestion automatically, persist it to history or show a stale result.",
+      "description": "Trim a final Chinese or English period before deduplicating reply suggestions, preserving ellipses. After a successful interactive reply, all seven maintained agents offer up to three ranked, distinct next messages directly beneath the latest answer’s action row, inside the same virtualized message item. Use borderless neutral 13px pills, 28px high for mouse and 34px for touch at default zoom; keep pills visible while editing until the next message is sent. Clicking any pill replaces the draft text and focuses the composer without sending. Also preview the top-ranked reply in the empty composer with the original Tab and arrow controls. Mouse hover temporarily previews the hovered pill instead; leaving restores the first reply. Share the enabled switch and profile per backend across desktop, browser and mobile. Never return the key or header values. Automatically copy the saved desktop profile and enabled flag on workspace startup only to an empty local server. Browser import requires explicit confirmation. Preserve the local original, existing server settings and unsaved edits. Codex uses native history; the other six use scoped live turns. Toggle suggestions immediately without committing draft edits. Invalidate old suggestions on each change. Default to disabled and blank. Support Responses or Chat Completions, custom headers and parameters, low effort and an editable multi-option prompt; upgrade only the old default. Accept ranked JSON plus legacy single JSON or plain text and scope drafts to the active server profile revision. Limit input to 4000 tokens including instructions and the last three user and final assistant text pairs. Exclude project instructions, skills and tools. Meter completed samples separately by conversation and show the returned model, cache coverage and estimated cost in the lower-right usage popover. Never send the suggestion automatically, persist it to history or show a stale result.",
       "origins": [
         "worktree-2026-12-13",
         "worktree-2026-12-15",
         "worktree-2026-12-16",
         "worktree-2026-12-18",
-        "worktree-2026-12-19"
+        "worktree-2026-12-19",
+        "worktree-2026-12-21"
       ],
       "paths": [
         "src/lib/prediction-model.ts",
@@ -3165,9 +3216,9 @@
         "src/maxcode-contracts/codex-app-server.contract.test.ts",
         "src/maxcode-contracts/prediction-usage.contract.test.tsx",
         "src/maxcode-contracts/composer-touch-suggestion.contract.test.tsx",
+        "src/maxcode-contracts/composer-focus-draft.contract.test.tsx",
         "src/maxcode-contracts/reply-suggestion-options.contract.test.tsx"
       ]
-        "src/maxcode-contracts/composer-focus-draft.contract.test.tsx",
     },
     {
       "id": "chat.codex-native-steering",
@@ -5566,19 +5617,22 @@
     {
       "id": "messages.action-hover-continuity",
       "category": "product",
-      "description": "Historical reply actions keep a continuous hover target from text through the gutter to the buttons without increasing message spacing. The actual Virtua item stacking context is raised on column hover or keyboard focus, with hover above retained focus, so the following item's transparent padding cannot intercept buttons. Open portalled tooltips keep their owning actions visible and raised when their arrows overlap a trigger edge. Touch and coarse-pointer devices show message-to-todo actions and sidebar todo new-conversation buttons without hover, including landscape widths, and reserve historical reply action space so subsequent messages cannot cover the buttons.",
+      "description": "The latest reply keeps its actions visible while its suggestion slot is populated. Historical reply actions keep a continuous hover target from text through the gutter to the buttons without increasing message spacing. The actual Virtua item stacking context is raised on column hover or keyboard focus, with hover above retained focus, so the following item's transparent padding cannot intercept buttons. Open portalled tooltips keep their owning actions visible and raised when their arrows overlap a trigger edge. Touch and coarse-pointer devices show message-to-todo actions and sidebar todo new-conversation buttons without hover, including landscape widths, and reserve historical reply action space so subsequent messages cannot cover the buttons.",
       "origins": [
+        "worktree-2026-12-21",
         "worktree-2026-09-10"
       ],
       "paths": [
         "src/app/globals.css",
+        "src/components/chat/composer/reply-suggestion-options.tsx",
         "src/components/message/turn-stats.tsx",
         "src/components/message/virtualized-message-thread.tsx",
         "src/components/message/message-list-view.tsx",
         "src/components/conversations/sidebar-todo-group-header.tsx"
       ],
       "contracts": [
-        "src/maxcode-contracts/message-action-hover.contract.test.tsx"
+        "src/maxcode-contracts/message-action-hover.contract.test.tsx",
+        "src/maxcode-contracts/reply-suggestion-options.contract.test.tsx"
       ]
     },
     {
@@ -6215,8 +6269,9 @@
     {
       "id": "composer.queued-message-card",
       "category": "product",
-      "description": "Queued messages sit above the composer with adjust-direction, edit and delete actions in that order. Adjust-direction promotes the selected message and cancels the active reply so the existing queue flush resumes it; editing removes the item from the queue and restores its draft into the composer for a normal send.",
+      "description": "During replies, queueable drafts have a button even without live steering. Queued messages sit above the composer with adjust-direction, edit and delete actions in that order. Adjust-direction promotes the selected message and cancels the active reply so the existing queue flush resumes it; editing removes the item from the queue and restores its draft into the composer for a normal send.",
       "origins": [
+        "worktree-2026-12-21",
         "worktree-2026-09-09"
       ],
       "paths": [
@@ -6227,7 +6282,8 @@
         "src/i18n/messages/"
       ],
       "contracts": [
-        "src/maxcode-contracts/queued-message-card.contract.test.tsx"
+        "src/maxcode-contracts/queued-message-card.contract.test.tsx",
+        "src/maxcode-contracts/composer-focus-draft.contract.test.tsx"
       ]
     },
     {

@@ -100,7 +100,14 @@ interface WebEvent {
 const getToken = getMaxCodeToken
 
 export class WebTransport implements Transport {
-  private readonly direct = new DirectReads()
+  readonly direct = new DirectReads()
+
+  reconnectDirect() {
+    const token = getToken()
+    if (!this.destroyed && this.wsOpen && token && !isElectron()) {
+      void this.direct.connect(this.baseUrl, token)
+    }
+  }
   private ws: WebSocket | null = null
   private handlers = new Map<string, Set<(payload: unknown) => void>>()
   private baseUrl: string
@@ -294,6 +301,7 @@ export class WebTransport implements Transport {
       // else a user could report. Exactly that error was reported against the
       // Agents settings page (#736) and could not be traced to a source.
       const body = await res.text()
+      if (!desktop) this.direct.recordRead(command, res, body)
       return parseJsonOrThrow<T>(body, `API ${command}`)
     } catch (err) {
       if (options?.signal?.aborted) throw err

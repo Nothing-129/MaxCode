@@ -20,6 +20,7 @@ import {
   type RichComposerHandle,
 } from "@/components/chat/composer/rich-composer"
 import { clientSuggestion } from "@/lib/prediction-model"
+import { source } from "./contract-source"
 
 vi.mock("@/components/message/use-new-chat-from-message", () => ({
   useNewChatFromMessage: () => vi.fn(),
@@ -27,6 +28,15 @@ vi.mock("@/components/message/use-new-chat-from-message", () => ({
 vi.mock("@/components/message/use-todo-from-message", () => ({
   useTodoFromMessage: () => vi.fn(),
 }))
+
+it("drops final periods before deduplicating suggested replies", () => {
+  expect(
+    clientSuggestion(["截图。 ", "截图", "再试。看结果。", "好吗？"])
+  ).toEqual(["截图", "再试。看结果", "好吗？"])
+  expect(clientSuggestion("Check v1.2.")).toBe("Check v1.2")
+  expect(clientSuggestion("Wait...")).toBe("Wait...")
+  expect(clientSuggestion(["。", "."])).toBeNull()
+})
 
 const replies = ["Show the failure", "Fix the test", "Rerun the suite"]
 afterEach(cleanup)
@@ -82,6 +92,22 @@ it.each([0, 1, 2, 3, 4])(
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveTextContent(
       ""
     )
+  }
+)
+
+it.each([0, 1, 3])(
+  "pins the reply actions only for a populated suggestion slot (%s options)",
+  (count) => {
+    mount(replies.slice(0, count))
+    const actions = screen
+      .getByRole("button", { name: "Copy" })
+      .closest(".maxcode-turn-actions")
+    const selector =
+      ".maxcode-turn-actions:has(+ .maxcode-reply-suggestions:not(:empty))"
+    expect(source("src/app/globals.css")).toContain(
+      `${selector} {\n  opacity: 1;`
+    )
+    expect(actions?.matches(selector)).toBe(count > 0)
   }
 )
 

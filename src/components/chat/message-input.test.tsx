@@ -1466,8 +1466,8 @@ describe("MessageInput mid-turn send (live-feedback channel)", () => {
     })
   }
 
-  it("keeps the historical Stop-only form when onSteer is absent", async () => {
-    const editor = await mountPrompting()
+  it("keeps Stop alone when queueing is unavailable", async () => {
+    const editor = await mountPrompting({ onEnqueue: undefined })
     typeDraft(editor, "draft text")
     // Stop is there; none of the split-button chrome is.
     expect(screen.getByTitle(MI.cancel)).toBeInTheDocument()

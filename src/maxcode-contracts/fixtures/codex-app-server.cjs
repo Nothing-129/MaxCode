@@ -166,6 +166,11 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
           message: "Invalid login",
           codexErrorInfo: "unauthorized",
         })
+      if (text === "usage-limit")
+        return completed("failed", {
+          message: "You’ve hit your usage limit.",
+          codexErrorInfo: "usageLimitExceeded",
+        })
       if (text === "question")
         return approval("question", "item/tool/requestUserInput", {
           questions: [

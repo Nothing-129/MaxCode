@@ -1,5 +1,6 @@
-//! Only the return path changes: every request still runs through HTTP auth and
-//! its normal handler. No commands, tokens or file paths are accepted over UDP.
+//! HTTP authorizes each request. UDP carries only correlated payloads and ACKs.
+mod files;
+pub(super) use files::file_transfer;
 mod peer;
 mod stun;
 
@@ -54,7 +55,12 @@ impl Service {
 }
 
 enum Command {
-    Offer(String, oneshot::Sender<(Uuid, String)>),
+    Offer(
+        String,
+        Vec<std::net::SocketAddr>,
+        oneshot::Sender<(Uuid, String)>,
+    ),
+    File(Uuid, Uuid, mpsc::Sender<Bytes>, oneshot::Sender<()>),
     Transfer(Uuid, Transfer, oneshot::Sender<bool>),
 }
 struct Transfer {
@@ -86,6 +92,20 @@ pub(super) async fn configure(
     Ok(Json(p))
 }
 
+fn local_candidates(port: u16) -> Vec<std::net::SocketAddr> {
+    let mut local = Vec::new();
+    for iface in if_addrs::get_if_addrs().unwrap_or_default() {
+        if let std::net::IpAddr::V4(ip) = iface.ip() {
+            let addr = (ip, port).into();
+            if ip.is_private() && !local.contains(&addr) {
+                local.push(addr);
+            }
+        }
+    }
+    local.truncate(8);
+    local
+}
+
 #[derive(Deserialize)]
 pub(super) struct Offer {
     sdp: String,
@@ -110,30 +130,58 @@ pub(super) async fn offer(
         let socket = UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, port))
             .await
             .map_err(|_| unavailable)?;
-        let ip = stun::discover().await.ok_or(unavailable)?;
         let (tx, rx) = mpsc::channel(8);
-        let task = tokio::spawn(peer::run(socket, (ip, port).into(), rx));
+        let task = tokio::spawn(peer::run(socket, rx));
         *worker = Some(Worker { tx, task });
     }
-    let (tx, rx) = oneshot::channel();
-    worker
-        .as_ref()
-        .unwrap()
-        .tx
-        .try_send(Command::Offer(offer.sdp, tx))
-        .map_err(|_| unavailable)?;
+    let sender = worker.as_ref().unwrap().tx.clone();
     drop(worker);
+    // Refresh addresses for each new peer without holding up business reads.
+    let local = tokio::task::spawn_blocking(move || local_candidates(port));
+    let (local, public) = tokio::join!(local, stun::discover());
+    let mut addresses = local.unwrap_or_default();
+    if let Some(ip) = public {
+        addresses.push((ip, port).into());
+    }
+    if addresses.is_empty() {
+        return Err(unavailable);
+    }
+    let (tx, rx) = oneshot::channel();
+    sender
+        .try_send(Command::Offer(offer.sdp, addresses, tx))
+        .map_err(|_| unavailable)?;
     let (id, sdp) = tokio::time::timeout(Duration::from_secs(3), rx)
         .await
         .map_err(|_| unavailable)?
         .map_err(|_| unavailable)?;
-    Ok(Json(serde_json::json!({"peer":id.to_string(),"sdp":sdp})).into_response())
+    Ok(Json(serde_json::json!({"peer":id.to_string(),"sdp":sdp,"files":true})).into_response())
+}
+
+// Authenticated, fixed-size synthetic traffic only. Never read a user's files
+// or persist the upload. A one-byte request measures HTTP round-trip time.
+pub(super) async fn probe(body: Bytes) -> Response {
+    use rand::RngCore;
+    let mut response = match body.len() {
+        0 => {
+            let mut bytes = vec![0; 1024 * 1024];
+            rand::thread_rng().fill_bytes(&mut bytes);
+            bytes.into_response()
+        }
+        1 | 1_048_576 => "ok".into_response(),
+        _ => StatusCode::BAD_REQUEST.into_response(),
+    };
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    response
 }
 
 fn allowed(path: &str) -> bool {
     matches!(
         path,
-        "/get_conversation"
+        "/network_probe"
+            | "/get_conversation"
             | "/acp_get_session_snapshot"
             | "/acp_get_session_snapshot_by_conversation"
             | "/read_workspace_file_base64"

@@ -1,0 +1,271 @@
+//! One bounded window per peer. HTTPS carries metadata and the final application
+//! result. A block is SHA-256 checked before advancing the receiver's window.
+use super::{AppState, Bytes, Command, Transfer};
+use crate::web::handlers::{files, workspace_files};
+use axum::{
+    body::Body,
+    extract::{DefaultBodyLimit, Extension, FromRequest, Multipart, Path, Request},
+    http::{header, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use futures_util::{stream, StreamExt};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::{io, sync::Arc, time::Duration};
+use tokio::{
+    sync::{mpsc, oneshot},
+    time::timeout,
+};
+use uuid::Uuid;
+
+const BLOCK: usize = 512 * 1024;
+const WAIT: Duration = Duration::from_secs(20);
+const RETRY: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
+
+#[derive(Deserialize)]
+pub(in crate::web) struct FileRequest {
+    peer: String,
+    id: String,
+    #[serde(flatten)]
+    action: Action,
+}
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Action {
+    Download {
+        ticket: String,
+    },
+    Attachment {
+        name: String,
+        mime: String,
+        size: u64,
+        session_id: Option<String>,
+    },
+    Workspace {
+        name: String,
+        mime: String,
+        size: u64,
+        root_path: String,
+        target_path: String,
+        relative_path: Option<String>,
+    },
+}
+struct Pipe {
+    peer: Uuid,
+    id: Uuid,
+    tx: mpsc::Sender<Command>,
+    rx: mpsc::Receiver<Bytes>,
+}
+impl Pipe {
+    async fn send(&self, bytes: Bytes) -> Result<(), StatusCode> {
+        let (ack, done) = oneshot::channel();
+        self.tx
+            .try_send(Command::Transfer(
+                self.peer,
+                Transfer { id: self.id, bytes },
+                ack,
+            ))
+            .map_err(|_| RETRY)?;
+        timeout(WAIT, done)
+            .await
+            .map_err(|_| RETRY)?
+            .map_err(|_| RETRY)?;
+        Ok(())
+    }
+    async fn block(&mut self, len: usize) -> Result<Bytes, StatusCode> {
+        self.send(Bytes::from_static(&[1])).await?;
+        let mut block = Vec::with_capacity(len + 32);
+        while block.len() < len + 32 {
+            let part = self.rx.recv().await.ok_or(RETRY)?;
+            if part.is_empty() || part.len() > len + 32 - block.len() {
+                return Err(RETRY);
+            }
+            block.extend_from_slice(&part);
+        }
+        if Sha256::digest(&block[32..])[..] != block[..32] {
+            return Err(RETRY);
+        }
+        Ok(Bytes::from(block).slice(32..))
+    }
+    async fn download_block(&mut self, data: &[u8]) -> Result<(), StatusCode> {
+        let mut block = Vec::with_capacity(data.len() + 32);
+        block.extend_from_slice(&Sha256::digest(data));
+        block.extend_from_slice(data);
+        self.send(block.into()).await?;
+        if self.rx.recv().await.as_deref() != Some(&[1][..]) {
+            return Err(RETRY);
+        }
+        Ok(())
+    }
+    async fn download(mut self, response: Response) -> Result<Response, StatusCode> {
+        let expected = response
+            .headers()
+            .get(header::CONTENT_LENGTH)
+            .and_then(|h| h.to_str().ok()?.parse::<u64>().ok());
+        let mut stream = response.into_body().into_data_stream();
+        let mut block = Vec::with_capacity(BLOCK);
+        let mut size = 0u64;
+        while let Some(part) = stream.next().await {
+            let bytes = part.map_err(|_| RETRY)?;
+            size += bytes.len() as u64;
+            let mut rest = &bytes[..];
+            while !rest.is_empty() {
+                let n = rest.len().min(BLOCK - block.len());
+                block.extend_from_slice(&rest[..n]);
+                rest = &rest[n..];
+                if block.len() == BLOCK {
+                    timeout(WAIT, self.download_block(&block))
+                        .await
+                        .map_err(|_| RETRY)??;
+                    block.clear();
+                }
+            }
+        }
+        if expected.is_some_and(|n| n != size) {
+            return Err(RETRY);
+        }
+        if !block.is_empty() {
+            timeout(WAIT, self.download_block(&block))
+                .await
+                .map_err(|_| RETRY)??;
+        }
+        Ok(Json(size).into_response())
+    }
+}
+
+pub(in crate::web) async fn file_transfer(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(request): Json<FileRequest>,
+) -> Result<Response, StatusCode> {
+    let peer = Uuid::parse_str(&request.peer).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let id = Uuid::parse_str(&request.id).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let tx = state
+        .web_server_state
+        .p2p
+        .0
+        .lock()
+        .await
+        .as_ref()
+        .ok_or(RETRY)?
+        .tx
+        .clone();
+    let (input, rx) = mpsc::channel(40);
+    let (ack, ready) = oneshot::channel();
+    tx.try_send(Command::File(peer, id, input, ack))
+        .map_err(|_| RETRY)?;
+    timeout(WAIT, ready)
+        .await
+        .map_err(|_| RETRY)?
+        .map_err(|_| RETRY)?;
+    let pipe = Pipe { peer, id, tx, rx };
+    let mut fields = Vec::new();
+    let (name, mime, size, attachment) = match request.action {
+        Action::Download { ticket } => {
+            let response = workspace_files::consume_download_ticket(Extension(state), Path(ticket))
+                .await
+                .map_err(|_| RETRY)?;
+            return pipe.download(response).await;
+        }
+        Action::Attachment {
+            name,
+            mime,
+            size,
+            session_id,
+        } => {
+            if size > files::UPLOAD_MAX_BYTES {
+                return Err(StatusCode::PAYLOAD_TOO_LARGE);
+            }
+            if let Some(session) = session_id {
+                fields.push(("session_id", session))
+            }
+            (name, mime, size, true)
+        }
+        Action::Workspace {
+            name,
+            mime,
+            size,
+            root_path,
+            target_path,
+            relative_path,
+        } => {
+            fields.push(("root_path", root_path));
+            fields.push(("target_path", target_path));
+            if let Some(path) = relative_path {
+                fields.push(("relative_path", path))
+            }
+            (name, mime, size, false)
+        }
+    };
+    if size == 0
+        || name.contains(['\r', '\n', '"', '\0'])
+        || !mime.bytes().all(|b| (32..=126).contains(&b))
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    // Reuse both normal multipart handlers, including their quota, path, staging
+    // and no-overwrite checks. Only produce the closing boundary after validation.
+    let boundary = Uuid::new_v4().simple().to_string();
+    let mut prefix = String::new();
+    for (key, value) in fields {
+        prefix.push_str(&format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n{value}\r\n"
+        ));
+    }
+    prefix.push_str(&format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: {mime}\r\n\r\n"));
+    let suffix = format!("\r\n--{boundary}--\r\n");
+    let length = size
+        .checked_add((prefix.len() + suffix.len()) as u64)
+        .ok_or(StatusCode::BAD_REQUEST)?;
+    let (failed, mut interrupted) = oneshot::channel();
+    let chunks = stream::try_unfold(
+        (pipe, size, failed),
+        |(mut pipe, left, failed)| async move {
+            if left == 0 {
+                return Ok(None);
+            }
+            let len = left.min(BLOCK as u64) as usize;
+            let Ok(Ok(bytes)) = timeout(WAIT, pipe.block(len)).await else {
+                let _ = failed.send(());
+                return Err(io::Error::other("P2P file interrupted"));
+            };
+            Ok::<_, io::Error>(Some((bytes, (pipe, left - len as u64, failed))))
+        },
+    );
+    let body = Body::from_stream(
+        stream::once(async move { Ok(Bytes::from(prefix)) })
+            .chain(chunks)
+            .chain(stream::once(async move { Ok(Bytes::from(suffix)) })),
+    );
+    let mut req = Request::post("/")
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .header(header::CONTENT_LENGTH, length)
+        .body(body)
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    DefaultBodyLimit::disable().apply(&mut req);
+    let headers = req.headers().clone();
+    let multipart = Multipart::from_request(req, &())
+        .await
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    // Let handler cleanup run even if the HTTP client disconnects mid-stream.
+    let response = tokio::spawn(async move {
+        if attachment {
+            files::upload_attachment(headers, multipart)
+                .await
+                .into_response()
+        } else {
+            workspace_files::upload_workspace_file(Extension(state), multipart)
+                .await
+                .into_response()
+        }
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if !response.status().is_success() && interrupted.try_recv().is_ok() {
+        return Ok((RETRY, [("x-maxcode-file", "discarded")]).into_response());
+    }
+    Ok(response)
+}

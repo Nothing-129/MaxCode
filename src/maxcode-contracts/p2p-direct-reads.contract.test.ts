@@ -61,9 +61,15 @@ it("assembles matching binary chunks even before HTTP acknowledges diversion", a
       })
     return new Response(null, { status: 204 })
   })
-  expect(
-    await (await direct.fetch("get_conversation", "/read", init)).text()
-  ).toBe("ab")
+  const response = await direct.fetch("get_conversation", "/read", init)
+  const body = await response.text()
+  expect(body).toBe("ab")
+  direct.recordRead("get_conversation", response, body)
+  expect(direct.snapshot()).toMatchObject({
+    directBytes: 2,
+    directCount: 1,
+    httpCount: 0,
+  })
   direct.close()
 })
 it("falls back once without the direct header when the channel stalls", async () => {
@@ -75,8 +81,28 @@ it("falls back once without the direct header when the channel stalls", async ()
     .mockResolvedValueOnce(new Response("via HTTP"))
   const read = direct.fetch("read_workspace_file_base64", "/file", init)
   await vi.advanceTimersByTimeAsync(4100)
-  expect(await (await read).text()).toBe("via HTTP")
+  const response = await read
+  const body = await response.text()
+  expect(body).toBe("via HTTP")
+  direct.recordRead("read_workspace_file_base64", response, body)
+  expect(direct.snapshot()).toMatchObject({
+    httpCount: 1,
+    fallbackCount: 1,
+    lastFallback: "timeout",
+  })
   expect(http.mock.calls[2][1]).toBe(init)
+  direct.close()
+})
+
+it("never reports HTTP probe payload as direct or retries a failed probe", async () => {
+  const { direct, http } = open()
+  await direct.connect(origin, "token")
+  http.mockResolvedValueOnce(new Response("not direct"))
+  await expect(direct.fetch("network_probe", "/probe", init)).rejects.toThrow(
+    "not delivered directly"
+  )
+  expect(http).toHaveBeenCalledTimes(2)
+  expect(direct.snapshot()).toMatchObject({ httpCount: 0, directCount: 0 })
   direct.close()
 })
 
