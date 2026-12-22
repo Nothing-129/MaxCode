@@ -136,11 +136,50 @@ if [ "$count" -le "$TEST_FAILURES" ]; then exit "$TEST_FAILURE_CODE"; fi`
     const workflow = parse(source(".github/workflows/release.yml"))
     const desktop = workflow.jobs["build-electron"]
     expect(desktop.name).toBe("MaxCode ${{ matrix.name }}")
-    const upload = desktop.steps.find((step: { run?: string }) =>
+    expect(desktop.permissions.contents).toBe("read")
+    expect(desktop.steps[0].with["persist-credentials"]).toBe(false)
+    const stage = desktop.steps.find((step: { uses?: string }) =>
+      step.uses?.startsWith("actions/upload-artifact@")
+    )
+    expect(stage.with.name).toBe("installers-${{ matrix.target }}")
+    const publisher = workflow.jobs["publish-release"]
+    expect(publisher["runs-on"]).toBe("ubuntu-22.04")
+    const download = publisher.steps.find((step: { uses?: string }) =>
+      step.uses?.startsWith("actions/download-artifact@")
+    )
+    expect(download.with.pattern).toBe("installers-*")
+    expect(download.with.path).toBe("electron/dist")
+    const upload = publisher.steps.find((step: { run?: string }) =>
       step.run?.startsWith("gh release upload")
     )
     expect(upload.run).toContain("electron/dist/MaxCode-*")
     expect(upload.run).not.toContain("MaxCode-Electron-")
+  })
+
+  it("limits local macOS builds to protected owner releases with a cloud override", () => {
+    const workflow = parse(source(".github/workflows/release.yml"))
+    expect(workflow.on.workflow_dispatch.inputs.macos_runner.options).toEqual([
+      "auto",
+      "cloud",
+    ])
+    expect(workflow.jobs["create-draft-release"].if).toContain(
+      "github.ref_type == 'tag'"
+    )
+    const route = workflow.jobs["build-electron"]["runs-on"]
+    for (const condition of [
+      "matrix.target == 'aarch64-apple-darwin'",
+      "vars.MAXCODE_LOCAL_MAC == 'true'",
+      "inputs.macos_runner != 'cloud'",
+      "github.ref_protected",
+      "github.actor == github.repository_owner",
+      "github.triggering_actor == github.repository_owner",
+    ]) {
+      expect(route).toContain(`${condition} &&`)
+    }
+    expect(route).toContain("'maxcode-release-mac-arm64' || matrix.runner")
+    expect(source(".github/workflows/test.yml")).not.toContain(
+      "maxcode-release-mac-arm64"
+    )
   })
 
   it("does not cache an absent pnpm store in the draft metadata job", () => {

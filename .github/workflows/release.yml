@@ -5,6 +5,12 @@ on:
     tags:
       - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: macOS arm64 runner (select a version tag, not a branch)
+        type: choice
+        default: auto
+        options: [auto, cloud]
 env:
   RUST_BACKTRACE: short
   HUSKY: 0
@@ -33,7 +39,7 @@ concurrency:
 jobs:
   create-draft-release:
     # Downstream releases may only write to the user's own repository.
-    if: github.repository == 'Nothing-129/maxcode'
+    if: github.repository == 'Nothing-129/maxcode' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
     needs: resolve-matrix
     runs-on: ubuntu-22.04
     permissions:
@@ -266,14 +272,22 @@ jobs:
     if: ${{ needs.resolve-matrix.outputs.desktop_matrix != '{"include":[]}' }}
     name: MaxCode ${{ matrix.name }}
     permissions:
-      contents: write
+      contents: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.resolve-matrix.outputs.desktop_matrix) }}
-    runs-on: ${{ matrix.runner }}
+    # Never send a branch, unprotected tag or third-party rerun to the Mac.
+    runs-on: >-
+      ${{ matrix.target == 'aarch64-apple-darwin' &&
+          vars.MAXCODE_LOCAL_MAC == 'true' && inputs.macos_runner != 'cloud' &&
+          github.ref_protected && github.actor == github.repository_owner &&
+          github.triggering_actor == github.repository_owner &&
+          'maxcode-release-mac-arm64' || matrix.runner }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           run_install: false
@@ -343,12 +357,17 @@ jobs:
         run: pnpm desktop:smoke
       - name: Verify installers and write checksums
         run: node electron/scripts/release.cjs checksum ${{ matrix.target }}
-      - name: Upload installers to the draft release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: gh release upload "$GITHUB_REF_NAME" electron/dist/MaxCode-* electron/dist/latest-*.yml --clobber
+      - name: Stage verified installers for the hosted publisher
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.target }}
+          overwrite: true
+          path: |
+            electron/dist/MaxCode-*
+            electron/dist/latest-*.yml
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   build-server:
     needs:
@@ -580,6 +599,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Retrieve verified desktop installers
+        if: needs.build-electron.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          merge-multiple: true
+          path: electron/dist
+      - name: Upload installers to the draft release
+        if: needs.build-electron.result == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" electron/dist/MaxCode-* electron/dist/latest-*.yml --clobber
       - name: Require all selected installers and signed server assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

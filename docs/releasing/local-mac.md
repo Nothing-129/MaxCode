@@ -1,0 +1,15 @@
+# 用隔离的 Apple Silicon Mac 构建发布包
+
+仅影响包含新版 `release.yml` 的新版本标签。`MAXCODE_LOCAL_MAC` 未启用时仍用 GitHub `macos-26`。Windows、常规测试、草稿创建和正式发布始终走云端。桌面构建只读仓库，签名、公证、smoke、校验通过后暂存 Actions artifacts；云端发布任务等所选平台全部成功再上传草稿和发布。
+
+## 首次启用
+
+1. 在 `Nothing-129/MaxCode` 的 Settings → Rules → Rulesets 为 `v*` 标签启用创建、修改和删除限制，仅允许可信管理员绕过。核对默认分支、发布提交、依赖和工作流；将外部贡献者的工作流审批设置为全部需要批准。不要批准不可信的自托管任务。**公开仓库的其他工作流也可能请求同一 Runner，标签不是安全边界。**
+2. 准备一次性 Apple Virtualization.framework macOS ARM64 虚拟机，使用空白非管理员构建账户，有图形桌面登录、SSH、完整 Xcode（已接受许可）、Rustup、系统钥匙串可用于临时签名。禁用宿主共享目录、剪贴板、凭据和内网访问；只允许必要的出站访问及宿主 SSH。不要登录个人 Apple ID 或 GitHub。保存未接收过任务的干净快照。签名仍使用现有 GitHub Apple secrets。
+3. 在宿主核对并信任虚拟机 SSH 主机指纹，使用专用 SSH 密钥。确认 `gh` 登录仓库所有者。准备好后执行 `gh variable set MAXCODE_LOCAL_MAC -R Nothing-129/MaxCode --body true`。不要将管理员令牌交给虚拟机。
+
+## 每次发版
+
+- 所有者从主分支推送受保护的版本标签。确认 Actions 中 `MaxCode macOS arm64` 请求 `maxcode-release-mac-arm64`、没有其他可疑排队任务。在宿主仓库运行 `bash electron/scripts/start-release-mac.sh builder@虚拟机地址`，保持终端、网络和宿主唤醒。脚本检查来宾环境，从 GitHub 获取并核对 Runner 校验和，经 SSH 传入仅一次任务的 JIT 配置，不安装常驻服务。每次任务结束或失败后销毁虚拟机或恢复干净快照，清理意外残留的离线 Runner。
+- 云端备用：先取消同标签等待中的运行，再用 `gh workflow run release.yml -R Nothing-129/MaxCode --ref vX.Y.Z -f macos_runner=cloud`（替换为实际未发布的版本标签）。不能选 main；重跑旧标签仍使用旧工作流。没有自动超时切换。
+- 停用：`gh variable delete MAXCODE_LOCAL_MAC -R Nothing-129/MaxCode`，并在 Settings → Actions → Runners 确认无残留。已排队的本地任务需另行取消。
