@@ -1,12 +1,19 @@
 # 用隔离的 Apple Silicon Mac 构建发布包
 
-仅影响包含新版 `release.yml` 的新版本标签。`MAXCODE_LOCAL_MAC` 未启用时仍用 GitHub `macos-26`。Windows、常规测试、草稿创建和正式发布始终走云端。桌面构建只读仓库，签名、公证、smoke、校验通过后暂存 Actions artifacts；云端发布任务等所选平台全部成功再上传草稿和发布。
+仅影响包含新版 `release.yml` 的新版本标签。`MAXCODE_LOCAL_MAC` 未启用时仍用 GitHub `macos-26`。Windows、Linux、前端、草稿创建和正式发布始终走云端。常规 macOS 测试使用下述独立开关。桌面构建只读仓库，签名、公证、smoke、校验通过后暂存 Actions artifacts；云端发布任务等所选平台全部成功再上传草稿和发布。
 
 ## 首次启用
 
 1. 在 `Nothing-129/MaxCode` 的 Settings → Rules → Rulesets 为 `v*` 标签启用创建、修改和删除限制，仅允许可信管理员绕过。核对默认分支、发布提交、依赖和工作流；将外部贡献者的工作流审批设置为全部需要批准。不要批准不可信的自托管任务。**公开仓库的其他工作流也可能请求同一 Runner，标签不是安全边界。**
 2. 准备一次性 Apple Virtualization.framework macOS ARM64 虚拟机，使用空白非管理员构建账户，有图形桌面登录、SSH、完整 Xcode（已接受许可）、Rustup、系统钥匙串可用于临时签名。禁用宿主共享目录、剪贴板、凭据和内网访问；只允许必要的出站访问及宿主 SSH。不要登录个人 Apple ID 或 GitHub。保存未接收过任务的干净快照。签名仍使用现有 GitHub Apple secrets。
 3. 在宿主核对并信任虚拟机 SSH 主机指纹，使用专用 SSH 密钥。确认 `gh` 登录仓库所有者。准备好后执行 `gh variable set MAXCODE_LOCAL_MAC -R Nothing-129/MaxCode --body true`。不要将管理员令牌交给虚拟机。
+
+## macOS 测试
+
+- 设置仓库变量 `MAXCODE_LOCAL_MAC_TESTS=true` 后，仅仓库所有者本人推送 `main` 或手动运行 `main` 的 Test 时使用本地 macOS。PR、其他用户和其他分支只用 GitHub 托管机器。测试任务仅有仓库读取权限，不注入发布凭据。
+- 主机须预先部署专用 `.git/maxcode-vm/lifecycle.py` 和密钥（不入库），确认控制器支持 `test.yml`、精确校验远端 main 提交与任务标签，且与发布共用同一把锁。先连接 SSD，核对干净的本地 main 与远端一致，再运行 `bash electron/scripts/run-mac-tests.sh RUN_ID`。可用 `gh run list -R Nothing-129/MaxCode -w test.yml --commit "$(git rev-parse HEAD)"` 查询编号。不要同时启动多个调度脚本。
+- 顺序执行 Rust Electron、Rust Server、Electron 打包与 smoke；每项单独检查防火墙、注册一次性 Runner、关机并丢弃副本。一个测试失败仍继续其余测试。重跑失败项使用原运行编号。无常驻监听，未启动调度脚本时任务会排队。
+- 主机离线时，执行 `gh workflow run test.yml -R Nothing-129/MaxCode --ref main -f macos_runner=cloud` 切回云端。长期停用请删除 `MAXCODE_LOCAL_MAC_TESTS`。不改变 Release 的调度开关。
 
 ## 每次发版
 

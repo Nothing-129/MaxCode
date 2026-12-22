@@ -6,6 +6,15 @@ on:
       - main
   pull_request:
   workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: macOS tests (cloud when the local Mac is offline)
+        type: choice
+        default: auto
+        options: [auto, cloud]
+
+permissions:
+  contents: read
 
 env:
   RUST_BACKTRACE: short
@@ -101,7 +110,17 @@ jobs:
 
   rust:
     name: Rust ${{ matrix.mode }} on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    # One disposable runner per trusted main job. PRs always use GitHub-hosted runners.
+    runs-on: &mac-test-route >-
+      ${{ matrix.os == 'macos-26' &&
+          github.repository == 'Nothing-129/MaxCode' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          github.ref == 'refs/heads/main' &&
+          github.actor == github.repository_owner &&
+          github.triggering_actor == github.repository_owner &&
+          vars.MAXCODE_LOCAL_MAC_TESTS == 'true' && inputs.macos_runner != 'cloud' &&
+          format('maxcode-test-{0}-{1}', github.run_id, matrix.mode || 'packaged') || matrix.os }}
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -116,6 +135,8 @@ jobs:
             cargo_args: "--no-default-features --features test-utils --all-targets"
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -147,7 +168,7 @@ jobs:
 
   electron:
     name: Packaged Electron on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    runs-on: *mac-test-route
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -155,6 +176,8 @@ jobs:
         os: [ubuntu-22.04, macos-26, windows-2022]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           run_install: false

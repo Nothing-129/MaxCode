@@ -182,6 +182,44 @@ if [ "$count" -le "$TEST_FAILURES" ]; then exit "$TEST_FAILURE_CODE"; fi`
     )
   })
 
+  it("isolates the three owner-only Mac test jobs from PRs and releases", () => {
+    const ci = parse(source(".github/workflows/test.yml"))
+    const route = ci.jobs.rust["runs-on"]
+    expect(ci.jobs.electron["runs-on"]).toBe(route)
+    expect(ci.jobs.rust.strategy.matrix.mode).toEqual(["electron", "server"])
+    expect(ci.permissions).toEqual({ contents: "read" })
+    expect(ci.on.workflow_dispatch.inputs.macos_runner.options).toEqual([
+      "auto",
+      "cloud",
+    ])
+    for (const job of [ci.jobs.rust, ci.jobs.electron]) {
+      expect(job.steps[0].with["persist-credentials"]).toBe(false)
+      expect(job.strategy.matrix.os).toContain("macos-26")
+    }
+    for (const guard of [
+      "matrix.os == 'macos-26'",
+      "github.repository == 'Nothing-129/MaxCode'",
+      "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')",
+      "github.ref == 'refs/heads/main'",
+      "github.actor == github.repository_owner",
+      "github.triggering_actor == github.repository_owner",
+      "vars.MAXCODE_LOCAL_MAC_TESTS == 'true'",
+      "inputs.macos_runner != 'cloud'",
+    ]) {
+      expect(route).toContain(`${guard} &&`)
+    }
+    expect(route).toContain(
+      "format('maxcode-test-{0}-{1}', github.run_id, matrix.mode || 'packaged') || matrix.os"
+    )
+    expect(source(".github/workflows/test.yml")).not.toContain("secrets.")
+    expect(source("electron/scripts/start-release-mac.sh")).toContain(
+      "^maxcode-test-[0-9]+-(electron|server|packaged)$"
+    )
+    expect(source("electron/scripts/run-mac-tests.sh")).toContain(
+      "for mode in electron server packaged"
+    )
+  })
+
   it("checks the Mac desktop and runner before allowing JIT registration", () => {
     const script = source("electron/scripts/start-release-mac.sh")
     const [preflight, registration] = script.split(

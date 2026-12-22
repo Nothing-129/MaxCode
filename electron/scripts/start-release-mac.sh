@@ -4,6 +4,11 @@ set -euo pipefail
 repo=Nothing-129/MaxCode
 [[ $# == 1 && $1 != -* ]] || { echo 'Usage: bash electron/scripts/start-release-mac.sh user@isolated-vm' >&2; exit 2; }
 guest=$1
+label=maxcode-release-mac-arm64
+if [[ -n ${MAXCODE_TEST_RUNNER_LABEL:-} ]]; then
+  [[ $MAXCODE_TEST_RUNNER_LABEL =~ ^maxcode-test-[0-9]+-(electron|server|packaged)$ ]] || exit 2
+  label=$MAXCODE_TEST_RUNNER_LABEL
+fi
 remote=(ssh -T -a -o StrictHostKeyChecking=yes -o ClearAllForwardings=yes)
 if [[ -n ${MAXCODE_RELEASE_SSH_CONFIG:-} ]]; then
   remote+=(-F "$MAXCODE_RELEASE_SSH_CONFIG")
@@ -45,7 +50,7 @@ fi
 # JIT runners accept one job and deregister. Never print the encoded config.
 gh api --method POST "repos/$repo/actions/runners/generate-jitconfig" \
   -f name="maxcode-mac-$(uuidgen)" -F runner_group_id=1 \
-  -f 'labels[]=maxcode-release-mac-arm64' --jq .encoded_jit_config |
+  -f "labels[]=$label" --jq .encoded_jit_config |
   "${remote[@]}" 'set -eu
     cd ~/maxcode-runner
     export PATH=/opt/homebrew/bin:$HOME/.cargo/bin:$PATH
