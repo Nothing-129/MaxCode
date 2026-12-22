@@ -185,7 +185,7 @@ if [ "$count" -le "$TEST_FAILURES" ]; then exit "$TEST_FAILURE_CODE"; fi`
   it("checks the Mac desktop and runner before allowing JIT registration", () => {
     const script = source("electron/scripts/start-release-mac.sh")
     const [preflight, registration] = script.split(
-      'if [[ ${MAXCODE_RUNNER_PROBE_ONLY:-} == 1 ]]'
+      "if [[ ${MAXCODE_RUNNER_PROBE_ONLY:-} == 1 ]]"
     )
     expect(preflight).toContain('case " $(id -Gn) " in *" admin "*')
     expect(preflight).toContain("pgrep -x Finder")
