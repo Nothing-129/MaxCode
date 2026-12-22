@@ -182,6 +182,21 @@ if [ "$count" -le "$TEST_FAILURES" ]; then exit "$TEST_FAILURE_CODE"; fi`
     )
   })
 
+  it("checks the Mac desktop and runner before allowing JIT registration", () => {
+    const script = source("electron/scripts/start-release-mac.sh")
+    const [preflight, registration] = script.split(
+      'if [[ ${MAXCODE_RUNNER_PROBE_ONLY:-} == 1 ]]'
+    )
+    expect(preflight).toContain('case " $(id -Gn) " in *" admin "*')
+    expect(preflight).toContain("pgrep -x Finder")
+    expect(preflight).toContain("xcodebuild -checkFirstLaunchStatus")
+    expect(preflight).toContain("~/runner-cache/$file")
+    expect(preflight).toContain("shasum -a 256 -c -")
+    expect(preflight).toContain("./bin/Runner.Listener --version")
+    expect(preflight).not.toContain("generate-jitconfig")
+    expect(registration).toMatch(/exit 0[\s\S]+generate-jitconfig/)
+  })
+
   it("does not cache an absent pnpm store in the draft metadata job", () => {
     const workflow = parse(source(".github/workflows/release.yml"))
     const setup = workflow.jobs["create-draft-release"].steps.find(

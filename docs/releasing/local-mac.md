@@ -10,6 +10,7 @@
 
 ## 每次发版
 
-- 所有者从主分支推送受保护的版本标签。确认 Actions 中 `MaxCode macOS arm64` 请求 `maxcode-release-mac-arm64`、没有其他可疑排队任务。在宿主仓库运行 `bash electron/scripts/start-release-mac.sh builder@虚拟机地址`，保持终端、网络和宿主唤醒。脚本检查来宾环境，从 GitHub 获取并核对 Runner 校验和，经 SSH 传入仅一次任务的 JIT 配置，不安装常驻服务。每次任务结束或失败后销毁虚拟机或恢复干净快照，清理意外残留的离线 Runner。
+- 所有者从主分支推送受保护的版本标签。确认 Actions 中 `MaxCode macOS arm64` 请求 `maxcode-release-mac-arm64`、没有其他可疑排队任务。在宿主仓库运行 `bash electron/scripts/start-release-mac.sh runner@虚拟机地址`，保持终端、网络和宿主唤醒。脚本检查来宾环境，从 GitHub 获取并核对 Runner 校验和，经 SSH 传入仅一次任务的 JIT 配置，不安装常驻服务。每次任务结束或失败后销毁虚拟机或恢复干净快照，清理意外残留的离线 Runner。
+- 本机预检：在空白副本中运行 `MAXCODE_RUNNER_PROBE_ONLY=1 bash electron/scripts/start-release-mac.sh runner@虚拟机地址`，验证非管理员桌面、Xcode、Rustup 和 Runner 二进制，不向 GitHub 注册。可用 `MAXCODE_RELEASE_SSH_CONFIG` 指定宿主专用 SSH 配置。若来宾 `~/runner-cache` 存有 GitHub 指定版本的压缩包，复用前仍须校验 SHA-256。预检后销毁副本，不直接在同一副本上再次运行。
 - 云端备用：先取消同标签等待中的运行，再用 `gh workflow run release.yml -R Nothing-129/MaxCode --ref vX.Y.Z -f macos_runner=cloud`（替换为实际未发布的版本标签）。不能选 main；重跑旧标签仍使用旧工作流。没有自动超时切换。
 - 停用：`gh variable delete MAXCODE_LOCAL_MAC -R Nothing-129/MaxCode`，并在 Settings → Actions → Runners 确认无残留。已排队的本地任务需另行取消。
