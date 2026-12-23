@@ -2359,6 +2359,8 @@
         "testing": "جارٍ القياس…",
         "probeFailed": "فشل الاختبار",
         "speedTest": "قياس السرعة",
+        "lastUpload": "آخر رفع",
+        "confirmed": "أكد P2P استلام {size}",
         "retryDirect": "إعادة اتصال P2P",
         "reconnectInterrupts": "إعادة الاتصال تعيد تشغيل الوكيل وتقاطع العمل الجاري.",
         "reconnect": "إعادة الاتصال",

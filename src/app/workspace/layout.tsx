@@ -63,6 +63,7 @@ import {
   useWorkspaceView,
 } from "@/contexts/workspace-context"
 import { useWorkspaceBackground, useZoomLevel } from "@/hooks/use-appearance"
+import { useFloatingPreviewChat } from "@/hooks/use-floating-preview-chat"
 import { useHistoryBackDismiss } from "@/hooks/use-history-back-dismiss"
 import { FILL_MODE_STYLE } from "@/lib/workspace-background"
 import { AuxPanel } from "@/components/layout/aux-panel"
@@ -246,6 +247,10 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
   const { mode, filesMaximized } = useWorkspaceView()
   const { setActivePane } = useWorkspaceActions()
   const panelGroupRef = useRef<ImperativePanelGroupHandle | null>(null)
+  const { measureSplit, setDragging, floatingChat } = useFloatingPreviewChat(
+    mode === "fusion" && !filesMaximized
+  )
+  const fullWidthFiles = filesMaximized || floatingChat
   const fusionLayoutRef = useRef<[number, number]>(DEFAULT_FUSION_LAYOUT)
   const desiredLayoutRef = useRef<[number, number]>(DEFAULT_FUSION_LAYOUT)
   const appliedLayoutRef = useRef<[number, number] | null>(null)
@@ -333,7 +338,7 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
   // Maximizing files overlays the whole middle area, so the file column then
   // also owns the window's LEFT edge when the sidebar is collapsed — reserve the
   // left overlay too (normally that's the conversation column's job).
-  const fileReservesLeft = filesMaximized && !sidebarOpen
+  const fileReservesLeft = fullWidthFiles && !sidebarOpen
 
   return (
     <div className="relative h-full min-h-0 overflow-hidden">
@@ -350,6 +355,7 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
             defaultSize={56}
             minSize={mode === "fusion" ? 25 : 0}
           >
+            <div ref={measureSplit} aria-hidden className="h-0 w-full" />
             {/* Conversations live in here, so a session viewer opened from one
                 portals to the body and escapes the hiding below — same reason
                 `KeptMountedSurface` carries this flag. */}
@@ -359,6 +365,8 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
                   "flex h-full min-h-0 flex-col overflow-hidden",
                   mode === "conversation" &&
                     "absolute inset-0 z-30 bg-background ws-transparent-bg",
+                  floatingChat &&
+                    "absolute inset-x-3 bottom-3 z-40 mx-auto h-[min(22rem,48%)] max-w-2xl rounded-2xl border bg-background shadow-xl",
                   // Covered by the files-maximized overlay: stop painting so it
                   // can't show through the now-translucent overlay. `invisible`
                   // (visibility:hidden), not display:none, keeps mount + box size
@@ -370,11 +378,12 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
                 )}
                 style={
                   {
-                    "--conversation-header-left": sidebarOpen
-                      ? routeId === "taskConversation"
-                        ? "calc(3.5rem + 12px)"
-                        : "12px"
-                      : `${leftReserve + 12}px`,
+                    "--conversation-header-left":
+                      sidebarOpen || floatingChat
+                        ? routeId === "taskConversation"
+                          ? "calc(3.5rem + 12px)"
+                          : "12px"
+                        : `${leftReserve + 12}px`,
                     "--conversation-header-right": `${convReservesRight ? rightReserve + 12 : 12}px`,
                   } as CSSProperties
                 }
@@ -406,12 +415,13 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
               thing the overlay approach avoids. */}
           <ResizableHandle
             withHandle
-            disabled={mode !== "fusion" || filesMaximized}
+            onDragging={setDragging}
+            disabled={mode !== "fusion" || fullWidthFiles}
             className={cn(
               mode !== "fusion" &&
                 "pointer-events-none w-0 opacity-0 after:w-0",
               mode === "fusion" &&
-                filesMaximized &&
+                fullWidthFiles &&
                 "pointer-events-none invisible"
             )}
           />
@@ -436,7 +446,7 @@ function WorkspaceContent({ children }: { children: React.ReactNode }) {
             <section
               className={cn(
                 "flex h-full min-h-0 flex-col overflow-hidden",
-                filesMaximized &&
+                fullWidthFiles &&
                   "absolute inset-0 z-30 bg-background ws-transparent-bg",
                 // Covered by the conversation overlay in conversation mode: hide
                 // from paint (keep mount + layout) so it can't show through the

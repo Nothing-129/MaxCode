@@ -2359,6 +2359,8 @@
         "testing": "正在测速…",
         "probeFailed": "测速失败",
         "speedTest": "测速",
+        "lastUpload": "最近上传",
+        "confirmed": "直连已确认 {size}",
         "retryDirect": "重新直连",
         "reconnectInterrupts": "重连会重启智能体，并中断正在进行的工作。",
         "reconnect": "重新连接",

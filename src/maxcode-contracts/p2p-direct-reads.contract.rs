@@ -141,21 +141,31 @@ async fn direct_file_validates_before_publish_and_keeps_workspace_guards() {
                 if corrupt {
                     hash[0] ^= 1;
                 }
+                if !corrupt {
+                    tokio::time::sleep(Duration::from_secs(11)).await;
+                }
                 send.send(hash.into()).await.unwrap();
-                send.send(Bytes::from_static(b"test")).await.unwrap();
+                if !corrupt {
+                    tokio::time::sleep(Duration::from_secs(11)).await;
+                }
+                let _ = send.send(Bytes::from_static(b"test")).await;
             }
         });
         *state.web_server_state.p2p.0.lock().await = Some(Worker { tx, task });
         let meta = serde_json::json!({"kind":"workspace","root_path":dir.path(),"target_path":"","relative_path":name,"name":"data.bin","mime":"application/octet-stream","size":4,"peer":Uuid::new_v4().to_string(),"id":Uuid::new_v4().to_string()});
+        // Virtual clock: two active frames 11s apart cross the old 20s total timeout.
+        tokio::time::pause();
         let res = file_transfer(
             Extension(state.clone()),
             Json(serde_json::from_value(meta).unwrap()),
         )
         .await
         .unwrap();
+        tokio::time::resume();
         assert_eq!(res.status().is_success(), success);
         if corrupt {
             assert_eq!(res.headers()["x-maxcode-file"], "discarded");
+            assert_eq!(res.headers()["x-maxcode-file-reason"], "hash");
             assert_eq!(dir.path().read_dir().unwrap().count(), 0);
         }
     }

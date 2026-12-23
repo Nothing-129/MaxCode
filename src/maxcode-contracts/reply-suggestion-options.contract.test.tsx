@@ -121,6 +121,16 @@ it("places suggestions directly after the reply actions, inside the reply row", 
   expect(suggestions).toHaveClass("pt-2")
 })
 
+it("isolates suggestion repaints without animating the button after pointer exit", () => {
+  mount(replies)
+  const list = screen.getByRole("list")
+  expect(list).toHaveClass("transform-gpu")
+  for (const button of within(list).getAllByRole("button")) {
+    expect(button).toHaveClass("hover:bg-interaction-hover")
+    expect(button.className).not.toMatch(/\btransition\b/)
+  }
+})
+
 it("keeps the borderless pills compact with a larger touch target", () => {
   mount(replies)
   const button = screen.getByRole("button", { name: replies[0] })

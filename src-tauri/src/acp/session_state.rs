@@ -64,6 +64,10 @@ pub enum LiveContentBlock {
     ToolCallRef {
         tool_call_id: String,
     },
+    /// Position only: the snapshot's feedback list owns the bounded attachments.
+    SteeringRef {
+        feedback_id: String,
+    },
     Plan {
         entries: serde_json::Value,
     },
@@ -1637,6 +1641,17 @@ impl SessionState {
                             );
                             item.blocks = None;
                         }
+                    }
+                    // Only native steers arrive already delivered. A later pull-tool
+                    // consumption is not a user message in the transcript.
+                    if item.status == FeedbackStatus::Delivered
+                        && self.status == ConnectionStatus::Prompting
+                    {
+                        self.ensure_live_message()
+                            .content
+                            .push(LiveContentBlock::SteeringRef {
+                                feedback_id: item.id.clone(),
+                            });
                     }
                     self.feedback.push(item);
                 }
@@ -5612,6 +5627,9 @@ mod tests {
                         LiveContentBlock::ToolCallRef { tool_call_id } => {
                             ("tool_call_ref", tool_call_id.clone())
                         }
+                        LiveContentBlock::SteeringRef { feedback_id } => {
+                            ("steering_ref", feedback_id.clone())
+                        }
                         LiveContentBlock::Plan { entries } => {
                             ("plan", serde_json::to_string(entries).unwrap_or_default())
                         }
@@ -6018,6 +6036,32 @@ mod tests {
 
     fn feedback_note(id: &str, text: &str) -> FeedbackItem {
         FeedbackItem::new_pending(id.into(), text.into(), Utc::now())
+    }
+
+    #[test]
+    fn feedback_snapshot_preserves_native_steering_boundary_once() {
+        let mut s = fresh_state();
+        s.status = ConnectionStatus::Prompting;
+        s.append_text_delta("before", None);
+        let mut item = feedback_note("native", "use pnpm");
+        item.status = FeedbackStatus::Delivered;
+        let event = AcpEvent::FeedbackSubmitted { item };
+        s.apply_event(&event);
+        s.apply_event(&event);
+        s.apply_event(&AcpEvent::FeedbackSubmitted {
+            item: feedback_note("pull", "pending"),
+        });
+        s.append_text_delta("after", None);
+        let snapshot = serde_json::to_value(s.to_snapshot()).unwrap();
+        assert_eq!(
+            snapshot["live_message"]["content"],
+            serde_json::json!([
+                {"kind":"text", "text":"before"},
+                {"kind":"steering_ref", "feedback_id":"native"},
+                {"kind":"text", "text":"after"}
+            ])
+        );
+        assert_eq!(snapshot["feedback"][0]["text"], "use pnpm");
     }
 
     #[test]

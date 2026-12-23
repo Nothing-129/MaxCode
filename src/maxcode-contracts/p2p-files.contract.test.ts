@@ -68,6 +68,30 @@ it("uploads only metadata over HTTPS and waits for a credit before each bounded 
   expect(http).toHaveBeenCalledOnce()
 })
 
+it("waits for an in-flight chat read rather than silently using the relay", async () => {
+  const { direct } = setup()
+  vi.stubGlobal("window", globalThis)
+  let finish!: () => void
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = () => resolve(new Response("ok"))
+        })
+    )
+  )
+  const read = direct.fetch("get_conversation", "/read", {
+    signal: new AbortController().signal,
+  })
+  const waiting = direct.claimFile()
+  finish()
+  await read
+  const lease = await waiting
+  expect(lease?.channel).toBe(direct.activeChannel)
+  lease?.release()
+})
+
 it("queues concurrent files and allows cancelling a waiting upload", async () => {
   const { direct } = setup()
   const first = await direct.claimFile()
@@ -117,6 +141,43 @@ it("falls back before commit but propagates a user's cancellation", async () => 
     })
   ).rejects.toMatchObject({ name: "AbortError" })
   expect(fetch).toHaveBeenCalledOnce()
+})
+
+it("keeps confirmed blocks separate from the HTTP retry and records the exact failure", async () => {
+  const { direct, receive, packets } = setup()
+  const trace = direct.startUpload()
+  const file = new File([new Uint8Array(block + 1)], "video.mp4")
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_: string, init: RequestInit) => {
+      const { id } = JSON.parse(String(init.body))
+      receive(id, Uint8Array.of(1))
+      await vi.waitFor(() => expect(packets.length).toBe(33))
+      receive(id, Uint8Array.of(1))
+      await vi.waitFor(() => expect(packets.length).toBe(34))
+      return new Response(null, {
+        status: 503,
+        headers: {
+          "x-maxcode-file": "discarded",
+          "x-maxcode-file-reason": "idle",
+        },
+      })
+    })
+  )
+  expect(
+    await directUpload(direct, "token", { ...attachment, file, trace })
+  ).toBeUndefined()
+  direct.recordFile(file.size, false, trace)
+  expect(direct.snapshot()).toMatchObject({
+    upload: {
+      direct: false,
+      reason: "timeout",
+      code: "idle",
+      confirmed: block,
+    },
+    httpBytes: file.size,
+    directBytes: 0,
+  })
 })
 
 it("rejects a damaged download before publishing or counting it and removes staging", async () => {

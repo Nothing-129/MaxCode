@@ -27,28 +27,43 @@ export function subscribeDirectReads(notify: () => void) {
 export const directReadStatus = () => status
 
 export type ReadFallback = "busy" | "timeout" | "size" | "server"
+export type UploadTrace = {
+  started: number
+  route: DirectRoute
+  confirmed: number
+  reason?: ReadFallback
+  code?: string
+}
 export class DirectReads {
   private files = false
   private fileBusy = false
   private readonly fileWaiters = new Set<() => void>()
   async claimFile(signal?: AbortSignal) {
     const channel = this.activeChannel
-    if (!channel || !this.files || !this.peer || this.pending) return
+    if (!channel || !this.files || !this.peer) return
     // Concurrent selections should share the direct channel, not send all but
     // the first file through the relay. A queued upload can still be cancelled.
-    while (this.fileBusy) {
+    while (this.fileBusy || this.pending) {
+      const waitingForRead = !!this.pending
       signal?.throwIfAborted()
       await new Promise<void>((resolve) => {
         const wake = () => {
+          clearTimeout(deadline)
           this.fileWaiters.delete(wake)
           signal?.removeEventListener("abort", wake)
           resolve()
         }
+        const deadline = waitingForRead
+          ? setTimeout(wake, INACTIVITY_MS)
+          : undefined
         signal?.addEventListener("abort", wake, { once: true })
         this.fileWaiters.add(wake)
       })
+      signal?.throwIfAborted()
+      if (channel !== this.activeChannel || (waitingForRead && this.pending))
+        return
     }
-    if (channel !== this.activeChannel || this.pending) return
+    if (channel !== this.activeChannel) return
     this.fileBusy = true
     return {
       channel,
@@ -59,7 +74,10 @@ export class DirectReads {
       },
     }
   }
-  recordFile(bytes: number, direct: boolean) {
+  startUpload(): UploadTrace {
+    return { started: performance.now(), route: this.route, confirmed: 0 }
+  }
+  recordFile(bytes: number, direct: boolean, trace?: UploadTrace) {
     const m = { ...this.metrics }
     if (direct) {
       m.directCount++
@@ -68,12 +86,22 @@ export class DirectReads {
       m.httpCount++
       m.httpBytes += bytes
     }
+    if (trace)
+      m.upload = {
+        ...trace,
+        bytes,
+        direct,
+        elapsed: performance.now() - trace.started,
+      }
     this.metrics = m
     listeners.forEach((notify) => notify())
   }
   private delivered = new WeakSet<Response>()
   private fallbacks = new WeakMap<Response, ReadFallback>()
   private metrics = {
+    upload: undefined as
+      | (UploadTrace & { bytes: number; direct: boolean; elapsed: number })
+      | undefined,
     directBytes: 0,
     httpBytes: 0,
     directCount: 0,
@@ -264,6 +292,7 @@ export class DirectReads {
       !this.peer ||
       this.channel?.readyState !== "open" ||
       this.pending ||
+      this.fileWaiters.size ||
       this.fileBusy
     ) {
       if (command === "network_probe") throw Error("Direct channel unavailable")
@@ -286,7 +315,10 @@ export class DirectReads {
     let total = 0
     const finish = (value?: Blob) => {
       window.clearTimeout(timer)
-      if (this.pending?.finish === finish) this.pending = undefined
+      if (this.pending?.finish === finish) {
+        this.pending = undefined
+        this.fileWaiters.forEach((wake) => wake())
+      }
       resolve(value)
     }
     const abort = () => finish()

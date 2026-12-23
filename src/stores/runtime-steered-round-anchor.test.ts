@@ -167,9 +167,8 @@ describe("persisted-tail strip vs. a message sent mid-turn", () => {
   })
 
   it("keeps the first half when the live message opens on the interruption", () => {
-    // A session that adopted a snapshot mid-turn starts from the backend's live
-    // message, which carries no steering block (the wire has no such kind), so a
-    // steer arriving afterwards can be the first thing it holds of this turn.
+    // A partial live message can start with a steer even though the persisted
+    // transcript already contains the first half of the reply.
     // The persisted first half is then rendered NOWHERE else — keep it, and let
     // the mid-turn message be the only thing the live copy stands in for.
     seed(steeredTranscript, {

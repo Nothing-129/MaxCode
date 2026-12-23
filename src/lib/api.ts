@@ -3941,12 +3941,14 @@ export async function uploadAttachment(
   if (sessionId) form.append("session_id", sessionId)
 
   const direct = isElectron() ? undefined : activeReadTransport()?.direct
+  const trace = direct?.startUpload()
   const p2p =
     file.size <= UPLOAD_MAX_BYTES
       ? await directUpload(direct, token, {
           kind: "attachment",
           file,
           session_id: sessionId,
+          trace,
         })
       : undefined
   const res =
@@ -3968,7 +3970,7 @@ export async function uploadAttachment(
     }))
     throw err
   }
-  if (!p2p) direct?.recordFile(file.size, false)
+  if (!p2p) direct?.recordFile(file.size, false, trace)
   return res.json()
 }
 
@@ -4045,8 +4047,10 @@ export async function uploadWorkspaceFile(
 ): Promise<UploadWorkspaceFileResult> {
   const token = getMaxCodeToken()
   const direct = isElectron() ? undefined : activeReadTransport()?.direct
+  const trace = direct?.startUpload()
   const p2p = await directUpload(direct, token, {
     kind: "workspace",
+    trace,
     root_path: args.rootPath,
     target_path: args.targetPath,
     relative_path: args.relativePath,
@@ -4101,7 +4105,7 @@ export async function uploadWorkspaceFile(
       }
       try {
         const result = JSON.parse(xhr.responseText) as UploadWorkspaceFileResult
-        direct?.recordFile(args.file.size, false)
+        direct?.recordFile(args.file.size, false, trace)
         resolve(result)
       } catch (e) {
         reject(e instanceof Error ? e : new Error(String(e)))

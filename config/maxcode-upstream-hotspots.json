@@ -2,6 +2,21 @@
   "version": 2,
   "hotspots": [
     {
+      "id": "workbench.floating-preview-chat",
+      "category": "product",
+      "origins": [
+        "worktree-2026-12-22"
+      ],
+      "description": "Desktop file previews use the full workspace with a bottom floating chat when the conversation split is narrower than 360px.",
+      "paths": [
+        "src/app/workspace/layout.tsx",
+        "src/hooks/use-floating-preview-chat.ts"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/floating-preview-chat.contract.test.ts"
+      ]
+    },
+    {
       "id": "workbench.desktop-scope",
       "category": "product",
       "origins": [
@@ -184,8 +199,8 @@
       "id": "web.p2p-files",
       "category": "product",
       "origins": ["worktree-2026-12-21"],
-      "description": "Use authenticated, bounded direct file blocks for attachment and workspace uploads and ticketed downloads; retain HTTP safety checks and avoid replay after ambiguous commits.",
-      "paths": ["src/lib/api.ts", "src/lib/transport/direct-files.ts", "src/lib/transport/direct-reads.ts", "src-tauri/src/web/p2p/", "src-tauri/src/web/router.rs", "src/maxcode-contracts/p2p-direct-reads.contract.rs"],
+      "description": "Use authenticated, bounded direct file blocks, queue behind reads, distinguish idle frames from slow uploads and diagnose the last completed upload in heartbeat without replay after ambiguous commits.",
+      "paths": ["src/components/chat/heartbeat-network.tsx", "src/lib/api.ts", "src/lib/transport/direct-files.ts", "src/lib/transport/direct-reads.ts", "src-tauri/src/web/p2p/", "src-tauri/src/web/router.rs", "src/maxcode-contracts/p2p-direct-reads.contract.rs"],
       "contracts": ["src/maxcode-contracts/p2p-files.contract.test.ts"]
     },
     {
@@ -1209,7 +1224,7 @@
         "worktree-2026-11-30",
         "worktree-2026-12-12"
       ],
-      "description": "Keep the desktop header 48px high with a left-aligned 16px semibold conversation title. On desktop and mobile show the current agent’s 14px icon at 60% opacity immediately before the composer model label, not in the header. Project headers show a thin divider, folder badge and muted 13px project alias or name after the title. Chats without a project omit the divider. Truncate both labels independently and cap the project at 32% of the header content width or 16rem, whichever is smaller. Clicking the project or the title opens a draft in the displayed conversation's folder. Desktop workspace chats without a project use the same left inset as project conversations and show a single title line beside the overflow menu. Mobile conversations keep a centered title. Omit the standalone desktop compose button and omit new conversation from the active conversation overflow menu. Keep the sidebar and menu/aux toggles inside the conversation area with native no-drag controls. The sidebar toggle lives immediately before search inside the expanded desktop sidebar and reappears in main navigation only when collapsed. Settings stays beside search; locate-active-conversation is available only in the sidebar overflow menu on desktop and mobile; aux panel has no empty header strip. The right overlay only receives input on visible buttons; no invisible drag filler may cover the conversation actions menu.",
+      "description": "Keep the desktop header 48px high with a left-aligned 16px semibold conversation title. On desktop and mobile show the current agent’s full-opacity icon centered in a 14px slot (12px marks, 14px for the wide DeepSeek mark to match text height) immediately before the composer model label, not in the header. Project headers show a thin divider, folder badge and muted 13px project alias or name after the title. Chats without a project omit the divider. Truncate both labels independently and cap the project at 32% of the header content width or 16rem, whichever is smaller. Clicking the project or the title opens a draft in the displayed conversation's folder. Desktop workspace chats without a project use the same left inset as project conversations and show a single title line beside the overflow menu. Mobile conversations keep a centered title. Omit the standalone desktop compose button and omit new conversation from the active conversation overflow menu. Keep the sidebar and menu/aux toggles inside the conversation area with native no-drag controls. The sidebar toggle lives immediately before search inside the expanded desktop sidebar and reappears in main navigation only when collapsed. Settings stays beside search; locate-active-conversation is available only in the sidebar overflow menu on desktop and mobile; aux panel has no empty header strip. The right overlay only receives input on visible buttons; no invisible drag filler may cover the conversation actions menu.",
       "paths": [
         "src/components/layout/left-edge-chrome.tsx",
         "src/components/layout/right-edge-chrome.tsx",
@@ -5617,7 +5632,7 @@
     {
       "id": "messages.action-hover-continuity",
       "category": "product",
-      "description": "The latest reply keeps its actions visible while its suggestion slot is populated. Historical reply actions keep a continuous hover target from text through the gutter to the buttons without increasing message spacing. The actual Virtua item stacking context is raised on column hover or keyboard focus, with hover above retained focus, so the following item's transparent padding cannot intercept buttons. Open portalled tooltips keep their owning actions visible and raised when their arrows overlap a trigger edge. Touch and coarse-pointer devices show message-to-todo actions and sidebar todo new-conversation buttons without hover, including landscape widths, and reserve historical reply action space so subsequent messages cannot cover the buttons.",
+      "description": "The latest reply keeps its actions visible while its suggestion slot is populated and never changes stacking order on hover, focus or tooltip activation. Only historical rows need to rise above a following sibling. Only the populated suggestion list requests a separate compositing layer, with immediate hover feedback and no trailing color transition. Historical reply actions keep a continuous hover target from text through the gutter to the buttons without increasing message spacing. The actual Virtua item stacking context is raised on column hover or keyboard focus, with hover above retained focus, so the following item's transparent padding cannot intercept buttons. Open portalled tooltips keep their owning actions visible and raised when their arrows overlap a trigger edge. Touch and coarse-pointer devices show message-to-todo actions and sidebar todo new-conversation buttons without hover, including landscape widths, and reserve historical reply action space so subsequent messages cannot cover the buttons.",
       "origins": [
         "worktree-2026-12-21",
         "worktree-2026-09-10"
@@ -6261,9 +6276,9 @@
     {
       "id": "composer.feedback-receipt",
       "category": "product",
-      "description": "Above the composer, running feedback receipts show the status before the single-line note with no row border or fill. Hovering the summary reveals the complete note.",
+      "description": "Show only pending feedback above the composer on all devices, with unread recovery after the turn. Never show delivered receipts, even for legacy snapshots. Restore native steering at its original transcript position after reconnect.",
       "origins": ["worktree-2026-12-04"],
-      "paths": ["src/components/chat/feedback-notes-display.tsx", "src/components/chat/conversation-shell.tsx"],
+      "paths": ["src/components/chat/feedback-notes-display.tsx", "src/components/chat/conversation-shell.tsx", "src-tauri/src/acp/session_state.rs", "src/lib/types.ts", "src/lib/snapshot-denormalize.ts", "src/contexts/acp-connections-context.tsx", "src/hooks/use-session-feedback.ts"],
       "contracts": ["src/maxcode-contracts/feedback-receipt.contract.test.tsx"]
     },
     {

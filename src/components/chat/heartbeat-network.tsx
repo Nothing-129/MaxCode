@@ -35,6 +35,7 @@ function NetworkDetails({ transport }: { transport: WebTransport }) {
     route === "lan" || route === "wan" ? t(route) : "HTTPS + P2P"
   const [testedPath, setTestedPath] = useState("P2P")
   const running = Object.values(results).includes("running")
+  const upload = stats.upload
   const total = stats.directBytes + stats.httpBytes
   const bytes = (n: number) =>
     n >= 1048576
@@ -112,6 +113,31 @@ function NetworkDetails({ transport }: { transport: WebTransport }) {
           </p>
         )}
       </div>
+      {upload && (
+        <div className="space-y-1 text-2xs">
+          <div className="flex flex-wrap justify-between gap-1">
+            <span>
+              {t("lastUpload")} ·{" "}
+              {upload.direct
+                ? upload.route === "unknown"
+                  ? "P2P"
+                  : t(upload.route)
+                : "HTTPS"}
+            </span>
+            <span>
+              {bytes(upload.bytes)} · {(upload.elapsed / 1000).toFixed(1)} s
+            </span>
+          </div>
+          {!upload.direct && upload.code && (
+            <p className="text-muted-foreground">
+              {upload.reason && `${t(upload.reason)} · `}
+              {upload.code}
+              {upload.confirmed > 0 &&
+                ` · ${t("confirmed", { size: bytes(upload.confirmed) })}`}
+            </p>
+          )}
+        </div>
+      )}
       <div aria-live="polite" className="space-y-1">
         {(Object.entries(results) as [Path, NonNullable<Results[Path]>][]).map(
           ([path, value]) => (

@@ -2359,6 +2359,8 @@
         "testing": "測定中…",
         "probeFailed": "測定失敗",
         "speedTest": "速度測定",
+        "lastUpload": "前回のアップロード",
+        "confirmed": "P2P 確認済み: {size}",
         "retryDirect": "P2P 再接続",
         "reconnectInterrupts": "再接続するとエージェントが再起動し、進行中の処理が中断されます。",
         "reconnect": "再接続",

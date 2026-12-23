@@ -73,18 +73,24 @@ impl Pipe {
             .map_err(|_| RETRY)?;
         Ok(())
     }
-    async fn block(&mut self, len: usize) -> Result<Bytes, StatusCode> {
-        self.send(Bytes::from_static(&[1])).await?;
+    async fn block(&mut self, len: usize) -> Result<Bytes, &'static str> {
+        self.send(Bytes::from_static(&[1]))
+            .await
+            .map_err(|_| "credit")?;
         let mut block = Vec::with_capacity(len + 32);
         while block.len() < len + 32 {
-            let part = self.rx.recv().await.ok_or(RETRY)?;
+            // Measure idle time between frames, not the duration of a whole block.
+            let part = timeout(WAIT, self.rx.recv())
+                .await
+                .map_err(|_| "idle")?
+                .ok_or("closed")?;
             if part.is_empty() || part.len() > len + 32 - block.len() {
-                return Err(RETRY);
+                return Err("frame");
             }
             block.extend_from_slice(&part);
         }
         if Sha256::digest(&block[32..])[..] != block[..32] {
-            return Err(RETRY);
+            return Err("hash");
         }
         Ok(Bytes::from(block).slice(32..))
     }
@@ -225,9 +231,16 @@ pub(in crate::web) async fn file_transfer(
                 return Ok(None);
             }
             let len = left.min(BLOCK as u64) as usize;
-            let Ok(Ok(bytes)) = timeout(WAIT, pipe.block(len)).await else {
-                let _ = failed.send(());
-                return Err(io::Error::other("P2P file interrupted"));
+            // A slow trickle must still be bounded even if it never goes idle.
+            let bytes = match timeout(Duration::from_secs(60), pipe.block(len))
+                .await
+                .unwrap_or(Err("deadline"))
+            {
+                Ok(bytes) => bytes,
+                Err(reason) => {
+                    let _ = failed.send(reason);
+                    return Err(io::Error::other("P2P file interrupted"));
+                }
             };
             Ok::<_, io::Error>(Some((bytes, (pipe, left - len as u64, failed))))
         },
@@ -264,8 +277,17 @@ pub(in crate::web) async fn file_transfer(
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    if !response.status().is_success() && interrupted.try_recv().is_ok() {
-        return Ok((RETRY, [("x-maxcode-file", "discarded")]).into_response());
+    if !response.status().is_success() {
+        if let Ok(reason) = interrupted.try_recv() {
+            return Ok((
+                RETRY,
+                [
+                    ("x-maxcode-file", "discarded"),
+                    ("x-maxcode-file-reason", reason),
+                ],
+            )
+                .into_response());
+        }
     }
     Ok(response)
 }

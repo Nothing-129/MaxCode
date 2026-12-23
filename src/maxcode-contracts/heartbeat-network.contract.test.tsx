@@ -64,6 +64,24 @@ it("keeps the heartbeat trigger untouched; only a click inside runs a probe, clo
   expect(trigger.innerHTML).toBe(original)
 })
 
+it("distinguishes the last HTTPS upload from the active direct route and read fallback", async () => {
+  const direct = new DirectReads()
+  vi.spyOn(direct, "activeChannel", "get").mockReturnValue({} as RTCDataChannel)
+  direct.recordFile(18 * 1048576, false, {
+    ...direct.startUpload(),
+    code: "HTTP 504",
+    reason: "server",
+    confirmed: 524288,
+  })
+  h.transport.mockReturnValue({ direct, reconnectDirect: h.retry })
+  render(<ComposerConnectionStatus tabId="tab" />)
+  expect(screen.queryByText(/lastUpload/)).toBeNull()
+  fireEvent.click(screen.getByRole("button"))
+  await screen.findByText(/lastUpload · HTTPS/)
+  expect(screen.getByText(/HTTP 504 · confirmed/)).toBeInTheDocument()
+  expect(direct.snapshot().fallbackCount).toBe(0)
+})
+
 it("measures both paths independently and excludes probes and writes from read totals", async () => {
   const direct = new DirectReads()
   vi.spyOn(direct, "activeChannel", "get").mockReturnValue({} as RTCDataChannel)

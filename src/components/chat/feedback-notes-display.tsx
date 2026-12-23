@@ -7,8 +7,8 @@
  *
  * Two readings, keyed on `expired`:
  *
- * * Mid-turn (read-only): each note flips from "waiting" (Clock) to "received"
- *   (Check) once the agent reads it via `check_user_feedback`.
+ * * Mid-turn (read-only): only waiting notes are shown. Delivery removes the
+ *   entire row, even when the snapshot has no transcript position.
  * * Past the turn: the list holds only the notes the agent never read, says so,
  *   and offers to resend each as an ordinary message or drop it. Without this
  *   the unread ones would simply disappear when the turn ended — the pull
@@ -20,7 +20,7 @@
 
 import { useMemo } from "react"
 import { useTranslations } from "next-intl"
-import { Check, CircleAlert, Clock, X } from "lucide-react"
+import { CircleAlert, Clock, X } from "lucide-react"
 import type { FeedbackItem } from "@/lib/types"
 
 interface FeedbackNotesDisplayProps {
@@ -45,7 +45,10 @@ export function FeedbackNotesDisplay({
   // Stable chronological order regardless of snapshot/live arrival order
   // (`created_at` is ISO 8601, so a string compare sorts by time).
   const ordered = useMemo(
-    () => [...notes].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    () =>
+      notes
+        .filter((note) => note.status === "pending")
+        .sort((a, b) => a.created_at.localeCompare(b.created_at)),
     [notes]
   )
 
@@ -59,59 +62,49 @@ export function FeedbackNotesDisplay({
         </div>
       )}
       <div className="flex flex-col gap-0.5">
-        {ordered.map((note) => {
-          const delivered = note.status === "delivered"
-          return (
-            <div
-              key={note.id}
-              className="flex items-center gap-1 text-3xs leading-tight text-muted-foreground"
-            >
-              {expired ? (
-                <CircleAlert className="h-3 w-3 shrink-0 text-amber-500" />
-              ) : delivered ? (
-                <Check
-                  className="h-3 w-3 shrink-0 text-emerald-500"
-                  aria-hidden
-                />
-              ) : (
-                <Clock
-                  className="h-3 w-3 shrink-0 text-muted-foreground/70"
-                  aria-hidden
-                />
-              )}
-              {!expired && (
-                <>
-                  <span className="shrink-0">
-                    {delivered ? t("delivered") : t("pending")}
-                  </span>
-                  <span aria-hidden>·</span>
-                </>
-              )}
-              <span className="min-w-0 truncate" title={note.text}>
-                {note.text}
-              </span>
-              {expired && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => onResend?.(note.id)}
-                    className="shrink-0 rounded-sm px-1 py-0.5 text-3xs font-medium text-foreground/80 hover:bg-muted-foreground/15"
-                  >
-                    {t("sendAsMessage")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDismiss?.(note.id)}
-                    className="shrink-0 rounded-sm p-0.5 text-muted-foreground hover:bg-muted-foreground/15"
-                    title={t("dismiss")}
-                  >
-                    <X className="h-2.5 w-2.5" />
-                  </button>
-                </>
-              )}
-            </div>
-          )
-        })}
+        {ordered.map((note) => (
+          <div
+            key={note.id}
+            className="flex items-center gap-1 text-3xs leading-tight text-muted-foreground"
+          >
+            {expired ? (
+              <CircleAlert className="h-3 w-3 shrink-0 text-amber-500" />
+            ) : (
+              <Clock
+                className="h-3 w-3 shrink-0 text-muted-foreground/70"
+                aria-hidden
+              />
+            )}
+            {!expired && (
+              <>
+                <span className="shrink-0">{t("pending")}</span>
+                <span aria-hidden>·</span>
+              </>
+            )}
+            <span className="min-w-0 truncate" title={note.text}>
+              {note.text}
+            </span>
+            {expired && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onResend?.(note.id)}
+                  className="shrink-0 rounded-sm px-1 py-0.5 text-3xs font-medium text-foreground/80 hover:bg-muted-foreground/15"
+                >
+                  {t("sendAsMessage")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDismiss?.(note.id)}
+                  className="shrink-0 rounded-sm p-0.5 text-muted-foreground hover:bg-muted-foreground/15"
+                  title={t("dismiss")}
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </>
+            )}
+          </div>
+        ))}
       </div>
     </div>
   )

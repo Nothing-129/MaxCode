@@ -2359,6 +2359,8 @@
         "testing": "Test en cours…",
         "probeFailed": "Échec du test",
         "speedTest": "Test de débit",
+        "lastUpload": "Dernier envoi",
+        "confirmed": "P2P confirmé : {size}",
         "retryDirect": "Relancer le P2P",
         "reconnectInterrupts": "La reconnexion redémarre l'agent et interrompt le travail en cours.",
         "reconnect": "Reconnecter",

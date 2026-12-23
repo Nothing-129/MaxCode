@@ -3033,6 +3033,7 @@ export type LiveContentBlock =
   | { kind: "text"; text: string; parent_tool_use_id?: string | null }
   | { kind: "thinking"; text: string; parent_tool_use_id?: string | null }
   | { kind: "tool_call_ref"; tool_call_id: string }
+  | { kind: "steering_ref"; feedback_id: string }
   | { kind: "plan"; entries: unknown }
 
 export interface LiveMessage {

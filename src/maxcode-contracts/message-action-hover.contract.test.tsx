@@ -127,7 +127,7 @@ describe("historical message action hover continuity", () => {
     )?.[1]
     expect(openActions).toMatch(/opacity:\s*1;/)
     const openItem = css.match(
-      /\.maxcode-thread-item:has\(\s*\.maxcode-turn-actions \[data-slot="tooltip-trigger"\]\[data-state\$="-open"\]\s*\),\s*\.maxcode-thread-item:has\(\.maxcode-chat-column:hover\)\s*\{([^}]+)\}/
+      /&:has\(\s*\.maxcode-turn-actions \[data-slot="tooltip-trigger"\]\[data-state\$="-open"\]\s*\),\s*&:has\(\.maxcode-chat-column:hover\)\s*\{([^}]+)\}/
     )?.[1]
     expect(openItem).toMatch(/z-index:\s*2;/)
     // Both delayed pointer entry and immediate/focus entry use this marker.
@@ -143,13 +143,18 @@ describe("historical message action hover continuity", () => {
     }
   })
 
-  it("raises hovered items above later focused items without making the padding a hover trigger", () => {
+  it("keeps the latest reply at a stable stacking level across suggestion hover and focus", () => {
     const css = source("src/app/globals.css")
-    const focus = css.match(
-      /\.maxcode-thread-item:focus-within\s*\{([^}]+)\}/
+    const history = css.match(
+      /\.maxcode-thread-item:has\(\.maxcode-chat-column\[data-thread-tail="false"\]\)\s*\{([\s\S]*?)\n\}/
     )?.[1]
-    const hover = css.match(
-      /\.maxcode-thread-item:has\(\.maxcode-chat-column:hover\)\s*\{([^}]+)\}/
+    expect(css).not.toContain(".maxcode-thread-item:focus-within")
+    expect(css).not.toContain(
+      ".maxcode-thread-item:has(.maxcode-chat-column:hover)"
+    )
+    const focus = history?.match(/&:focus-within\s*\{([^}]+)\}/)?.[1]
+    const hover = history?.match(
+      /&:has\(\.maxcode-chat-column:hover\)\s*\{([^}]+)\}/
     )?.[1]
     expect(focus).toMatch(/z-index:\s*1;/)
     expect(hover).toMatch(/z-index:\s*2;/)

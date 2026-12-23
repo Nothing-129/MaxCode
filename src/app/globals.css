@@ -3431,15 +3431,17 @@ div.monaco-diff-editor.side-by-side .editor.modified {
    only the buttons cannot escape it. Raise the owning item while interacting,
    without changing its measured height or disabling layout containment.
    Hover wins over focus left in a later reply. Scope hover to the column, not
-   the item's transparent padding, which overlaps the previous action row. */
-.maxcode-thread-item:focus-within {
-  z-index: 1;
-}
-.maxcode-thread-item:has(
-  .maxcode-turn-actions [data-slot="tooltip-trigger"][data-state$="-open"]
-),
-.maxcode-thread-item:has(.maxcode-chat-column:hover) {
-  z-index: 2;
+   the item's transparent padding, which overlaps the previous action row.
+   Only historical actions overlap a sibling. Keep the tail's stacking order
+   stable when moving between the reply, its suggestions and the composer. */
+.maxcode-thread-item:has(.maxcode-chat-column[data-thread-tail="false"]) {
+  &:focus-within {
+    z-index: 1;
+  }
+  &:has(.maxcode-turn-actions [data-slot="tooltip-trigger"][data-state$="-open"]),
+  &:has(.maxcode-chat-column:hover) {
+    z-index: 2;
+  }
 }
 
 /* Chat body size is independent of interface controls and editor preferences. */

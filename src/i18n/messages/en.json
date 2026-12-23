@@ -2359,6 +2359,8 @@
         "testing": "Testing…",
         "probeFailed": "Test failed",
         "speedTest": "Speed test",
+        "lastUpload": "Last upload",
+        "confirmed": "P2P acknowledged {size}",
         "retryDirect": "Retry P2P",
         "reconnectInterrupts": "Reconnecting restarts the agent and interrupts the work in progress.",
         "reconnect": "Reconnect",

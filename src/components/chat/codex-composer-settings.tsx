@@ -238,11 +238,12 @@ export function ComposerModelSettings({
             <span
               aria-hidden="true"
               title={getAgentLabel(agentType)}
-              className="inline-flex shrink-0"
+              className="inline-flex size-3.5 shrink-0 items-center justify-center"
             >
+              {/* The wide whale fills less of its square than the other marks. */}
               <AgentIcon
                 agentType={agentType}
-                className="size-3.5 opacity-60"
+                className={agentType === "deepseek" ? "size-3.5" : "size-3"}
               />
             </span>
           )}

@@ -31,13 +31,14 @@ function renderList(
 afterEach(cleanup)
 
 describe("FeedbackNotesDisplay", () => {
-  it("reads as waiting/received while the turn runs", () => {
+  it("shows only waiting notes while the turn runs", () => {
     renderList({
       notes: [note("n1", "use pnpm"), note("n2", "seen it", "delivered")],
     })
 
     expect(screen.getByText(LF.pending)).toBeInTheDocument()
-    expect(screen.getByText(LF.delivered)).toBeInTheDocument()
+    expect(screen.queryByText(LF.delivered)).toBeNull()
+    expect(screen.queryByText("seen it")).toBeNull()
     // Nothing to recover mid-turn — the note may still be read.
     expect(screen.queryByText(LF.turnEndedUnread)).toBeNull()
     expect(screen.queryByText(LF.sendAsMessage)).toBeNull()

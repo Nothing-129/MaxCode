@@ -1,11 +1,13 @@
 import { clientSuggestion, type PromptSuggestion } from "./prediction-model"
 import { apiRetryFromEvent } from "@/lib/api-retry"
+import { contentBlocksFromUserMessage } from "@/lib/user-message-blocks"
 import type {
   ActiveDelegationState,
   AsyncTaskRecord,
   AvailableCommandInfo,
   ConfigStaleKind,
   ConnectionStatus,
+  FeedbackItem,
   LiveContentBlock as WireLiveContentBlock,
   LiveMessage as WireLiveMessage,
   LiveSessionSnapshot,
@@ -150,7 +152,7 @@ export function denormalizeSnapshot(wire: LiveSessionSnapshot): SnapshotPatch {
         }
       : null,
     liveMessage: wire.live_message
-      ? denormalizeLiveMessage(wire.live_message, toolMap)
+      ? denormalizeLiveMessage(wire.live_message, toolMap, wire.feedback)
       : null,
     pendingPermission: wire.pending_permission
       ? {
@@ -209,15 +211,17 @@ function normalizeSnapshotLastError(
 
 function denormalizeLiveMessage(
   wire: WireLiveMessage,
-  toolMap: Map<string, ToolCallState>
+  toolMap: Map<string, ToolCallState>,
+  feedback: FeedbackItem[] = []
 ): LocalLiveMessage {
+  const notes = new Map(feedback.map((item) => [item.id, item]))
   const startedAtMs = Date.parse(wire.started_at)
   return {
     id: wire.id,
     role: wire.role === "tool" ? "tool" : "assistant",
     content: [
       ...wire.content
-        .map((block) => denormalizeBlock(block, toolMap))
+        .map((block) => denormalizeBlock(block, toolMap, notes))
         .filter((b): b is LocalLiveContentBlock => b !== null),
       // Only the agent's own account is kept (a blank title is worded by the
       // client from the category), so the line is the agent's.
@@ -237,9 +241,22 @@ function denormalizeLiveMessage(
 
 function denormalizeBlock(
   wire: WireLiveContentBlock,
-  toolMap: Map<string, ToolCallState>
+  toolMap: Map<string, ToolCallState>,
+  notes: Map<string, FeedbackItem>
 ): LocalLiveContentBlock | null {
   switch (wire.kind) {
+    case "steering_ref": {
+      const item = notes.get(wire.feedback_id)
+      if (item?.status !== "delivered") return null
+      notes.delete(item.id)
+      return {
+        type: "steering",
+        id: item.id,
+        text: item.text,
+        createdAt: item.created_at,
+        blocks: item.blocks ? contentBlocksFromUserMessage(item.blocks) : null,
+      }
+    }
     // Subagent attribution must be forwarded explicitly — a mid-run attach
     // (cold attach / refresh while a Claude subagent streams) rebuilds the
     // capsule-vs-main routing from these fields alone.

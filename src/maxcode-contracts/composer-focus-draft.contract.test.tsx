@@ -300,16 +300,25 @@ describe("ranked reply preview", () => {
 })
 
 describe("shared chat model picker", () => {
-  it.each([390, 1280])("places the agent before the model at %ipx", (width) => {
+  it.each([390, 1280])("aligns agent marks at %ipx", (width) => {
     vi.stubGlobal("innerWidth", width)
     try {
-      renderInput({ agentType: "codex", configOptions: [model] })
-      const trigger = screen.getByRole("button", { name: "Test" })
-      const icon = trigger.firstElementChild
-      expect(icon).toHaveAttribute("title", "Codex")
-      expect(icon).toHaveClass("inline-flex", "shrink-0")
-      expect(icon?.firstElementChild).toHaveClass("size-3.5", "opacity-60")
-      expect(icon?.nextElementSibling).toHaveTextContent("Test")
+      for (const [agentType, label, size] of [
+        ["codex", "Codex", "size-3"],
+        ["pi", "Pi", "size-3"],
+        ["deepseek", "DeepSeek Harness", "size-3.5"],
+      ] as const) {
+        const { unmount } = renderInput({ agentType, configOptions: [model] })
+        const name = agentType === "codex" ? "Test" : "gpt-test"
+        const trigger = screen.getByRole("button", { name })
+        const icon = trigger.firstElementChild
+        expect(icon).toHaveAttribute("title", label)
+        expect(icon).toHaveClass("size-3.5", "items-center", "justify-center")
+        expect(icon?.firstElementChild).toHaveClass(size)
+        expect(icon?.firstElementChild).not.toHaveClass("opacity-60")
+        expect(icon?.nextElementSibling).toHaveTextContent(name)
+        unmount()
+      }
     } finally {
       vi.unstubAllGlobals()
     }

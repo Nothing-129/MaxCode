@@ -1,4 +1,4 @@
-import type { DirectReads } from "./direct-reads"
+import type { DirectReads, UploadTrace } from "./direct-reads"
 
 const BLOCK = 512 * 1024
 const FRAME = 16384 - 16
@@ -6,6 +6,7 @@ const IDLE = 25000
 
 type Upload = {
   file: File
+  trace?: UploadTrace
   signal?: AbortSignal
   onProgress?: (loaded: number, total: number) => void
 } & (
@@ -30,21 +31,39 @@ async function exchange(
   token: string,
   job: Upload | Download
 ) {
-  if (!token || !crypto.subtle) return
+  const trace = job.kind === "download" ? undefined : job.trace
+  function note(reason: NonNullable<UploadTrace["reason"]>, code: string) {
+    if (trace && !trace.code) {
+      trace.reason = reason
+      trace.code = code
+    }
+  }
+  if (!token || !crypto.subtle) return note("server", "unsupported")
   const signal = job.kind === "download" ? undefined : job.signal
   const lease = await direct.claimFile(signal)
-  if (!lease) return
+  if (!lease) return note("busy", direct.activeChannel ? "lease" : "closed")
   const { channel, peer } = lease
+  if (trace) trace.route = direct.selectedPath
   const id = crypto.randomUUID()
   const prefix = Uint8Array.from(id.replace(/-/g, "").match(/../g)!, (x) =>
     parseInt(x, 16)
   )
   const controller = new AbortController()
   const abort = () => controller.abort()
+  const closed = () => {
+    note("timeout", "closed")
+    abort()
+  }
   let timer: ReturnType<typeof setTimeout> | undefined
   const arm = () => {
     clearTimeout(timer)
-    timer = setTimeout(abort, IDLE)
+    timer = setTimeout(
+      () => {
+        note("timeout", sentLast ? "commit" : offset ? "credit" : "start")
+        abort()
+      },
+      job.kind !== "download" && offset ? 65000 : IDLE
+    )
   }
   let offset = 0
   let sentLast = false
@@ -72,6 +91,7 @@ async function exchange(
     } else {
       if (part.length !== 1 || part[0] !== 1 || offset >= job.file.size)
         throw Error("Unexpected file credit")
+      if (trace) trace.confirmed = offset
       if (offset) job.onProgress?.(offset, job.file.size)
       const bytes = await job.file.slice(offset, offset + BLOCK).arrayBuffer()
       if (bytes.byteLength !== Math.min(BLOCK, job.file.size - offset))
@@ -83,6 +103,7 @@ async function exchange(
         send(data.subarray(pos, pos + FRAME))
       offset += bytes.byteLength
       sentLast = offset === job.file.size
+      arm()
     }
   }
   function receive({ data }: MessageEvent) {
@@ -90,7 +111,10 @@ async function exchange(
     const head = new Uint8Array(data, 0, 16)
     if (!prefix.every((v, i) => head[i] === v)) return
     const bytes = new Uint8Array(data, 16)
-    if (processing || used + bytes.length > buffer.length) return abort()
+    if (processing || used + bytes.length > buffer.length) {
+      note("timeout", "frame")
+      return abort()
+    }
     if (bytes.length) {
       buffer.set(bytes, used)
       used += bytes.length
@@ -99,7 +123,10 @@ async function exchange(
     processing = true
     arm()
     void consume(buffer.subarray(0, used))
-      .catch(abort)
+      .catch(() => {
+        note("timeout", "send")
+        abort()
+      })
       .finally(() => {
         processing = false
         used = 0
@@ -109,7 +136,7 @@ async function exchange(
     signal?.throwIfAborted()
     signal?.addEventListener("abort", abort, { once: true })
     channel.addEventListener("message", receive)
-    channel.addEventListener("close", abort)
+    channel.addEventListener("close", closed)
     arm()
     const metadata =
       job.kind === "download"
@@ -144,22 +171,34 @@ async function exchange(
     if (
       res.headers.get("x-maxcode-file") === "discarded" ||
       (!sentLast && res.status >= 500)
-    )
-      return
-    if (res.ok && !sentLast) return
+    ) {
+      const cause = res.headers.get("x-maxcode-file-reason")
+      const code =
+        cause &&
+        ["idle", "deadline", "closed", "hash", "frame", "credit"].includes(
+          cause
+        )
+          ? cause
+          : `HTTP ${res.status}`
+      return note(
+        cause === "idle" || cause === "deadline" ? "timeout" : "server",
+        code
+      )
+    }
+    if (res.ok && !sentLast) return note("server", "no-credit")
     return { res, offset }
   } catch (error) {
     signal?.throwIfAborted()
     // An ambiguous final acknowledgement must never cause a second upload.
     if (sentLast) throw error
-    return
+    return note("timeout", "control")
   } finally {
     // Stop any still-pending slice read before the caller starts HTTP fallback.
     if (!sentLast) abort()
     clearTimeout(timer)
     signal?.removeEventListener("abort", abort)
     channel.removeEventListener("message", receive)
-    channel.removeEventListener("close", abort)
+    channel.removeEventListener("close", closed)
     lease.release()
   }
 }
@@ -169,11 +208,18 @@ export async function directUpload(
   token: string,
   job: Upload
 ) {
-  if (!direct?.activeChannel || !job.file.size || /["\r\n]/.test(job.file.name))
+  if (
+    !direct?.activeChannel ||
+    !job.file.size ||
+    /["\r\n]/.test(job.file.name)
+  ) {
+    if (job.trace)
+      job.trace.code = direct?.activeChannel ? "metadata" : "offline"
     return
+  }
   const result = await exchange(direct, token, job)
   if (result?.res.ok) {
-    direct.recordFile(result.offset, true)
+    direct.recordFile(result.offset, true, job.trace)
     job.onProgress?.(result.offset, result.offset)
   }
   return result?.res

@@ -2335,24 +2335,11 @@ function connectionsReducer(
         // that prompt would have.
         cancelledTurn:
           action.patch.status === "prompting" ? null : current.cancelledTurn,
-        // The snapshot's live message REPLACES the local one, and the wire has
-        // no `steering` block (the backend never records one — see
-        // `snapshot-denormalize`), so every adopted mid-turn message is gone
-        // from the transcript with it. Keeping the adoption ids past that would
-        // hide the strips for messages that are no longer rendered anywhere,
-        // which is the one failure worse than showing them twice. Drop them:
-        // the notes list (hydrated from the same snapshot's `feedback`) shows
-        // those messages as strips again.
-        //
-        // Unconditional, including a null `liveMessage` — where the runtime
-        // mirror keeps the previous one (it never writes null) and the steered
-        // turn is still on screen for now. Holding the ids would be right for
-        // that frame and wrong from the next delta on, which rebuilds the live
-        // message without the block and would leave the message nowhere for
-        // the rest of the turn. The cost is the opposite way round: a message
-        // whose persisted copy the transcript is already showing gets a strip
-        // beside it until the turn ends. Turn-scoped, and visible.
-        steeredMessageIds: EMPTY_STEERED_MESSAGE_IDS,
+        // Track restored messages so a replayed submission cannot append twice.
+        steeredMessageIds:
+          hydratedLiveMessage?.content.flatMap((block) =>
+            block.type === "steering" ? [block.id] : []
+          ) ?? EMPTY_STEERED_MESSAGE_IDS,
         pendingPermission: hydratedPendingPermission,
         pendingAskQuestion: action.patch.pendingAskQuestion,
         pendingPlanApproval: action.patch.pendingPlanApproval,
