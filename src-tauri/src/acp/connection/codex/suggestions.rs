@@ -14,6 +14,7 @@ struct Pending {
     model: String,
     conversation_id: Option<i32>,
     client_id: String,
+    ticket: Option<crate::acp::reply_cache::Ticket>,
     config: Option<PredictionConfig>,
     job: Option<futures::future::BoxFuture<'static, Option<Value>>>,
 }
@@ -77,6 +78,7 @@ impl Driver {
             turn_id: turn_id.into(),
             model: config.model.clone(),
             client_id: config.client_id.clone(),
+            ticket: config.reply_ticket.clone(),
             config: Some(config),
             conversation_id,
             deadline: Instant::now() + Duration::from_secs(20),
@@ -141,9 +143,13 @@ impl Driver {
             return;
         }
         // A prompt can already be admitted by the manager before begin() runs.
-        emit_with_state_gated(&self.session.state, &self.session.emitter, offer, |s| {
-            !s.turn_in_flight && s.external_id.as_deref() == Some(&self.sid)
-        })
+        crate::acp::reply_cache::publish(
+            &self.session.state,
+            &self.session.emitter,
+            offer,
+            p.ticket,
+            |s| !s.turn_in_flight && s.external_id.as_deref() == Some(&self.sid),
+        )
         .await;
     }
 }

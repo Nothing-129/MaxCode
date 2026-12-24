@@ -3294,6 +3294,8 @@
         "askAnything": "请开始输入...",
         "promptSuggestion": "{suggestion}（按 Tab 填入）",
         "acceptPromptSuggestion": "采纳建议",
+        "insertSuggestion": "填入输入框",
+        "sendSuggestion": "直接发送",
         "removeAttachmentAria": "移除 {name}",
         "attachFiles": "附加文件",
         "attachLocalUpload": "附加本地文件",

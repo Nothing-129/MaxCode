@@ -199,7 +199,10 @@ function renderInput(
 }
 
 describe("ranked reply preview", () => {
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    attachmentsOverride.current = null
+  })
 
   it("previews the hovered reply without writing a draft and restores the first on leave", async () => {
     const user = userEvent.setup()
@@ -225,7 +228,7 @@ describe("ranked reply preview", () => {
       )
     expect(reserved()).toHaveTextContent(/^Show diff$/)
     expect(reserved()?.querySelector("button")).toBeNull()
-    const second = slot.querySelectorAll("button")[1]
+    const second = slot.querySelectorAll("li button:first-child")[1]
     await user.hover(second)
     expect(preview()).toHaveTextContent(/^Show diff$/)
     expect(reserved()).toHaveTextContent(/^Run tests$/)
@@ -242,6 +245,13 @@ describe("ranked reply preview", () => {
   it("keeps pills through typing and repeated replacements until the next turn", async () => {
     const slot = document.createElement("div")
     const onSend = vi.fn()
+    const clearAttachments = vi.fn()
+    attachmentsOverride.current = {
+      imagePromptBlocks: () => [
+        { type: "image", data: "aGk=", mime_type: "image/png" },
+      ],
+      clearAttachments,
+    }
     const view = (isPrompting: boolean) => (
       <NextIntlClientProvider locale="en" messages={enMessages}>
         <ReplySuggestionSlotContext.Provider value={{ slot, setSlot: vi.fn() }}>
@@ -260,14 +270,25 @@ describe("ranked reply preview", () => {
     expect(
       container.querySelector(".maxcode-composer-suggestion-preview")
     ).toBeNull()
-    expect(slot.querySelectorAll("button")).toHaveLength(2)
-    fireEvent.click(slot.querySelectorAll("button")[1])
+    const insert = slot.querySelectorAll("li button:first-child")
+    expect(insert).toHaveLength(2)
+    fireEvent.click(insert[1])
     expect(composerHandle.current!.getText()).toBe("Show diff")
-    fireEvent.click(slot.querySelectorAll("button")[0])
+    fireEvent.click(insert[0])
     expect(composerHandle.current!.getText()).toBe("Run tests")
     expect(onSend).not.toHaveBeenCalled()
+    fireEvent.click(slot.querySelector('[aria-label="Send now: Show diff"]')!)
+    expect(onSend).toHaveBeenCalledExactlyOnceWith(
+      {
+        blocks: [{ type: "text", text: "Show diff" }],
+        displayText: "Show diff",
+      },
+      null
+    )
     rerender(view(true))
     expect(slot).toBeEmptyDOMElement()
+    expect(composerHandle.current!.getText()).toBe("Run tests")
+    expect(clearAttachments).not.toHaveBeenCalled()
   })
 
   it.each(["Tab", "arrow"])(

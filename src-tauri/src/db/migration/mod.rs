@@ -64,6 +64,7 @@ mod m20261208_000001_todo_read_receipt;
 mod m20261210_000001_personal_assistant;
 mod m20261210_000002_personal_assistant_schedule;
 mod m20261215_000001_prediction_usage;
+mod m20261216_000001_reply_cache;
 pub struct Migrator;
 
 #[async_trait::async_trait]
@@ -134,6 +135,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261210_000001_personal_assistant::Migration),
             Box::new(m20261210_000002_personal_assistant_schedule::Migration),
             Box::new(m20261215_000001_prediction_usage::Migration),
+            Box::new(m20261216_000001_reply_cache::Migration),
         ]
     }
 }

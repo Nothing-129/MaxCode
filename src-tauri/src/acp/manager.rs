@@ -1766,6 +1766,13 @@ impl ConnectionManager {
                 None
             };
 
+        // Invalidate even when prediction is disabled. A late result can only
+        // fill its own reservation, never a subsequent turn's cache entry.
+        let mut prediction = prediction;
+        if let Some(cid) = conversation_id_for_status {
+            super::reply_cache::begin(&db.conn, cid, prediction.as_mut()).await;
+        }
+
         // We hold `_prompt_guard` here, so call the lock-free inner helper —
         // re-entering `send_prompt` would try to acquire the same mutex and
         // deadlock. The helper reserves channel capacity FIRST and only then

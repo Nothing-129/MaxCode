@@ -66,6 +66,7 @@ pub async fn init_with_layout(
     apply_sqlite_pragmas(&conn).await?;
 
     service::app_metadata_service::update_app_version(&conn, app_version).await?;
+    crate::acp::reply_cache::prune(&conn).await;
 
     // Publish user-registered ACP agents into the process-global launch
     // registry before anything can ask for agent metadata. This is the single

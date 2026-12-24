@@ -3294,6 +3294,8 @@
         "askAnything": "Pergunte qualquer coisa...",
         "promptSuggestion": "{suggestion} (Tab para usar)",
         "acceptPromptSuggestion": "Usar sugestão",
+        "insertSuggestion": "Inserir no campo de texto",
+        "sendSuggestion": "Enviar agora",
         "removeAttachmentAria": "Remover {name}",
         "attachFiles": "Anexar arquivos",
         "addActions": "Adicionar",

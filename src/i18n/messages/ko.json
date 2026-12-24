@@ -3294,6 +3294,8 @@
         "askAnything": "무엇이든 물어보세요...",
         "promptSuggestion": "{suggestion} (Tab 키로 입력)",
         "acceptPromptSuggestion": "제안 입력",
+        "insertSuggestion": "입력란에 삽입",
+        "sendSuggestion": "바로 보내기",
         "removeAttachmentAria": "{name} 제거",
         "attachFiles": "파일 첨부",
         "addActions": "추가",

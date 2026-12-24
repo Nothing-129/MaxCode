@@ -42,6 +42,7 @@ pub mod prompt_hydration;
 pub mod question;
 pub mod registry;
 pub mod remote_registry;
+pub(crate) mod reply_cache;
 pub(crate) mod reply_suggestions;
 pub mod scratch_dir;
 pub mod service_error;

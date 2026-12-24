@@ -234,6 +234,7 @@ pub(crate) async fn handle_event(
             else {
                 return Ok(());
             };
+            super::reply_cache::restore(db_conn, &state_arc, &emitter).await;
             let (conversation_id, agent_type) = {
                 let snap = state_arc.read().await;
                 (snap.conversation_id, snap.agent_type)

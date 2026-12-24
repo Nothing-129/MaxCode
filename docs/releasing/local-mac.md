@@ -17,6 +17,12 @@
 
 ## 每次发版
 
+本机已部署 `.git/maxcode-vm/lifecycle.py` 时，优先由它执行下方的虚拟机与 Runner 流程，不再单独运行 `start-release-mac.sh`：
+
+1. 在仓库根目录用 `gh run list -R Nothing-129/MaxCode -w release.yml --commit "$(git rev-parse HEAD)" --json databaseId,headBranch,headSha,status` 核对目标标签、提交和运行编号。用 `gh run view RUN_ID -R Nothing-129/MaxCode --json jobs` 找到 `MaxCode macOS arm64` 的 `databaseId`（下称 `JOB_ID`，不是 `RUN_ID`）。矩阵尚未生成时继续等待。
+2. 用 `gh api repos/Nothing-129/MaxCode/actions/jobs/JOB_ID --jq '{status,conclusion,labels,runner_name}'` 检查任务。仅当该任务排队且请求 `maxcode-release-mac-arm64` 时，确认下方安全前提、外接 SSD 已连接、工作区干净，且 `lsof .git/maxcode-vm/lifecycle.lock` 无锁占用、没有其他调度在运行，再执行 `caffeinate -i python3 -u .git/maxcode-vm/lifecycle.py --job JOB_ID`（替换为数字编号）。保持进程运行至自动清理结束，不并发启动其他调度器。
+3. 再查同一 `JOB_ID`，确认 `runner_name` 非空且状态为 `in_progress`，或任务已成功。若持续排队，检查控制器输出；缺少本机控制器、磁盘或安全检查失败时报告阻碍，不绕过校验。构建启动不等于发布完成，发布结果看整个 Release。
+
 - 所有者从主分支推送受保护的版本标签。确认 Actions 中 `MaxCode macOS arm64` 请求 `maxcode-release-mac-arm64`、没有其他可疑排队任务。在宿主仓库运行 `bash electron/scripts/start-release-mac.sh runner@虚拟机地址`，保持终端、网络和宿主唤醒。脚本检查来宾环境，从 GitHub 获取并核对 Runner 校验和，经 SSH 传入仅一次任务的 JIT 配置，不安装常驻服务。每次任务结束或失败后销毁虚拟机或恢复干净快照，清理意外残留的离线 Runner。
 - 本机预检：在空白副本中运行 `MAXCODE_RUNNER_PROBE_ONLY=1 bash electron/scripts/start-release-mac.sh runner@虚拟机地址`，验证非管理员桌面、Xcode、Rustup 和 Runner 二进制，不向 GitHub 注册。可用 `MAXCODE_RELEASE_SSH_CONFIG` 指定宿主专用 SSH 配置。若来宾 `~/runner-cache` 存有 GitHub 指定版本的压缩包，复用前仍须校验 SHA-256。预检后销毁副本，不直接在同一副本上再次运行。
 - 云端备用：先取消同标签等待中的运行，再用 `gh workflow run release.yml -R Nothing-129/MaxCode --ref vX.Y.Z -f macos_runner=cloud`（替换为实际未发布的版本标签）。不能选 main；重跑旧标签仍使用旧工作流。没有自动超时切换。

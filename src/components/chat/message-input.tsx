@@ -2459,6 +2459,15 @@ export function MessageInput({
             editorRef={editorRef}
             options={promptSuggestion}
             onPreview={setHoveredReply}
+            onSend={(text) => {
+              if (submissionLockedRef.current || steeringRef.current) return
+              submissionLockedRef.current = true
+              // Send only the suggestion; leave the editor and its uploads intact.
+              onSend(
+                { blocks: [{ type: "text", text }], displayText: text },
+                showModeSelector ? effectiveModeId : null
+              )
+            }}
           />
         )}
       {/* The editor owns its chrome; metadata sits below as an independent row. */}

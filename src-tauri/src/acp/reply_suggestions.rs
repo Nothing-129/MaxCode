@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     models::AgentType,
-    web::event_bridge::{emit_with_state, emit_with_state_gated, EventEmitter},
+    web::event_bridge::{emit_with_state, EventEmitter},
 };
 use serde_json::json;
 use std::{collections::VecDeque, sync::Arc, time::Duration};
@@ -115,6 +115,7 @@ pub(crate) fn complete(
                 ]})
             })
             .collect();
+        let ticket = config.reply_ticket.clone();
         let client = config.client_id.clone();
         let model = config.model.clone();
         let Ok(Some(result)) =
@@ -132,7 +133,7 @@ pub(crate) fn complete(
         let Some(offer) = prediction::offer(&result, client) else {
             return;
         };
-        emit_with_state_gated(&state, &emitter, offer, |s| {
+        super::reply_cache::publish(&state, &emitter, offer, ticket, |s| {
             s.turns_completed == turn
                 && !s.turn_in_flight
                 && !s.agent_initiated_turn

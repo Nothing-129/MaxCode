@@ -3294,6 +3294,8 @@
         "askAnything": "Ask anything...",
         "promptSuggestion": "{suggestion} (Tab to use)",
         "acceptPromptSuggestion": "Use suggestion",
+        "insertSuggestion": "Insert into composer",
+        "sendSuggestion": "Send now",
         "removeAttachmentAria": "Remove {name}",
         "attachFiles": "Attach files",
         "attachLocalUpload": "Upload local file",

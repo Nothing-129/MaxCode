@@ -3160,14 +3160,15 @@
     {
       "id": "chat.codex-prompt-suggestions",
       "category": "runtime",
-      "description": "Trim a final Chinese or English period before deduplicating reply suggestions, preserving ellipses. After a successful interactive reply, all seven maintained agents offer up to three ranked, distinct next messages directly beneath the latest answer’s action row, inside the same virtualized message item. Use borderless neutral 13px pills, 28px high for mouse and 34px for touch at default zoom; keep pills visible while editing until the next message is sent. Clicking any pill replaces the draft text and focuses the composer without sending. Also preview the top-ranked reply in the empty composer with the original Tab and arrow controls. Mouse hover temporarily previews the hovered pill instead; leaving restores the first reply. Share the enabled switch and profile per backend across desktop, browser and mobile. Never return the key or header values. Automatically copy the saved desktop profile and enabled flag on workspace startup only to an empty local server. Browser import requires explicit confirmation. Preserve the local original, existing server settings and unsaved edits. Codex uses native history; the other six use scoped live turns. Toggle suggestions immediately without committing draft edits. Invalidate old suggestions on each change. Default to disabled and blank. Support Responses or Chat Completions, custom headers and parameters, low effort and an editable multi-option prompt; upgrade only the old default. Accept ranked JSON plus legacy single JSON or plain text and scope drafts to the active server profile revision. Limit input to 4000 tokens including instructions and the last three user and final assistant text pairs. Exclude project instructions, skills and tools. Meter completed samples separately by conversation and show the returned model, cache coverage and estimated cost in the lower-right usage popover. Never send the suggestion automatically, persist it to history or show a stale result.",
+      "description": "Trim a final Chinese or English period before deduplicating reply suggestions, preserving ellipses. After a successful interactive reply, all seven maintained agents offer up to three ranked, distinct next messages directly beneath the latest answer’s action row, inside the same virtualized message item. Use borderless neutral 13px pills, 28px high for mouse and 48px for touch at default zoom; keep pills visible while editing until the next message is sent. Clicking the text replaces the draft text and focuses the composer. Hover darkens the whole neutral pill and touch retains native tap feedback. A separate return-arrow icon has an expanded hit area without its own blue background, stays visible on touch and sends only the suggestion without changing the draft or attachments. Also preview the top-ranked reply in the empty composer with the original Tab and arrow controls. Mouse hover temporarily previews the hovered pill instead; leaving restores the first reply. Share the enabled switch and profile per backend across desktop, browser and mobile. Never return the key or header values. Automatically copy the saved desktop profile and enabled flag on workspace startup only to an empty local server. Browser import requires explicit confirmation. Preserve the local original, existing server settings and unsaved edits. Codex uses native history; the other six use scoped live turns. Toggle suggestions immediately without committing draft edits. Invalidate old suggestions on each change. Default to disabled and blank. Support Responses or Chat Completions, custom headers and parameters, low effort and an editable multi-option prompt; upgrade only the old default. Accept ranked JSON plus legacy single JSON or plain text and scope drafts to the active server profile revision. Limit input to 4000 tokens including instructions and the last three user and final assistant text pairs. Exclude project instructions, skills and tools. Meter completed samples separately by conversation and show the returned model, cache coverage and estimated cost in the lower-right usage popover. Never send the suggestion automatically, persist it to history or show a stale result. Restore only the latest three suggestions from a shared SQLite cache for the matching conversation, session and profile after restart. Invalidate on new prompts, deletion and settings changes; expire after 30 idle days and retain at most 1,000 conversations.",
       "origins": [
         "worktree-2026-12-13",
         "worktree-2026-12-15",
         "worktree-2026-12-16",
         "worktree-2026-12-18",
         "worktree-2026-12-19",
-        "worktree-2026-12-21"
+        "worktree-2026-12-21",
+        "worktree-2026-12-24"
       ],
       "paths": [
         "src/lib/prediction-model.ts",
@@ -3194,6 +3195,10 @@
         "src-tauri/src/acp/connection/codex/suggestion-prompt.txt",
         "src-tauri/src/acp/prediction.rs",
         "src-tauri/src/acp/reply_suggestions.rs",
+        "src-tauri/src/acp/reply_cache.rs",
+        "src-tauri/src/db/mod.rs",
+        "src-tauri/src/db/migration/mod.rs",
+        "src-tauri/src/db/migration/m20261216_000001_reply_cache.rs",
         "src-tauri/src/commands/mod.rs",
         "src-tauri/src/commands/prediction_settings.rs",
         "src-tauri/src/acp/mod.rs",
@@ -3222,6 +3227,7 @@
         "src/maxcode-contracts/codex-app-server.contract.rs",
         "src/maxcode-contracts/codex-suggestions.contract.rs",
         "src/maxcode-contracts/agent-reply-suggestions.contract.rs",
+        "src/maxcode-contracts/reply-cache.contract.rs",
         "src/maxcode-contracts/shared-prediction-settings.contract.rs",
         "src/maxcode-contracts/codex-app-server-web.contract.rs",
         "src/maxcode-contracts/fixtures/codex-app-server.cjs"
@@ -3232,7 +3238,8 @@
         "src/maxcode-contracts/prediction-usage.contract.test.tsx",
         "src/maxcode-contracts/composer-touch-suggestion.contract.test.tsx",
         "src/maxcode-contracts/composer-focus-draft.contract.test.tsx",
-        "src/maxcode-contracts/reply-suggestion-options.contract.test.tsx"
+        "src/maxcode-contracts/reply-suggestion-options.contract.test.tsx",
+        "src/maxcode-contracts/composer-focus-draft.contract.test.tsx"
       ]
     },
     {

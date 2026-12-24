@@ -1998,6 +1998,8 @@ pub struct PredictionConfig {
     // unsaved form are intentionally independent of the enabled switch.
     #[serde(skip)]
     pub(crate) source: Option<sea_orm::DatabaseConnection>,
+    #[serde(skip)]
+    pub(crate) reply_ticket: Option<super::reply_cache::Ticket>,
     // Historical wire name; now the shared settings revision.
     #[serde(default)]
     pub client_id: String,

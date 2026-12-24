@@ -3,7 +3,7 @@ use crate::db::error::DbError;
 use crate::{
     acp::types::PredictionConfig, app_error::AppCommandError, db::service::app_metadata_service,
 };
-use sea_orm::{DatabaseConnection, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -156,6 +156,10 @@ pub async fn save(conn: &DatabaseConnection, update: Update) -> Result<View, App
     let raw = serde_json::to_string(&stored)
         .map_err(|_| AppCommandError::invalid_input("Invalid prediction settings"))?;
     app_metadata_service::upsert_value(&tx, KEY, &raw).await?;
+    // Saving or toggling rotates the revision, including for in-flight offers.
+    tx.execute_unprepared("DELETE FROM reply_cache")
+        .await
+        .map_err(DbError::from)?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(stored.into())
 }

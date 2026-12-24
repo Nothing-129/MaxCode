@@ -222,6 +222,7 @@ pub async fn acp_connect(
             }
             session.model_config_conversation_id = Some(conversation.id);
         }
+        crate::acp::reply_cache::restore(&db.conn, &session, &state.emitter).await;
         // A reused live connection may already be ready and emit no further
         // selector events. Fresh connections persist after SelectorsReady.
         crate::acp::conversation_model_config::persist_state(&db.conn, &session)

@@ -7,6 +7,7 @@ This file provides guidance to Code Agent when working with code in this reposit
 - 打开网页、本地 HTML 预览、截图或进行交互式浏览器测试时，默认使用 Ego 浏览器。先读取 `ego-browser` 技能并运行 `ego-browser skill`，按指引操作。给用户查看的预览页须保留在 Ego 中。除非用户明确指定其他浏览器，否则不直接启动 Chrome 等其他浏览器；Ego 不可用时先告知用户，征得同意后再切换。
 - 以当前工作目录所属的仓库为本次任务范围。如果在该仓库内找不到任务相关的内容，先告知用户并请用户确认目标目录。得到用户明确确认前，不得自行到其他目录或仓库搜索、修改或执行任务。
 - 如果涉及上传或推送，只允许上传或推送到用户自己的 GitHub 仓库，禁止上传或推送到上游仓库。
+- 用户要求发版构建时，推送标签不是完成。按 [本地 Mac 发版流程](docs/releasing/local-mac.md#每次发版) 查找本次标签和提交对应的 Release，核对 `MaxCode macOS arm64` 的实际任务标签。若请求 `maxcode-release-mac-arm64` 且仍在排队，按流程启动本机一次性虚拟机；已有调度或已接单时不重复启动。必须核实 GitHub 任务已分配 Runner 且为 `in_progress` 或已成功，才能报告 Mac 构建已开始。受阻时明确报告原因，不擅自切换云端。
 - 合并上游前必须从 `main` 创建临时集成分支，并在合并提交前运行
   `pnpm upstream:impact`。命中下游重叠文件或行为热点时，需要评审对应上游提交，
   不得用 `ours` / `theirs` 批量覆盖。

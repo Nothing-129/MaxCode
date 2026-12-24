@@ -3294,6 +3294,8 @@
         "askAnything": "何でも質問してください...",
         "promptSuggestion": "{suggestion}（Tab で入力）",
         "acceptPromptSuggestion": "提案を入力",
+        "insertSuggestion": "入力欄に挿入",
+        "sendSuggestion": "すぐに送信",
         "removeAttachmentAria": "{name} を削除",
         "attachFiles": "ファイルを添付",
         "addActions": "追加",

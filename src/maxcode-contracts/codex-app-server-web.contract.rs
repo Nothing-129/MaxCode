@@ -73,7 +73,7 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
         assert!(log.contains(r#""prediction":{"#));
         assert!(log.contains("Custom prompt"));
         assert!(!log.contains("fixture-key"));
-        assert_eq!(log.matches(r#""method":"thread/resume""#).count(), 1);
+        assert_eq!(log.matches(r#""method":"thread/resume""#).count(), 2);
         assert!(!log.contains(r#""method":"session/"#));
         return;
     }
@@ -236,13 +236,35 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
         usage,
         json!([{"model":"actual-reply","requests":1,"measured":1,"input_tokens":1000,"cached_input_tokens":800,"output_tokens":12}])
     );
+    // Cold resume must replay the cached offer, not sample again. The wire
+    // assertions above still require exactly one thread/turns/list request.
+    let conversation_id = &snapshot["conversation_id"];
+    post(&server, "acp_disconnect", connection).await;
+    let id = post(&server, "acp_connect", json!({
+        "agentType":"codex", "workingDir":cwd, "sessionId":"parent", "conversationId":conversation_id
+    })).await;
+    let connection = json!({"connectionId":id});
+    ws.send_json(
+        &json!({"action":"attach","subscription_id":"resumed","connection_id":id,"since_seq":null}),
+    )
+    .await;
+    loop {
+        let event = frame(&mut ws).await;
+        if event["subscription_id"] == "resumed" && event["type"] == "snapshot" {
+            assert_eq!(
+                event["snapshot"]["prompt_suggestions"],
+                snapshot["prompt_suggestions"]
+            );
+            assert_eq!(event["snapshot"]["prediction_client"], saved["revision"]);
+            break;
+        }
+    }
     // An exhausted quota ends the turn, not the connection. The sidebar
     // must receive the new status independently of the open chat's error.
-    let conversation_id = &snapshot["conversation_id"];
     post(
         &server,
         "acp_prompt",
-        json!({"connectionId":id,"folderId":folder["id"],"blocks":[{"type":"text","text":"usage-limit"}]}),
+        json!({"connectionId":id,"folderId":folder["id"],"conversationId":conversation_id,"blocks":[{"type":"text","text":"usage-limit"}]}),
     )
     .await;
     let mut quota_error_seen = false;

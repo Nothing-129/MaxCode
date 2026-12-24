@@ -3294,6 +3294,8 @@
         "askAnything": "請開始輸入...",
         "promptSuggestion": "{suggestion}（按 Tab 填入）",
         "acceptPromptSuggestion": "採納建議",
+        "insertSuggestion": "填入輸入框",
+        "sendSuggestion": "直接傳送",
         "removeAttachmentAria": "移除 {name}",
         "attachFiles": "附加檔案",
         "addActions": "新增",
