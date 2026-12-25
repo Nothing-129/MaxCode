@@ -2,7 +2,19 @@
 
 import { useShallow } from "zustand/react/shallow"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
+import { loadLastNewConversationContext } from "@/lib/last-new-conversation-context-storage"
 import type { FolderDetail } from "@/lib/types"
+
+/** Read at click time: creating a draft need not change the active folder. */
+export function getNewConversationFolder(): FolderDetail | undefined {
+  const context = loadLastNewConversationContext()
+  if (context?.kind === "chat") return undefined
+  const { allFolders, activeFolderId } = useAppWorkspaceStore.getState()
+  const remembered =
+    context && allFolders.find((f) => f.id === context.folderId)
+  const folder = remembered ?? allFolders.find((f) => f.id === activeFolderId)
+  return folder?.kind === "chat" ? undefined : folder
+}
 
 interface ActiveFolderValue {
   activeFolderId: number | null

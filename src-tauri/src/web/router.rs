@@ -1329,6 +1329,8 @@ pub fn build_router(
             "/get_web_server_status",
             post(handlers::web_server::get_web_server_status),
         )
+        .route("/get_external_mcp", post(super::external_mcp::settings))
+        .route("/update_external_mcp", post(super::external_mcp::update))
         .route(
             "/get_web_service_config",
             post(handlers::web_server::get_web_service_config),
@@ -2009,6 +2011,12 @@ pub fn build_router(
             super::security_headers::security_headers,
         ))
         .layer(cors)
+        // Keep MCP outside browser CORS and the Electron private transport.
+        .merge(if direct {
+            super::external_mcp::router()
+        } else {
+            Router::new()
+        })
         .layer(Extension(state))
         .layer(Extension(shutdown_signal))
         // Outermost: compress API JSON and static text assets. Allowlist

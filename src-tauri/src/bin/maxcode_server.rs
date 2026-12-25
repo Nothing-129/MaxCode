@@ -632,6 +632,7 @@ async fn async_main(
             actual_port,
             token.clone(),
         );
+        maxcode_lib::web::sync_local_mcp(&state).await;
     } else {
         match maxcode_lib::web::load_web_service_config(&state.db.conn).await {
             Ok(config) => {
@@ -694,9 +695,12 @@ async fn async_main(
 
     let graceful_signal = shutdown_signal.clone();
     let mut server = Box::pin(
-        axum::serve(listener, router)
-            .with_graceful_shutdown(async move { graceful_signal.wait().await })
-            .into_future(),
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move { graceful_signal.wait().await })
+        .into_future(),
     );
     let result = tokio::select! {
         result = &mut server => result,

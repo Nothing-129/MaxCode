@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod compression;
 pub mod event_bridge;
+mod external_mcp;
 pub mod frontend_cache;
 pub mod handlers;
 mod p2p;
@@ -35,6 +36,7 @@ const WEB_SERVICE_PUBLIC_SHARE_URL_KEY: &str = "web_service_public_share_url";
 pub const DEFAULT_WEB_SERVICE_PORT: u16 = 3080;
 
 pub struct WebServerState {
+    local_mcp: tokio::sync::Mutex<Option<external_mcp::LocalServer>>,
     p2p: p2p::Service,
     handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
     shutdown_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
@@ -62,6 +64,7 @@ impl Default for WebServerState {
 impl WebServerState {
     pub fn new() -> Self {
         Self {
+            local_mcp: Default::default(),
             p2p: Default::default(),
             handle: Mutex::new(None),
             shutdown_tx: Mutex::new(None),
@@ -668,7 +671,11 @@ async fn start_web_server_with_state_impl(
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
     let handle = tokio::spawn(async move {
-        let serve = axum::serve(listener, router).with_graceful_shutdown(async move {
+        let serve = axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move {
             let _ = shutdown_rx.await;
         });
         if let Err(e) = serve.await {
@@ -684,12 +691,17 @@ async fn start_web_server_with_state_impl(
     // running already true from compare_exchange; disarm guard so it doesn't flip back.
     guard.disarm();
 
+    sync_local_mcp(&app_state).await;
     let addresses = addresses_for_bind(&advertised_host, actual_port);
     Ok(WebServerInfo {
         port: actual_port,
         token,
         addresses,
     })
+}
+
+pub async fn sync_local_mcp(state: &Arc<AppState>) -> Option<u16> {
+    external_mcp::sync_local(state).await
 }
 
 pub async fn do_stop_web_server(state: &WebServerState) {
@@ -701,6 +713,7 @@ pub async fn do_stop_web_server(state: &WebServerState) {
     // Without this, hyper's graceful drain would wait for live WS
     // connections and we'd always fall through to the abort branch.
     state.shutdown_signal.trigger();
+    external_mcp::stop_local(state).await;
     state.p2p.stop().await;
 
     // Signal graceful shutdown so axum stops accepting new connections

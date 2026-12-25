@@ -29,6 +29,7 @@ import {
   labConnectionSignal,
   preferLabSignal,
 } from "@/lib/conversation-lab-status"
+import { saveLastNewConversationContext } from "@/lib/last-new-conversation-context-storage"
 import type { DbConversationSummary, FolderDetail } from "@/lib/types"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -749,105 +750,82 @@ it("offers only future snooze presets, in time order, once per minute", () => {
   ).toEqual(["oneHour", "threeHours", "tomorrow", "nextWeek"])
 })
 
-it("offers the compose picker without an add-project toolbar button", async () => {
-  render(
-    <NextIntlClientProvider locale="en" messages={en}>
-      <ConversationLab />
-    </NextIntlClientProvider>
-  )
-  fireEvent.click(
-    screen.getByRole("button", { name: en.Folder.sidebar.newChat })
-  )
-  const chat = await screen.findByRole("button", { name: /^Chat mode/ })
-  const search = screen.getByRole("combobox")
-  expect(
-    chat.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING
-  ).toBeTruthy()
-  expect(search.parentElement?.querySelector("svg")).toBeNull()
-  expect(search).toHaveFocus()
-  fireEvent.keyDown(search, { key: "Escape" })
-  expect(screen.queryByRole("button", { name: "Add project" })).toBeNull()
-})
-
-it("offers open root projects without shortcut hints or shortcut creation", async () => {
-  const previous = useAppWorkspaceStore.getState()
-  const previousTabs = tabStore.getState()
-  const openProject = {
-    id: 95,
-    name: "Open project",
-    path: "/open-project",
-    git_branch: null,
-    default_agent_type: null,
-    last_opened_at: "2026-11-10",
-    sort_order: 2,
-    color: "inherit",
-    parent_id: null,
-    kind: "regular",
-    alias: null,
-    group_id: null,
-  } satisfies FolderDetail
-  const closedProject = {
-    ...openProject,
-    id: 94,
-    name: "Closed project",
-    path: "/closed-project",
-    sort_order: 1,
-  }
-  const worktree = {
-    ...openProject,
-    id: 96,
-    name: "Open worktree",
-    path: "/open-worktree",
-    parent_id: openProject.id,
-    sort_order: 3,
-  }
-  useAppWorkspaceStore.setState({
-    folders: [openProject, worktree],
-    allFolders: [closedProject, openProject, worktree],
-  })
-  try {
-    render(
-      <NextIntlClientProvider locale="en" messages={en}>
-        <ConversationLab />
-      </NextIntlClientProvider>
-    )
-    fireEvent.click(
-      screen.getByRole("button", { name: en.Folder.sidebar.newChat })
-    )
-    const input = await screen.findByRole("combobox")
-    expect(screen.getAllByRole("option")).toEqual([
-      screen.getByRole("option", { name: /^Open project/ }),
-    ])
-    fireEvent.change(input, { target: { value: "/closed-project" } })
-    expect(screen.queryByRole("option")).toBeNull()
-
-    fireEvent.change(input, { target: { value: "" } })
-    const tabsBefore = tabStore.getState().rawTabs
-    expect(screen.queryByText(/^(⌘|Ctrl\+|⌥⌘)/)).toBeNull()
-    fireEvent.keyDown(input, { key: "1", metaKey: true })
-    fireEvent.keyDown(input, { key: "1", ctrlKey: true })
-    fireEvent.keyDown(input, {
-      key: "n",
-      code: "KeyN",
-      metaKey: true,
-      altKey: true,
+it.each([
+  { remembered: 96, activeFolderId: 95, expected: 96 },
+  { remembered: "chat", activeFolderId: 95, expected: null },
+  { remembered: 99, activeFolderId: 96, expected: 96 },
+  { remembered: null, activeFolderId: 96, expected: 96 },
+  { remembered: null, activeFolderId: null, expected: null },
+])(
+  "starts directly with last creation $remembered and active folder $activeFolderId",
+  ({ remembered, activeFolderId, expected }) => {
+    const key = "maxcode:last-new-conversation-context:v1"
+    const priorContext = localStorage.getItem(key)
+    localStorage.removeItem(key)
+    const previous = useAppWorkspaceStore.getState()
+    const previousTabs = tabStore.getState()
+    const openProject = {
+      id: 95,
+      name: "Open project",
+      path: "/open-project",
+      git_branch: null,
+      default_agent_type: null,
+      last_opened_at: "2026-11-10",
+      sort_order: 2,
+      color: "inherit",
+      parent_id: null,
+      kind: "regular",
+      alias: null,
+      group_id: null,
+    } satisfies FolderDetail
+    const worktree = {
+      ...openProject,
+      id: 96,
+      name: "Open worktree",
+      path: "/open-worktree",
+      parent_id: openProject.id,
+      sort_order: 3,
+    }
+    useAppWorkspaceStore.setState({
+      folders: [openProject, worktree],
+      allFolders: [openProject, worktree],
+      activeFolderId,
     })
-    expect(tabStore.getState().rawTabs).toBe(tabsBefore)
-    expect(input).toBeVisible()
-    fireEvent.click(screen.getByRole("option", { name: /^Open project/ }))
-    const { activeTabId, rawTabs } = tabStore.getState()
-    expect(rawTabs.find((tab) => tab.id === activeTabId)).toMatchObject({
-      folderId: openProject.id,
-      workingDir: "/open-project",
-      conversationId: null,
-    })
-  } finally {
-    act(() => {
-      useAppWorkspaceStore.setState(previous)
-      tabStore.setState(previousTabs)
-    })
+    try {
+      render(
+        <NextIntlClientProvider locale="en" messages={en}>
+          <ConversationLab />
+        </NextIntlClientProvider>
+      )
+      if (remembered !== null) {
+        saveLastNewConversationContext(
+          typeof remembered === "number"
+            ? { kind: "folder", folderId: remembered }
+            : { kind: "chat" }
+        )
+      }
+      fireEvent.click(
+        screen.getByRole("button", { name: en.Folder.sidebar.newChat })
+      )
+      expect(screen.queryByRole("combobox")).toBeNull()
+      expect(screen.queryByRole("button", { name: "Add project" })).toBeNull()
+      const { activeTabId, rawTabs } = tabStore.getState()
+      expect(rawTabs.find((tab) => tab.id === activeTabId)).toMatchObject({
+        ...(expected === null
+          ? { isChat: true }
+          : { folderId: expected, workingDir: worktree.path }),
+        conversationId: null,
+      })
+    } finally {
+      if (priorContext === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, priorContext)
+      act(() => {
+        useAppWorkspaceStore.setState(previous)
+        tabStore.setState(previousTabs)
+      })
+    }
   }
-})
+)
 
 it("shows a compact snoozed row, wakes it and lets the user undo settlement", async () => {
   const previous = useAppWorkspaceStore.getState()

@@ -18,11 +18,7 @@ import { useSidebarScrollMotion } from "@/hooks/use-sidebar-scroll-motion"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
 import { useWorkbenchRoute } from "@/contexts/workbench-route-context"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
-import {
-  excludeChatFolders,
-  filterTopLevelFolders,
-  formatFolderLabelWithAlias,
-} from "@/lib/folder-display"
+import { formatFolderLabelWithAlias } from "@/lib/folder-display"
 import {
   isConversationSettled,
   labGroup,
@@ -202,7 +198,6 @@ export function ConversationLab({
     "untitledConversation"
   )
   const folders = useAppWorkspaceStore((s) => s.allFolders)
-  const openFolders = useAppWorkspaceStore((s) => s.folders)
   const workspaceRows = useAppWorkspaceStore((s) => s.conversations)
   const loading = useAppWorkspaceStore((s) => s.conversationsLoading)
   const error = useAppWorkspaceStore((s) => s.conversationsError)
@@ -272,10 +267,6 @@ export function ConversationLab({
   }, [history.enabled, history.items, workspaceRows, selected, selectedSummary])
   const now = useNow({ updateInterval: 5000 }).getTime()
   const { marks, signals, seenFailures, change } = useLabState()
-  const composeProjects = useMemo(
-    () => excludeChatFolders(filterTopLevelFolders(openFolders)),
-    [openFolders]
-  )
   const { date, endDate, startTime, endTime } = useSidebarNavigation() ?? {}
   const chatLabel = t("sectionChats")
   const rows = useMemo(() => {
@@ -467,7 +458,7 @@ export function ConversationLab({
           mobile && groups.pinned.length > 0 && "pb-3.5"
         )}
       >
-        <LabComposeButton composeProjects={composeProjects} start={start} />
+        <LabComposeButton start={start} />
         {/* Center the 40px touch target without stretching the 32px action row. */}
         <button
           type="button"

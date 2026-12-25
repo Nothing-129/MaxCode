@@ -4483,6 +4483,32 @@ export async function getWebServerStatus(): Promise<WebServerInfo | null> {
   return getTransport().call("get_web_server_status")
 }
 
+export interface ExternalMcpConfig {
+  enabled: boolean
+  publicOrigin: string | null
+  projects: string[]
+  agents: AgentType[]
+  readHistory: boolean
+}
+
+interface ExternalMcpSettings {
+  localPort: number | null
+  config: ExternalMcpConfig
+  hasToken: boolean
+  token?: string | null
+}
+
+export function getExternalMcp(): Promise<ExternalMcpSettings> {
+  return getTransport().call("get_external_mcp")
+}
+
+export function updateExternalMcp(
+  config: ExternalMcpConfig,
+  resetToken: boolean
+): Promise<ExternalMcpSettings> {
+  return getTransport().call("update_external_mcp", { config, resetToken })
+}
+
 export interface WebServiceConfig {
   token: string | null
   port: number | null

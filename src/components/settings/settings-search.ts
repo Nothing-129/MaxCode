@@ -141,6 +141,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingSearchEntry[] = [
     ["web-port", "port", undefined, "端口 port"],
     ["web-token", "tokenLabel", "tokenHint"],
     ["web-autostart", "autoStart"],
+    ["web-mcp", "mcpTitle", "mcpHint", "Muse MCP"],
     ["web-share", "publicShareUrlLabel", "publicShareUrlHint"],
   ]),
   ...SHORTCUT_DEFINITIONS.map(({ id }) => ({

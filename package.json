@@ -1,7 +1,7 @@
 {
   "name": "maxcode",
   "private": true,
-  "version": "0.30.105",
+  "version": "0.30.106",
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "next dev --turbopack",

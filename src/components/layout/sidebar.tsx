@@ -30,7 +30,7 @@ import { useConversationStatusPrefs } from "@/lib/conversation-status-prefs"
 import { toErrorMessage } from "@/lib/app-error"
 import { SidebarSectionOrderControl } from "./sidebar-section-order-control"
 import { useTranslations } from "next-intl"
-import { useActiveFolder } from "@/contexts/active-folder-context"
+import { getNewConversationFolder } from "@/contexts/active-folder-context"
 import { useSidebarContext } from "@/contexts/sidebar-context"
 import { useTabActions } from "@/contexts/tab-context"
 import { useAutomationsView } from "@/contexts/automations-view-context"
@@ -98,7 +98,6 @@ export function Sidebar({
   const tTitleBar = useTranslations("Folder.folderTitleBar")
   const { setOpen: setSearchOpen } = useSearchDialog()
   const { isOpen, toggle } = useSidebarContext()
-  const { activeFolder } = useActiveFolder()
   const { openNewConversationTab, openChatModeTab } = useTabActions()
   const { unseenFailures } = useAutomationsView()
   const { routeId, setRoute, openConversations } = useWorkbenchRoute()
@@ -241,16 +240,10 @@ export function Sidebar({
     // Starting a conversation always returns to the conversation workspace (in
     // case a route like Automations was taking over the content region).
     openConversations()
-    // Defense-in-depth: with no active folder (e.g. a cold start that recovered
-    // to nothing, or all folders closed) fall back to folderless chat mode
-    // rather than no-op, so this entry point is never a dead end.
-    if (!activeFolder) {
-      openChatModeTab()
-      return
-    }
-    openNewConversationTab(activeFolder.id, activeFolder.path)
+    const folder = getNewConversationFolder()
+    if (folder) openNewConversationTab(folder.id, folder.path)
+    else openChatModeTab()
   }, [
-    activeFolder,
     openChatModeTab,
     openNewConversationTab,
     openConversations,

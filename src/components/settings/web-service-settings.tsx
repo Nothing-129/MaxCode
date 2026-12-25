@@ -1,5 +1,6 @@
 "use client"
 
+import { ExternalMcpSettings } from "./external-mcp-settings"
 import { SettingsHelp } from "@/components/shared/settings-help"
 import {
   InputGroup,
@@ -341,6 +342,7 @@ export function WebServiceSettings() {
   const [directError, setDirectError] = useState("")
   const [publicShareUrl, setPublicShareUrl] = useState("")
   const configWriteQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const [savedOrigin, setSavedOrigin] = useState<string | null>(null)
   const savedPublicShareUrl = useRef<string | null>(null)
   const [publicShareSaving, setPublicShareSaving] = useState(false)
   const [publicShareFeedback, setPublicShareFeedback] = useState<
@@ -380,6 +382,7 @@ export function WebServiceSettings() {
       if (udp) setDirectPort(String(udp))
       setPublicShareUrl(savedConfig.publicShareUrl ?? "")
       savedPublicShareUrl.current = savedConfig.publicShareUrl
+      setSavedOrigin(savedConfig.publicShareUrl)
       if (info) {
         setPort(String(info.port))
         setToken(info.token)
@@ -498,6 +501,7 @@ export function WebServiceSettings() {
             publicShareUrl: normalized,
           })
           savedPublicShareUrl.current = saved.publicShareUrl
+          setSavedOrigin(saved.publicShareUrl)
           setPublicShareUrl(saved.publicShareUrl ?? "")
         })
       configWriteQueue.current = write
@@ -784,7 +788,7 @@ export function WebServiceSettings() {
           )}
         </div>
 
-        {/* Used only to construct public capability links. The reverse
+        {/* The shared public origin also identifies the MCP host. The reverse
             proxy/tunnel remains responsible for routing this origin here. */}
         <section
           data-settings-panel=""
@@ -844,6 +848,12 @@ export function WebServiceSettings() {
             </p>
           </div>
         </section>
+        {configLoaded && (
+          <ExternalMcpSettings
+            savedOrigin={savedOrigin}
+            port={status?.port ?? null}
+          />
+        )}
       </div>
     </ScrollArea>
   )

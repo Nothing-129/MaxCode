@@ -1,5 +1,9 @@
 # MaxCode 下游功能清单
 
+| 范围 | 当前行为 | 保护项 |
+| --- | --- | --- |
+| [对外 MCP](external-mcp.md) | 2026-12-25 本机 MCP 只绑定独立回环端口。Web 服务的 `/mcp` 始终校验公网授权和已保存的 HTTPS 地址。新建、追问和停止按请求 UUID 去重 24 小时。使用独立令牌和项目、智能体授权，支持发起、追问、查结果与停止。审批仍在 MaxCode 中处理。 | `runtime.external-mcp` · `external-mcp.contract.rs` |
+
 2026-12-16 CC Switch 切回官方 Codex 时，MaxCode 支持读取保留 `custom` 提供商标识的 ChatGPT 订阅额度。仅接受使用 Codex 默认路由和 ChatGPT 登录的配置，代理和 API 密钥模式继续隐藏额度。热点 `sidebar.codex-subscription-quota`，契约 `codex-quota.contract.rs`。
 
 2026-12-15 聊天、任务和自动化输入框把 `@` 当作普通文字，不再弹出引用面板或查询智能体、文件、会话和提交。独立文件搜索仍按忽略规则遍历，保留排名前 100 项。热点 `chat.workspace-file-search`，契约 `workspace-file-search.contract.test.tsx` 和 `workspace-file-search.contract.rs`。
@@ -293,7 +297,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 预览时底部悬浮对话 | 桌面文件预览分栏中，对话栏不足 360px 时，预览铺满工作区，对话框悬浮在底部，不提供拖动或缩放。宽度恢复后自动回到分栏。 | `worktree-2026-12-22` | `workbench.floating-preview-chat` |
 | 桌面工作区精简 | Electron 继续加载本地 Web 工作区。文件只读预览，保留选中引用和 Git 差异。移除内置终端、个人助理及其调度和 Docker 发布。旧库保留历史过滤和任务合并保护。 | `worktree-2026-12-16` | `workbench.desktop-scope` |
 | 11 月 23 日稳定性与依赖 | Next.js 16.4.6。每个连接同时只发一次定期探活，冷连接只读。Codex ACP 2.8.0 带 GPT-6.2 模型与 hook 失败原因，提供商不匹配时保留原会话并显示两个提供商。Claude ACP 0.109.0 从历史中恢复已确认的任务计划 | `2b2abab7d`、`1359725db`、`848beb4ef`、`dfd93db02`、`6fb15321b`、`1874fd9e1` | `runtime.selected-upstream-reliability-20261123`、`chat.session-provider-recovery` |
-| 文件夹选择 | 新建会话、实验对话、画布、自动化、任务、待办、技能设置、仓库面板和会话筛选共用圆角下拉菜单。可用的「聊天模式」「聊天」「全部文件夹」或「所有项目」固定在顶部，分隔线下方是无图标的搜索框和可滚动列表。桌面打开时聚焦搜索框。手机或触屏端点搜索框后才弹出键盘。支持按别名、目录名和路径查找，同名项显示路径。当前选择在右侧打勾。新会话仅在创建时使用项目选择菜单，省略快捷键提示和对应操作。 | `worktree-2026-11-24`、`worktree-2026-12-12` | `composer.compact-project-picker` |
+| 文件夹选择 | 新建会话内的目录切换、画布、自动化、任务、待办、技能设置、仓库面板和会话筛选共用圆角下拉菜单。可用的「聊天模式」「聊天」「全部文件夹」或「所有项目」固定在顶部，分隔线下方是无图标的搜索框和可滚动列表。桌面打开时聚焦搜索框。手机或触屏端点搜索框后才弹出键盘。支持按别名、目录名和路径查找，同名项显示路径。当前选择在右侧打勾。新会话仅在创建时使用项目选择菜单，省略快捷键提示和对应操作。 | `worktree-2026-11-24`、`worktree-2026-12-12` | `composer.compact-project-picker` |
 | 侧栏文件夹菜单 | 右键和更多按钮共用带左侧操作图标的一级菜单，文字左对齐，保留二级箭头、分隔线和红色移除操作。二级内容溢出时与输入框加号菜单共用主题细滚动条 | `worktree-2026-11-19` | `sidebar.folder-menu-appearance` |
 | 输入框加号菜单 | 一级菜单收窄，文字左对齐，二级入口保留右侧箭头。二级列表溢出时使用主题细滚动条，斜杠命令搜索框固定在列表上方 | `worktree-2026-11-19` | `chat.composer-add-menu-appearance` |
 | 会话通知 | Codex 自动审批通过时不弹窗、不显示警告横幅。仅当前会话弹出通知，后台会话的拒绝、警告和错误保留在对应会话内。 | `worktree-2026-12-13` | `chat.session-notice-isolation` |
@@ -381,7 +385,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 新对话启动与模型缓存 | 已确定智能体的草稿可在其他 CLI 检查期间启动，直接复用本轮列表已确认的安装状态。无文件夹草稿等工作目录创建后启动。连接期间持续显示已缓存的模型和思考等级，拿到新会话编号时仍可选择。就绪的新会话更新目录，旧会话快照只补缺项。遇到选项名称或分组损坏时，跳过受影响的智能体缓存，保留其他智能体的目录。首条消息在选中的智能体和工作目录就绪后投递。 | `worktree-2026-11-24`、`worktree-2026-12-04` | `chat.draft-selector-cache` |
 | 旧版文件夹分组新对话（已隐藏） | 对话页的「最近」按文件夹分组时，文件夹行最右侧的新增图标在鼠标悬停或键盘聚焦时显示，在无法悬停的设备上常显。点击后在对应文件夹打开新对话草稿，保持原有展开状态。 | `worktree-2026-11-19` | `sidebar.recent-folder-new-conversation` |
 | 桌面与手机工作区微冷一体配色 | 默认浅色功能栏为 `#EEF1F5`，不显示右分隔线。会话列表和主区圆角背衬为 `#F6F7F9`，对话区为白色。功能入口选中为 `#E3E7ED`，会话选中为 `#E8ECF2`。手机抽屉与桌面共用这些色值。深色与其他主题保持原样。 | `worktree-2026-12-14` | `sidebar.reference-gray-selection`、`workspace.rounded-conversation-surface` |
-| 新建会话弹窗 | 新建会话弹窗只列出工作区中已打开的顶层项目，不再显示或处理该菜单的聊天模式与数字新建快捷键。 | `worktree-2026-11-24` | `sidebar.experimental-conversation-inbox` |
+| 对话侧栏新对话 | 侧栏「新对话」直接沿用上次主动新建或切换草稿时选择的文件夹（包括工作树）或聊天模式，不弹出选择器。查看历史和启动恢复不覆盖记录。无记录或目录已删除时回退到当前活动文件夹，再回退到聊天模式。 | `worktree-2026-12-15` | `sidebar.experimental-conversation-inbox` |
 | 会话搜索 | 顶栏只保留一个放大镜，点击或使用原有快捷键直接打开全局搜索。搜索范围不受侧栏日期、折叠和分页影响。手机点击后收起抽屉。Web 端的标志和日期与放大镜同排，macOS 桌面端保留窗口控制区和拖动区，标志和日期另起一行。 | `worktree-2026-12-12` | `sidebar.experimental-conversation-inbox` |
 | 在项目中新建会话 | 按项目分组时，鼠标移到文件夹标题或用键盘聚焦时，右侧显示「＋」，不支持悬停的触屏设备常显。点击直接在该分组的根目录新建会话，保留分组展开或折叠状态。工作树归入根项目，「聊天」组不显示此按钮。 | `worktree-2026-12-12` | `sidebar.experimental-conversation-inbox` |
 | 会话可选时间范围 | 优先使用新版已保存的时间范围，首次使用时沿用旧版的选择。选择「不限时间」或清除筛选后，顶栏只保留日历图标，列表和底部分区不再受日期限制。重新选择预设或自定义范围后恢复筛选，置顶始终不受限。 | `worktree-2026-12-12` | `sidebar.experimental-conversation-inbox`、`sidebar.functional-navigation-preview` |
