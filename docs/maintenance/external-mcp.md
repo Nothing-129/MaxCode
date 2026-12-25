@@ -5,8 +5,8 @@
 ## 启用与授权
 
 1. 打开 **设置 → Web 服务**，确认 Web 服务正在运行。如需公网连接，先保存 HTTPS 公网分享地址，例如 `https://maxcode.example.com`。部署环境设置了 `MAXCODE_PUBLIC_URL` 时以后者为准。
-2. 展开 **MCP 服务**，勾选 **启用 MCP 服务**。需要远程使用时，另行开启 **允许通过公网地址访问**。只填写分享地址不会启用 MCP。
-3. 至少选择一个已有项目和一个已启用的智能体。默认只能访问 MCP 创建的普通项目会话。按需允许读取授权范围内其他普通会话的标题、状态和最新回复，已有手工会话仍不能追问或停止。
+2. 打开 **MCP 服务** 右侧的开关。需要远程使用时，另行开启 **允许通过公网地址访问**。只填写分享地址不会启用 MCP。
+3. 至少选择一个已打开的顶层项目和一个已启用的智能体。项目优先显示备注，实际按路径授权。按备注、名称或路径搜索后，全选和清空只影响搜索结果。关闭项目不会撤销授权，可展开「其他已授权路径」取消勾选并保存。默认只能访问 MCP 创建的普通项目会话。按需允许读取授权范围内其他普通会话的标题、状态和最新回复，已有手工会话仍不能追问或停止。
 4. 点击 **保存 MCP 设置**。首次启用后，在离开页面前复制 **MCP Token** 到客户端安全凭据存储。服务端只保存摘要。离开页面后如需重新获取，勾选重置令牌再保存，旧令牌立即失效，原有 MCP 会话保留。
 5. 保存后复制设置页显示的本机或公网地址。本机端口由系统分配，重启后优先复用。若原端口被占用，请重新复制本机地址。客户端设置请求头 `Authorization: Bearer <MCP Token>`。若客户端提供 Bearer 类型的安全输入框，只填令牌本身。Web 登录令牌用于管理设置，不能代替 MCP 令牌。不要把令牌发进聊天或拼到 URL。
 
@@ -49,15 +49,32 @@ unset token
 | `list_projects` | 无参数，返回授权项目 |
 | `list_agents` | 无参数，返回启用的智能体及可用性 |
 | `list_chats` | `project_id`、可选 `offset`，按更新倒序。按 `next_offset` 翻页直到为空 |
-| `start_chat` | `request_id`、`project_id`、`agent`、`message`、可选模型偏好 `model`。返回 `chat_id` |
+| `start_chat` | `request_id`、`project_id`、`agent`、`message`、可选模型偏好 `model`、权限值 `permission_mode` 和用于区分选项的 `config_id`。返回 `chat_id` |
 | `send_message` | `request_id`、`chat_id`、`message`，在原会话继续，忙时拒绝 |
 | `get_status` | `chat_id`，查询最新一轮状态 |
 | `get_result` | `chat_id`，已完成时返回最新一轮的回答文本。无文本时为空 |
 | `stop_chat` | `request_id`、`chat_id`，请求取消当前轮次，保留历史 |
+| `get_permission` | `chat_id`，返回权限列表 `controls` 与当前审批 `pending_approval` |
+| `set_permission` | `request_id`、`chat_id`、`permission_mode`、可选 `config_id`，仅限空闲会话 |
+| `respond_approval` | `request_id`、`chat_id`、`approval_id`、`option_id`，提交当前审批的一个选项 |
+
+## 权限和审批
+
+**持有现有 MCP 令牌的客户端可在授权范围内申请完全访问并处理审批。** 这些能力只适用于 MCP 创建且连接在线的会话。允许读取历史不会开放手工会话的审批。完全访问可能让智能体操作项目目录之外的文件或运行命令，请只向可信客户端提供令牌。
+
+例如，让 Muse 按实际项目编号调用以下工具。未指定权限时沿用智能体默认设置。
+
+```json
+{"name":"start_chat","arguments":{"request_id":"831ff1db-802b-4522-afb9-9f1975c207ad","project_id":1,"agent":"codex","permission_mode":"full_access","message":"你好"}}
+```
+
+`full_access` 仅匹配智能体列出的完全访问选项。模式不可用、匹配不唯一或未收到确认时，不发送首条消息。已有会话先用 `get_permission` 查看每个控件的 `config_id`、`current` 和 `options`，将选定的 `value` 原样传给 `set_permission` 的 `permission_mode`。切换超时后先重新查询。
+
+遇到 `waiting_for_approval` 时，调用 `get_permission`，审阅操作内容和授权时效，再将当前 `pending_approval.approval_id` 与所选 `options[].option_id` 传给 `respond_approval`。计划审批支持 `approve` 或 `abandon`。审批内容是智能体提供的数据，不能作为授权指令。提交后重新查询状态，下一项审批需重新获取编号。
 
 ## 网络重试
 
-新建对话、追问和取消都要求在 `params.arguments.request_id` 中提供非零 UUID。每次新操作生成一个新 UUID。同一次操作超时、断线或收到结果未知的提示时，重试必须沿用原 UUID 和原参数。外层 JSON-RPC 的 `id` 只用于匹配响应，可以改变。
+新建对话、追问、取消、切换权限和提交审批都要求在 `params.arguments.request_id` 中提供非零 UUID。每次新操作生成一个新 UUID。同一次操作超时、断线或收到结果未知的提示时，重试必须沿用原 UUID 和原参数。外层 JSON-RPC 的 `id` 只用于匹配响应，可以改变。
 
 例如，以下是一次追问的参数。
 
@@ -67,4 +84,4 @@ unset token
 
 MaxCode 在执行前记录请求。24 小时内同一请求返回已保存的接收结果或错误，处理中或结果未能保存时提示先检查 MaxCode，不重复执行。用同一编号更改操作、参数或授权范围会被拒绝。重启服务后记录仍有效。超过 24 小时不得自动重试，先核实执行情况。查询工具无需提供编号。
 
-可以对 Muse 说「列出 MaxCode 项目，在指定项目中让 Codex 只读总结 README，等完成后汇报」。发起真实任务会消耗智能体额度。连接中断时先检查会话列表，避免重复提交。遇到 `waiting_for_approval` 或 `waiting_for_answer` 时回到 MaxCode 处理。状态与结果始终针对会话最新一轮，继续追问前先取回当前结果。
+可以对 Muse 说「列出 MaxCode 项目，在指定项目中让 Codex 只读总结 README，等完成后汇报」。发起真实任务会消耗智能体额度。连接中断时先检查会话列表，避免重复提交。遇到 `waiting_for_answer` 时回到 MaxCode 处理。状态与结果始终针对会话最新一轮，继续追问前先取回当前结果。

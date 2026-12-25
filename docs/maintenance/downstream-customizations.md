@@ -2,7 +2,7 @@
 
 | 范围 | 当前行为 | 保护项 |
 | --- | --- | --- |
-| [对外 MCP](external-mcp.md) | 2026-12-25 本机 MCP 只绑定独立回环端口。Web 服务的 `/mcp` 始终校验公网授权和已保存的 HTTPS 地址。新建、追问和停止按请求 UUID 去重 24 小时。使用独立令牌和项目、智能体授权，支持发起、追问、查结果与停止。审批仍在 MaxCode 中处理。 | `runtime.external-mcp` · `external-mcp.contract.rs` |
+| [对外 MCP](external-mcp.md) | 2026-12-25 本机 MCP 只绑定独立回环端口。Web 服务的 `/mcp` 始终校验公网授权和已保存的 HTTPS 地址。写操作按请求 UUID 去重 24 小时。使用独立令牌和项目、智能体授权，支持发起、追问、查结果与停止。设置默认展开，智能体带图标。项目选择器按工作区显示已打开的顶层项目及备注，支持搜索和批量勾选，其他已授权路径单独折叠。MCP 创建的在线会话支持权限查询、切换与审批。 | `runtime.external-mcp` · `external-mcp.contract.rs` |
 
 2026-12-16 CC Switch 切回官方 Codex 时，MaxCode 支持读取保留 `custom` 提供商标识的 ChatGPT 订阅额度。仅接受使用 Codex 默认路由和 ChatGPT 登录的配置，代理和 API 密钥模式继续隐藏额度。热点 `sidebar.codex-subscription-quota`，契约 `codex-quota.contract.rs`。
 

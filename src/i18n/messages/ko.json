@@ -4311,7 +4311,7 @@
   },
   "WebServiceSettings": {
     "mcpTitle": "MCP 서비스",
-    "mcpHint": "웹 서비스로 Muse 등과 연결합니다. 파일과 명령에는 에이전트 권한이 적용되며 승인은 MaxCode에서 처리합니다.",
+    "mcpHint": "신뢰할 수 있는 클라이언트만 연결하세요. 토큰이 있는 클라이언트는 MCP로 만든 대화에서 전체 액세스를 활성화하고 작업을 승인하거나 거부할 수 있습니다.",
     "mcpEnable": "MCP 서비스 사용",
     "mcpLocal": "로컬 URL",
     "mcpStopped": "연결하려면 웹 서비스를 시작하세요.",
@@ -4319,6 +4319,9 @@
     "mcpPublicUrl": "공개 URL",
     "mcpHttps": "위에서 HTTPS 공개 공유 URL을 먼저 저장하세요.",
     "mcpProjects": "허용할 프로젝트",
+    "mcpSearch": "별칭, 이름 또는 경로 검색",
+    "mcpNoProjects": "먼저 작업 공간에서 프로젝트를 여세요.",
+    "mcpOtherGrants": "기타 허용된 경로",
     "mcpAgents": "허용할 에이전트",
     "mcpRequired": "프로젝트와 에이전트를 하나 이상 선택하세요.",
     "mcpHistory": "선택 범위의 기존 대화 제목, 상태 및 최신 답변 읽기",

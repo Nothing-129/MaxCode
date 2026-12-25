@@ -4311,7 +4311,7 @@
   },
   "WebServiceSettings": {
     "mcpTitle": "MCP 服務",
-    "mcpHint": "讓 Muse 等用戶端透過 Web 服務呼叫 MaxCode。檔案與命令沿用智慧體權限，在 MaxCode 中核准。",
+    "mcpHint": "僅連線至信任的用戶端。持有權杖的用戶端可為 MCP 建立的對話開啟完整存取權，也可核准或拒絕操作。",
     "mcpEnable": "啟用 MCP 服務",
     "mcpLocal": "本機位址",
     "mcpStopped": "請先啟動 Web 服務。",
@@ -4319,6 +4319,9 @@
     "mcpPublicUrl": "公開網址",
     "mcpHttps": "請先在上方儲存 HTTPS 公開分享網址。",
     "mcpProjects": "允許存取的專案",
+    "mcpSearch": "搜尋備註、名稱或路徑",
+    "mcpNoProjects": "請先在工作區開啟專案。",
+    "mcpOtherGrants": "其他已授權路徑",
     "mcpAgents": "允許呼叫的智慧體",
     "mcpRequired": "請至少選取一個專案和一個智慧體。",
     "mcpHistory": "允許讀取所選範圍內現有對話的標題、狀態和最新回覆",

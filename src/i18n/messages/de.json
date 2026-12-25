@@ -4311,7 +4311,7 @@
   },
   "WebServiceSettings": {
     "mcpTitle": "MCP-Dienst",
-    "mcpHint": "Muse und andere Clients über den Webdienst verbinden. Agentenrechte gelten für Dateien und Befehle. Anfragen in MaxCode bestätigen.",
+    "mcpHint": "Nur vertrauenswürdige Clients verbinden. Mit dem Token können sie in über MCP erstellten Chats Vollzugriff aktivieren und Aktionen genehmigen oder ablehnen.",
     "mcpEnable": "MCP-Dienst aktivieren",
     "mcpLocal": "Lokale URL",
     "mcpStopped": "Zum Verbinden den Webdienst starten.",
@@ -4319,6 +4319,9 @@
     "mcpPublicUrl": "Öffentliche URL",
     "mcpHttps": "Zuerst oben eine öffentliche HTTPS-URL speichern.",
     "mcpProjects": "Erlaubte Projekte",
+    "mcpSearch": "Alias, Name oder Pfad suchen",
+    "mcpNoProjects": "Öffne zuerst ein Projekt im Arbeitsbereich.",
+    "mcpOtherGrants": "Weitere autorisierte Pfade",
     "mcpAgents": "Erlaubte Agenten",
     "mcpRequired": "Mindestens ein Projekt und einen Agenten wählen.",
     "mcpHistory": "Titel, Status und letzte Antworten vorhandener Chats im ausgewählten Bereich lesen",

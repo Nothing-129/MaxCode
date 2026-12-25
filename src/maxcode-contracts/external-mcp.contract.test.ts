@@ -13,7 +13,7 @@ describe("External MaxCode MCP", () => {
     expect(endpoint).not.toContain("TcpListener::bind")
   })
 
-  it("keeps direct permission approval and arbitrary paths out of the tool catalog", () => {
+  it("exposes scoped permission tools without arbitrary paths", () => {
     const catalog = endpoint.slice(
       endpoint.indexOf("fn tools()"),
       endpoint.indexOf("fn error(")
@@ -28,10 +28,13 @@ describe("External MaxCode MCP", () => {
       "send_message",
       "get_status",
       "get_result",
+      "get_permission",
+      "set_permission",
+      "respond_approval",
       "stop_chat",
     ])
     expect(catalog).not.toMatch(/"(path|working_dir|mode|approval)"/)
     expect(endpoint).toContain("send_prompt_linked(")
-    expect(endpoint).not.toContain("respond_permission(")
+    expect(catalog).toContain("permission_mode")
   })
 })

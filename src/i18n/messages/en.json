@@ -4311,7 +4311,7 @@
   },
   "WebServiceSettings": {
     "mcpTitle": "MCP service",
-    "mcpHint": "Connect Muse and other clients through the Web service. Agent file and command permissions apply. Review requests in MaxCode.",
+    "mcpHint": "Connect only trusted clients. With the token, clients can enable full access and approve or reject actions in chats created through MCP.",
     "mcpEnable": "Enable MCP service",
     "mcpLocal": "Local URL",
     "mcpStopped": "Start the Web service to connect.",
@@ -4319,6 +4319,9 @@
     "mcpPublicUrl": "Public URL",
     "mcpHttps": "Save an HTTPS public share URL above first.",
     "mcpProjects": "Allowed projects",
+    "mcpSearch": "Search alias, name or path",
+    "mcpNoProjects": "Open a project in the workspace first.",
+    "mcpOtherGrants": "Other authorized paths",
     "mcpAgents": "Allowed agents",
     "mcpRequired": "Select at least one project and one agent.",
     "mcpHistory": "Read titles, status and latest replies of existing chats in this scope",

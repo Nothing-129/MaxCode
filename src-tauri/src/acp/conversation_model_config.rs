@@ -18,7 +18,7 @@ use super::types::{SessionConfigKindInfo, SessionConfigOptionInfo};
 /// The standard ACP mode channel is separate from config option ids.
 const SESSION_MODE_KEY: &str = "$session_mode";
 
-fn is_permission_config_id(id: &str) -> bool {
+pub(crate) fn is_permission_config_id(id: &str) -> bool {
     matches!(
         id.replace('-', "_").to_ascii_lowercase().as_str(),
         "mode"

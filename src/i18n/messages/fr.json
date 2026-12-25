@@ -4311,7 +4311,7 @@
   },
   "WebServiceSettings": {
     "mcpTitle": "Service MCP",
-    "mcpHint": "Connectez Muse et d’autres clients via le service Web. Les droits de l’agent s’appliquent aux fichiers et commandes. Approuvez les demandes dans MaxCode.",
+    "mcpHint": "Connectez uniquement des clients de confiance. Avec le jeton, ils peuvent activer l’accès complet et approuver ou refuser des actions dans les conversations créées via MCP.",
     "mcpEnable": "Activer le service MCP",
     "mcpLocal": "URL locale",
     "mcpStopped": "Démarrez le service Web pour vous connecter.",
@@ -4319,6 +4319,9 @@
     "mcpPublicUrl": "URL publique",
     "mcpHttps": "Enregistrez une URL publique HTTPS ci-dessus.",
     "mcpProjects": "Projets autorisés",
+    "mcpSearch": "Rechercher un alias, un nom ou un chemin",
+    "mcpNoProjects": "Ouvrez un projet dans l’espace de travail.",
+    "mcpOtherGrants": "Autres chemins autorisés",
     "mcpAgents": "Agents autorisés",
     "mcpRequired": "Choisissez au moins un projet et un agent.",
     "mcpHistory": "Lire le titre, l’état et la dernière réponse des conversations existantes de la sélection",

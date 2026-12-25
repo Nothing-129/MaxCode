@@ -55,7 +55,7 @@ async fn request(app: &Router, token: &str, origin: bool, body: Value) -> (Statu
 }
 
 #[tokio::test]
-async fn handshake_requires_independent_token_and_never_exposes_approval_tools() {
+async fn handshake_requires_independent_token_and_advertises_permission_tools() {
     let dir = tempfile::tempdir().unwrap();
     let state = Arc::new(AppState::new_for_test(
         fresh_in_memory_db().await,
@@ -97,6 +97,9 @@ async fn handshake_requires_independent_token_and_never_exposes_approval_tools()
             "send_message",
             "get_status",
             "get_result",
+            "get_permission",
+            "set_permission",
+            "respond_approval",
             "stop_chat"
         ]
     );
@@ -141,6 +144,21 @@ async fn project_and_history_permissions_apply_to_direct_id_lookups() {
             call(state.clone(), cfg.clone(), Tool::GetStatus { chat_id: id }).await,
             Err(DENIED)
         );
+    }
+    for action in [
+        Tool::GetPermission { chat_id: old },
+        Tool::SetPermission {
+            chat_id: old,
+            permission_mode: "full_access".into(),
+            config_id: None,
+        },
+        Tool::RespondApproval {
+            chat_id: old,
+            approval_id: "a".into(),
+            option_id: "allow".into(),
+        },
+    ] {
+        assert_eq!(call(state.clone(), cfg.clone(), action).await, Err(DENIED));
     }
     let list = call(
         state.clone(),
@@ -242,11 +260,48 @@ async fn live_turn_never_returns_a_previous_answer() {
             request_id: "permission".into(),
             tool_call_id: "tool".into(),
             tool_call: json!({}),
-            options: vec![],
+            options: vec![crate::acp::types::PermissionOptionInfo {
+                option_id: "deny".into(),
+                name: "Deny".into(),
+                kind: "reject_once".into(),
+                meta: None,
+            }],
             created_at: chrono::Utc::now(),
             queued: 0,
         });
     assert_eq!(result().await.unwrap()["status"], "waiting_for_approval");
+    let info = call(
+        state.clone(),
+        cfg.clone(),
+        Tool::GetPermission { chat_id: id },
+    )
+    .await
+    .unwrap();
+    assert_eq!(info["pending_approval"]["approval_id"], "permission");
+    let answer = |a: &str, o: &str| Tool::RespondApproval {
+        chat_id: id,
+        approval_id: a.into(),
+        option_id: o.into(),
+    };
+    for bad in [answer("old", "deny"), answer("permission", "allow")] {
+        assert!(call(state.clone(), cfg.clone(), bad).await.is_err());
+    }
+    assert!(rx.try_recv().is_err());
+    let key = uuid::Uuid::new_v4();
+    for _ in 0..2 {
+        receipts::execute(
+            state.clone(),
+            cfg.clone(),
+            answer("permission", "deny"),
+            key,
+        )
+        .await
+        .unwrap();
+    }
+    assert!(
+        matches!(rx.try_recv().unwrap(),crate::acp::connection::ConnectionCommand::RespondPermission{request_id,option_id} if request_id=="permission" && option_id=="deny")
+    );
+    assert!(rx.try_recv().is_err());
     assert!(result().await.unwrap()["result"].is_null());
     assert_eq!(
         call(state.clone(), cfg.clone(), Tool::StopChat { chat_id: id })
@@ -390,6 +445,14 @@ fn write_tools_require_stable_operation_ids_only_on_writes() {
             json!({"project_id":1,"agent":"codex","message":"go"}),
         ),
         ("send_message", json!({"chat_id":2,"message":"go"})),
+        (
+            "set_permission",
+            json!({"chat_id":2,"permission_mode":"full_access"}),
+        ),
+        (
+            "respond_approval",
+            json!({"chat_id":2,"approval_id":"p","option_id":"deny"}),
+        ),
         ("stop_chat", json!({"chat_id":2})),
     ] {
         let spec = catalog["tools"]
@@ -539,4 +602,107 @@ async fn only_the_separate_loopback_socket_accepts_local_calls() {
         .send()
         .await
         .is_ok_and(|r| r.status().is_success()));
+}
+
+#[tokio::test]
+async fn permission_changes_use_advertised_values_and_wait_for_confirmation() {
+    use crate::acp::{connection::ConnectionCommand, types::*};
+    let dir = tempfile::tempdir().unwrap();
+    let state = AppState::new_for_test(fresh_in_memory_db().await, dir.path().into());
+    let manager = &state.connection_manager;
+    let mut rx = manager
+        .insert_test_connection_live(
+            "mock",
+            AgentType::Codex,
+            Some("/allowed".into()),
+            state.emitter.clone(),
+        )
+        .await;
+    let session = manager.get_state("mock").await.unwrap();
+    let config = |id: &str, current: &str| SessionConfigOptionInfo {
+        id: id.into(),
+        name: id.into(),
+        category: None,
+        description: None,
+        recommended_value: None,
+        kind: SessionConfigKindInfo::Select(SessionConfigSelectInfo {
+            current_value: current.into(),
+            groups: vec![],
+            options: vec![SessionConfigSelectOptionInfo {
+                value: "agent-full-access".into(),
+                name: "Full access".into(),
+                description: None,
+            }],
+        }),
+    };
+    {
+        let mut s = session.write().await;
+        s.selectors_ready = true;
+        let mut effort = config("reasoning_effort", "high");
+        effort.category = Some("mode".into());
+        s.config_options = Some(vec![config("model", "a"), effort, config("mode", "agent")]);
+        assert_eq!(
+            permissions::describe(&s)["controls"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+    assert!(
+        permissions::set(&state, "mock", None, "full_access", Some("model"))
+            .await
+            .is_err()
+    );
+    assert!(permissions::set(&state, "mock", None, "unknown", None)
+        .await
+        .is_err());
+    assert!(rx.try_recv().is_err());
+    let apply = async {
+        assert!(
+            matches!(rx.recv().await.unwrap(),ConnectionCommand::SetConfigOption{config_id,value_id} if config_id=="mode" && value_id=="agent-full-access")
+        );
+        session.write().await.config_options = Some(vec![config("mode", "agent-full-access")]);
+    };
+    let changed = permissions::set(&state, "mock", None, "full_access", None);
+    tokio::pin!(changed);
+    tokio::select! {
+        biased;
+        result=&mut changed=>panic!("returned before confirmation: {result:?}"),
+        _=apply=>{}
+    }
+    changed.await.unwrap();
+    permissions::set(&state, "mock", None, "full_access", None)
+        .await
+        .unwrap();
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn only_current_plan_can_be_approved_or_abandoned() {
+    use crate::acp::{
+        plan_approval::{PendingPlanApprovalState, PlanApprovalDecision},
+        SessionState,
+    };
+    let mut s = SessionState::new("test".into(), AgentType::Grok, None, "test".into(), None);
+    s.pending_plan_approval = Some(PendingPlanApprovalState {
+        approval_id: "current".into(),
+        tool_call_id: "tool".into(),
+        plan_markdown: "plan".into(),
+        created_at: chrono::Utc::now(),
+    });
+    assert_eq!(
+        permissions::describe(&s)["pending_approval"]["plan"],
+        "plan"
+    );
+    assert!(permissions::approval(&s, "old", "approve").is_err());
+    assert!(permissions::approval(&s, "current", "allow_always").is_err());
+    for (option, expected) in [
+        ("approve", PlanApprovalDecision::Approve),
+        ("abandon", PlanApprovalDecision::Abandon),
+    ] {
+        assert!(
+            matches!(permissions::approval(&s,"current",option),Ok(permissions::Approval::Plan(_,decision)) if decision==expected)
+        );
+    }
 }
