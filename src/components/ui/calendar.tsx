@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useLocale } from "next-intl"
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -13,6 +14,7 @@ import {
 } from "react-day-picker"
 
 import { cn } from "@/lib/utils"
+import { dateFnsLocale } from "@/lib/date-fns-locale"
 import { Button, buttonVariants } from "@/components/ui/button"
 
 /**
@@ -30,8 +32,8 @@ import { Button, buttonVariants } from "@/components/ui/button"
  *    class wins outright; the `data-[range-*]:rounded-*` variants below carry a
  *    modifier, so twMerge keeps them and they still win by specificity.
  *
- * Consumers pass `locale` (a date-fns Locale — see lib/date-fns-locale.ts):
- * without it the weekday names, month captions and week start are en-US.
+ * Load weekday names, month captions and week start with the calendar so
+ * even its first paint uses the app locale.
  */
 function Calendar({
   className,
@@ -45,10 +47,12 @@ function Calendar({
 }: React.ComponentProps<typeof DayPicker> & {
   buttonVariant?: React.ComponentProps<typeof Button>["variant"]
 }) {
+  const locale = useLocale()
   const defaultClassNames = getDefaultClassNames()
 
   return (
     <DayPicker
+      locale={dateFnsLocale(locale)}
       showOutsideDays={showOutsideDays}
       className={cn(
         "group/calendar bg-background p-3 [--cell-size:--spacing(8)] [[data-slot=card-content]_&]:bg-transparent [[data-slot=popover-content]_&]:bg-transparent",

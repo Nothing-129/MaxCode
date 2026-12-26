@@ -65,6 +65,8 @@ mod m20261210_000001_personal_assistant;
 mod m20261210_000002_personal_assistant_schedule;
 mod m20261215_000001_prediction_usage;
 mod m20261216_000001_reply_cache;
+mod m20261226_000001_chat_delivery;
+mod m20261227_000001_handoff_history;
 pub struct Migrator;
 
 #[async_trait::async_trait]
@@ -136,6 +138,8 @@ impl MigratorTrait for Migrator {
             Box::new(m20261210_000002_personal_assistant_schedule::Migration),
             Box::new(m20261215_000001_prediction_usage::Migration),
             Box::new(m20261216_000001_reply_cache::Migration),
+            Box::new(m20261226_000001_chat_delivery::Migration),
+            Box::new(m20261227_000001_handoff_history::Migration),
         ]
     }
 }

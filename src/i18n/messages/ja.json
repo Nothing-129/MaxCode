@@ -482,6 +482,12 @@
     }
   },
   "ShortcutSettings": {
+    "groups": {
+      "workspace": "ワークスペース",
+      "tabs": "タブ",
+      "messages": "メッセージ入力",
+      "appearance": "外観"
+    },
     "sectionTitle": "ショートカット",
     "resetDefault": "デフォルトに戻す",
     "recordInstruction": "右側のボタンをクリックしてからキーの組み合わせを押してください。Ctrl/Cmd、Alt、Shift が使用できます。Esc で記録をキャンセルします。",
@@ -777,7 +783,7 @@
       "defaultInstallProtocol": "デフォルトのインストールプロトコル",
       "currentOptionParameterCount": "現在のオプションのパラメータ数: {count}",
       "installConfigDescription": "インストール設定 (JSON、インストール前に編集可能。編集内容はプロトコル/パラメータフォームより優先されます)",
-      "selectLeftToView": "詳細を見るには左側のマーケットプレイスMCPを選択してください。"
+      "selectLeftToView": "マーケットプレイスで MCP サーバーを選択すると、詳細が表示されます。"
     },
     "badges": {
       "verified": "認証済み",
@@ -787,7 +793,7 @@
       "deployed": "デプロイ済み",
       "notDeployed": "未デプロイ"
     },
-    "selectLeftMcp": "左側でMCPを選択してください。"
+    "selectLeftMcp": "一覧から MCP サーバーを選択してください。"
   },
   "AcpAgentSettings": {
     "title": "Agent SDK 管理",
@@ -2395,9 +2401,6 @@
         "cacheWrite": "キャッシュ書き込み",
         "cacheHitRate": "キャッシュヒット率",
         "estimatedCost": "推定費用",
-        "predictionTitle": "次のメッセージ予測",
-        "predictionCoverage": "{requests} 件中 {measured} 件の使用量を記録。費用は別途見積もります。",
-        "predictionInput": "入力（キャッシュ含む）",
         "estimatedPartialCost": "判明分の費用",
         "costLoading": "計算中…",
         "costBasis": "記録済み使用量と標準 API 料金（USD）による概算。段階料金・プラン・割引は含みません。",
@@ -3486,6 +3489,30 @@
           "scrollPrev": "前のスキルを表示",
           "scrollNext": "次のスキルを表示"
         }
+      },
+      "handoff": {
+        "readable": "以前の履歴を参照可",
+        "smart": "スマート引き継ぎ",
+        "original": "最初の依頼",
+        "since": "切り替え後の最初の依頼",
+        "decisions": "要件と決定事項の抜粋",
+        "recent": "会話履歴",
+        "results": "実行結果",
+        "lookup": "次のエージェントが必要に応じて以前の履歴を参照できるようにする",
+        "older": "以前の履歴を見る",
+        "more": "さらに前の履歴を読み込む",
+        "add": "引き継ぎ内容に追加",
+        "tooLong": "この抜粋を追加するには、引き継ぎ内容を短くしてください。",
+        "stale": "会話内容または履歴の参照権限が変更されました。引き継ぎ内容を更新し、確認してから送信してください。",
+        "refresh": "引き継ぎ内容を更新",
+        "failed": "引き継ぎを確認できません。会話を確認してください",
+        "resume": "元の会話を再開",
+        "cancel": "引き継ぎをキャンセル",
+        "preview": "送信時に次のエージェントと共有する {count} 文字を確認・編集",
+        "rounds": "直近 {count} ターン",
+        "empty": "履歴なし",
+        "edit": "引き継ぎ内容",
+        "switched": "エージェントを切り替えました"
       },
       "agentSelector": {
         "noEnabledAgents": "有効なエージェントがありません",
@@ -4979,7 +5006,7 @@
     "questionLabel": "ユーザーに質問",
     "questionHint": "エージェントが処理を一時停止し、会話の入力欄の上に表示される選択式の質問をできるようにします。回答（またはスキップ）するまでエージェントは待機します。",
     "sessionInfoLabel": "セッション情報の取得",
-    "sessionInfoHint": "メッセージ内で参照したセッション（セッションバッジ）をエージェントが照会し、タイトル・エージェント・ステータス・ワークスペース・トークン使用量・最近のメッセージを読み取れるようにします。",
+    "sessionInfoHint": "メッセージ内で参照したセッション（セッションバッジ）をエージェントが照会し、タイトル・エージェント・ステータス・ワークスペース・トークン使用量・最近のメッセージを読み取れるようにします。スマート引き継ぎでは、次のエージェントが必要に応じて以前の会話の抜粋を参照することも許可できます。",
     "automationsLabel": "自動化の管理",
     "automationsHint": "MCP を通じて自動化の作成・参照・編集・有効化・実行を許可します。初期設定はオフです。",
     "workTasksLabel": "ToDo タスクを作成",
@@ -5663,6 +5690,11 @@
     }
   },
   "CodexModelEditor": {
+    "visibilityTitle": "モデルの表示設定",
+    "visibilityCount": "{shown}/{total} 件を表示",
+    "visibilityHint": "この端末のチャットの選択リストにのみ適用されます。新しいモデルは自動で表示され、既存のチャットでは非表示のモデルを引き続き使用できます。",
+    "visibilityReset": "すべて表示",
+    "visibilityError": "表示設定を保存できませんでした。",
     "customizedNotice": "モデル一覧をカスタマイズしたため、MaxCode が codex のモデル表全体を管理します。codex が今後追加する公式モデルは自動では表示されません。下の更新をクリックして保存し直すと同期できます。カスタマイズをすべて削除すると codex の自動更新に戻ります。",
     "officialsTitle": "公式モデル",
     "officialsHint": "起動する codex の公式モデルを自動的に含めます。不要なものは削除できます。",

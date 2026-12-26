@@ -7,6 +7,7 @@ import {
   InputGroupButton,
 } from "@/components/ui/input-group"
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -53,6 +54,7 @@ import {
 
 interface SettingsNavItem {
   href: string
+  dividerAfter?: boolean
   icon: typeof Search
   labelKey:
     | "general"
@@ -80,6 +82,12 @@ const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
     icon: SlidersHorizontal,
   },
   {
+    href: "/settings/shortcuts",
+    labelKey: "shortcuts",
+    icon: Keyboard,
+    dividerAfter: true,
+  },
+  {
     href: "/settings/agents",
     labelKey: "agents",
     icon: Bot,
@@ -95,11 +103,6 @@ const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
     icon: MessageSquareText,
   },
   {
-    href: "/settings/shortcuts",
-    labelKey: "shortcuts",
-    icon: Keyboard,
-  },
-  {
     href: "/settings/version-control",
     labelKey: "version_control",
     icon: GitBranch,
@@ -108,6 +111,7 @@ const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
     href: "/settings/chat-channels",
     labelKey: "chat_channels",
     icon: MessagesSquare,
+    dividerAfter: true,
   },
   {
     href: "/settings/web-service",
@@ -361,7 +365,7 @@ export function SettingsShell({
   )
   const navigationList = (
     <>
-      <div className="px-2 pb-2 text-xs text-muted-foreground">
+      <div className="px-3 pb-2 text-xs text-muted-foreground">
         {query.trim()
           ? t("searchResults", { count: results.length })
           : t("preferences")}
@@ -411,26 +415,30 @@ export function SettingsShell({
                 normalizedPathname === item.href ||
                 normalizedPathname.startsWith(`${item.href}/`)
               return (
-                <Button
-                  key={item.href}
-                  variant={active ? "secondary" : "ghost"}
-                  size="sm"
-                  className={cn(
-                    "h-9 w-full justify-start gap-3 rounded-lg border-0 px-2.5 text-sm font-normal text-sidebar-foreground/80 pointer-coarse:min-h-11",
-                    active &&
-                      "bg-foreground/[0.075] font-medium text-foreground hover:bg-foreground/10"
+                <Fragment key={item.href}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={cn(
+                      "h-auto min-h-9 w-full justify-start gap-3 rounded-lg border-0 px-3 py-2 text-start text-sm font-normal whitespace-normal text-sidebar-foreground/80 pointer-coarse:min-h-11",
+                      active &&
+                        "bg-foreground/[0.075] font-medium text-foreground hover:bg-foreground/10"
+                    )}
+                    type="button"
+                    onClick={() => navigateTo(item.href)}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    <item.icon
+                      aria-hidden="true"
+                      strokeWidth={1.6}
+                      className="size-4 shrink-0"
+                    />
+                    {t(translationKey)}
+                  </Button>
+                  {item.dividerAfter && (
+                    <hr className="mx-3 my-3 border-sidebar-border/70" />
                   )}
-                  type="button"
-                  onClick={() => navigateTo(item.href)}
-                  aria-current={active ? "page" : undefined}
-                >
-                  <item.icon
-                    aria-hidden="true"
-                    strokeWidth={1.6}
-                    className="size-4 shrink-0"
-                  />
-                  {t(translationKey)}
-                </Button>
+                </Fragment>
               )
             })
           )}
@@ -445,33 +453,31 @@ export function SettingsShell({
     <div
       data-settings-surface=""
       className={cn(
-        "flex flex-col overflow-hidden bg-background text-foreground",
+        "flex flex-col overflow-hidden bg-background text-foreground md:bg-(--conversation-sidebar)",
         isMobile
           ? "fixed inset-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
           : "h-screen supports-[height:100dvh]:h-dvh"
       )}
     >
-      {!isMobile || !web ? (
+      {!web ? (
         <div data-drag-region className="h-10 shrink-0 settings-drag-strip" />
-      ) : (
+      ) : isMobile ? (
         <AppTitleBar
           left={
-            isMobile ? (
-              <Button
-                variant="ghost"
-                className="min-h-11 px-1.5"
-                onClick={returnToApp}
-              >
-                <ArrowLeft className="size-4 rtl:rotate-180" />
-                {t("backToApp")}
-              </Button>
-            ) : undefined
+            <Button
+              variant="ghost"
+              className="min-h-11 px-1.5"
+              onClick={returnToApp}
+            >
+              <ArrowLeft className="size-4 rtl:rotate-180" />
+              {t("backToApp")}
+            </Button>
           }
           center={
             <div className="text-sm font-bold tracking-tight">{t("title")}</div>
           }
         />
-      )}
+      ) : null}
 
       {isMobile && (
         <div data-settings-navigation="mobile" className="shrink-0 px-3 pt-2">
@@ -523,29 +529,26 @@ export function SettingsShell({
         </div>
       )}
 
-      <div className="flex-1 min-h-0 flex">
+      <div className="mx-auto flex min-h-0 w-full max-w-(--settings-width) flex-1 bg-background">
         {/* Desktop sidebar */}
         {!isMobile && (
-          <aside
-            className={cn(
-              "flex min-h-0 w-(--settings-rail-width) shrink-0 flex-col border-e border-sidebar-border/50 bg-(--conversation-sidebar) px-3 py-3"
-            )}
-          >
-            <Button
-              variant="ghost"
-              className="mb-4 justify-start gap-2 px-2 text-[0.8125rem]"
-              onClick={returnToApp}
-            >
-              <ArrowLeft className="size-4" />
-              {t("backToApp")}
-            </Button>
+          <aside className="flex min-h-0 w-(--settings-rail-width) shrink-0 flex-col border-e border-sidebar-border/60 bg-(--conversation-sidebar) px-3 pt-(--settings-top) pb-3">
             <div
               data-settings-navigation=""
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex items-center gap-3 px-2 pb-4">
+              <div className="flex items-center gap-2 px-1 pb-5">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("backToApp")}
+                  title={t("backToApp")}
+                  onClick={returnToApp}
+                >
+                  <ArrowLeft className="size-4 rtl:rotate-180" />
+                </Button>
                 <SidebarWordmark compact />
-                <span className="border-s border-sidebar-border ps-3 text-sm text-muted-foreground">
+                <span className="min-w-0 truncate border-s border-sidebar-border ps-2 text-sm text-muted-foreground">
                   {t("title")}
                 </span>
               </div>

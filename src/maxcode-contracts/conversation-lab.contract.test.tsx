@@ -1,6 +1,7 @@
 import { LabRow } from "@/components/conversations/conversation-lab-row"
 import { useSettledHistory } from "@/components/conversations/use-settled-history"
 import { LabProjectBadge } from "@/components/conversations/lab-project-badge"
+import * as scrollArea from "@/components/ui/scroll-area"
 import type { ConnectionState } from "@/contexts/acp-connections-context"
 import { useTabStore as tabStore } from "@/stores/tab-store"
 import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
@@ -43,6 +44,7 @@ import {
   useSidebarNavigation,
 } from "@/contexts/sidebar-navigation-context"
 import { source } from "./contract-source"
+import { stubVirtualViewport } from "./fixtures/virtual-viewport"
 import {
   buildConversationDraftStorageKey,
   clearMessageInputDraftV2,
@@ -927,6 +929,44 @@ it("shows a compact snoozed row, wakes it and lets the user undo settlement", as
   }
 })
 
+it("rechecks a viewed wake after the first server revision matches the local cache", async () => {
+  const workspace = useAppWorkspaceStore.getState()
+  const unread = useConversationUnreadStore.getState()
+  const c = {
+    id: 431,
+    created_at: "2026-11-25",
+    kind: "regular",
+  } as DbConversationSummary
+  useAppWorkspaceStore.setState({ conversations: [c] })
+  useConversationUnreadStore.setState({ viewedIds: new Set([c.id]) })
+  localStorage.setItem(labKey(c), "woken")
+  snoozeBackend.values.set(c.id, {
+    conversation_id: c.id,
+    mark: "woken",
+    revision: 4,
+  })
+  const { unmount } = render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <ConversationLabProvider>
+        <span />
+      </ConversationLabProvider>
+    </NextIntlClientProvider>
+  )
+  try {
+    await flushSnooze()
+    expect(snoozeBackend.values.get(c.id)).toMatchObject({
+      mark: null,
+      revision: 5,
+    })
+    expect(localStorage.getItem(labKey(c))).toBeNull()
+  } finally {
+    unmount()
+    localStorage.removeItem(labKey(c))
+    useConversationUnreadStore.setState(unread)
+    useAppWorkspaceStore.setState(workspace)
+  }
+})
+
 it("shows a wake badge when the snooze timer expires and after reopening the lab", async () => {
   vi.useFakeTimers()
   const previous = useAppWorkspaceStore.getState()
@@ -1448,6 +1488,88 @@ it("uses the shared sidebar scrollbar for the list and shelves", () => {
   expect(lab).toContain("<ScrollArea")
   expect(lab.match(/<LabScrollArea\b/g)).toHaveLength(2)
   expect(lab).not.toMatch(/overflow-(?:y-)?auto/)
+})
+
+it("limits mounted rows and keeps the full time and project lists scrollable", async () => {
+  const previous = useAppWorkspaceStore.getState()
+  const key = "maxcode:lab-layout"
+  const layout = localStorage.getItem(key)
+  localStorage.setItem(key, "time")
+  const area = vi
+    .spyOn(scrollArea, "ScrollArea")
+    .mockImplementation(({ children, onViewportRef }) => (
+      <div data-viewport="" ref={onViewportRef}>
+        {children}
+      </div>
+    ))
+  const measure = stubVirtualViewport("[data-viewport]", 48)
+  const stamp = "2026-12-01"
+  const conversations = Array.from({ length: 500 }, (_, index) => ({
+    id: 500 - index,
+    folder_id: 1,
+    kind: "regular",
+    title: "Row " + index,
+    agent_type: "codex",
+    created_at: stamp,
+    updated_at: stamp,
+    pinned_at: index === 0 ? stamp : null,
+  })) as DbConversationSummary[]
+  useAppWorkspaceStore.setState({
+    conversations,
+    allFolders: [{ id: 1, name: "Project", path: "/demo" } as FolderDetail],
+  })
+  try {
+    const view = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ConversationLab />
+      </NextIntlClientProvider>
+    )
+    const viewport = view.container.querySelector("[data-viewport]")!
+    const scroll = async (top: number) => {
+      // virtua binds the external viewport in a microtask.
+      await act(async () => {
+        await Promise.resolve()
+      })
+      fireEvent.scroll(viewport, { target: { scrollTop: top } })
+      act(measure)
+      act(measure)
+    }
+    await scroll(0)
+    expect(screen.getAllByText(/^Row /).length).toBeLessThan(40)
+    expect(screen.getByText("Row 1")).toBeVisible()
+    expect(screen.queryByText("Row 200")).toBeNull()
+    const focused = screen.getByText("Row 4").closest("button")!
+    act(() => focused.focus())
+    await scroll(200 * 48)
+    expect(focused).toHaveFocus()
+    expect(screen.getByText("Row 3")).toBeInTheDocument()
+    expect(screen.getByText("Row 5")).toBeInTheDocument()
+    expect(screen.getByText("Row 200")).toBeVisible()
+    expect(
+      viewport.querySelector("[data-lab-pinned-divider]")
+    ).toBeInTheDocument()
+    await scroll(0)
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: en.Folder.sidebar.lab.switchToProject,
+      })
+    )
+    await scroll(0)
+    const header = screen.getByRole("button", { name: "Project" })
+    fireEvent.click(header)
+    expect(screen.queryByText("Row 1")).toBeNull()
+    fireEvent.click(header)
+    await scroll(490 * 48)
+    expect(screen.getByText("Row 490")).toBeVisible()
+    expect(screen.getAllByText(/^Row /).length).toBeLessThan(40)
+    view.unmount()
+  } finally {
+    area.mockRestore()
+    vi.unstubAllGlobals()
+    if (layout === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, layout)
+    act(() => useAppWorkspaceStore.setState(previous))
+  }
 })
 
 it("shows recent sessions in update order without draggable rows", () => {

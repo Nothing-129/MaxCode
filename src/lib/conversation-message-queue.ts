@@ -361,12 +361,24 @@ export class ConversationMessageQueue {
             operation,
           }
         )
-        this.loaded = true
-        this.retryDelay = 1000
-        this.confirmed = reply.items.map((item) => ({
+        const items = reply.items.map((item) => ({
           ...item,
           attempt: item.attempt ?? undefined,
         }))
+        // A malformed response must back off like a failed request. Reset
+        // only after decoding, then skip unchanged, already-saved empty reads.
+        this.retryDelay = 1000
+        if (
+          !next &&
+          !this.pending.length &&
+          this.loaded &&
+          !this.needsSave &&
+          !this.confirmed.length &&
+          !items.length
+        )
+          continue
+        this.loaded = true
+        this.confirmed = items
         if (next) this.pending.shift()
         this.publish()
         next?.result?.(reply)

@@ -122,7 +122,9 @@ import {
   InlineSessionConfigToggle,
 } from "@/components/chat/session-config-selector"
 import { ModelOptionPicker } from "@/components/chat/model-option-picker"
+import { useHiddenCodexModels } from "@/lib/codex-model-visibility"
 import { ComposerModelSettings } from "@/components/chat/codex-composer-settings"
+import { getAgentLabel } from "@/lib/custom-agents"
 import { isMaintainedAgent } from "@/lib/maintained-agents"
 import {
   isPermissionConfigCategory,
@@ -225,7 +227,7 @@ export interface ComposerDraftHandle {
 }
 
 interface MessageInputProps {
-  onSend: (draft: PromptDraft, modeId?: string | null) => void
+  onSend: (draft: PromptDraft, modeId?: string | null) => void | boolean
   placeholder?: string
   defaultPath?: string
   /** Blocks sending while the connection is unavailable; drafting stays enabled. */
@@ -244,6 +246,7 @@ interface MessageInputProps {
   configOptionsLoading?: boolean
   selectedModeId?: string | null
   onModeChange?: (modeId: string) => void
+  agentSwitcher?: React.ReactNode
   onConfigOptionChange?: (configId: string, valueId: string) => void
   agentType?: AgentType | null
   availableCommands?: AvailableCommandInfo[] | null
@@ -417,6 +420,7 @@ export function MessageInput({
   configOptionsReadOnly = false,
   selectedModeId,
   onModeChange,
+  agentSwitcher,
   onConfigOptionChange,
   agentType,
   availableCommands,
@@ -1720,7 +1724,11 @@ export function MessageInput({
       return
     }
 
-    onSend(draft, showModeSelector ? effectiveModeId : null)
+    const submitted = onSend(draft, showModeSelector ? effectiveModeId : null)
+    if (submitted === false) {
+      submissionLockedRef.current = false
+      return
+    }
     if (effectiveDraftStorageKey) {
       clearMessageInputDraftV2(effectiveDraftStorageKey)
     }
@@ -2125,6 +2133,7 @@ export function MessageInput({
   const settingFor = (option?: SessionConfigOptionInfo) =>
     option &&
     collapsedSettings.find((setting) => setting.key === `config:${option.id}`)
+  const hiddenModels = useHiddenCodexModels(agentType === "codex")
   const modelSetting =
     agentType && isMaintainedAgent(agentType)
       ? settingFor(
@@ -2566,12 +2575,25 @@ export function MessageInput({
                     shortcuts={menuShortcuts}
                     slashCommands={slashCommands}
                   />
-                  {modelSetting && (
+                  {(modelSetting || agentSwitcher) && (
                     <ComposerModelSettings
                       key={attachmentTabId}
                       agentType={agentType}
                       codex={agentType === "codex"}
-                      model={modelSetting}
+                      agentSwitcher={agentSwitcher}
+                      model={
+                        modelSetting ?? {
+                          key: "agent",
+                          title: t("agentSettings"),
+                          currentLabel: agentType
+                            ? getAgentLabel(agentType)
+                            : t("agentSettings"),
+                          currentValue: "",
+                          groups: [],
+                          onSelect: () => {},
+                        }
+                      }
+                      hiddenModels={hiddenModels}
                       reasoning={reasoningSetting}
                       speed={speedSetting}
                       ultrafast={ultrafastSetting}

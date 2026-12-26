@@ -39,6 +39,7 @@ const useIsomorphicLayoutEffect =
 const SELECTED_PADDING_EXTRA = 8
 
 interface AgentSelectorProps {
+  scrollAgents?: boolean
   defaultAgentType?: AgentType
   /** Fires on user click. The caller should treat this as confirmation. */
   onSelect: (agentType: AgentType) => void
@@ -77,6 +78,7 @@ export function AgentSelector({
   onOpenAgentsSettings,
   disabled = false,
   align = "start",
+  scrollAgents = false,
 }: AgentSelectorProps) {
   const t = useTranslations("Folder.chat.agentSelector")
   const { agents: rawAgents } = useAcpAgents()
@@ -220,7 +222,7 @@ export function AgentSelector({
     // layout): show every agent rather than guess a cut. Collapsing on a bad
     // number would hide agents that had room all along.
     let next: number | null
-    if (outer <= 0 || unit <= 0) {
+    if (scrollAgents || outer <= 0 || unit <= 0) {
       next = null
     } else if (selectedWidth + others * unit <= inner) {
       next = null
@@ -248,7 +250,14 @@ export function AgentSelector({
       left: btn.offsetLeft,
       width: btn.offsetWidth,
     })
-  }, [agents.length, selected])
+  }, [agents.length, selected, scrollAgents])
+
+  useIsomorphicLayoutEffect(() => {
+    if (scrollAgents && selected)
+      itemRefs.current
+        .get(selected)
+        ?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
+  }, [scrollAgents, selected])
 
   // Measure before the first paint so the row is never shown mid-collapse.
   useIsomorphicLayoutEffect(() => {
@@ -365,7 +374,12 @@ export function AgentSelector({
     >
       <div
         ref={frameRef}
-        className="relative inline-flex max-w-full items-center overflow-hidden rounded-full bg-muted/50 p-0.5 border border-border/50"
+        className={cn(
+          "relative inline-flex max-w-full items-center rounded-full bg-muted/50 p-0.5 border border-border/50",
+          scrollAgents
+            ? "overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+            : "overflow-hidden"
+        )}
       >
         {/* Sliding droplet indicator */}
         {indicator && (
@@ -401,6 +415,8 @@ export function AgentSelector({
               <button
                 ref={setItemRef(agent.agent_type)}
                 data-slot="agent-pill"
+                aria-label={label}
+                type="button"
                 aria-pressed={isSelected}
                 disabled={disabled || !agent.available}
                 onClick={() => handleSelect(agent.agent_type)}

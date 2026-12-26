@@ -24,7 +24,7 @@ describe("resource settings in narrow panes", () => {
       /grid-rows-\[minmax\(0,2fr\)_minmax\(0,3fr\)\][^"]*@3xl:grid-cols-/
     )
     expect(
-      mcp.match(/<section className="[^"]*min-h-0[^"]*overflow-auto/g)
+      mcp.match(/<section\s+className="[^"]*min-h-0[^"]*overflow-auto/g)
     ).toHaveLength(2)
     expect(source("src/app/globals.css")).toMatch(
       /\[data-settings-surface\] \[data-settings-page\]\s*\{[^}]*container-type:\s*inline-size/

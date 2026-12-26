@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react"
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -15,6 +16,7 @@ import {
   resetFolderPointerToggleGuardForTests,
 } from "@/components/conversations/sidebar-conversation-list"
 import { WorkbenchRouteProvider } from "@/contexts/workbench-route-context"
+import * as device from "@/hooks/use-mobile"
 import enMessages from "@/i18n/messages/en.json"
 import type { DbConversationSummary, FolderDetail } from "@/lib/types"
 import {
@@ -39,16 +41,18 @@ vi.mock("virtua", () => ({
 vi.mock("@/components/ui/scroll-area", () => ({
   ScrollArea: ({
     children,
+    defer,
     onViewportRef,
   }: {
     children: ReactNode
+    defer?: boolean
     onViewportRef?: (element: HTMLElement | null) => void
   }) => {
     useEffect(() => {
       onViewportRef?.(document.createElement("div"))
       return () => onViewportRef?.(null)
     }, [onViewportRef])
-    return <>{children}</>
+    return <div data-deferred={defer}>{children}</div>
   },
 }))
 
@@ -169,6 +173,48 @@ afterEach(() => {
   resetAppWorkspaceStore()
   resetConversationUnreadStore()
   localStorage.clear()
+})
+
+it("prepares the mobile viewport during loading and preserves rows on refresh", () => {
+  const mobile = vi.spyOn(device, "useIsMobile").mockReturnValue(true)
+  try {
+    useAppWorkspaceStore.setState({ conversationsLoading: true })
+    const { container } = renderSidebar()
+    const viewport = container.querySelector('[data-deferred="false"]')
+    expect(viewport).toBeInTheDocument()
+    expect(
+      viewport?.querySelector('[data-slot="skeleton"]')
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Open Folder")).toBeNull()
+
+    act(() => {
+      useAppWorkspaceStore.setState({
+        folders: [folder(1)],
+        allFolders: [folder(1)],
+        conversations: [conversation(0)],
+        conversationsLoading: false,
+      })
+    })
+    const row = screen.getByText(sessionTitle(0))
+    expect(viewport).toContainElement(row)
+    act(() => {
+      useAppWorkspaceStore.setState({ conversationsLoading: true })
+    })
+    expect(screen.getByText(sessionTitle(0))).toBe(row)
+    expect(container.querySelector('[data-slot="skeleton"]')).toBeNull()
+
+    act(() => {
+      useAppWorkspaceStore.setState({
+        folders: [],
+        allFolders: [],
+        conversations: [],
+        conversationsLoading: false,
+      })
+    })
+    expect(screen.getByText("Open Folder")).toBeVisible()
+  } finally {
+    mobile.mockRestore()
+  }
 })
 
 describe("MaxCode contract: project folder history", () => {

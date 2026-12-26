@@ -24,8 +24,8 @@ type Download = {
   write: (bytes: Uint8Array<ArrayBuffer>) => Promise<void>
 }
 
-// One credit per checked block, in either direction. The only browser-side
-// queue is a single window, independent of the total file size.
+// Upload credits cover one or two independently checked blocks. Downloads
+// keep the original single-block window.
 async function exchange(
   direct: DirectReads,
   token: string,
@@ -55,14 +55,14 @@ async function exchange(
     abort()
   }
   let timer: ReturnType<typeof setTimeout> | undefined
-  const arm = () => {
+  const arm = (blocks = 1) => {
     clearTimeout(timer)
     timer = setTimeout(
       () => {
         note("timeout", sentLast ? "commit" : offset ? "credit" : "start")
         abort()
       },
-      job.kind !== "download" && offset ? 65000 : IDLE
+      job.kind !== "download" && offset ? blocks * 60000 + 5000 : IDLE
     )
   }
   let offset = 0
@@ -72,7 +72,8 @@ async function exchange(
   let used = 0
   function send(data: Uint8Array) {
     controller.signal.throwIfAborted()
-    if (channel.bufferedAmount > 2 * BLOCK) throw Error("File channel stalled")
+    if (channel.bufferedAmount > 2 * BLOCK + 2048)
+      throw Error("File channel stalled")
     const packet = new Uint8Array(16 + data.length)
     packet.set(prefix)
     packet.set(data, 16)
@@ -89,21 +90,28 @@ async function exchange(
       offset += bytes.length
       send(Uint8Array.of(1))
     } else {
-      if (part.length !== 1 || part[0] !== 1 || offset >= job.file.size)
+      const count = part[0]
+      if (
+        part.length !== 1 ||
+        (count !== 1 && count !== 2) ||
+        offset + (count - 1) * BLOCK >= job.file.size
+      )
         throw Error("Unexpected file credit")
       if (trace) trace.confirmed = offset
       if (offset) job.onProgress?.(offset, job.file.size)
-      const bytes = await job.file.slice(offset, offset + BLOCK).arrayBuffer()
-      if (bytes.byteLength !== Math.min(BLOCK, job.file.size - offset))
-        throw Error("File changed")
-      const data = new Uint8Array(bytes.byteLength + 32)
-      data.set(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))
-      data.set(new Uint8Array(bytes), 32)
-      for (let pos = 0; pos < data.length; pos += FRAME)
-        send(data.subarray(pos, pos + FRAME))
-      offset += bytes.byteLength
+      for (let i = 0; i < count; i++) {
+        const bytes = await job.file.slice(offset, offset + BLOCK).arrayBuffer()
+        if (bytes.byteLength !== Math.min(BLOCK, job.file.size - offset))
+          throw Error("File changed")
+        const data = new Uint8Array(bytes.byteLength + 32)
+        data.set(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))
+        data.set(new Uint8Array(bytes), 32)
+        for (let pos = 0; pos < data.length; pos += FRAME)
+          send(data.subarray(pos, pos + FRAME))
+        offset += bytes.byteLength
+      }
       sentLast = offset === job.file.size
-      arm()
+      arm(count)
     }
   }
   function receive({ data }: MessageEvent) {
@@ -143,6 +151,7 @@ async function exchange(
         ? { kind: job.kind, ticket: job.ticket }
         : {
             kind: job.kind,
+            upload_window: 2,
             name: job.file.name,
             size: job.file.size,
             mime: job.file.type || "application/octet-stream",
@@ -208,13 +217,13 @@ export async function directUpload(
   token: string,
   job: Upload
 ) {
-  if (
-    !direct?.activeChannel ||
-    !job.file.size ||
-    /["\r\n]/.test(job.file.name)
-  ) {
-    if (job.trace)
-      job.trace.code = direct?.activeChannel ? "metadata" : "offline"
+  if (!job.file.size || /["\r\n]/.test(job.file.name)) {
+    if (job.trace) job.trace.code = "metadata"
+    return
+  }
+  if (direct && !direct.activeChannel) await direct.waitForUpload(job.signal)
+  if (!direct?.activeChannel) {
+    if (job.trace) job.trace.code = "offline"
     return
   }
   const result = await exchange(direct, token, job)

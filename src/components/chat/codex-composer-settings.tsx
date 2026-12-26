@@ -81,8 +81,10 @@ function SpeedIcon({ speed }: { speed: string }) {
 }
 
 interface Props {
+  agentSwitcher?: React.ReactNode
   agentType?: AgentType | null
   model: SessionSelectorSetting
+  hiddenModels?: ReadonlySet<string>
   reasoning?: SessionSelectorSetting
   speed?: SessionSelectorSetting
   legacyFast?: boolean
@@ -96,9 +98,11 @@ export function CodexComposerSettings(props: Props) {
 }
 
 export function ComposerModelSettings({
+  agentSwitcher,
   agentType,
   codex,
   model,
+  hiddenModels,
   reasoning,
   speed,
   legacyFast,
@@ -114,11 +118,12 @@ export function ComposerModelSettings({
   const [query, setQuery] = useState("")
   // Large provider catalogs keep their virtualized list and keyboard navigation.
   const virtualSearch = !codex && model.search
-  const search = query.trim().toLowerCase()
+  const search = agentSwitcher ? "" : query.trim().toLowerCase()
   const visible = virtualSearch
     ? []
     : model.groups.flatMap((group) =>
         group.options.flatMap((item) => {
+          if (hiddenModels?.has(item.value)) return []
           const label = codex ? modelDisplayLabel(item.name) : item.name
           const provider = codex ? null : group.name
           if (
@@ -270,6 +275,14 @@ export function ComposerModelSettings({
           hasFooter && "md:pb-0"
         )}
       >
+        {agentSwitcher && (
+          <div
+            className="mb-2 flex min-w-0 items-center border-b pb-2"
+            data-composer-agents=""
+          >
+            {agentSwitcher}
+          </div>
+        )}
         <div
           className={cn(
             "grid min-w-0 divide-border",
@@ -283,6 +296,8 @@ export function ComposerModelSettings({
             {virtualSearch ? (
               <div inert={readOnly}>
                 <ModelOptionList
+                  key={agentType}
+                  hideSearch={Boolean(agentSwitcher)}
                   groups={model.groups}
                   currentValue={model.currentValue}
                   recommendedValue={model.recommendedValue}
@@ -298,33 +313,35 @@ export function ComposerModelSettings({
               </div>
             ) : (
               <>
-                <label
-                  className={cn(
-                    pickerColumnHeading,
-                    "group/search gap-2 text-muted-foreground"
-                  )}
-                >
-                  <Search
-                    aria-hidden
-                    className="size-3.5 shrink-0 group-focus-within/search:text-foreground"
-                  />
-                  <input
-                    type="search"
-                    className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-                    aria-label={t("searchModelAria")}
-                    placeholder={t("searchModel")}
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key !== "Enter" || isImeCompositionKey(event))
-                        return
-                      event.preventDefault()
-                      event.stopPropagation()
-                      if (search && visible[0] && !readOnly)
-                        model.onSelect(visible[0].value)
-                    }}
-                  />
-                </label>
+                {!agentSwitcher && (
+                  <label
+                    className={cn(
+                      pickerColumnHeading,
+                      "group/search gap-2 text-muted-foreground"
+                    )}
+                  >
+                    <Search
+                      aria-hidden
+                      className="size-3.5 shrink-0 group-focus-within/search:text-foreground"
+                    />
+                    <input
+                      type="search"
+                      className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                      aria-label={t("searchModelAria")}
+                      placeholder={t("searchModel")}
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" || isImeCompositionKey(event))
+                          return
+                        event.preventDefault()
+                        event.stopPropagation()
+                        if (search && visible[0] && !readOnly)
+                          model.onSelect(visible[0].value)
+                      }}
+                    />
+                  </label>
+                )}
                 {/* Seven rows plus the six gaps between them. */}
                 <ScrollArea
                   className="-me-2.5 max-h-65 sm:-me-3"
@@ -362,14 +379,16 @@ export function ComposerModelSettings({
               aria-label={reasoning.title}
               className="min-w-0 ps-2 sm:ps-4"
             >
-              <div className={cn(pickerColumnHeading, "justify-end")}>
-                <span
-                  className="truncate text-xs text-muted-foreground"
-                  title={model.currentLabel}
-                >
-                  {modelShortLabel}
-                </span>
-              </div>
+              {!agentSwitcher && (
+                <div className={cn(pickerColumnHeading, "justify-end")}>
+                  <span
+                    className="truncate text-xs text-muted-foreground"
+                    title={model.currentLabel}
+                  >
+                    {modelShortLabel}
+                  </span>
+                </div>
+              )}
               <div className="space-y-1.5">
                 {settingOptions(reasoning).map((item) => (
                   <SettingsRow

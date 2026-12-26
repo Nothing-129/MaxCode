@@ -587,8 +587,26 @@ impl DelegationListener {
     /// already holds, not an escalation. The token gate above still prevents an
     /// unrelated process from reaching the broker at all.
     async fn process_session_info(&self, req: BrokerSessionRequest) -> SessionInfo {
-        if self.tokens.lookup(&req.token).await.is_none() {
+        let Some(entry) = self.tokens.lookup(&req.token).await else {
             return SessionInfo::not_found(req.session_id);
+        };
+        if let Some(before) = req.before_turn {
+            let Some(caller) = self
+                .parent_lookup
+                .current_conversation_id(&entry.parent_connection_id)
+                .await
+            else {
+                return SessionInfo::not_found(req.session_id);
+            };
+            return self
+                .session_info
+                .resolve_handoff(
+                    caller,
+                    req.session_id,
+                    before,
+                    req.max_messages.unwrap_or(0),
+                )
+                .await;
         }
         self.session_info
             .resolve(req.session_id, req.max_messages.unwrap_or(0))
@@ -1106,6 +1124,18 @@ mod tests {
     }
     #[async_trait]
     impl SessionInfoAccess for StubSessionInfo {
+        async fn resolve_handoff(
+            &self,
+            caller: i32,
+            session_id: i32,
+            before: usize,
+            max_messages: u32,
+        ) -> SessionInfo {
+            let mut info = self.resolve(session_id, max_messages).await;
+            info.note = Some(format!("{caller}:{before}"));
+            info
+        }
+
         async fn resolve(&self, session_id: i32, max_messages: u32) -> SessionInfo {
             self.calls.lock().await.push((session_id, max_messages));
             if self.known.contains(&session_id) {
@@ -2156,6 +2186,36 @@ mod tests {
     /// A valid `get_session_info` resolves the session by id and returns its
     /// metadata; the resolver is called with the requested id + max_messages.
     #[tokio::test]
+    async fn session_info_handoff_uses_the_token_owner_not_the_requested_source_as_caller() {
+        let sessions = Arc::new(StubSessionInfo {
+            known: std::collections::HashSet::from([42]),
+            ..Default::default()
+        });
+        let tokens = Arc::new(TokenRegistry::default());
+        tokens
+            .register(
+                "tok".into(),
+                TokenEntry {
+                    parent_connection_id: "receiver".into(),
+                    working_dir: PathBuf::from("/tmp"),
+                },
+            )
+            .await;
+        let listener = make_session_listener(tokens.clone(), sessions.clone());
+        let req = BrokerSessionRequest {
+            token: "tok".into(),
+            session_id: 42,
+            before_turn: Some(67),
+            max_messages: Some(6),
+        };
+        let info = listener.process_session_info(req.clone()).await;
+        assert_eq!(info.note.as_deref(), Some("1:67"));
+        tokens.revoke("tok").await;
+        assert!(!listener.process_session_info(req).await.found);
+        assert_eq!(sessions.calls.lock().await.as_slice(), &[(42, 6)]);
+    }
+
+    #[tokio::test]
     async fn session_info_valid_token_resolves_by_id() {
         let session_info = Arc::new(StubSessionInfo {
             known: std::collections::HashSet::from([42]),
@@ -2178,6 +2238,7 @@ mod tests {
             listener.serve_one(&mut server).await.unwrap();
         });
         let msg = BrokerMessage::SessionInfo(BrokerSessionRequest {
+            before_turn: None,
             token: "tok".into(),
             session_id: 42,
             max_messages: Some(15),
@@ -2221,6 +2282,7 @@ mod tests {
                 l.serve_one(&mut server).await.unwrap();
             });
             let msg = BrokerMessage::SessionInfo(BrokerSessionRequest {
+                before_turn: None,
                 token: "tok".into(),
                 session_id: id,
                 max_messages: Some(0),
@@ -2250,6 +2312,7 @@ mod tests {
             listener.serve_one(&mut server).await.unwrap();
         });
         let msg = BrokerMessage::SessionInfo(BrokerSessionRequest {
+            before_turn: None,
             token: "bogus".into(),
             session_id: 42,
             max_messages: None,

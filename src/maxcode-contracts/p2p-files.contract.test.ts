@@ -32,6 +32,7 @@ const attachment = {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 it("uploads only metadata over HTTPS and waits for a credit before each bounded file slice", async () => {
@@ -211,4 +212,128 @@ it("rejects a damaged download before publishing or counting it and removes stag
   expect(abort).toHaveBeenCalledOnce()
   expect(removeEntry).toHaveBeenCalledOnce()
   expect(direct.snapshot().directBytes).toBe(0)
+})
+
+it("sends two checked blocks on one grant, then waits for the final grant", async () => {
+  const { direct, packets, receive } = setup()
+  const file = new File([new Uint8Array(2 * block + 37).fill(3)], "clip.mp4")
+  const trace = direct.startUpload()
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_: string, init: RequestInit) => {
+      const meta = JSON.parse(String(init.body))
+      expect(meta.upload_window).toBe(2)
+      receive(meta.id, Uint8Array.of(2))
+      await vi.waitFor(() => expect(packets).toHaveLength(66))
+      for (let i = 0; i < 2; i++) {
+        const bytes = Buffer.concat(
+          packets.splice(0, 33).map((p) => p.subarray(16))
+        )
+        expect(bytes.length).toBe(block + 32)
+        expect(bytes.subarray(0, 32)).toEqual(
+          Buffer.from(await crypto.subtle.digest("SHA-256", bytes.subarray(32)))
+        )
+      }
+      expect(trace.confirmed).toBe(0)
+      receive(meta.id, Uint8Array.of(1))
+      await vi.waitFor(() => expect(packets).toHaveLength(1))
+      expect(trace.confirmed).toBe(2 * block)
+      return Response.json({})
+    })
+  )
+  expect(
+    (await directUpload(direct, "token", { ...attachment, file, trace }))?.ok
+  ).toBe(true)
+  expect(direct.snapshot().directBytes).toBe(file.size)
+})
+
+function negotiating() {
+  vi.stubGlobal("window", globalThis)
+  const direct = new DirectReads()
+  const channel = Object.assign(new EventTarget(), {
+    readyState: "connecting",
+    onopen: () => {},
+    onclose: () => {},
+  })
+  class Peer {
+    createDataChannel() {
+      return channel
+    }
+    async createOffer() {
+      return { sdp: "mock" }
+    }
+    async setLocalDescription() {}
+    async setRemoteDescription() {}
+    close() {}
+  }
+  vi.stubGlobal("RTCPeerConnection", Peer)
+  const http = vi.fn(async (url: string) =>
+    url.endsWith("p2p_offer")
+      ? Response.json({ peer: "peer", sdp: "mock", files: true })
+      : new Response(null, { status: 403 })
+  )
+  vi.stubGlobal("fetch", http)
+  return { direct, channel, http }
+}
+
+it("advances a scheduled retry once and shares it across uploads", async () => {
+  const { direct, channel, http } = negotiating()
+  await direct.connect("https://work.example", "token")
+  channel.onclose()
+  const uploads = [1, 2].map(() => directUpload(direct, "token", attachment))
+  await vi.waitFor(() => expect(http).toHaveBeenCalledTimes(2))
+  channel.readyState = "open"
+  channel.onopen()
+  expect((await Promise.all(uploads)).map((r) => r?.status)).toEqual([403, 403])
+  expect(http).toHaveBeenCalledTimes(4)
+  direct.close()
+})
+
+it("waits through socket recovery, permits cancellation and bounds offline delay", async () => {
+  vi.useFakeTimers()
+  const { direct, http } = negotiating()
+  await direct.connect("https://work.example", "token")
+  direct.close(true)
+  const cancel = new AbortController()
+  const cancelled = directUpload(direct, "token", {
+    ...attachment,
+    signal: cancel.signal,
+  })
+  cancel.abort()
+  await expect(cancelled).rejects.toMatchObject({ name: "AbortError" })
+  const trace = direct.startUpload()
+  const waiting = directUpload(direct, "token", { ...attachment, trace })
+  await vi.advanceTimersByTimeAsync(3999)
+  expect(trace.code).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(await waiting).toBeUndefined()
+  expect(trace.code).toBe("offline")
+  expect(http).toHaveBeenCalledOnce()
+  direct.close()
+})
+
+it("gives a waiting file the next slot before queued reads", async () => {
+  const { direct } = setup()
+  vi.stubGlobal("window", globalThis)
+  let finish!: () => void
+  const http = vi
+    .fn<typeof fetch>()
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(new Response("first"))
+        })
+    )
+    .mockResolvedValueOnce(new Response("second"))
+  vi.stubGlobal("fetch", http)
+  const init = { signal: new AbortController().signal }
+  const first = direct.fetch("get_conversation", "/read", init)
+  const second = direct.fetch("get_conversation", "/read", init)
+  const file = direct.claimFile()
+  finish()
+  const lease = await file
+  expect(lease?.channel).toBe(direct.activeChannel)
+  await Promise.all([first, second])
+  expect(http.mock.calls[1][1]).toBe(init)
+  lease?.release()
 })

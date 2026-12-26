@@ -698,10 +698,30 @@ async fn build_tools_call_spawn(
             // Default to a modest recent-message window; `0` means metadata-only.
             // Robust against stringified / oversized values (see helper).
             let max_messages = parse_max_messages(&arguments);
+            // Never fall through to an unrelated native transcript on a bad
+            // handoff cursor, even for a host that stringifies integer inputs.
+            let before_turn = match arguments.get("before_turn") {
+                None => None,
+                Some(value) => match value
+                    .as_u64()
+                    .or_else(|| value.as_str()?.trim().parse().ok())
+                    .and_then(|n| usize::try_from(n).ok())
+                {
+                    Some(n) if n >= 2 && max_messages > 0 => Some(n),
+                    _ => {
+                        return LineAction::Respond(err(
+                            id,
+                            -32602,
+                            "Handoff pages require before_turn >= 2 and max_messages > 0",
+                        ))
+                    }
+                },
+            };
             let req = BrokerSessionRequest {
                 token: ctx.token.clone(),
                 session_id,
                 max_messages: Some(max_messages),
+                before_turn,
             };
             // No external_handle: a read-only lookup has nothing to cancel
             // broker-side — canceling only suppresses the response.
@@ -1663,8 +1683,10 @@ pub fn render_authoring_result(outcome: &Value) -> Value {
 fn render_session_summary_text(o: &Value) -> String {
     let s = |k: &str| o.get(k).and_then(|v| v.as_str());
     let id = o.get("session_id").and_then(|v| v.as_i64()).unwrap_or(0);
-    let agent = s("agent_type").unwrap_or("unknown");
-    let mut out = format!("Session #{id} ({agent})\n");
+    let mut out = match s("agent_type") {
+        Some(agent) => format!("Session #{id} ({agent})\n"),
+        None => format!("Session #{id}\n"),
+    };
     if let Some(t) = s("title") {
         out.push_str(&format!("Title: {t}\n"));
     }
@@ -1721,9 +1743,12 @@ fn render_session_summary_text(o: &Value) -> String {
         } else {
             ""
         };
-        out.push_str(&format!(
-            "\nRecent messages ({included}/{total}{suffix}):\n"
-        ));
+        let label = if o.get("agent_type").is_some() {
+            "Recent messages"
+        } else {
+            "Handoff excerpts"
+        };
+        out.push_str(&format!("\n{label} ({included}/{total}{suffix}):\n"));
         if let Some(items) = messages.get("items").and_then(|v| v.as_array()) {
             for item in items {
                 let role = item.get("role").and_then(|v| v.as_str()).unwrap_or("?");
@@ -1739,6 +1764,9 @@ fn render_session_summary_text(o: &Value) -> String {
                 }
                 out.push('\n');
             }
+        }
+        if let Some(before) = messages.get("next_before_turn").and_then(Value::as_u64) {
+            out.push_str(&format!("For earlier excerpts use get_session_info(session_id={id}, before_turn={before}).\n"));
         }
     }
     out
@@ -2885,6 +2913,25 @@ mod tests {
             assert_eq!(e.code, -32602);
             assert!(e.message.contains("session_id"));
         }
+    }
+
+    #[tokio::test]
+    async fn get_session_info_never_downgrades_a_bad_handoff_page_to_native_history() {
+        for value in [json!(0), json!(-1), json!(true), json!("bad"), json!(null)] {
+            let line=json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
+                "params":{"name":"get_session_info","arguments":{"session_id":42,"before_turn":value}}}).to_string();
+            let response = unwrap_respond(dispatch_with_features(SESSIONS_ONLY, &line).await);
+            assert_eq!(response.error.unwrap().code, -32602);
+        }
+        let shown = render_session_result(&json!({
+            "found":true, "session_id":42, "messages":{
+                "total":23,"included":1,"truncated":true,"next_before_turn":7,
+                "items":[{"role":"user","text":"#7 request"}]
+            }
+        }));
+        let text = shown["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("#7 request"));
+        assert!(text.contains("get_session_info(session_id=42, before_turn=7)"));
     }
 
     #[tokio::test]

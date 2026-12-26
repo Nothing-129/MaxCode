@@ -30,7 +30,7 @@ interface ChatInputProps {
   defaultPath?: string
   agentName?: string
   onFocus?: () => void
-  onSend: (draft: PromptDraft, modeId?: string | null) => void
+  onSend: (draft: PromptDraft, modeId?: string | null) => void | boolean
   onCancel: () => void
   modes?: SessionModeInfo[]
   configOptions?: SessionConfigOptionInfo[]
@@ -40,6 +40,7 @@ interface ChatInputProps {
   selectorsLoading?: boolean
   selectedModeId?: string | null
   onModeChange?: (modeId: string) => void
+  agentSwitcher?: React.ReactNode
   onConfigOptionChange?: (configId: string, valueId: string) => void
   agentType?: AgentType | null
   availableCommands?: AvailableCommandInfo[] | null
@@ -120,6 +121,7 @@ export const ChatInput = memo(function ChatInput({
   selectorsLoading = false,
   selectedModeId,
   onModeChange,
+  agentSwitcher,
   onConfigOptionChange,
   agentType,
   availableCommands,
@@ -191,7 +193,11 @@ export const ChatInput = memo(function ChatInput({
       // selection bookkeeping is untouched; the composer's OWN context menu
       // still arms, since its trigger is nested below this wrapper.
       onPointerDown={(event) => {
-        if (event.pointerType !== "mouse") event.stopPropagation()
+        if (event.pointerType === "mouse") return
+        // Stop only React ancestors. Radix needs the native pointerdown at
+        // document to clear its inside-press flag, including for portaled
+        // options. Otherwise the next outside tap is treated as inside.
+        event.isPropagationStopped = () => true
       }}
     >
       <QueueConnectionStatus
@@ -255,6 +261,7 @@ export const ChatInput = memo(function ChatInput({
         configOptionsLoading={configOptionsLoading}
         selectedModeId={selectedModeId}
         onModeChange={onModeChange}
+        agentSwitcher={agentSwitcher}
         onConfigOptionChange={onConfigOptionChange}
         agentType={agentType}
         availableCommands={availableCommands}

@@ -482,6 +482,12 @@
     }
   },
   "ShortcutSettings": {
+    "groups": {
+      "workspace": "Espaço de trabalho",
+      "tabs": "Abas",
+      "messages": "Mensagens",
+      "appearance": "Aparência"
+    },
     "sectionTitle": "Atalhos",
     "resetDefault": "Restaurar padrões",
     "recordInstruction": "Clique no botão à direita e pressione uma combinação de teclas. Use Ctrl/Cmd, Alt e Shift. Pressione Esc para cancelar a gravação.",
@@ -777,7 +783,7 @@
       "defaultInstallProtocol": "Protocolo de instalação padrão",
       "currentOptionParameterCount": "Quantidade de parâmetros da opção atual: {count}",
       "installConfigDescription": "Configuração de instalação (JSON, editável antes de instalar; edições substituirão o formulário de protocolo/parâmetros)",
-      "selectLeftToView": "Selecione um MCP do marketplace à esquerda para ver detalhes."
+      "selectLeftToView": "Selecione um servidor MCP no marketplace para ver os detalhes."
     },
     "badges": {
       "verified": "Verificado",
@@ -787,7 +793,7 @@
       "deployed": "Implantado",
       "notDeployed": "Não implantado"
     },
-    "selectLeftMcp": "Selecione um MCP à esquerda."
+    "selectLeftMcp": "Selecione um servidor MCP na lista."
   },
   "AcpAgentSettings": {
     "title": "Gerenciamento do SDK de agentes",
@@ -2395,9 +2401,6 @@
         "cacheWrite": "Gravação de cache",
         "cacheHitRate": "Taxa de acerto do cache",
         "estimatedCost": "Custo estimado",
-        "predictionTitle": "Previsões da próxima mensagem",
-        "predictionCoverage": "Uso registrado em {measured} de {requests} respostas. Custo estimado separadamente.",
-        "predictionInput": "Entrada com cache",
         "estimatedPartialCost": "Custo parcial conhecido",
         "costLoading": "Calculando…",
         "costBasis": "Uso registrado a preços padrão da API (USD), sem faixas, planos ou descontos.",
@@ -3486,6 +3489,30 @@
           "scrollPrev": "Mostrar habilidades anteriores",
           "scrollNext": "Mostrar mais habilidades"
         }
+      },
+      "handoff": {
+        "readable": "Histórico anterior disponível",
+        "smart": "Transferência inteligente",
+        "original": "Pedido inicial",
+        "since": "Primeiro pedido após a troca",
+        "decisions": "Requisitos e decisões",
+        "recent": "Conversa",
+        "results": "Resultados da execução",
+        "lookup": "Permitir que o próximo agente consulte trechos anteriores quando necessário",
+        "older": "Ver trechos anteriores",
+        "more": "Carregar trechos mais antigos",
+        "add": "Adicionar ao contexto",
+        "tooLong": "Encurte o contexto para adicionar este trecho.",
+        "stale": "A conversa ou o acesso ao histórico mudou. Atualize e revise o contexto antes de enviar.",
+        "refresh": "Atualizar contexto",
+        "failed": "Não foi possível confirmar a transferência. Verifique a conversa.",
+        "resume": "Retomar sessão",
+        "cancel": "Cancelar transferência",
+        "preview": "Revisar ou editar os {count} caracteres compartilhados com o próximo agente ao enviar",
+        "rounds": "Últimos {count} turnos",
+        "empty": "Sem contexto",
+        "edit": "Contexto da transferência",
+        "switched": "Agente alterado"
       },
       "agentSelector": {
         "noEnabledAgents": "Nenhum agente habilitado",
@@ -4979,7 +5006,7 @@
     "questionLabel": "Perguntar ao usuário",
     "questionHint": "Permite que os agentes pausem e façam uma pergunta de múltipla escolha que aparece acima da caixa de entrada da conversa. O agente aguarda até você responder (ou pular).",
     "sessionInfoLabel": "Obter informações da sessão",
-    "sessionInfoHint": "Permite que os agentes consultem uma sessão mencionada na sua mensagem (um selo de sessão) para ler o título, agente, status, espaço de trabalho, uso de tokens e mensagens recentes.",
+    "sessionInfoHint": "Permite que os agentes consultem uma sessão mencionada na sua mensagem (um selo de sessão) para ler o título, agente, status, espaço de trabalho, uso de tokens e mensagens recentes. Em uma transferência inteligente, você também pode permitir que o próximo agente consulte trechos anteriores se necessário.",
     "automationsLabel": "Gerenciar automações",
     "automationsHint": "Permitir que agentes criem, consultem, editem, ativem e executem automações via MCP. Desativado por padrão.",
     "workTasksLabel": "Criar tarefas a fazer",
@@ -5663,6 +5690,11 @@
     }
   },
   "CodexModelEditor": {
+    "visibilityTitle": "Visibilidade dos modelos",
+    "visibilityCount": "{shown}/{total} visíveis",
+    "visibilityHint": "Afeta apenas a lista de modelos do chat neste dispositivo. Novos modelos aparecem por padrão. Conversas existentes podem continuar usando modelos ocultos.",
+    "visibilityReset": "Mostrar todos os modelos",
+    "visibilityError": "Não foi possível salvar a visibilidade.",
     "customizedNotice": "Você personalizou a lista de modelos, então agora o MaxCode gerencia toda a tabela de modelos do codex. Os modelos oficiais que o codex adicionar depois não aparecerão automaticamente — clique no botão atualizar abaixo e salve novamente para sincronizá-los. Limpe suas personalizações para que o codex volte a atualizar automaticamente.",
     "officialsTitle": "Modelos oficiais",
     "officialsHint": "Incluídos automaticamente do codex que você inicia; remova os que não quiser.",

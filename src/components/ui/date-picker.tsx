@@ -3,21 +3,23 @@
 import { useState, type ComponentProps } from "react"
 import { useLocale, useTranslations } from "next-intl"
 import { CalendarDays } from "lucide-react"
+import { useOnDemandModule } from "@/hooks/use-on-demand-module"
 import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { dateFnsLocale } from "@/lib/date-fns-locale"
 import {
   formatLocalDay,
   fromLocalDayValue,
   toLocalDayValue,
 } from "@/lib/local-date"
 import { cn } from "@/lib/utils"
+
+const loadCalendar = () => import("./calendar")
 
 export function CalendarPopoverContent({
   className,
@@ -61,6 +63,9 @@ export function DatePicker({
 }: DatePickerProps) {
   const locale = useLocale()
   const t = useTranslations("DatePicker")
+  // Start loading when the form appears, before the user opens the popover.
+  const calendar = useOnDemandModule(loadCalendar)
+  const [focusDay, setFocusDay] = useState(false)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(value)
   const selected = fromLocalDayValue(value) ?? undefined
@@ -81,7 +86,11 @@ export function DatePicker({
     <Popover
       open={open}
       onOpenChange={(next) => {
-        if (next) setDraft(value)
+        if (next) {
+          setDraft(value)
+          // A late calendar must not steal focus from manual date entry.
+          setFocusDay(!!calendar)
+        }
         setOpen(next)
       }}
     >
@@ -109,17 +118,20 @@ export function DatePicker({
         </Button>
       </PopoverTrigger>
       <CalendarPopoverContent aria-label={label}>
-        <Calendar
-          mode="single"
-          required
-          autoFocus
-          className="mx-auto"
-          locale={dateFnsLocale(locale)}
-          selected={selected}
-          defaultMonth={selected}
-          disabled={earliest ? { before: earliest } : undefined}
-          onSelect={(day) => choose(toLocalDayValue(day))}
-        />
+        {calendar ? (
+          <calendar.Calendar
+            mode="single"
+            required
+            autoFocus={focusDay}
+            className="mx-auto"
+            selected={selected}
+            defaultMonth={selected}
+            disabled={earliest ? { before: earliest } : undefined}
+            onSelect={(day) => choose(toLocalDayValue(day))}
+          />
+        ) : (
+          <Skeleton className="m-3 h-64 w-60" />
+        )}
         <div className="flex flex-col gap-2 border-t border-border p-2">
           <div className="flex items-center gap-1.5">
             <Input

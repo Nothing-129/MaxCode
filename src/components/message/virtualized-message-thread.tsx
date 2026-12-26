@@ -6,10 +6,10 @@ import type { CSSProperties, ReactNode, RefObject } from "react"
 import {
   Virtualizer,
   type CustomItemComponentProps,
-  type CustomContainerComponentProps,
   type VirtualizerHandle,
 } from "virtua"
 import { useStickToBottomContext } from "use-stick-to-bottom"
+import { InteractiveVirtualContainer } from "@/components/ui/focusable-virtualizer"
 import { ChevronUp, Loader2 } from "lucide-react"
 import {
   MessageThreadContent,
@@ -121,20 +121,6 @@ function MessageThreadItem({ ref, style, children }: CustomItemComponentProps) {
   )
 }
 
-// Virtua disables pointer events while scrolling. Keep message controls usable
-// during streamed replies and avoid restyling every descendant twice per scroll.
-function ThreadContainer({
-  style,
-  children,
-  ref,
-}: CustomContainerComponentProps) {
-  return (
-    <div ref={ref} style={{ ...style, pointerEvents: undefined }}>
-      {children}
-    </div>
-  )
-}
-
 // Virtua requests visible rows again as the viewport moves. Reuse their
 // contents while the projected item, its position and the renderer are stable.
 function ThreadRowImpl<T>({
@@ -222,10 +208,26 @@ function VirtualizedMessageThreadImpl<T>({
       // dragged straight back to the bottom. A jump that can't move up (to
       // the message the view already rests on) keeps the lock, so a reply
       // still streaming in stays followed.
-      if (handle.getItemOffset(target) < handle.scrollOffset) stopScroll()
+      const top = handle.getItemOffset(target)
+      if (top < handle.scrollOffset) stopScroll()
+      // Virtua's smooth scroll mounts every intervening row and freezes
+      // their range. A second jump that prepends history during the glide
+      // can then land in the previous window. Only animate mounted rows.
+      if (opts?.smooth && opts.align === "start") {
+        const viewport = scrollRef.current
+        if (viewport?.querySelector(`[data-thread-index="${index}"]`)) {
+          viewport.scrollTo({
+            top: top + (opts.offset ?? 0),
+            behavior: "smooth",
+          })
+        } else {
+          handle.scrollToIndex(target, { ...opts, smooth: false })
+        }
+        return
+      }
       handle.scrollToIndex(target, opts)
     },
-    [stopScroll]
+    [scrollRef, stopScroll]
   )
   const scrollContextValue = useMemo<MessageScrollContextValue>(
     () => ({ scrollToIndex, stopFollowing: stopScroll }),
@@ -288,9 +290,11 @@ function VirtualizedMessageThreadImpl<T>({
   const prevScrollOffsetRef = useRef<number | null>(null)
   const handleScroll = useCallback((offset: number) => {
     const handle = virtualizerHandleRef.current
+    // Fractional row heights can leave less than a pixel of the preceding
+    // row above a jump target when the browser rounds scrollTop.
     if (handle)
       visibleIndexCallbackRef.current?.(
-        Math.max(0, handle.findItemIndex(offset) - rowOffsetRef.current)
+        Math.max(0, handle.findItemIndex(offset + 1) - rowOffsetRef.current)
       )
     const prev = prevScrollOffsetRef.current
     prevScrollOffsetRef.current = offset
@@ -377,7 +381,7 @@ function VirtualizedMessageThreadImpl<T>({
           <Virtualizer
             ref={virtualizerHandleRef}
             data={rows}
-            as={ThreadContainer}
+            as={InteractiveVirtualContainer}
             item={MessageThreadItem}
             scrollRef={scrollRef as unknown as RefObject<HTMLElement | null>}
             itemSize={itemSize}

@@ -76,6 +76,7 @@ vi.mock("@/contexts/sidebar-context", () => ({
   useSidebarContext: () => ({ isOpen: true, toggle: spies.toggleSidebar }),
 }))
 vi.mock("@/contexts/active-folder-context", () => ({
+  getNewConversationFolder: () => mockState.activeFolder,
   useActiveFolder: () => ({ activeFolder: mockState.activeFolder }),
 }))
 vi.mock("@/contexts/tab-context", () => ({

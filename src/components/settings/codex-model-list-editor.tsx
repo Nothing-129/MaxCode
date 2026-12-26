@@ -1,5 +1,6 @@
 "use client"
 
+import { CodexModelName } from "./codex-model-name"
 import { SettingsHelp } from "@/components/shared/settings-help"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslations } from "next-intl"
@@ -75,7 +76,7 @@ function loadCatalog(force = false): Promise<CodexModelInfo[]> {
   return catalogPromise
 }
 
-function useCodexCatalog(): {
+export function useCodexCatalog(enabled = true): {
   catalog: CodexModelInfo[]
   refreshing: boolean
   refresh: () => void
@@ -84,6 +85,7 @@ function useCodexCatalog(): {
   const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
+    if (!enabled) return
     const listener = (models: CodexModelInfo[]) => setCatalog(models)
     catalogListeners.add(listener)
     let alive = true
@@ -94,7 +96,7 @@ function useCodexCatalog(): {
       alive = false
       catalogListeners.delete(listener)
     }
-  }, [])
+  }, [enabled])
 
   const refresh = useCallback(() => {
     setRefreshing(true)
@@ -321,9 +323,9 @@ export function CodexModelListEditor({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="@container/catalog space-y-5">
       {hasCustomization && (
-        <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-2xs text-amber-500">
+        <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-300">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{t("customizedNotice")}</span>
         </div>
@@ -334,7 +336,7 @@ export function CodexModelListEditor({
         <div className="flex items-center justify-between">
           <div>
             <div className="settings-help-heading flex items-center gap-1">
-              <p className="text-xs font-semibold">{t("officialsTitle")}</p>
+              <p className="text-sm font-medium">{t("officialsTitle")}</p>
               <SettingsHelp label={t("officialsTitle")}>
                 {t("officialsHint")}
               </SettingsHelp>
@@ -361,11 +363,11 @@ export function CodexModelListEditor({
             {t("officialsEmpty")}
           </p>
         ) : (
-          <div className="space-y-1.5">
+          <div className="grid grid-cols-1 gap-x-8 @xl/catalog:grid-cols-2">
             {shownOfficials.map((m) => (
               <div
                 key={m.slug}
-                className="flex items-center gap-2 rounded-md border px-2 py-1.5"
+                className="flex min-h-11 min-w-0 items-center gap-2 border-t border-border/60 py-2"
               >
                 <button
                   type="button"
@@ -388,12 +390,7 @@ export function CodexModelListEditor({
                     )}
                   />
                 </button>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs">{m.display_name || m.slug}</p>
-                  <p className="truncate text-2xs text-muted-foreground">
-                    {m.slug}
-                  </p>
-                </div>
+                <CodexModelName id={m.slug} name={m.display_name || m.slug} />
                 {!readOnly && (
                   <Button
                     type="button"
@@ -430,7 +427,7 @@ export function CodexModelListEditor({
 
       {/* Customs: user-defined models cloning an official base. */}
       <section className="space-y-2">
-        <p className="text-xs font-semibold">{t("customsTitle")}</p>
+        <p className="text-sm font-medium">{t("customsTitle")}</p>
         {customs.length === 0 ? (
           <p className="rounded-md border border-dashed px-3 py-3 text-center text-2xs text-muted-foreground">
             {t("customsEmpty")}
@@ -544,7 +541,7 @@ function CodexCustomRow({
         : options
     return (
       <div key={f.key} className="space-y-1">
-        <Label className="text-2xs font-medium text-muted-foreground">
+        <Label className="text-xs leading-5 font-normal text-muted-foreground">
           {t(f.labelKey as Parameters<typeof t>[0])}
         </Label>
         <Select
@@ -552,7 +549,10 @@ function CodexCustomRow({
           disabled={readOnly}
           onValueChange={(v) => setField(f.key, v === NONE_VALUE ? null : v)}
         >
-          <SelectTrigger className="h-8 text-xs">
+          <SelectTrigger
+            aria-label={t(f.labelKey as Parameters<typeof t>[0])}
+            className="h-8 text-xs"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -577,12 +577,13 @@ function CodexCustomRow({
     return (
       <div
         key={f.key}
-        className="flex items-center justify-between gap-2 rounded-md border px-2 py-1.5"
+        className="flex min-h-10 items-center justify-between gap-3 border-t border-border/60 py-2"
       >
-        <Label className="text-2xs font-medium text-muted-foreground">
+        <Label className="text-xs leading-5 font-normal text-muted-foreground">
           {t(f.labelKey as Parameters<typeof t>[0])}
         </Label>
         <Switch
+          aria-label={t(f.labelKey as Parameters<typeof t>[0])}
           checked={typeof raw === "boolean" ? raw : !!f.defaultOn}
           disabled={readOnly}
           onCheckedChange={(v) => setField(f.key, v)}
@@ -606,7 +607,7 @@ function CodexCustomRow({
       : biBase
 
   return (
-    <div className="rounded-md border p-2">
+    <div className="border-t border-border/60 py-3">
       <div className="flex items-start gap-2">
         <button
           type="button"
@@ -614,41 +615,49 @@ function CodexCustomRow({
           onClick={onMakeDefault}
           disabled={readOnly || !entry.slug}
           className={cn(
-            "mt-1.5 shrink-0 text-muted-foreground transition-colors hover:text-amber-500 disabled:opacity-40",
+            "mt-7 shrink-0 text-muted-foreground transition-colors hover:text-amber-500 disabled:opacity-40",
             isDefault && "text-amber-500"
           )}
         >
           <Star className={cn("h-4 w-4", isDefault && "fill-current")} />
         </button>
 
-        <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_7rem]">
-          <Input
-            value={entry.slug}
-            readOnly={readOnly}
-            placeholder={t("slugPlaceholder")}
-            onChange={(e) => onPatch({ slug: e.target.value })}
-            className="h-8 text-xs"
-          />
-          <Input
-            value={entry.displayName ?? ""}
-            readOnly={readOnly}
-            placeholder={t("displayNamePlaceholder")}
-            onChange={(e) =>
-              onPatch({ displayName: e.target.value || undefined })
-            }
-            className="h-8 text-xs"
-          />
-          <Input
-            type="number"
-            value={entry.contextWindow ?? ""}
-            readOnly={readOnly}
-            placeholder={t("contextWindow")}
-            onChange={(e) => {
-              const n = parseInt(e.target.value, 10)
-              onPatch({ contextWindow: Number.isFinite(n) ? n : undefined })
-            }}
-            className="h-8 text-xs"
-          />
+        <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 @xl/catalog:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem]">
+          <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+            <span className="block wrap-anywhere">{t("slugPlaceholder")}</span>
+            <Input
+              value={entry.slug}
+              readOnly={readOnly}
+              onChange={(e) => onPatch({ slug: e.target.value })}
+              className="h-8 text-xs text-foreground"
+            />
+          </label>
+          <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+            <span className="block wrap-anywhere">
+              {t("displayNamePlaceholder")}
+            </span>
+            <Input
+              value={entry.displayName ?? ""}
+              readOnly={readOnly}
+              onChange={(e) =>
+                onPatch({ displayName: e.target.value || undefined })
+              }
+              className="h-8 text-xs text-foreground"
+            />
+          </label>
+          <label className="min-w-0 space-y-1 text-xs text-muted-foreground">
+            <span className="block wrap-anywhere">{t("contextWindow")}</span>
+            <Input
+              type="number"
+              value={entry.contextWindow ?? ""}
+              readOnly={readOnly}
+              onChange={(e) => {
+                const n = parseInt(e.target.value, 10)
+                onPatch({ contextWindow: Number.isFinite(n) ? n : undefined })
+              }}
+              className="h-8 text-xs text-foreground"
+            />
+          </label>
         </div>
 
         {!readOnly && (
@@ -656,7 +665,7 @@ function CodexCustomRow({
             type="button"
             variant="ghost"
             size="icon"
-            className="mt-0.5 h-7 w-7 shrink-0 text-muted-foreground hover:text-red-500"
+            className="mt-5 h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
             onClick={onRemove}
             aria-label={t("remove")}
           >
@@ -667,8 +676,9 @@ function CodexCustomRow({
 
       <button
         type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
-        className="mt-1.5 flex items-center gap-1 text-2xs text-muted-foreground hover:text-foreground"
+        className="mt-2 flex min-h-8 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
       >
         {expanded ? (
           <ChevronDown className="h-3 w-3" />
@@ -679,17 +689,17 @@ function CodexCustomRow({
       </button>
 
       {expanded && (
-        <div className="mt-2 space-y-3 border-t pt-2">
+        <div className="mt-1 space-y-5 border-t border-border/60 pt-4">
           <div className="space-y-1">
             <div className="flex items-center gap-1">
-              <Label className="text-2xs font-medium text-muted-foreground">
+              <Label className="text-xs leading-5 font-normal text-muted-foreground">
                 {t("presetLabel")}
               </Label>
               <SettingsHelp label={t("presetLabel")}>
                 {t("presetHint")}
               </SettingsHelp>
             </div>
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <Button
                 type="button"
                 variant={isCompat ? "outline" : "secondary"}
@@ -715,7 +725,7 @@ function CodexCustomRow({
 
           <div className="space-y-1">
             <div className="flex items-center gap-1">
-              <Label className="text-2xs font-medium text-muted-foreground">
+              <Label className="text-xs leading-5 font-normal text-muted-foreground">
                 {t("baseTemplate")}
               </Label>
               <SettingsHelp label={t("baseTemplate")}>
@@ -727,7 +737,10 @@ function CodexCustomRow({
               disabled={readOnly}
               onValueChange={(base) => onPatch({ base })}
             >
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger
+                aria-label={t("baseTemplate")}
+                className="h-8 text-xs"
+              >
                 <SelectValue placeholder={t("baseTemplate")} />
               </SelectTrigger>
               <SelectContent>
@@ -741,22 +754,18 @@ function CodexCustomRow({
           </div>
 
           <div className="space-y-2">
-            <p className="text-2xs font-semibold text-muted-foreground">
-              {t("groupProtocol")}
-            </p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <p className="text-sm font-medium">{t("groupProtocol")}</p>
+            <div className="grid grid-cols-1 gap-x-5 gap-y-3 @lg/catalog:grid-cols-2">
               {PROTOCOL_ENUM_FIELDS.map((f) => renderEnum(f, f.options))}
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-3 @lg/catalog:grid-cols-2">
               {PROTOCOL_BOOL_FIELDS.map(renderBool)}
             </div>
           </div>
 
           <div className="space-y-2">
-            <p className="text-2xs font-semibold text-muted-foreground">
-              {t("groupBehavior")}
-            </p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <p className="text-sm font-medium">{t("groupBehavior")}</p>
+            <div className="grid grid-cols-1 gap-x-5 gap-y-3 @lg/catalog:grid-cols-2">
               {reasoningEfforts.length > 0 &&
                 renderEnum(
                   {
@@ -768,20 +777,19 @@ function CodexCustomRow({
                 )}
               {ENUM_FIELDS.map((f) => renderEnum(f, f.options))}
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-5 gap-y-3 @lg/catalog:grid-cols-2">
               {BOOL_FIELDS.map(renderBool)}
             </div>
           </div>
 
           <div className="space-y-2">
-            <p className="text-2xs font-semibold text-muted-foreground">
-              {t("groupInstructions")}
-            </p>
+            <p className="text-sm font-medium">{t("groupInstructions")}</p>
             <div className="space-y-1">
-              <Label className="text-2xs font-medium text-muted-foreground">
+              <Label className="text-xs leading-5 font-normal text-muted-foreground">
                 {t("fieldDescription")}
               </Label>
               <Textarea
+                aria-label={t("fieldDescription")}
                 value={descValue}
                 readOnly={readOnly}
                 rows={2}
@@ -790,10 +798,11 @@ function CodexCustomRow({
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-2xs font-medium text-muted-foreground">
+              <Label className="text-xs leading-5 font-normal text-muted-foreground">
                 {t("baseInstructions")}
               </Label>
               <Textarea
+                aria-label={t("baseInstructions")}
                 value={biValue}
                 readOnly={readOnly}
                 rows={6}

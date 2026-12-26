@@ -191,6 +191,9 @@ pub async fn get_folder_conversation_turns(
 pub struct GetFolderConversationOutlineParams {
     pub conversation_id: i32,
     pub before_index: usize,
+    /// Older navigators need the file-edit metadata by default.
+    #[serde(default)]
+    pub text_only: bool,
 }
 
 pub async fn get_folder_conversation_outline(
@@ -201,6 +204,7 @@ pub async fn get_folder_conversation_outline(
         &state.db.conn,
         params.conversation_id,
         params.before_index,
+        params.text_only,
     )
     .await?;
     Ok(Json(result))

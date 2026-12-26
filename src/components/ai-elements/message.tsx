@@ -6,6 +6,7 @@ import type { ComponentProps, HTMLAttributes, ReactElement } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group"
+import { useOverlayHostHidden } from "@/components/ui/overlay-host-hidden"
 import {
   Tooltip,
   TooltipContent,
@@ -118,6 +119,7 @@ export const MessageAction = ({
   size = "icon-sm",
   ...props
 }: MessageActionProps) => {
+  const hidden = useOverlayHostHidden()
   const button = (
     <Button size={size} type="button" variant={variant} {...props}>
       {children}
@@ -125,7 +127,9 @@ export const MessageAction = ({
     </Button>
   )
 
-  if (tooltip) {
+  // Keep the button's footprint in the retained transcript, but don't keep
+  // invisible tooltip providers and portals for every offscreen message.
+  if (tooltip && !hidden) {
     return (
       <TooltipProvider>
         <Tooltip>

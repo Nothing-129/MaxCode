@@ -170,7 +170,12 @@
         "max_messages": {
           "type": "integer",
           "minimum": 0,
-          "description": "How many of the session's most recent turns to include as compact text. Defaults to 20; pass 0 for metadata only (faster, no transcript read). Capped at 200."
+          "description": "How many turns to include as compact text. Defaults to 20, capped at 200. Use 0 for metadata only without before_turn."
+        },
+        "before_turn": {
+          "type": "integer",
+          "minimum": 2,
+          "description": "Only for a MaxCode handoff reference. Pass the exclusive excerpt number supplied with that reference or next_before_turn from the preceding page, keeping the same session_id. Returns earlier read-only user and assistant text and operation summaries from this handoff, not the raw native transcript. Stop when next_before_turn is absent."
         }
       }
     }

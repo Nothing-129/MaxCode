@@ -168,3 +168,28 @@ it("selects only matching open projects and preserves hidden grants", async () =
   expect(v.getByLabelText(/项目备注/)).toBeChecked()
   expect(v.getByLabelText(/plain/)).not.toBeChecked()
 })
+
+it("names both grant groups and keeps their selection counts independent", async () => {
+  const page = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <ExternalMcpSettings port={null} savedOrigin={null} />
+    </NextIntlClientProvider>
+  )
+  const panel = page.getByRole("region", { name: t.mcpTitle })
+  expect(panel).toHaveAttribute("id", "web-mcp")
+  const toggle = await page.findByRole("switch", { name: t.mcpEnable })
+  expect(toggle).toHaveAccessibleDescription(t.mcpHint)
+  fireEvent.click(toggle)
+  expect(page.getByText(t.mcpStopped)).toBeVisible()
+  const projects = page.getByRole("group", { name: t.mcpProjects })
+  const agents = page.getByRole("group", { name: t.mcpAgents })
+  fireEvent.click(page.getByText("Select all"))
+  expect(projects).toHaveTextContent("2 selected")
+  expect(agents).toHaveTextContent("0 selected")
+  expect(page.getByRole("button", { name: t.mcpSave })).toBeDisabled()
+  fireEvent.click(page.getByRole("checkbox", { name: "Codex" }))
+  expect(agents).toHaveTextContent("1 selected")
+  expect(projects).toHaveTextContent("2 selected")
+  expect(page.getByRole("button", { name: t.mcpSave })).toBeEnabled()
+  expect(h.save).not.toHaveBeenCalled()
+})

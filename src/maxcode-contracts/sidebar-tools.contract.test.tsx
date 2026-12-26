@@ -326,11 +326,32 @@ describe("sidebar tools beside search", () => {
     mockState.nativeDesktop = false
     mockState.isMac = false
     mockState.isMobile = false
+    mockState.sidebarOpen = true
     mockState.isCoarsePointer = false
     mockState.attentionCount = 0
     mockState.routeId = "conversations"
     spies.setRoute.mockClear()
     spies.toggleSidebar.mockClear()
+  })
+
+  it("skips list renders when only the mobile drawer opens or closes", () => {
+    mockState.isMobile = true
+    mockState.sidebarOpen = false
+    const view = () => (
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <Sidebar keepVisible />
+      </NextIntlClientProvider>
+    )
+    const { rerender } = render(view())
+    const listProps = spies.listProps
+    expect(listProps?.onNavigate).toBe(spies.toggleSidebar)
+    for (const open of [true, false, true]) {
+      mockState.sidebarOpen = open
+      rerender(view())
+      expect(spies.listProps).toBe(listProps)
+    }
+    fireEvent.click(screen.getByText("Open folder conversation"))
+    expect(spies.toggleSidebar).toHaveBeenCalledOnce()
   })
 
   it("allows the sidebar toggle to close the sidebar while overflow is open", async () => {

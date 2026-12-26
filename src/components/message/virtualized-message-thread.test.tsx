@@ -172,16 +172,17 @@ describe("VirtualizedMessageThread scroll API", () => {
     return scrollApiRef
   }
 
-  it("releases the stick-to-bottom lock before jumping up, past the loader row", () => {
+  it("releases the stick-to-bottom lock before jumping directly to an unmounted row", () => {
     // Pinned at the bottom of a long thread; the target row starts far above.
     testState.scrollOffset = 5_000
+    testState.requestedRows = [0, 1]
     const scrollApiRef = renderWithScrollApi()
     scrollApiRef.current?.scrollToIndex(1, { align: "start", smooth: true })
     expect(testState.stopScroll).toHaveBeenCalledTimes(1)
     // Item 1 is virtua row 2: the loader row sits above the items.
     expect(testState.virtuaScrollToIndex).toHaveBeenCalledWith(2, {
       align: "start",
-      smooth: true,
+      smooth: false,
     })
     expect(testState.stopScroll.mock.invocationCallOrder[0]).toBeLessThan(
       testState.virtuaScrollToIndex.mock.invocationCallOrder[0]
@@ -200,11 +201,14 @@ describe("VirtualizedMessageThread scroll API", () => {
       // followed.
       testState.scrollOffset = scrollOffset
       const scrollApiRef = renderWithScrollApi()
+      const scrollTo = vi.fn()
+      screen.getByTestId("viewport").scrollTo = scrollTo
       scrollApiRef.current?.scrollToIndex(1, { align: "start", smooth: true })
       expect(testState.stopScroll).not.toHaveBeenCalled()
-      expect(testState.virtuaScrollToIndex).toHaveBeenCalledWith(2, {
-        align: "start",
-        smooth: true,
+      expect(testState.virtuaScrollToIndex).not.toHaveBeenCalled()
+      expect(scrollTo).toHaveBeenCalledWith({
+        top: 200,
+        behavior: "smooth",
       })
     }
   )

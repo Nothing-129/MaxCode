@@ -1183,7 +1183,8 @@ impl AgentParser for AntigravityParser {
         };
         let parsed = self.build(conversation_id, &db_path, None, TrajectoryRead::Full);
 
-        let mut turns = parsed.turns.clone();
+        let summary = self.summary_from(conversation_id, &parsed);
+        let mut turns = parsed.turns;
         relocate_orphaned_tool_results(&mut turns);
         structurize_read_tool_output(&mut turns);
         backfill_turn_durations(&mut turns, &[]);
@@ -1201,7 +1202,7 @@ impl AgentParser for AntigravityParser {
         );
 
         Ok(ConversationDetail {
-            summary: self.summary_from(conversation_id, &parsed),
+            summary,
             turns,
             session_stats,
             source_timestamps: false,

@@ -312,12 +312,11 @@ export function FileReferenceActions({
           // Radix's own handler still runs (it is merged onto this same
           // element); only the ancestor conversation-panel trigger is cut off.
           onContextMenu={(event) => event.stopPropagation()}
-          // Touch/pen open a context menu from a long press, which is armed on
-          // pointerdown — stop that press from arming the ancestor trigger too.
-          // Mouse presses keep bubbling, so the panel's selection bookkeeping is
-          // untouched.
+          // Block the conversation's React long-press handler while letting
+          // Radix see the native pointerdown at document to dismiss popovers.
           onPointerDown={(event) => {
-            if (event.pointerType !== "mouse") event.stopPropagation()
+            if (event.pointerType === "mouse") return
+            event.isPropagationStopped = () => true
           }}
         >
           {children}

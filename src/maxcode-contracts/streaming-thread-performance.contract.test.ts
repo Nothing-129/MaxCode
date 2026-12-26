@@ -83,13 +83,18 @@ it("reuses the plan input and navigation prefix but renders a fresh assistant fo
         outline,
         2
       )
-      expect(
-        withLiveAnswer(
-          base,
-          result.navigationItems.length - 1,
-          railPreview(tail.group.parts)
-        )
-      ).toEqual(buildHistoryMessageRailEntries(result.threadItems, outline, 2))
+      const answer = railPreview(tail.group.parts)
+      const current = result.navigationItems.length - 1
+      const updated = base.map((entry) =>
+        withLiveAnswer(entry, current, answer)
+      )
+      expect(updated).toEqual(
+        buildHistoryMessageRailEntries(result.threadItems, outline, 2)
+      )
+      base.forEach((entry, index) => {
+        if (entry.threadIndex !== current || !answer)
+          expect(updated[index]).toBe(entry)
+      })
     }
   }
 })

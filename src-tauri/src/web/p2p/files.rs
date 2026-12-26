@@ -27,6 +27,8 @@ const RETRY: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
 pub(in crate::web) struct FileRequest {
     peer: String,
     id: String,
+    #[serde(default)]
+    upload_window: Option<u8>,
     #[serde(flatten)]
     action: Action,
 }
@@ -73,10 +75,12 @@ impl Pipe {
             .map_err(|_| RETRY)?;
         Ok(())
     }
-    async fn block(&mut self, len: usize) -> Result<Bytes, &'static str> {
-        self.send(Bytes::from_static(&[1]))
-            .await
-            .map_err(|_| "credit")?;
+    async fn block(&mut self, len: usize, credit: u8) -> Result<Bytes, &'static str> {
+        if credit != 0 {
+            self.send(Bytes::from(vec![credit]))
+                .await
+                .map_err(|_| "credit")?;
+        }
         let mut block = Vec::with_capacity(len + 32);
         while block.len() < len + 32 {
             // Measure idle time between frames, not the duration of a whole block.
@@ -140,6 +144,19 @@ impl Pipe {
     }
 }
 
+// The second block of a pair was already authorized with the first.
+pub(super) fn upload_credit(paired: bool, size: u64, left: u64) -> u8 {
+    if !paired {
+        1
+    } else if (size - left) / BLOCK as u64 % 2 == 1 {
+        0
+    } else if left > BLOCK as u64 {
+        2
+    } else {
+        1
+    }
+}
+
 pub(in crate::web) async fn file_transfer(
     Extension(state): Extension<Arc<AppState>>,
     Json(request): Json<FileRequest>,
@@ -156,7 +173,9 @@ pub(in crate::web) async fn file_transfer(
         .ok_or(RETRY)?
         .tx
         .clone();
-    let (input, rx) = mpsc::channel(40);
+    // Legacy clients expect exactly one block per credit.
+    let paired = request.upload_window == Some(2);
+    let (input, rx) = mpsc::channel(if paired { 80 } else { 40 });
     let (ack, ready) = oneshot::channel();
     tx.try_send(Command::File(peer, id, input, ack))
         .map_err(|_| RETRY)?;
@@ -226,15 +245,18 @@ pub(in crate::web) async fn file_transfer(
     let (failed, mut interrupted) = oneshot::channel();
     let chunks = stream::try_unfold(
         (pipe, size, failed),
-        |(mut pipe, left, failed)| async move {
+        move |(mut pipe, left, failed)| async move {
             if left == 0 {
                 return Ok(None);
             }
             let len = left.min(BLOCK as u64) as usize;
             // A slow trickle must still be bounded even if it never goes idle.
-            let bytes = match timeout(Duration::from_secs(60), pipe.block(len))
-                .await
-                .unwrap_or(Err("deadline"))
+            let bytes = match timeout(
+                Duration::from_secs(60),
+                pipe.block(len, upload_credit(paired, size, left)),
+            )
+            .await
+            .unwrap_or(Err("deadline"))
             {
                 Ok(bytes) => bytes,
                 Err(reason) => {

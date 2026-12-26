@@ -75,7 +75,9 @@ describe("MaxCode: optional due dates and priority", () => {
     const due = screen.getByLabelText(en.Todos.dueDate)
     expect(due).toHaveTextContent("Oct 14, 2026")
     await user.click(due)
-    await user.click(screen.getByRole("button", { name: /October 20th, 2026/ }))
+    await user.click(
+      await screen.findByRole("button", { name: /October 20th, 2026/ })
+    )
     await user.click(screen.getByRole("button", { name: "Save" }))
     await waitFor(() =>
       expect(save).toHaveBeenCalledWith(

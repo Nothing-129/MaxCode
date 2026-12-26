@@ -3330,12 +3330,16 @@ function reducer(
 // Store wiring
 // ─────────────────────────────────────────────────────────────────────────
 
+interface RefetchOptions {
+  preserveLive?: boolean
+  dropLiveTurnIds?: string[]
+  /** On reconnect, replace only the completed local batch covered by the parse. */
+  reconcileCompleted?: boolean
+}
+
 export interface RuntimeActions {
   fetchDetail: (conversationId: number) => void
-  refetchDetail: (
-    conversationId: number,
-    options?: { preserveLive?: boolean; dropLiveTurnIds?: string[] }
-  ) => void
+  refetchDetail: (conversationId: number, options?: RefetchOptions) => void
   /**
    * Load one page of older history above the current window and prepend it
    * (reverse infinite scroll). No-op unless the loaded detail is windowed
@@ -4508,7 +4512,7 @@ export const useConversationRuntimeStore = create<ConversationRuntimeStore>()((
 
   const refetchDetail = (
     conversationId: number,
-    options?: { preserveLive?: boolean; dropLiveTurnIds?: string[] }
+    options?: RefetchOptions
   ): void => {
     // The session key is not always a fetchable DB id: a conversation started
     // as a new-chat draft keeps its virtual (negative) key for the tab's whole
@@ -4530,7 +4534,18 @@ export const useConversationRuntimeStore = create<ConversationRuntimeStore>()((
           conversationId,
           detail: hydrateStoredGenerationStats(fetchId, detail),
           preserveLive: options?.preserveLive ?? false,
-          dropLiveTurnIds: options?.dropLiveTurnIds,
+          // Capture IDs from the start of the fetch. A later turn may already
+          // be streaming or completed by the time this response arrives.
+          dropLiveTurnIds:
+            options?.reconcileCompleted &&
+            session?.localTurns.some((turn) => turn.role === "user") &&
+            holdsUnseenTurnReply(
+              detail,
+              session.batchBoundaryIndex,
+              session.localTurns
+            )
+              ? session.localTurns.map((turn) => turn.id)
+              : options?.dropLiveTurnIds,
         })
       })
       .catch((error: unknown) => {

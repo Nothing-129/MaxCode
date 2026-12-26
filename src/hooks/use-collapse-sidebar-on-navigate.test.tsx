@@ -15,6 +15,7 @@ import { useCollapseSidebarOnNavigate } from "./use-collapse-sidebar-on-navigate
 
 const close = vi.fn()
 vi.mock("@/contexts/sidebar-context", () => ({
+  useSidebarActions: () => ({ close }),
   useSidebarContext: () => ({ isOpen: true, toggle: vi.fn(), close }),
 }))
 

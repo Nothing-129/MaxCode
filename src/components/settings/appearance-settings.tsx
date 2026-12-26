@@ -1,5 +1,6 @@
 "use client"
 
+import { SettingsPageHeader } from "./settings-page-header"
 import { SettingsHelp } from "@/components/shared/settings-help"
 import { SettingsGroup } from "@/components/shared/settings-group"
 
@@ -59,11 +60,8 @@ export function AppearanceSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div
-        data-settings-page="appearance"
-        className="w-full space-y-4 p-3 md:p-4"
-      >
-        <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
+      <div data-settings-page="appearance" className="w-full space-y-4">
+        <SettingsPageHeader title={t("sectionTitle")} />
         {/* ===== Theme Mode ===== */}
         <section data-settings-group="" className="space-y-3">
           <div
@@ -148,18 +146,24 @@ export function AppearanceSettings() {
                     data-workspace-palette-preview=""
                     data-theme={color}
                     className={cn(
-                      "h-12 overflow-hidden rounded-sm border border-border bg-background forced-color-adjust-none",
+                      "h-20 overflow-hidden rounded-md border border-border bg-background forced-color-adjust-none",
                       mode === "dark"
                         ? "dark hidden dark:flex"
                         : "flex dark:hidden"
                     )}
                   >
-                    <span className="w-1/4 border-e border-border bg-sidebar" />
-                    <span className="flex flex-1 flex-col justify-center gap-1 px-2">
+                    <span className="flex w-1/4 flex-col gap-1.5 border-e border-border bg-sidebar p-2">
+                      <span className="h-1 w-2/3 rounded-full bg-primary" />
+                      <span className="h-1 rounded-full bg-muted-foreground/30" />
+                      <span className="h-1 w-3/4 rounded-full bg-muted-foreground/30" />
+                    </span>
+                    <span className="flex flex-1 flex-col gap-1.5 p-2">
                       <span className="h-1 w-1/2 rounded-full bg-foreground" />
                       <span className="h-0.5 w-3/4 rounded-full bg-muted-foreground" />
-                      <span className="self-end rounded-full bg-primary p-0.5 text-primary-foreground">
-                        <ArrowUp className="size-2" />
+                      <span className="mt-auto flex justify-end rounded-md border border-border p-1">
+                        <span className="rounded-full bg-primary p-0.5 text-primary-foreground">
+                          <ArrowUp className="size-2" />
+                        </span>
                       </span>
                     </span>
                   </span>

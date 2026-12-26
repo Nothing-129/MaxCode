@@ -78,6 +78,8 @@ import { FeedbackDialog } from "@/components/chat/feedback-dialog"
 import { AgentDiagnosticsDialog } from "@/components/settings/agent-diagnostics-dialog"
 import { useFeedbackEnabled } from "@/hooks/use-feedback-enabled"
 import { useSessionFeedback } from "@/hooks/use-session-feedback"
+import { recoverFirstPrompt } from "@/lib/first-prompt-recovery"
+import { useAgentHandoff } from "./agent-handoff"
 import { AgentSelector } from "@/components/chat/agent-selector"
 import { ChatInput } from "@/components/chat/chat-input"
 import { WelcomeHero } from "@/components/chat/welcome-hero"
@@ -167,7 +169,6 @@ import {
   buildNewConversationDraftStorageKey,
   moveMessageInputDraft,
 } from "@/lib/message-input-draft"
-import { recoverFirstPrompt } from "@/lib/first-prompt-recovery"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -353,7 +354,12 @@ const ConversationTabView = memo(function ConversationTabView({
   >(null)
   const dbConversationId = conversationId ?? createdConversationId
   const [draftAgentType, setDraftAgentType] = useState<AgentType>(agentType)
-  const selectedAgent = conversationId != null ? agentType : draftAgentType
+  const originalAgent = conversationId != null ? agentType : draftAgentType
+  const handoff = useAgentHandoff(tabId, dbConversationId, originalAgent)
+  const relay = handoff.preview
+  const selectedAgent = relay?.agent ?? originalAgent
+  const preparingHandoff = Boolean(relay || handoff.loading)
+  const destinationId = relay ? relay.target : dbConversationId
   // Seed from localStorage so the React state reflects the user's saved
   // mode for this agent immediately on mount. Without this seed, a reuse-
   // path connect (idle window after a refresh, before the agent is GC'd)
@@ -364,9 +370,20 @@ const ConversationTabView = memo(function ConversationTabView({
   // A null seed here means that diff is "agent default vs null", which
   // resolves the displayed mode through `conn.modes.current_mode_id`
   // and never triggers the catch-up `setMode`.
-  const [modeId, setModeId] = useState<string | null>(() =>
+  const [sourceModeId, setModeId] = useState<string | null>(() =>
     getSavedModeId(agentType)
   )
+  // Preview mode changes belong to the target only. Cancelling the handoff
+  // immediately restores the active conversation's original choice.
+  const [previewMode, setPreviewMode] = useState<{
+    agent: AgentType
+    id: string
+  } | null>(null)
+  const modeId = relay
+    ? previewMode?.agent === relay.agent
+      ? previewMode.id
+      : getSavedModeId(relay.agent)
+    : sourceModeId
   const [sendSignal, setSendSignal] = useState(0)
   const [composerDiagnosticsOpen, setComposerDiagnosticsOpen] = useState(false)
   const [agentConnectError, setAgentConnectError] = useState<string | null>(
@@ -563,8 +580,9 @@ const ConversationTabView = memo(function ConversationTabView({
   // it every reconnect passes sessionId=undefined → backend takes session/new
   // → DB.external_id is overwritten on the next prompt → original sid
   // orphaned, agent loses prior context.
-  const externalId =
-    runtimeExternalId ?? detail?.summary.external_id ?? undefined
+  const externalId = relay
+    ? (relay.sessionId ?? undefined)
+    : (runtimeExternalId ?? detail?.summary.external_id ?? undefined)
   // For persisted conversations opened from the sidebar, wait until the
   // session's external_id has been resolved before auto-connecting.
   // Otherwise the auto-connect effect fires with sessionId=undefined and
@@ -642,7 +660,7 @@ const ConversationTabView = memo(function ConversationTabView({
         : undefined,
     // Drives cross-client viewer discovery: when another client is already
     // live on this conversation, attach to its connection instead of spawning.
-    conversationId: dbConversationId ?? undefined,
+    conversationId: destinationId ?? undefined,
     preparing: isActive && awaitingHistoricalSessionId,
     // A cross-group move / unsplit reparents this view (React remounts it), so
     // neither owner nor viewer should detach. Separately, the lazy wrapper uses
@@ -651,7 +669,7 @@ const ConversationTabView = memo(function ConversationTabView({
       () => isReparentUnmount(useTabStore.getState(), tabId, groupId),
       [tabId, groupId]
     ),
-    preserveIdleOwnerOnUnmount,
+    preserveIdleOwnerOnUnmount: preserveIdleOwnerOnUnmount || handoff.sending,
   })
   const { status: connStatus, sessionId: connSessionId } = conn
   const {
@@ -673,19 +691,19 @@ const ConversationTabView = memo(function ConversationTabView({
     editingItemId: mqEditingItemId,
     cancelEditing: mqCancelEditing,
   } = messageQueue
-  const transcriptQueue = useMemo(
-    () => msgQueue.filter((item) => item.submittedAt),
-    [msgQueue]
-  )
-  const composerQueue = useMemo(
-    () =>
-      msgQueue.filter(
-        (item) =>
-          !item.submittedAt ||
-          (item.id !== mqSteeringItemId && (item.attempt || item.flushBlocked))
-      ),
-    [msgQueue, mqSteeringItemId]
-  )
+  // A submitted message belongs in exactly one place. If its delivery
+  // needs review, show the editable queue card instead of a second bubble.
+  const { transcriptQueue, composerQueue } = useMemo(() => {
+    const transcriptQueue: QueuedMessage[] = []
+    const composerQueue: QueuedMessage[] = []
+    for (const item of msgQueue) {
+      const needsReview =
+        item.id !== mqSteeringItemId && (item.attempt || item.flushBlocked)
+      if (item.submittedAt && !needsReview) transcriptQueue.push(item)
+      else composerQueue.push(item)
+    }
+    return { transcriptQueue, composerQueue }
+  }, [msgQueue, mqSteeringItemId])
   // A drag changes only the visible rows. Preserve the other queue's FIFO slots.
   const reorderVisibleQueue = useCallback(
     (ordered: QueuedMessage[], prioritizeFirst = false) => {
@@ -737,16 +755,18 @@ const ConversationTabView = memo(function ConversationTabView({
           null
       )
     : conn.modes
-  const storedModelConfig = useAppWorkspaceStore(
-    (state) =>
-      state.conversations.find((item) => item.id === dbConversationId)
-        ?.model_config
+  const detailModelConfig = relay ? undefined : detail?.summary.model_config
+  const storedModelConfig = useAppWorkspaceStore((state) =>
+    detailModelConfig == null && destinationId != null
+      ? state.conversations.find((item) => item.id === destinationId)
+          ?.model_config
+      : undefined
   )
   const effectiveConfigOptions = useConversationSelectorPreview({
     agentType: selectedAgent,
     workingDir: workingDirForConnection,
-    conversationId: dbConversationId,
-    persistedValues: detail?.summary.model_config ?? storedModelConfig,
+    conversationId: destinationId,
+    persistedValues: detailModelConfig ?? storedModelConfig,
     ready: !useCachedCatalog,
     configOptions: connIsForOtherAgent ? null : conn.configOptions,
   })
@@ -775,10 +795,10 @@ const ConversationTabView = memo(function ConversationTabView({
     )
   // Read by the queue auto-flush's deferred timer, which must not act on a
   // readiness reading captured a tick ago.
-  const connectionReadyRef = useRef(connectionReady)
+  const connectionReadyRef = useRef(connectionReady && !preparingHandoff)
   useEffect(() => {
-    connectionReadyRef.current = connectionReady
-  }, [connectionReady])
+    connectionReadyRef.current = connectionReady && !preparingHandoff
+  }, [connectionReady, preparingHandoff])
   // Present "connecting" while connected-but-not-ready: the composer accepts
   // local queue submissions and only delivers them after initialization.
   // While the live connection still belongs to a different agent, present the
@@ -892,7 +912,7 @@ const ConversationTabView = memo(function ConversationTabView({
           selectedAgent,
           workingDirForConnection,
           selectedAgent === "cline" ? undefined : externalId,
-          dbConvIdRef.current ?? undefined
+          destinationId ?? undefined
         )
       }
     } catch (error) {
@@ -908,6 +928,7 @@ const ConversationTabView = memo(function ConversationTabView({
     canAutoConnect,
     selectedAgent,
     workingDirForConnection,
+    destinationId,
     externalId,
   ])
 
@@ -921,20 +942,23 @@ const ConversationTabView = memo(function ConversationTabView({
   // the agent) onto the per-conversation runtime session so the detail UI
   // can surface it next to detail-load errors. Cleared automatically when
   // the connection's loadError clears (e.g. via Reload).
-  const connLoadError = conn.loadError
+  const connLoadError = relay || connIsForOtherAgent ? null : conn.loadError
   useEffect(() => {
     setAcpLoadError(effectiveConversationId, connLoadError ?? null)
   }, [connLoadError, effectiveConversationId, setAcpLoadError])
 
-  // Promote the completed turn on the prompting→idle edge. (There is no longer
-  // an ordering constraint against a setLiveMessage cleanup: the liveMessage
-  // sink writes the runtime store from the connection dispatch, not a React
-  // effect — see registerLiveMessageSink.)
-  const prevConnStatusRef = useRef(connStatus)
-  useEffect(() => {
-    const wasPrompting = prevConnStatusRef.current === "prompting"
-    prevConnStatusRef.current = connStatus
-    if (!wasPrompting || connStatus === "prompting") return
+  // A very fast turn may start and end in one React render. The ACP event
+  // and the status edge share one completion path. Replayed events and the
+  // second notification find a drained runtime and cannot promote twice.
+  const finishCurrentTurn = useCallback(() => {
+    const current = getRuntimeSession(effectiveConversationId)
+    if (
+      !current ||
+      (!current.liveMessage &&
+        !current.optimisticTurns.length &&
+        current.syncState === "idle")
+    )
+      return
 
     // Turn completed — promote liveMessage + optimisticTurns to localTurns.
     // Don't pass conn.liveMessage: this panel no longer subscribes to it (the
@@ -956,7 +980,15 @@ const ConversationTabView = memo(function ConversationTabView({
         effectiveConversationId
       )
     }
-  }, [completeTurn, connStatus, effectiveConversationId, syncTurnMetadata])
+  }, [completeTurn, effectiveConversationId, syncTurnMetadata])
+
+  const prevConnStatusRef = useRef(connStatus)
+  useEffect(() => {
+    const wasPrompting = prevConnStatusRef.current === "prompting"
+    prevConnStatusRef.current = connStatus
+    if (wasPrompting && connStatus !== "prompting" && !preparingHandoff)
+      finishCurrentTurn()
+  }, [connStatus, preparingHandoff, finishCurrentTurn])
 
   // Auto-send queued messages when agent finishes responding.
   // Refs are synced via useEffect; the auto-send effect is declared
@@ -970,7 +1002,7 @@ const ConversationTabView = memo(function ConversationTabView({
     (
       draft: PromptDraft,
       modeId?: string | null,
-      opts?: { fromQueueFlush?: boolean; queueItem?: QueuedMessage }
+      queueItem?: QueuedMessage
     ) => true | void
   >(() => {})
   // Timestamp of the last send that bounced with TurnBusyError. The flush below
@@ -990,10 +1022,10 @@ const ConversationTabView = memo(function ConversationTabView({
   // Wait for the previous turn to settle. The durable claim serializes clients
   // that see the same idle transition. Busy rejections retain the queue order.
   useEffect(() => {
-    // Recheck the connection before claiming and again before dispatch.
-    if (!connectionReady) return
+    // Never drain the source queue through a preview connection.
+    if (!connectionReady || preparingHandoff || firstPromptRetryRef.current)
+      return
     if (runtimeSyncState === "awaiting_persist") return
-    if (firstPromptRetryRef.current) return
     if (
       !mqReady ||
       msgQueue.length === 0 ||
@@ -1020,7 +1052,7 @@ const ConversationTabView = memo(function ConversationTabView({
           claimed.adoptSendTimeMode
             ? selectedModeIdRef.current
             : claimed.modeId,
-          { fromQueueFlush: true, queueItem: claimed }
+          claimed
         )
       if (!sent) mqFinishSteering(claimed.id, false)
     }, wait)
@@ -1029,6 +1061,7 @@ const ConversationTabView = memo(function ConversationTabView({
     // so it is the only connection dependency this effect needs.
   }, [
     connectionReady,
+    preparingHandoff,
     runtimeSyncState,
     msgQueue.length,
     mqEditingItemId,
@@ -1053,10 +1086,17 @@ const ConversationTabView = memo(function ConversationTabView({
   // is owned by COMPLETE_TURN (nulls liveMessage); unmount clearing by
   // releaseRuntimeSession. `tabId` is the connection contextKey.
   useEffect(() => {
+    if (preparingHandoff) return
     return acpActions.registerLiveMessageSink(tabId, (liveMessage, isLive) =>
       setLiveMessage(effectiveConversationId, liveMessage, isLive)
     )
-  }, [acpActions, tabId, effectiveConversationId, setLiveMessage])
+  }, [
+    acpActions,
+    tabId,
+    effectiveConversationId,
+    setLiveMessage,
+    preparingHandoff,
+  ])
 
   // Cross-client VIEWER (Bug 2): mirror the connection's in-flight user prompt
   // (from a snapshot's `pending_user_message`, captured when we attach
@@ -1067,12 +1107,17 @@ const ConversationTabView = memo(function ConversationTabView({
   // prompts sent AFTER.
   useEffect(() => {
     const pending = conn.pendingUserMessage
-    if (!pending) return
+    if (!pending || preparingHandoff) return
     appendViewerUserTurn(
       effectiveConversationId,
       buildUserTurnFromMessageBlocks(pending.messageId, pending.blocks)
     )
-  }, [conn.pendingUserMessage, effectiveConversationId, appendViewerUserTurn])
+  }, [
+    conn.pendingUserMessage,
+    effectiveConversationId,
+    appendViewerUserTurn,
+    preparingHandoff,
+  ])
 
   // Cross-client VIEWER (Bug 2): a `user_message` event for THIS connection
   // that arrives while we're attached. The owner added its user turn
@@ -1082,14 +1127,29 @@ const ConversationTabView = memo(function ConversationTabView({
   useAcpEvent(
     useCallback(
       (envelope: EventEnvelope) => {
+        if (preparingHandoff || envelope.connection_id !== conn.connectionId)
+          return
+        // The event fan-out runs after the synchronous final stream flush.
+        if (
+          envelope.type === "turn_complete" &&
+          envelope.origin !== "agent_initiated_superseded"
+        ) {
+          finishCurrentTurn()
+          return
+        }
         if (envelope.type !== "user_message") return
-        if (envelope.connection_id !== conn.connectionId) return
         appendViewerUserTurn(
           effectiveConversationId,
           buildUserTurnFromMessageBlocks(envelope.message_id, envelope.blocks)
         )
       },
-      [conn.connectionId, effectiveConversationId, appendViewerUserTurn]
+      [
+        conn.connectionId,
+        effectiveConversationId,
+        appendViewerUserTurn,
+        preparingHandoff,
+        finishCurrentTurn,
+      ]
     )
   )
 
@@ -1109,9 +1169,15 @@ const ConversationTabView = memo(function ConversationTabView({
   }, [effectiveConversationId, detail?.summary.external_id, setExternalId])
 
   useEffect(() => {
-    if (!connSessionId) return
+    if (!connSessionId || relay || connIsForOtherAgent) return
     setExternalId(effectiveConversationId, connSessionId)
-  }, [connSessionId, effectiveConversationId, setExternalId])
+  }, [
+    connSessionId,
+    effectiveConversationId,
+    setExternalId,
+    relay,
+    connIsForOtherAgent,
+  ])
 
   useEffect(() => {
     if (dbConversationId == null) return
@@ -1129,17 +1195,20 @@ const ConversationTabView = memo(function ConversationTabView({
   // a turn that *finished* during the gap lives only in the persisted
   // transcript — the snapshot's liveMessage is null, so the chat stays
   // blank until the user leaves and re-enters (which refetches). Pull the
-  // current conversation on reconnect. `preserveLive` keeps any still-
-  // streaming / just-promoted buffers so we don't race the file flush.
+  // current runtime on reconnect, including a draft that kept its virtual key.
+  // Keep streaming work and retire only completed rounds already on disk.
   useEffect(() => {
     if (dbConversationId == null) return
     const off = onTransportReconnect(() => {
-      refetchDetail(dbConversationId, { preserveLive: true })
+      refetchDetail(effectiveConversationId, {
+        preserveLive: true,
+        reconcileCompleted: true,
+      })
     })
     return () => {
       off?.()
     }
-  }, [dbConversationId, refetchDetail])
+  }, [dbConversationId, effectiveConversationId, refetchDetail])
 
   useEffect(() => {
     const pending = pendingReloadState.current
@@ -1209,156 +1278,111 @@ const ConversationTabView = memo(function ConversationTabView({
     (
       draft: PromptDraft,
       selectedModeIdArg?: string | null,
-      // `fromQueueFlush` marks the auto-flush draining the queue head — that
-      // path always sends and, on a bounce, re-queues at the FRONT. A direct
-      // input send (no flag) must NOT jump ahead of already-queued items: when
-      // a queue exists it tail-enqueues instead of sending, and on a bounce it
-      // re-queues at the TAIL.
-      opts?: { fromQueueFlush?: boolean; queueItem?: QueuedMessage }
+      queueItem?: QueuedMessage
     ) => {
-      // Capture the tab's chat-draft state + eager scratch dir synchronously,
-      // before any await. A folderless chat draft is NOT special-cased here:
-      // its first send takes the exact same gated, inline path as a normal new
-      // conversation (the new-tab branch below just creates the row via
-      // createChatConversation, reusing this eager dir). Connection-time local
-      // submissions arrive here later, once the queue can safely flush.
-      const sendOwnTab = ownTab
-
+      if (preparingHandoff) return
       if (!hasPersistedConversation && !canAutoConnect) {
         setAgentConnectError(tWelcome("enableAgentFirstPlaceholder"))
         return
       }
-      // Connected AND the connection's cwd matches this tab's working dir. Bare
-      // `connStatus === "connected"` is not enough: a chat draft mid-reconnect can
-      // read a stale "connected" for the old cwd, and an inline send then would
-      // deliver to the wrong workspace. Same predicate the flush effect uses.
-      if (!connectionReady && !opts?.fromQueueFlush) {
-        handleEnqueue(draft, selectedModeIdArg ?? null)
+
+      // Every submission has a durable identity before it can be dispatched.
+      // Keep explicit queued messages behind the head, even on a same-tick send.
+      if (!queueItem) {
+        if (!connectionReady || firstPromptRetryRef.current) {
+          handleEnqueue(draft, selectedModeIdArg ?? null)
+        } else if (
+          !mqReady ||
+          runtimeSyncState === "awaiting_persist" ||
+          shouldQueueDirectSend(false, mqGetQueueLength())
+        ) {
+          mqEnqueue(draft, selectedModeIdArg ?? null)
+        } else {
+          mqEnqueue(draft, selectedModeIdArg ?? null, {
+            submittedAt: new Date().toISOString(),
+          })
+          setHasSentMessage(true)
+          setSendSignal((prev) => prev + 1)
+        }
         return
       }
+
+      const persistedId = dbConvIdRef.current
       if (!connectionReady) return
-
-      if (opts?.fromQueueFlush) {
-        draft = prepareQueuedPrompt(draft, conn.promptCapabilities)
-      }
-
-      const fromQueueFlush = opts?.fromQueueFlush ?? false
-      const retryingFirstPrompt = firstPromptRetryRef.current
       if (
-        fromQueueFlush &&
-        (retryingFirstPrompt || runtimeSyncState === "awaiting_persist")
-      )
-        return
-      // Preserve FIFO: a direct send issued while the queue is non-empty joins
-      // the tail rather than racing ahead of the queued items. Read the
-      // queue length synchronously (it reflects a same-tick bounce requeue).
-      if (
-        (!retryingFirstPrompt &&
-          shouldQueueDirectSend(fromQueueFlush, mqGetQueueLength())) ||
-        (!fromQueueFlush &&
-          (!mqReady || runtimeSyncState === "awaiting_persist"))
-      ) {
-        mqEnqueue(draft, selectedModeIdArg ?? null)
-        return
-      }
-
-      // Single-flight the unbound create before any optimistic mutation. A new
-      // direct submission joins the queue until the first row has been created.
-      if (
+        runtimeSyncState === "awaiting_persist" ||
         shouldRejectDuplicateCreate(
-          dbConvIdRef.current != null,
+          persistedId != null,
           createConversationPendingRef.current
         )
-      ) {
-        if (!fromQueueFlush) mqEnqueue(draft, selectedModeIdArg ?? null)
+      )
         return
-      }
-
-      // Keep the complete queued draft until this attempt is acknowledged.
-      const queueItemId = opts?.queueItem?.id
-      const persistedId = dbConvIdRef.current
+      draft = prepareQueuedPrompt(draft, conn.promptCapabilities)
+      const sendOwnTab = ownTab
+      const queueItemId = queueItem.id
       let recoveryConversationId = persistedId
       const firstPrompt =
-        !persistedId ||
+        persistedId == null ||
         (!firstPromptAcceptedRef.current &&
           !detail?.summary.external_id &&
+          !detail?.summary.handoff_agents?.length &&
           !useAppWorkspaceStore
             .getState()
             .conversations.some(
-              (row) => row.id === persistedId && row.external_id
+              (row) =>
+                row.id === persistedId &&
+                (row.external_id || row.handoff_agents?.length)
             ))
-      firstPromptRetryRef.current = false
       const optimisticTurn = buildOptimisticUserTurnFromDraft(
         draft,
         sharedT("attachedResources"),
         queueItemId,
-        opts?.queueItem?.submittedAt
+        queueItem.submittedAt
       )
       appendOptimisticTurn(
         effectiveConversationId,
         optimisticTurn,
         optimisticTurn.id
       )
-      if (!opts?.queueItem?.submittedAt) setSendSignal((prev) => prev + 1)
+      if (!queueItem.submittedAt) setSendSignal((prev) => prev + 1)
       setSyncState(effectiveConversationId, "awaiting_persist")
       setHasSentMessage(true)
 
       onSendPendingChange(1)
-      const restoreFirstPrompt = () => {
+      const onSent = () => {
+        firstPromptAcceptedRef.current = true
+        onSendPendingChange(-1)
+        mqFinishSteering(queueItemId, true)
+      }
+
+      // Only a busy rejection proves it is safe to retry automatically. Any
+      // ambiguous attempt stays in the queue with the complete draft for review.
+      const releaseClaim = (blocked: boolean) => {
+        onSendPendingChange(-1)
         removeOptimisticTurn(effectiveConversationId, optimisticTurn.id)
         setSyncState(effectiveConversationId, "idle")
-        const id = recoveryConversationId
-        if (id == null && mountedRef.current) setHasSentMessage(false)
-        if (queueItemId) {
-          mqFinishSteering(queueItemId, false, { flushBlocked: true })
-          return
-        }
-        firstPromptRetryRef.current = true
-        recoverFirstPrompt(
-          id == null
-            ? buildNewConversationDraftStorageKey(tabId)
-            : buildConversationDraftStorageKey(id),
-          draft
-        )
-      }
-      const onSent = () => {
-        onSendPendingChange(-1)
-        firstPromptAcceptedRef.current = true
-        if (queueItemId) mqFinishSteering(queueItemId, true)
-      }
-
-      // A busy rejection proves the prompt was not accepted. Release the same
-      // queue item and back off before trying it again.
-      const onTurnInProgress = () => {
-        onSendPendingChange(-1)
-        if (firstPrompt && !queueItemId) {
-          restoreFirstPrompt()
-          return
-        }
-        lastFlushBounceAtRef.current = Date.now()
-        removeOptimisticTurn(effectiveConversationId, optimisticTurn.id)
-        // FIFO: the auto-flush draft WAS the queue head → return it to the
-        // front; a direct send (queue was empty when it left) → tail.
-        if (queueItemId) {
-          mqFinishSteering(queueItemId, false)
+        if (recoveryConversationId == null && mountedRef.current)
+          setHasSentMessage(false)
+        if (blocked && firstPrompt && mountedRef.current) {
+          // The first-prompt recovery editor owns the draft once transferred.
+          // Keep later items behind this manual retry, even on reconnect.
+          firstPromptRetryRef.current = true
+          recoverFirstPrompt(
+            recoveryConversationId == null
+              ? buildNewConversationDraftStorageKey(tabId)
+              : buildConversationDraftStorageKey(recoveryConversationId),
+            queueItem.draft
+          )
+          mqFinishSteering(queueItemId, true)
         } else {
-          mqEnqueue(draft, selectedModeIdArg ?? null)
+          mqFinishSteering(queueItemId, false, { flushBlocked: blocked })
         }
       }
-
-      // An interrupted request may already have reached the agent. Retain the
-      // original queued draft for manual review and undo the optimistic bubble.
-      const onSendFailed = () => {
-        onSendPendingChange(-1)
-        if (firstPrompt) {
-          restoreFirstPrompt()
-          return
-        }
-        removeOptimisticTurn(effectiveConversationId, optimisticTurn.id)
-        if (queueItemId) {
-          mqFinishSteering(queueItemId, false, { flushBlocked: true })
-        }
+      const onTurnInProgress = () => {
+        lastFlushBounceAtRef.current = Date.now()
+        releaseClaim(false)
       }
+      const onSendFailed = () => releaseClaim(true)
 
       if (persistedId) {
         // Existing-tab path: row already exists, send immediately with the
@@ -1371,6 +1395,7 @@ const ConversationTabView = memo(function ConversationTabView({
           // so viewers' synthesized user turn dedups against our own optimistic
           // turn by exact id (and never suppresses a different sender's prompt).
           clientMessageId: optimisticTurn.id,
+          queueAttempt: queueItem.attempt,
           onTurnInProgress,
           onSendFailed,
           onSent,
@@ -1378,16 +1403,8 @@ const ConversationTabView = memo(function ConversationTabView({
         return true as const
       }
 
-      // New-tab path: create the DB row first, then send with the new id
-      // pinned. This prevents the backend's send_prompt_linked from racing
-      // us to create its own conversation row. A folderless chat draft creates
-      // via createChatConversation (reusing the eager scratch dir) and binds to
-      // its hidden chat folder; every other step — the optimistic turn
-      // appended above, the inline lifecycleSend, the rollback — is identical to
-      // a normal new conversation. This is the whole point of the fix: after the
-      // scratch dir exists, chat mode shares the normal send path and never
-      // depends on the flush-on-connect queue to deliver its first prompt.
-      if (createConversationPendingRef.current) return
+      // Bind the queue to its new DB row before sending. A folderless chat
+      // reuses its prepared working directory and hidden chat folder.
       createConversationPendingRef.current = true
       setCreatingConversation(true)
       const title = getPromptDraftDisplayText(
@@ -1446,9 +1463,8 @@ const ConversationTabView = memo(function ConversationTabView({
             )
           }
           refreshConversations()
-          if ((queueItemId && !(await queueBound)) || !mountedRef.current) {
-            onSendPendingChange(-1)
-            restoreFirstPrompt()
+          if (!(await queueBound) || !mountedRef.current) {
+            onSendFailed()
             if (!mountedRef.current)
               setPendingCleanup(effectiveConversationId, true)
             return
@@ -1461,14 +1477,14 @@ const ConversationTabView = memo(function ConversationTabView({
             folderId: sendFolderId,
             conversationId: newConversationId,
             clientMessageId: optimisticTurn.id,
+            queueAttempt: queueItem.attempt,
             onTurnInProgress,
             onSendFailed,
             onSent,
           })
         } catch (e) {
-          onSendPendingChange(-1)
           console.error("[ConversationTabView] create conversation:", e)
-          restoreFirstPrompt()
+          onSendFailed()
           if (mountedRef.current) {
             setAgentConnectError(tWelcome("createConversationFailed"))
           }
@@ -1480,6 +1496,7 @@ const ConversationTabView = memo(function ConversationTabView({
       return true as const
     },
     [
+      preparingHandoff,
       appendOptimisticTurn,
       removeOptimisticTurn,
       mqEnqueue,
@@ -1492,6 +1509,7 @@ const ConversationTabView = memo(function ConversationTabView({
       connectionReady,
       conn.promptCapabilities,
       detail?.summary.external_id,
+      detail?.summary.handoff_agents,
       handleEnqueue,
       runtimeSyncState,
       effectiveConversationId,
@@ -1622,7 +1640,8 @@ const ConversationTabView = memo(function ConversationTabView({
 
   const handleModeChange = useCallback(
     (newModeId: string) => {
-      setModeId(newModeId)
+      if (relay) setPreviewMode({ agent: relay.agent, id: newModeId })
+      else setModeId(newModeId)
       // Persist mode selection to localStorage immediately. Use effectiveModes
       // (reconciled to selectedAgent) rather than the raw connection modes, so a
       // mode change made during a cross-agent switch window can't save the
@@ -1634,7 +1653,7 @@ const ConversationTabView = memo(function ConversationTabView({
         })
       }
     },
-    [effectiveModes, selectedAgent]
+    [effectiveModes, selectedAgent, relay]
   )
 
   const handleAnswerQuestion = useCallback(
@@ -2216,6 +2235,7 @@ const ConversationTabView = memo(function ConversationTabView({
   const [forking, setForking] = useState(false)
   const forkPending = useRef(false)
   const canFork =
+    !preparingHandoff &&
     hasPersistedConversation &&
     !conn.isViewer &&
     conn.supportsFork &&
@@ -2449,8 +2469,43 @@ const ConversationTabView = memo(function ConversationTabView({
     ]
   )
 
+  const switchBlocked = Boolean(
+    creatingConversation ||
+    handoff.sending ||
+    forking ||
+    connStatus === "prompting" ||
+    conn.pendingPermission ||
+    conn.pendingQuestion ||
+    conn.pendingAskQuestion ||
+    conn.pendingPlanApproval ||
+    msgQueue.length ||
+    mqSteeringItemId ||
+    runtimeSyncState === "awaiting_persist"
+  )
+  const agentSwitcher = (
+    <AgentSelector
+      align="center"
+      defaultAgentType={selectedAgent}
+      scrollAgents
+      disabled={switchBlocked}
+      onFallback={() => {
+        /* A handoff always requires an explicit click. */
+      }}
+      onSelect={(next) => {
+        if (switchBlocked) return
+        if (!dbConversationId) {
+          handleAgentSelect(next)
+          return
+        }
+        void handoff.choose(next)
+      }}
+      onOpenAgentsSettings={handleOpenAgentsSettings}
+    />
+  )
   return (
     <ConversationShell
+      agentSwitcher={agentSwitcher}
+      handoffBanner={handoff.banner}
       topBanner={
         <>
           <SessionConfigStaleBanner contextKey={tabId} />
@@ -2461,7 +2516,9 @@ const ConversationTabView = memo(function ConversationTabView({
           />
         </>
       }
-      status={composerConnStatus}
+      status={
+        handoff.sending || handoff.loading ? "connecting" : composerConnStatus
+      }
       promptCapabilities={conn.promptCapabilities}
       defaultPath={workingDirForConnection}
       agentName={getAgentLabel(selectedAgent)}
@@ -2496,7 +2553,17 @@ const ConversationTabView = memo(function ConversationTabView({
       pendingAskQuestion={conn.pendingAskQuestion}
       pendingPlanApproval={conn.pendingPlanApproval}
       onFocus={handleFocus}
-      onSend={handleSend}
+      onSend={
+        preparingHandoff
+          ? (draft, mode) => {
+              if (connectionReady && conn.connectionId && !switchBlocked) {
+                void handoff.send(conn.connectionId, draft, mode)
+              }
+              // Keep the editor and its saved draft until the atomic move succeeds.
+              return false
+            }
+          : handleSend
+      }
       onCancel={handleCancel}
       onRespondPermission={handleRespondPermission}
       onAnswerQuestion={handleAnswerQuestion}
@@ -2544,7 +2611,9 @@ const ConversationTabView = memo(function ConversationTabView({
       isActive={isActive}
       queue={composerQueue}
       queueSaveStatus={queueSaveStatus}
-      onEnqueue={canQueueSubmission ? handleEnqueue : undefined}
+      onEnqueue={
+        !preparingHandoff && canQueueSubmission ? handleEnqueue : undefined
+      }
       onReconnect={handleQueueReconnect}
       onQueueReorder={reorderVisibleQueue}
       onQueueEdit={handleQueueEdit}
@@ -2627,6 +2696,7 @@ const ConversationTabView = memo(function ConversationTabView({
                 defaultPath={workingDirForConnection}
                 agentName={getAgentLabel(selectedAgent)}
                 onFocus={handleFocus}
+                agentSwitcher={agentSwitcher}
                 onSend={handleSend}
                 onCancel={handleCancel}
                 modes={connectionModes}
@@ -2745,6 +2815,15 @@ const LazyConversationTabView = memo(function LazyConversationTabView({
 }: LazyConversationTabViewProps) {
   // Own the queue outside the virtualized transcript so idle unmounts cannot
   // discard drafts (including failed sends that return after unmount).
+  // A new draft initially binds without remounting. A handoff between two
+  // persisted native sessions needs a fresh timeline keyed to its own row.
+  const [binding, setBinding] = useState({ id: props.conversationId, key: 0 })
+  if (props.conversationId != null && binding.id !== props.conversationId) {
+    setBinding({
+      id: props.conversationId,
+      key: binding.id == null ? binding.key : binding.key + 1,
+    })
+  }
   const hostHidden = useOverlayHostHidden()
   const onScreen = visible && !hostHidden
   const messageQueue = useMessageQueue(
@@ -2818,6 +2897,7 @@ const LazyConversationTabView = memo(function LazyConversationTabView({
   }
   return (
     <ConversationTabView
+      key={binding.key}
       {...props}
       messageQueue={messageQueue}
       onSendPendingChange={onSendPendingChange}
@@ -2841,7 +2921,6 @@ export function ConversationDetailPanel() {
     removeConversation: runtimeRemoveConversation,
   } = useConversationRuntimeActions()
   const { activeFolder: folder } = useActiveFolder()
-  const conversations = useAppWorkspaceStore((s) => s.conversations)
   const allFolders = useAppWorkspaceStore((s) => s.allFolders)
   const tabs = useTabStore((s) => s.tabs)
   const activeTabId = useTabStore((s) => s.activeTabId)
@@ -2995,17 +3074,30 @@ export function ConversationDetailPanel() {
       return { detail, sessionStats, localTurns }
     })
   )
+  // Only a cold or newly persisted conversation needs the workspace
+  // fallback. An unrelated sidebar update must not refresh every pane.
+  const fallbackSummary = useAppWorkspaceStore((state) =>
+    activeExportConversationId != null && !activeRuntimeSession?.detail?.summary
+      ? state.conversations.find((row) => row.id === activeExportConversationId)
+      : undefined
+  )
   const {
     summary: activeSessionSummary,
     stats: activeSessionStats,
     model: activeSessionModel,
-  } = resolveActiveSessionDetails(
-    activeConversationTab,
-    // resolveActiveSessionDetails reads only `getSession(runtimeId)`, and its
-    // internal `runtimeId` equals `activeRuntimeId` (identical computation), so
-    // resolving that single pre-selected session is exact.
-    (id) => (id === activeRuntimeId ? activeRuntimeSession : null),
-    conversations
+  } = useMemo(
+    () =>
+      resolveActiveSessionDetails(
+        activeConversationTab,
+        (id) => (id === activeRuntimeId ? activeRuntimeSession : null),
+        fallbackSummary ? [fallbackSummary] : []
+      ),
+    [
+      activeConversationTab,
+      activeRuntimeId,
+      activeRuntimeSession,
+      fallbackSummary,
+    ]
   )
 
   const getExportData = useCallback(async () => {

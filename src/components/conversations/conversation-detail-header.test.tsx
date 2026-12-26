@@ -132,6 +132,7 @@ vi.mock("@/hooks/use-conversation-drag", () => ({
 // The header collapses the touch sidebar on "new conversation"; these tests
 // exercise rename/delete targeting, so a bare stub context is enough.
 vi.mock("@/contexts/sidebar-context", () => ({
+  useSidebarActions: () => ({ toggle: vi.fn(), close: vi.fn() }),
   useSidebarContext: () => ({ isOpen: true, toggle: vi.fn(), close: vi.fn() }),
 }))
 vi.mock("@/contexts/active-folder-context", () => ({

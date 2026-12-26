@@ -482,6 +482,12 @@
     }
   },
   "ShortcutSettings": {
+    "groups": {
+      "workspace": "Arbeitsbereich",
+      "tabs": "Tabs",
+      "messages": "Nachrichteneingabe",
+      "appearance": "Darstellung"
+    },
     "sectionTitle": "Kurzbefehle",
     "resetDefault": "Standardwerte zurücksetzen",
     "recordInstruction": "Klicke auf die rechte Schaltfläche und drücke dann eine Tastenkombination. Verwende Ctrl/Cmd, Alt und Shift. Drücke Esc, um die Aufzeichnung abzubrechen.",
@@ -777,7 +783,7 @@
       "defaultInstallProtocol": "Standard-Installationsprotokoll",
       "currentOptionParameterCount": "Anzahl der Parameter der aktuellen Option: {count}",
       "installConfigDescription": "Installationskonfiguration (JSON, vor der Installation bearbeitbar; Änderungen überschreiben das Protokoll-/Parameterformular)",
-      "selectLeftToView": "Wähle links ein Marktplatz-MCP aus, um Details anzuzeigen."
+      "selectLeftToView": "Wähle einen MCP-Server im Marktplatz aus, um Details anzuzeigen."
     },
     "badges": {
       "verified": "Verifiziert",
@@ -787,7 +793,7 @@
       "deployed": "Bereitgestellt",
       "notDeployed": "Nicht bereitgestellt"
     },
-    "selectLeftMcp": "Wähle links ein MCP aus."
+    "selectLeftMcp": "Wähle einen MCP-Server aus der Liste aus."
   },
   "AcpAgentSettings": {
     "title": "Agent SDK-Verwaltung",
@@ -2395,9 +2401,6 @@
         "cacheWrite": "Cache schreiben",
         "cacheHitRate": "Cache-Trefferrate",
         "estimatedCost": "Geschätzte Kosten",
-        "predictionTitle": "Nachrichtenvorschläge",
-        "predictionCoverage": "Verbrauch für {measured} von {requests} Antworten erfasst. Kosten separat geschätzt.",
-        "predictionInput": "Eingabe inkl. Cache",
         "estimatedPartialCost": "Bekannte Teilkosten",
         "costLoading": "Berechnung…",
         "costBasis": "Erfasste Nutzung zu Standard-API-Preisen (USD), ohne Staffelpreise, Tarife oder Rabatte.",
@@ -3486,6 +3489,30 @@
           "scrollPrev": "Vorherige Skills anzeigen",
           "scrollNext": "Weitere Skills anzeigen"
         }
+      },
+      "handoff": {
+        "readable": "Frühere Auszüge verfügbar",
+        "smart": "Intelligente Übergabe",
+        "original": "Ursprüngliche Anfrage",
+        "since": "Erste Anfrage seit dem Wechsel",
+        "decisions": "Anforderungen und Entscheidungen",
+        "recent": "Gespräch",
+        "results": "Ausführungsergebnisse",
+        "lookup": "Dem nächsten Agenten erlauben, bei Bedarf frühere Auszüge zu lesen",
+        "older": "Frühere Auszüge ansehen",
+        "more": "Ältere Auszüge laden",
+        "add": "Zum Kontext hinzufügen",
+        "tooLong": "Kürze zuerst den Kontext, um Platz für diesen Auszug zu schaffen.",
+        "stale": "Die Unterhaltung oder der Zugriff auf den Verlauf hat sich geändert. Aktualisiere und prüfe die Übergabe vor dem Senden.",
+        "refresh": "Kontext aktualisieren",
+        "failed": "Übergabe unklar. Vor erneutem Senden den Chat prüfen.",
+        "resume": "Sitzung fortsetzen",
+        "cancel": "Übergabe abbrechen",
+        "preview": "{count} Zeichen für den nächsten Agenten vor dem Senden prüfen oder ändern",
+        "rounds": "Letzte {count} Runden",
+        "empty": "Ohne Kontext",
+        "edit": "Übergabekontext",
+        "switched": "Agent gewechselt"
       },
       "agentSelector": {
         "noEnabledAgents": "Keine aktivierten Agenten",
@@ -4979,7 +5006,7 @@
     "questionLabel": "Benutzer fragen",
     "questionHint": "Erlaubt Agenten, anzuhalten und dir eine Multiple-Choice-Frage zu stellen, die über dem Eingabefeld der Unterhaltung erscheint. Der Agent wartet, bis du antwortest (oder überspringst).",
     "sessionInfoLabel": "Sitzungsinformationen abrufen",
-    "sessionInfoHint": "Erlaubt Agenten, eine in deiner Nachricht referenzierte Sitzung (ein Sitzungs-Badge) nachzuschlagen, um Titel, Agent, Status, Arbeitsbereich, Token-Verbrauch und letzte Nachrichten zu lesen.",
+    "sessionInfoHint": "Erlaubt Agenten, eine in deiner Nachricht referenzierte Sitzung (ein Sitzungs-Badge) nachzuschlagen, um Titel, Agent, Status, Arbeitsbereich, Token-Verbrauch und letzte Nachrichten zu lesen. Bei einer intelligenten Übergabe kann der nächste Agent bei Bedarf auch frühere Auszüge lesen, wenn du es erlaubst.",
     "automationsLabel": "Automatisierungen verwalten",
     "automationsHint": "Agenten dürfen über MCP Automatisierungen erstellen, anzeigen, bearbeiten, aktivieren und ausführen. Standardmäßig deaktiviert.",
     "workTasksLabel": "To-do-Aufgaben erstellen",
@@ -5663,6 +5690,11 @@
     }
   },
   "CodexModelEditor": {
+    "visibilityTitle": "Modellsichtbarkeit",
+    "visibilityCount": "{shown}/{total} sichtbar",
+    "visibilityHint": "Gilt nur für die Modellauswahl im Chat auf diesem Gerät. Neue Modelle sind standardmäßig sichtbar. Bestehende Chats können ausgeblendete Modelle weiter nutzen.",
+    "visibilityReset": "Alle Modelle anzeigen",
+    "visibilityError": "Sichtbarkeit konnte nicht gespeichert werden.",
     "customizedNotice": "Du hast die Modellliste angepasst, daher verwaltet MaxCode jetzt die gesamte Modelltabelle von codex. Offizielle Modelle, die codex später hinzufügt, erscheinen nicht automatisch – klicke unten auf Aktualisieren und speichere erneut, um sie zu übernehmen. Entferne alle Anpassungen, damit codex sich wieder automatisch aktualisiert.",
     "officialsTitle": "Offizielle Modelle",
     "officialsHint": "Automatisch aus dem gestarteten codex übernommen; nicht benötigte entfernen.",

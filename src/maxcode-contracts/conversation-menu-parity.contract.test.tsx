@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { ConversationDetailHeader } from "@/components/conversations/conversation-detail-header"
 import { LabRow } from "@/components/conversations/conversation-lab-row"
 import { ConversationMenuDialogs } from "@/components/conversations/conversation-action-dialogs"
+import * as deleteDialog from "@/components/conversations/conversation-delete-dialog"
+import * as dialog from "@/components/ui/dialog"
 import * as api from "@/lib/api"
 import { SidebarConversationCard } from "@/components/conversations/sidebar-conversation-card"
 import type { DbConversationSummary } from "@/lib/types"
@@ -64,6 +66,32 @@ function menuSnapshot() {
 }
 
 describe("conversation title menu entry points", () => {
+  it.each([
+    ["Rename", "dialog"],
+    ["Delete", "alertdialog"],
+  ] as const)(
+    "mounts the %s dialog only when requested and allows reopening",
+    async (action, role) => {
+      const rename = vi.spyOn(dialog, "Dialog")
+      const remove = vi.spyOn(deleteDialog, "ConversationDeleteDialog")
+      const { onRename, onDelete } = setup()
+      const user = userEvent.setup()
+      expect(rename).not.toHaveBeenCalled()
+      expect(remove).not.toHaveBeenCalled()
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await user.click(screen.getByRole("button", { name: "More actions" }))
+        await user.click(screen.getByRole("menuitem", { name: action }))
+        expect(screen.getByRole(role)).toBeVisible()
+        expect(action === "Rename" ? remove : rename).not.toHaveBeenCalled()
+        await user.click(screen.getByRole("button", { name: "Cancel" }))
+        expect(screen.queryByRole(role)).toBeNull()
+      }
+      expect(onRename).not.toHaveBeenCalled()
+      expect(onDelete).not.toHaveBeenCalled()
+    }
+  )
+
   it.each([
     ["pending", false],
     ["completed", true],

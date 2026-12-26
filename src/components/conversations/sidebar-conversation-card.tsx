@@ -1,4 +1,5 @@
 "use client"
+import { getAgentLabel } from "@/lib/custom-agents"
 import { ConversationActionsMenu } from "./conversation-actions-menu"
 
 import {
@@ -231,8 +232,10 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
   const t = useTranslations("Folder.conversationCard")
   const ime = useImeGuard()
   const tSidebar = useTranslations("Folder.sidebar")
-  const [renameOpen, setRenameOpen] = useState(false)
-  const [deleteOpen, setDeleteOpen] = useState(false)
+  // Skip the portals and document listeners for untouched rows. Once opened,
+  // keep passing false on close so Radix can finish its exit and restore focus.
+  const [renameOpen, setRenameOpen] = useState<boolean>()
+  const [deleteOpen, setDeleteOpen] = useState<boolean>()
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [renameValue, setRenameValue] = useState("")
   const [menuOpen, setMenuOpen] = useState(false)
@@ -453,6 +456,17 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
                   </div>
                 )}
 
+                {conversation.handoff_agents &&
+                  conversation.handoff_agents.length > 1 && (
+                    <span
+                      className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground"
+                      title={conversation.handoff_agents
+                        .map((agent) => getAgentLabel(agent))
+                        .join(" · ")}
+                    >
+                      ⇄ {conversation.handoff_agents.length}
+                    </span>
+                  )}
                 {stackedLayout ? (
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span
@@ -754,36 +768,40 @@ export const SidebarConversationCard = memo(function SidebarConversationCard({
         </ContextMenuContent>
       </ContextMenu>
 
-      <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("renameConversation")}</DialogTitle>
-          </DialogHeader>
-          <Input
-            value={renameValue}
-            onChange={(e) => setRenameValue(e.target.value)}
-            {...ime.props}
-            onKeyDown={(e) => {
-              if (ime.isComposing(e)) return
-              if (e.key === "Enter") handleRenameConfirm()
-            }}
-            autoFocus
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRenameOpen(false)}>
-              {t("cancel")}
-            </Button>
-            <Button onClick={handleRenameConfirm}>{t("save")}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {renameOpen !== undefined && (
+        <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t("renameConversation")}</DialogTitle>
+            </DialogHeader>
+            <Input
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              {...ime.props}
+              onKeyDown={(e) => {
+                if (ime.isComposing(e)) return
+                if (e.key === "Enter") handleRenameConfirm()
+              }}
+              autoFocus
+            />
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setRenameOpen(false)}>
+                {t("cancel")}
+              </Button>
+              <Button onClick={handleRenameConfirm}>{t("save")}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
-      <ConversationDeleteDialog
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        title={conversation.title}
-        onConfirm={handleDeleteConfirm}
-      />
+      {deleteOpen !== undefined && (
+        <ConversationDeleteDialog
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+          title={conversation.title}
+          onConfirm={handleDeleteConfirm}
+        />
+      )}
 
       {detailsOpen && (
         <SessionDetailsDialog

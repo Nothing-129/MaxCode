@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useTranslations } from "next-intl"
 import {
+  Bot,
   Check,
   Copy,
   Folder,
@@ -12,9 +13,14 @@ import {
   Plug,
   Search,
 } from "lucide-react"
-import { AgentIcon } from "@/components/agent-icon"
+import { McpAgentChoices } from "./mcp-agent-choices"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { Switch } from "@/components/ui/switch"
 import { useCopiedFlag } from "@/hooks/use-copied-flag"
 import {
@@ -44,8 +50,8 @@ function CopyValue({
   const t = useTranslations("WebServiceSettings")
   const [copied, mark] = useCopiedFlag()
   return (
-    <div className="flex min-w-0 items-center gap-2 rounded-md border bg-background ps-3">
-      <code className="min-w-0 flex-1 break-all text-xs">
+    <div className="flex min-h-9 min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-muted/30 ps-3 pe-0.5">
+      <code dir="ltr" className="min-w-0 flex-1 break-all py-1 text-xs">
         {secret ? "••••••••••••••••" : value}
       </code>
       <Button
@@ -86,7 +92,9 @@ export function ExternalMcpSettings({
   const [draft, setDraft] = useState<ExternalMcpConfig | null>(null)
   const [projects, setProjects] = useState<FolderDetail[]>([])
   const [otherGrants, setOtherGrants] = useState<string[]>([])
-  const [agents, setAgents] = useState<{ id: AgentType; name: string }[]>([])
+  const [agents, setAgents] = useState<{ value: AgentType; label: string }[]>(
+    []
+  )
   const [secret, setSecret] = useState("")
   const [hasToken, setHasToken] = useState(false)
   const [reset, setReset] = useState(false)
@@ -133,8 +141,8 @@ export function ExternalMcpSettings({
         const names = new Map(catalog.map((a) => [a.agent_type, a.name]))
         setAgents(
           [...new Set([...config.agents, ...names.keys()])].map((id) => ({
-            id,
-            name: names.get(id) ?? id,
+            value: id,
+            label: names.get(id) ?? id,
           }))
         )
         setDraft(config)
@@ -173,7 +181,7 @@ export function ExternalMcpSettings({
     return (
       <label
         key={path}
-        className="flex min-w-0 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/50 has-[[aria-checked=true]]:bg-accent/40"
+        className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 hover:bg-interaction-hover"
       >
         <Checkbox
           checked={selected.has(path)}
@@ -189,7 +197,10 @@ export function ExternalMcpSettings({
         )}
         <span className="min-w-0 flex-1">
           {label && (
-            <span className="block break-words text-sm font-medium">
+            <span
+              className="block wrap-anywhere text-sm font-medium"
+              title={label}
+            >
               {label}
             </span>
           )}
@@ -232,119 +243,143 @@ export function ExternalMcpSettings({
   }
   return (
     <section
-      data-settings-panel=""
       id="web-mcp"
-      className="min-w-0 space-y-4 text-sm"
+      aria-labelledby="web-mcp-title"
+      data-settings-panel=""
+      className="min-w-0 text-sm"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 font-semibold">
+      <div data-settings-group="">
+        <h2
+          id="web-mcp-title"
+          className="flex items-center gap-2 font-semibold"
+        >
           <Plug className="size-4" aria-hidden />
           {t("mcpTitle")}
         </h2>
-        {draft && (
-          <Switch
-            aria-label={t("mcpEnable")}
-            disabled={busy}
-            checked={draft.enabled}
-            onCheckedChange={(enabled) => change({ enabled })}
-          />
-        )}
+        <div className="flex min-h-8 items-center gap-3">
+          {draft && (
+            <Switch
+              aria-label={t("mcpEnable")}
+              aria-describedby="web-mcp-hint"
+              disabled={busy}
+              checked={draft.enabled}
+              onCheckedChange={(enabled) => change({ enabled })}
+            />
+          )}
+          <p
+            id="web-mcp-hint"
+            className="text-xs leading-5 text-muted-foreground"
+          >
+            {t("mcpHint")}
+          </p>
+        </div>
       </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {t("mcpHint")}
-      </p>
       {draft && (
-        <fieldset disabled={busy} className="min-w-0 space-y-5">
+        <fieldset disabled={busy} className="min-w-0">
           {draft.enabled && (
             <>
-              <div className="space-y-3 border-t pt-4">
-                {port && localPort ? (
-                  <div className="space-y-2">
-                    <span className="flex items-center gap-2">
-                      <Monitor
-                        aria-hidden
-                        className="size-4 text-muted-foreground"
-                      />
-                      {t("mcpLocal")}
-                    </span>
+              {(!port || localPort || feedback === "saved") && (
+                <div data-settings-group="">
+                  <h3 className="flex items-center gap-2 font-medium">
+                    <Monitor
+                      aria-hidden
+                      className="size-4 text-muted-foreground"
+                    />
+                    {t("mcpLocal")}
+                  </h3>
+                  {port && localPort ? (
                     <CopyValue
                       label={t("mcpLocal")}
                       value={`http://127.0.0.1:${localPort}/mcp`}
                     />
-                  </div>
-                ) : !port ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t("mcpStopped")}
-                  </p>
-                ) : feedback === "saved" ? (
-                  <p role="alert" className="text-xs text-destructive">
-                    {t("mcpLocal")} · {t("startFailed")}
-                  </p>
-                ) : null}
-                <label className="flex items-center justify-between gap-3">
-                  <span className="flex items-center gap-2">
-                    <Globe
-                      aria-hidden
-                      className="size-4 text-muted-foreground"
+                  ) : !port ? (
+                    <p className="text-xs leading-8 text-muted-foreground">
+                      {t("mcpStopped")}
+                    </p>
+                  ) : (
+                    <p role="alert" className="text-xs text-destructive">
+                      {t("mcpLocal")} · {t("startFailed")}
+                    </p>
+                  )}
+                </div>
+              )}
+              <div data-settings-group="">
+                <h3 className="flex items-center gap-2 font-medium">
+                  <Globe aria-hidden className="size-4 text-muted-foreground" />
+                  {t("mcpPublicUrl")}
+                </h3>
+                <div className="space-y-2">
+                  <label className="flex min-h-8 items-center gap-3">
+                    <Switch
+                      disabled={!https || busy}
+                      checked={published}
+                      onCheckedChange={(v) =>
+                        change({ publicOrigin: v ? https : null })
+                      }
                     />
                     {t("mcpPublic")}
-                  </span>
-                  <Switch
-                    disabled={!https || busy}
-                    checked={published}
-                    onCheckedChange={(v) =>
-                      change({ publicOrigin: v ? https : null })
-                    }
-                  />
-                </label>
-                {https ? (
-                  <CopyValue label={t("mcpPublicUrl")} value={https + "/mcp"} />
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    {t("mcpHttps")}
-                  </p>
-                )}
+                  </label>
+                  {https ? (
+                    <CopyValue
+                      label={t("mcpPublicUrl")}
+                      value={https + "/mcp"}
+                    />
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      {t("mcpHttps")}
+                    </p>
+                  )}
+                </div>
               </div>
-              <fieldset className="min-w-0 space-y-2">
-                <legend className="w-full">
-                  <span className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium">{t("mcpProjects")}</span>
-                    <span
-                      aria-live="polite"
-                      className="text-xs text-muted-foreground"
-                    >
-                      {selection("selectedCount", { count: selected.size })}
-                    </span>
+              <div
+                data-settings-group=""
+                role="group"
+                aria-labelledby="web-mcp-projects"
+              >
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h3
+                    id="web-mcp-projects"
+                    className="flex items-center gap-2 font-medium"
+                  >
+                    <Folder
+                      className="size-4 text-muted-foreground"
+                      aria-hidden
+                    />
+                    {t("mcpProjects")}
+                  </h3>
+                  <span
+                    aria-live="polite"
+                    className="text-xs tabular-nums text-muted-foreground"
+                  >
+                    {selection("selectedCount", { count: selected.size })}
                   </span>
-                </legend>
+                </div>
                 {projects.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
                     {t("mcpNoProjects")}
                   </p>
                 ) : (
-                  <div className="overflow-hidden rounded-lg border bg-background">
-                    <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-                      <label className="flex min-w-0 flex-[1_1_10rem] items-center gap-2">
-                        <Search
-                          aria-hidden
-                          className="size-4 shrink-0 text-muted-foreground"
-                        />
-                        <input
+                  <div className="@container/projects space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <InputGroup className="min-w-[min(100%,9rem)] flex-1 rounded-lg bg-background">
+                        <InputGroupAddon>
+                          <Search aria-hidden />
+                        </InputGroupAddon>
+                        <InputGroupInput
                           type="search"
-                          className="min-w-0 flex-1 rounded-sm bg-transparent text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
                           placeholder={t("mcpSearch")}
                           aria-label={t("mcpSearch")}
                           value={query}
                           onChange={(e) => setQuery(e.target.value)}
                         />
-                      </label>
+                      </InputGroup>
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
                         disabled={!matches.length}
                         onClick={toggleMatches}
-                        className="ms-auto h-6 px-2 text-xs"
+                        className="ms-auto text-xs"
                       >
                         {allMatched
                           ? selection("clearSelection")
@@ -356,7 +391,7 @@ export function ExternalMcpSettings({
                         )}
                       </Button>
                     </div>
-                    <div className="max-h-56 divide-y divide-border/60 overflow-y-auto">
+                    <div className="grid max-h-80 grid-cols-1 gap-x-4 overflow-y-auto @lg/projects:max-h-56 @lg/projects:grid-cols-2">
                       {matches.map((folder) =>
                         projectRow(
                           folder.path,
@@ -364,7 +399,10 @@ export function ExternalMcpSettings({
                         )
                       )}
                       {!matches.length && (
-                        <p className="p-4 text-center text-xs text-muted-foreground">
+                        <p
+                          role="status"
+                          className="col-span-full p-4 text-center text-xs text-muted-foreground"
+                        >
                           {search("noResults")}
                         </p>
                       )}
@@ -373,7 +411,7 @@ export function ExternalMcpSettings({
                 )}
                 {otherGrants.length > 0 && (
                   <details className="text-xs">
-                    <summary className="cursor-pointer text-muted-foreground">
+                    <summary className="cursor-pointer py-1 text-muted-foreground">
                       {t("mcpOtherGrants")} ({otherGrants.length})
                     </summary>
                     <div className="mt-2 max-h-40 overflow-y-auto">
@@ -381,45 +419,43 @@ export function ExternalMcpSettings({
                     </div>
                   </details>
                 )}
-              </fieldset>
-              <fieldset className="min-w-0 space-y-2">
-                <legend className="font-medium">{t("mcpAgents")}</legend>
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
-                  {agents.map(({ id, name }) => (
-                    <label
-                      className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border bg-background px-3 py-2.5 hover:bg-muted/50 has-[[aria-checked=true]]:border-foreground/40 has-[[aria-checked=true]]:bg-accent/40"
-                      key={id}
-                    >
-                      <span aria-hidden>
-                        <AgentIcon agentType={id} className="size-5" />
-                      </span>
-                      <span className="min-w-0 flex-1 break-words text-xs font-medium">
-                        {name}
-                      </span>
-                      <Checkbox
-                        aria-label={name}
-                        checked={draft.agents.includes(id)}
-                        onCheckedChange={() =>
-                          change({ agents: toggle(draft.agents, id) })
-                        }
-                      />
-                    </label>
-                  ))}
+              </div>
+              <div
+                data-settings-group=""
+                role="group"
+                aria-labelledby="web-mcp-agents"
+              >
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h3
+                    id="web-mcp-agents"
+                    className="flex items-center gap-2 font-medium"
+                  >
+                    <Bot className="size-4 text-muted-foreground" aria-hidden />
+                    {t("mcpAgents")}
+                  </h3>
+                  <span
+                    aria-live="polite"
+                    className="text-xs tabular-nums text-muted-foreground"
+                  >
+                    {selection("selectedCount", { count: draft.agents.length })}
+                  </span>
                 </div>
-              </fieldset>
-              {incomplete && (
-                <p className="text-xs text-muted-foreground">
-                  {t("mcpRequired")}
-                </p>
-              )}
-              <label className="flex items-center gap-2">
-                <Checkbox
-                  checked={draft.readHistory}
-                  onCheckedChange={(v) => change({ readHistory: v === true })}
+                <McpAgentChoices
+                  options={agents}
+                  isSelected={(id) => draft.agents.includes(id)}
+                  onChange={(id) =>
+                    change({ agents: toggle(draft.agents, id) })
+                  }
                 />
-                {t("mcpHistory")}
-              </label>
-              <div className="space-y-2 border-t pt-4">
+                <label className="flex cursor-pointer items-center gap-2.5 border-t border-border/60 px-2 pt-4 leading-5">
+                  <Checkbox
+                    checked={draft.readHistory}
+                    onCheckedChange={(v) => change({ readHistory: v === true })}
+                  />
+                  {t("mcpHistory")}
+                </label>
+              </div>
+              <div data-settings-group="">
                 <h3 className="flex items-center gap-2 font-medium">
                   <KeyRound
                     className="size-4 text-muted-foreground"
@@ -430,11 +466,11 @@ export function ExternalMcpSettings({
                 {secret && (
                   <CopyValue value={secret} label="MCP Token" secret />
                 )}
-                <p className="text-xs leading-relaxed text-muted-foreground">
+                <p className="text-xs leading-6 text-muted-foreground">
                   {t("mcpTokenHint")}
                 </p>
                 {hasToken && (
-                  <label className="flex items-center gap-2">
+                  <label className="flex cursor-pointer items-center gap-2.5 px-2 leading-5">
                     <Checkbox
                       checked={reset}
                       onCheckedChange={(v) => {
@@ -448,15 +484,26 @@ export function ExternalMcpSettings({
               </div>
             </>
           )}
-          <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-            <Button type="button" disabled={busy || incomplete} onClick={save}>
-              {t("mcpSave")}
-            </Button>
-            {feedback === "saved" && (
-              <span role="status" className="text-xs text-muted-foreground">
-                {t("publicShareSaved")}
-              </span>
-            )}
+          <div data-settings-group="">
+            <div className="flex flex-wrap items-center gap-3 @min-[46rem]:col-start-2">
+              <Button
+                type="button"
+                disabled={busy || incomplete}
+                onClick={save}
+              >
+                {t("mcpSave")}
+              </Button>
+              {incomplete && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {t("mcpRequired")}
+                </p>
+              )}
+              {feedback === "saved" && (
+                <span role="status" className="text-xs text-muted-foreground">
+                  {t("publicShareSaved")}
+                </span>
+              )}
+            </div>
           </div>
         </fieldset>
       )}

@@ -1,5 +1,6 @@
 "use client"
 
+import { SettingsPageHeader } from "./settings-page-header"
 import { SettingsHelp } from "@/components/shared/settings-help"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
@@ -433,18 +434,11 @@ export function VersionControlSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div
-        data-settings-page="version-control"
-        className="w-full space-y-4 p-3 md:p-4"
-      >
-        <section className="space-y-1">
-          <div className="settings-help-heading flex items-center gap-1">
-            <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
-            <SettingsHelp label={t("sectionTitle")}>
-              {t("sectionDescription")}
-            </SettingsHelp>
-          </div>
-        </section>
+      <div data-settings-page="version-control" className="w-full space-y-4">
+        <SettingsPageHeader
+          title={t("sectionTitle")}
+          help={t("sectionDescription")}
+        />
 
         {/* ---- Git Configuration ---- */}
         <section data-settings-group="">
@@ -551,7 +545,14 @@ export function VersionControlSettings() {
             </div>
           </div>
 
-          <div data-settings-panel="" className="space-y-3">
+          <div
+            data-settings-panel=""
+            className={
+              githubAccounts.length === 0
+                ? "flex flex-wrap items-center justify-between gap-2"
+                : "space-y-3"
+            }
+          >
             {githubAccounts.length === 0 ? (
               <div className="py-2 text-sm text-muted-foreground">
                 {t("noAccounts")}
@@ -574,7 +575,11 @@ export function VersionControlSettings() {
             )}
 
             <div className="flex justify-end">
-              <Button size="sm" onClick={() => setAddGitHubOpen(true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAddGitHubOpen(true)}
+              >
                 {t("addAccount")}
               </Button>
             </div>
@@ -593,7 +598,14 @@ export function VersionControlSettings() {
             </div>
           </div>
 
-          <div data-settings-panel="" className="space-y-3">
+          <div
+            data-settings-panel=""
+            className={
+              gitlabAccounts.length === 0
+                ? "flex flex-wrap items-center justify-between gap-2"
+                : "space-y-3"
+            }
+          >
             {gitlabAccounts.length === 0 ? (
               <div className="py-2 text-sm text-muted-foreground">
                 {t("gitlabNoAccounts")}
@@ -616,7 +628,11 @@ export function VersionControlSettings() {
             )}
 
             <div className="flex justify-end">
-              <Button size="sm" onClick={() => setAddGitLabOpen(true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAddGitLabOpen(true)}
+              >
                 {t("addAccount")}
               </Button>
             </div>
@@ -635,7 +651,14 @@ export function VersionControlSettings() {
             </div>
           </div>
 
-          <div data-settings-panel="" className="space-y-3">
+          <div
+            data-settings-panel=""
+            className={
+              giteaAccounts.length === 0
+                ? "flex flex-wrap items-center justify-between gap-2"
+                : "space-y-3"
+            }
+          >
             {giteaAccounts.length === 0 ? (
               <div className="py-2 text-sm text-muted-foreground">
                 {t("giteaNoAccounts")}
@@ -658,7 +681,11 @@ export function VersionControlSettings() {
             )}
 
             <div className="flex justify-end">
-              <Button size="sm" onClick={() => setAddGiteaOpen(true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAddGiteaOpen(true)}
+              >
                 {t("addAccount")}
               </Button>
             </div>
@@ -679,7 +706,14 @@ export function VersionControlSettings() {
             </div>
           </div>
 
-          <div data-settings-panel="" className="space-y-3">
+          <div
+            data-settings-panel=""
+            className={
+              gitAccounts.length === 0
+                ? "flex flex-wrap items-center justify-between gap-2"
+                : "space-y-3"
+            }
+          >
             {gitAccounts.length === 0 ? (
               <div className="py-2 text-sm text-muted-foreground">
                 {t("gitAccount.noAccounts")}
@@ -701,7 +735,11 @@ export function VersionControlSettings() {
             )}
 
             <div className="flex justify-end">
-              <Button size="sm" onClick={() => setAddGitOpen(true)}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAddGitOpen(true)}
+              >
                 {t("gitAccount.addAccount")}
               </Button>
             </div>

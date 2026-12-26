@@ -203,6 +203,9 @@ pub struct BrokerSessionRequest {
     /// [`crate::acp::session_info::MAX_SESSION_MESSAGES`] by the resolver.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_messages: Option<u32>,
+    /// Read a page of the preceding handoff instead of the native transcript.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_turn: Option<usize>,
 }
 
 /// Report a progress milestone for the work task driving the parent session.
@@ -591,6 +594,7 @@ mod tests {
     async fn session_message_round_trip_in_memory() {
         let (mut a, mut b) = duplex(8 * 1024);
         let msg = BrokerMessage::SessionInfo(BrokerSessionRequest {
+            before_turn: None,
             token: "tok".into(),
             session_id: 42,
             max_messages: Some(20),

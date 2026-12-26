@@ -1,5 +1,6 @@
 "use client"
 
+import { SettingsPageHeader } from "./settings-page-header"
 import { PredictionModelSettings } from "./prediction-model-settings"
 import { SettingsHelp } from "@/components/shared/settings-help"
 import { SettingsError } from "@/components/shared/settings-section"
@@ -348,27 +349,19 @@ export function SystemNetworkSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div
-        data-settings-page="system-network"
-        className="w-full space-y-4 p-3 md:p-4"
-      >
-        <section className="space-y-1">
-          <div className="flex items-center justify-between">
-            <div className="settings-help-heading flex items-center gap-1">
-              <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
-              <SettingsHelp label={t("sectionTitle")}>
-                {t("sectionDescription")}
-              </SettingsHelp>
-            </div>
-            <Button
-              variant="ghost"
-              className="size-5 rounded-full"
-              onClick={() => openUrl("https://github.com/Nothing-129/maxcode")}
-            >
-              <GithubMarkIcon className="size-5" />
-            </Button>
-          </div>
-        </section>
+      <div data-settings-page="system-network" className="w-full space-y-4">
+        <SettingsPageHeader
+          title={t("sectionTitle")}
+          help={t("sectionDescription")}
+        >
+          <Button
+            variant="ghost"
+            className="size-5 rounded-full"
+            onClick={() => openUrl("https://github.com/Nothing-129/maxcode")}
+          >
+            <GithubMarkIcon className="size-5" />
+          </Button>
+        </SettingsPageHeader>
 
         <SettingsGroup
           heading={

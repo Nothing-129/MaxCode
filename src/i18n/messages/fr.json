@@ -482,6 +482,12 @@
     }
   },
   "ShortcutSettings": {
+    "groups": {
+      "workspace": "Espace de travail",
+      "tabs": "Onglets",
+      "messages": "Saisie de messages",
+      "appearance": "Apparence"
+    },
     "sectionTitle": "Raccourcis",
     "resetDefault": "Rétablir les valeurs par défaut",
     "recordInstruction": "Cliquez sur le bouton à droite, puis appuyez sur une combinaison de touches. Utilisez Ctrl/Cmd, Alt et Shift. Appuyez sur Échap pour annuler l’enregistrement.",
@@ -777,7 +783,7 @@
       "defaultInstallProtocol": "Protocole d’installation par défaut",
       "currentOptionParameterCount": "Nombre de paramètres de l’option actuelle : {count}",
       "installConfigDescription": "Configuration d’installation (JSON, modifiable avant installation ; les modifications remplaceront le formulaire protocole/paramètres)",
-      "selectLeftToView": "Sélectionnez un MCP du marketplace à gauche pour voir les détails."
+      "selectLeftToView": "Sélectionnez un serveur MCP du catalogue pour afficher ses détails."
     },
     "badges": {
       "verified": "Vérifié",
@@ -787,7 +793,7 @@
       "deployed": "Déployé",
       "notDeployed": "Non déployé"
     },
-    "selectLeftMcp": "Sélectionnez un MCP à gauche."
+    "selectLeftMcp": "Sélectionnez un serveur MCP dans la liste."
   },
   "AcpAgentSettings": {
     "title": "Gestion du SDK des agents",
@@ -2395,9 +2401,6 @@
         "cacheWrite": "Écriture cache",
         "cacheHitRate": "Taux de succès du cache",
         "estimatedCost": "Coût estimé",
-        "predictionTitle": "Prédictions du prochain message",
-        "predictionCoverage": "Données pour {measured} réponses sur {requests}. Coût estimé séparément.",
-        "predictionInput": "Entrée avec cache",
         "estimatedPartialCost": "Coût partiel connu",
         "costLoading": "Calcul…",
         "costBasis": "Usage enregistré aux tarifs API standard (USD), hors paliers, forfaits et remises.",
@@ -3486,6 +3489,30 @@
           "scrollPrev": "Afficher les compétences précédentes",
           "scrollNext": "Afficher plus de compétences"
         }
+      },
+      "handoff": {
+        "readable": "Historique antérieur accessible",
+        "smart": "Relais intelligent",
+        "original": "Demande initiale",
+        "since": "Première demande depuis le changement",
+        "decisions": "Exigences et décisions",
+        "recent": "Conversation",
+        "results": "Résultats d’exécution",
+        "lookup": "Autoriser le prochain agent à consulter les extraits antérieurs si nécessaire",
+        "older": "Voir les extraits précédents",
+        "more": "Charger des extraits plus anciens",
+        "add": "Ajouter au contexte",
+        "tooLong": "Raccourcissez le contexte pour ajouter cet extrait.",
+        "stale": "La conversation ou l’accès à l’historique a changé. Actualisez et vérifiez le contexte avant l’envoi.",
+        "refresh": "Actualiser le contexte",
+        "failed": "Transfert non confirmé. Vérifiez la discussion avant de réessayer.",
+        "resume": "Reprendre la session",
+        "cancel": "Annuler le transfert",
+        "preview": "Vérifier ou modifier les {count} caractères transmis au prochain agent lors de l’envoi",
+        "rounds": "{count} derniers échanges",
+        "empty": "Sans contexte",
+        "edit": "Contexte transmis",
+        "switched": "Agent changé"
       },
       "agentSelector": {
         "noEnabledAgents": "Aucun agent activé",
@@ -4979,7 +5006,7 @@
     "questionLabel": "Poser une question à l'utilisateur",
     "questionHint": "Permet aux agents de s'interrompre et de vous poser une question à choix multiples affichée au-dessus de la zone de saisie de la conversation. L'agent attend votre réponse (ou que vous ignoriez).",
     "sessionInfoLabel": "Obtenir les infos de session",
-    "sessionInfoHint": "Permet aux agents de consulter une session que vous mentionnez dans votre message (un badge de session) pour lire son titre, son agent, son statut, son espace de travail, sa consommation de jetons et ses messages récents.",
+    "sessionInfoHint": "Permet aux agents de consulter une session que vous mentionnez dans votre message (un badge de session) pour lire son titre, son agent, son statut, son espace de travail, sa consommation de jetons et ses messages récents. Lors d’un relais intelligent, vous pouvez aussi autoriser le prochain agent à consulter les extraits antérieurs si nécessaire.",
     "automationsLabel": "Gérer les automatisations",
     "automationsHint": "Autoriser les agents à créer, consulter, modifier, activer et lancer des automatisations via MCP. Désactivé par défaut.",
     "workTasksLabel": "Créer des tâches à faire",
@@ -5663,6 +5690,11 @@
     }
   },
   "CodexModelEditor": {
+    "visibilityTitle": "Visibilité des modèles",
+    "visibilityCount": "{shown}/{total} visibles",
+    "visibilityHint": "Ce réglage concerne uniquement la liste des modèles de discussion sur cet appareil. Les nouveaux modèles sont visibles par défaut. Les conversations existantes peuvent continuer à utiliser les modèles masqués.",
+    "visibilityReset": "Afficher tous les modèles",
+    "visibilityError": "Impossible d’enregistrer la visibilité.",
     "customizedNotice": "Vous avez personnalisé la liste des modèles, MaxCode gère donc désormais toute la table des modèles de codex. Les modèles officiels que codex ajoutera plus tard n'apparaîtront pas automatiquement : cliquez sur le bouton actualiser ci-dessous puis enregistrez à nouveau pour les synchroniser. Effacez vos personnalisations pour laisser codex se mettre à jour automatiquement.",
     "officialsTitle": "Modèles officiels",
     "officialsHint": "Inclus automatiquement depuis le codex que vous lancez ; supprimez ceux dont vous ne voulez pas.",

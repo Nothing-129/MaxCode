@@ -154,3 +154,51 @@ fn navigation_outline_retains_failed_file_write_ids_across_subturns() {
         .unwrap()
         .contains("private failure details"));
 }
+
+#[test]
+fn navigation_outline_prompt_mode_is_opt_in_and_preserves_page_coordinates() {
+    use crate::commands::turn_window::{nav_outline_turns, prefix_fingerprint, rail_outline_turns};
+    use crate::web::handlers::conversations::GetFolderConversationOutlineParams as Params;
+
+    let mut request = json!({"conversationId": 17, "beforeIndex": 3});
+    assert!(
+        !serde_json::from_value::<Params>(request.clone())
+            .unwrap()
+            .text_only
+    );
+    request["textOnly"] = json!(true);
+    assert!(serde_json::from_value::<Params>(request).unwrap().text_only);
+
+    let turns: Vec<crate::models::MessageTurn> = serde_json::from_value(json!([
+        {"id":"prompt","role":"user","timestamp":"2026-10-15T01:00:00Z","blocks":[
+            {"type":"text","text":""},{"type":"text","text":"第一段"},{"type":"text","text":"第二段"}
+        ]},
+        {"id":"write","role":"assistant","timestamp":"2026-10-15T01:00:01Z","blocks":[
+            {"type":"tool_use","tool_use_id":"w","tool_name":"Write","input_preview":"x".repeat(8192)},
+            {"type":"tool_result","tool_use_id":"w","is_error":false,"output_preview":"@@ -1 +1 @@\n-a\n+b"}
+        ]},
+        {"id":"system","role":"system","timestamp":"2026-10-15T01:00:02Z","blocks":[]}
+    ])).unwrap();
+    let full = nav_outline_turns(&turns);
+    let rail = rail_outline_turns(turns);
+    assert_eq!(full[1].blocks.len(), 2);
+    assert_eq!(rail.len(), full.len());
+    for (i, turn) in rail.iter().enumerate() {
+        assert_eq!(turn.id, full[i].id);
+        assert_eq!(
+            prefix_fingerprint(&rail[..=i]),
+            prefix_fingerprint(&full[..=i])
+        );
+        if i == 0 {
+            assert_eq!(
+                serde_json::to_value(&turn.blocks).unwrap(),
+                json!([{"type":"text","text":"第一段"}])
+            );
+        } else {
+            assert!(turn.blocks.is_empty());
+        }
+    }
+    let full_bytes = serde_json::to_vec(&full).unwrap().len();
+    let rail_bytes = serde_json::to_vec(&rail).unwrap().len();
+    assert!(rail_bytes < full_bytes - 8192);
+}

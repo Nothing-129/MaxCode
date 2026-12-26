@@ -16,8 +16,10 @@ import {
 import { useActiveFolder } from "@/contexts/active-folder-context"
 import { useIsActiveChatMode } from "@/hooks/use-is-active-chat-mode"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useOnDemandModule } from "@/hooks/use-on-demand-module"
 import { useZoomLevel } from "@/hooks/use-appearance"
 import { cn } from "@/lib/utils"
+import { FileLoadingSkeleton } from "@/components/files/file-loading-skeleton"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -28,11 +30,16 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { SessionDetailsTab } from "./aux-panel-session-details-tab"
-import { FileTreeTab } from "./aux-panel-file-tree-tab"
-import { GitChangesTab } from "./aux-panel-git-changes-tab"
-import { GitLogTab } from "./aux-panel-git-log-tab"
 
-const LAZY_TABS: AuxPanelTab[] = ["file_tree", "changes", "git_log"]
+// Keep the rest of the workspace interactive while a tab first loads.
+function TabLoading() {
+  const t = useTranslations("Folder.common")
+  return <FileLoadingSkeleton variant="list" label={t("loading")} />
+}
+
+const loadFileTree = () => import("./aux-panel-file-tree-tab")
+const loadChanges = () => import("./aux-panel-git-changes-tab")
+const loadGitLog = () => import("./aux-panel-git-log-tab")
 
 // Visible order + icon for every aux tab. Both the desktop segmented control
 // and the collapsed picker map over this, so the two surfaces can never drift.
@@ -126,9 +133,6 @@ export function AuxPanel({
   const isChatMode = useIsActiveChatMode()
   const isMobile = useIsMobile()
   const { zoomLevel } = useZoomLevel()
-  const [mountedTabs, setMountedTabs] = useState<Set<AuxPanelTab>>(
-    () => new Set(LAZY_TABS.filter((tab) => tab === activeTab))
-  )
 
   // Measure the panel's real rendered width. The context `width` is the user's
   // requested size, which the shell scales DOWN when the window is too narrow
@@ -156,14 +160,19 @@ export function AuxPanel({
     isChatMode
   )
 
-  // Ensure the shown tab is mounted (covers both user clicks and programmatic changes)
-  if (
-    isOpen &&
-    LAZY_TABS.includes(effectiveTab) &&
-    !mountedTabs.has(effectiveTab)
-  ) {
-    setMountedTabs((prev) => new Set(prev).add(effectiveTab))
-  }
+  // The loaded module also tracks whether to keep a visited tab mounted.
+  const tree = useOnDemandModule(
+    loadFileTree,
+    isOpen && effectiveTab === "file_tree"
+  )
+  const changes = useOnDemandModule(
+    loadChanges,
+    isOpen && effectiveTab === "changes"
+  )
+  const log = useOnDemandModule(
+    loadGitLog,
+    isOpen && effectiveTab === "git_log"
+  )
 
   // Reconcile the stored selection when folder tabs disappear (e.g. entering a
   // chat session), so other consumers of `activeTab` stay in sync with what's
@@ -366,21 +375,33 @@ export function AuxPanel({
           forceMount
           className="mt-0 flex-1 min-h-0 overflow-hidden"
         >
-          {mountedTabs.has("file_tree") ? <FileTreeTab /> : null}
+          {tree ? (
+            <tree.FileTreeTab />
+          ) : (
+            effectiveTab === "file_tree" && <TabLoading />
+          )}
         </TabsContent>
         <TabsContent
           value="changes"
           forceMount
           className="mt-0 flex-1 min-h-0 overflow-hidden"
         >
-          {mountedTabs.has("changes") ? <GitChangesTab /> : null}
+          {changes ? (
+            <changes.GitChangesTab />
+          ) : (
+            effectiveTab === "changes" && <TabLoading />
+          )}
         </TabsContent>
         <TabsContent
           value="git_log"
           forceMount
           className="mt-0 flex-1 min-h-0 overflow-hidden"
         >
-          {mountedTabs.has("git_log") ? <GitLogTab /> : null}
+          {log ? (
+            <log.GitLogTab />
+          ) : (
+            effectiveTab === "git_log" && <TabLoading />
+          )}
         </TabsContent>
       </Tabs>
     </aside>

@@ -482,6 +482,12 @@
     }
   },
   "ShortcutSettings": {
+    "groups": {
+      "workspace": "Workspace",
+      "tabs": "Tabs",
+      "messages": "Messages",
+      "appearance": "Appearance"
+    },
     "sectionTitle": "Shortcuts",
     "resetDefault": "Reset defaults",
     "recordInstruction": "Click the right-side button, then press a key combination. Use Ctrl/Cmd, Alt, and Shift. Press Esc to cancel recording.",
@@ -777,7 +783,7 @@
       "defaultInstallProtocol": "Default Install Protocol",
       "currentOptionParameterCount": "Current option parameter count: {count}",
       "installConfigDescription": "Install Config (JSON, editable before install; edits will override protocol/parameter form)",
-      "selectLeftToView": "Select a marketplace MCP on the left to view details."
+      "selectLeftToView": "Select an MCP server in the marketplace to view its details."
     },
     "badges": {
       "verified": "Verified",
@@ -787,7 +793,7 @@
       "deployed": "Deployed",
       "notDeployed": "Not Deployed"
     },
-    "selectLeftMcp": "Select an MCP on the left."
+    "selectLeftMcp": "Select an MCP server from the list."
   },
   "AcpAgentSettings": {
     "title": "Agent SDK Management",
@@ -2395,9 +2401,6 @@
         "cacheWrite": "Cache Write",
         "cacheHitRate": "Cache hit rate",
         "estimatedCost": "Estimated cost",
-        "predictionTitle": "Next message predictions",
-        "predictionCoverage": "Usage reported for {measured} of {requests} responses. Cost estimated separately.",
-        "predictionInput": "Input incl. cache",
         "estimatedPartialCost": "Known partial cost",
         "costLoading": "Calculating…",
         "costBasis": "Recorded usage at standard API rates (USD); excludes tiered rates, plans and discounts.",
@@ -3486,6 +3489,30 @@
           "scrollPrev": "Show previous skills",
           "scrollNext": "Show more skills"
         }
+      },
+      "handoff": {
+        "readable": "Earlier history accessible",
+        "smart": "Smart handoff",
+        "original": "Original request",
+        "since": "First request since you left",
+        "decisions": "Requirements and decisions",
+        "recent": "Conversation",
+        "results": "Execution results",
+        "lookup": "Allow the next agent to look up earlier excerpts as needed",
+        "older": "Browse earlier excerpts",
+        "more": "Load older excerpts",
+        "add": "Add to context",
+        "tooLong": "Shorten the context to make room for this excerpt.",
+        "stale": "The conversation or history access changed. Refresh and review the handoff before sending.",
+        "refresh": "Refresh context",
+        "failed": "Could not confirm handoff. Check the conversation before retrying.",
+        "resume": "Resume session",
+        "cancel": "Cancel handoff",
+        "preview": "Review or edit the {count} characters shared with the next agent on send",
+        "rounds": "Last {count} turns",
+        "empty": "No context",
+        "edit": "Handoff context",
+        "switched": "Agent switched"
       },
       "agentSelector": {
         "noEnabledAgents": "No enabled agents",
@@ -4979,7 +5006,7 @@
     "questionLabel": "Ask user question",
     "questionHint": "Let agents pause and ask you a multiple-choice question that appears above the conversation input box. The agent waits until you answer (or skip).",
     "sessionInfoLabel": "Get session info",
-    "sessionInfoHint": "Let agents look up a session you reference in your message (a session badge) to read its title, agent, status, workspace, token usage, and recent messages.",
+    "sessionInfoHint": "Let agents look up a session you reference in your message (a session badge) to read its title, agent, status, workspace, token usage, and recent messages. Smart handoffs can also allow the receiving agent to read earlier excerpts on demand.",
     "automationsLabel": "Manage automations",
     "automationsHint": "Allow agents to create, inspect, edit, enable and run automations through MCP. Off by default.",
     "workTasksLabel": "Create to-do tasks",
@@ -5663,6 +5690,11 @@
     }
   },
   "CodexModelEditor": {
+    "visibilityTitle": "Model visibility",
+    "visibilityCount": "{shown}/{total} shown",
+    "visibilityHint": "Only affects the chat picker on this device. New models appear by default. Existing chats can keep using hidden models.",
+    "visibilityReset": "Show all models",
+    "visibilityError": "Could not save model visibility.",
     "customizedNotice": "You've customized the model list, so MaxCode now manages codex's full model table. Official models codex ships later won't appear automatically — click the refresh button below and save again to sync them. Clear your customizations to let codex update automatically.",
     "officialsTitle": "Official models",
     "officialsHint": "Auto-included from the codex you launch; remove any you don't want.",

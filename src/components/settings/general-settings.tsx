@@ -1,6 +1,6 @@
 "use client"
 
-import { SettingsHelp } from "@/components/shared/settings-help"
+import { SettingsPageHeader } from "./settings-page-header"
 import { useCallback, useEffect, useState } from "react"
 import { FolderCog, Loader2, Palette, SquareTerminal } from "lucide-react"
 import { useTranslations } from "next-intl"
@@ -247,14 +247,10 @@ export function GeneralSettings() {
   return (
     <ScrollArea className="h-full">
       <div data-settings-page="general" className="w-full">
-        <section className="space-y-1">
-          <div className="settings-help-heading flex items-center gap-1">
-            <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
-            <SettingsHelp label={t("sectionTitle")}>
-              {t("sectionDescription")}
-            </SettingsHelp>
-          </div>
-        </section>
+        <SettingsPageHeader
+          title={t("sectionTitle")}
+          help={t("sectionDescription")}
+        />
 
         {loadError && (
           <SettingsError>

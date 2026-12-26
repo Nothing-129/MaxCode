@@ -3647,6 +3647,7 @@ export interface AcpActionsValue {
       folderId?: number | null
       conversationId?: number | null
       clientMessageId?: string | null
+      queueAttempt?: string
     }
   ): Promise<void>
   setMode(contextKey: string, modeId: string): Promise<void>
@@ -7979,6 +7980,7 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
         folderId?: number | null
         conversationId?: number | null
         clientMessageId?: string | null
+        queueAttempt?: string
       }
     ) => {
       const conn = storeRef.current.connections.get(contextKey)
@@ -7990,7 +7992,8 @@ export function AcpConnectionsProvider({ children }: { children: ReactNode }) {
           blocks,
           opts?.folderId ?? null,
           opts?.conversationId ?? null,
-          opts?.clientMessageId ?? null
+          opts?.clientMessageId ?? null,
+          ...(opts?.queueAttempt ? [opts.queueAttempt] : [])
         )
       } catch (e) {
         // Same reasoning as `cancel`: the backend disowning this id proves the

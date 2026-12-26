@@ -1,6 +1,6 @@
 "use client"
 
-import { SettingsHelp } from "@/components/shared/settings-help"
+import { SettingsPageHeader } from "./settings-page-header"
 import { useTranslations } from "next-intl"
 
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -18,24 +18,20 @@ export function ChatChannelSettings() {
       <Tabs
         data-settings-page="chat-channel"
         defaultValue="channels"
-        className="w-full space-y-4 p-3 md:p-4"
+        className="w-full gap-4"
       >
-        <section className="space-y-3">
-          <div>
-            <div className="settings-help-heading flex items-center gap-1">
-              <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
-              <SettingsHelp label={t("sectionTitle")}>
-                {t("sectionDescription")}
-              </SettingsHelp>
-            </div>
-          </div>
-          <TabsList className="max-w-full flex-wrap">
+        <SettingsPageHeader
+          title={t("sectionTitle")}
+          help={t("sectionDescription")}
+        />
+        <div className="min-w-0 overflow-x-auto border-b">
+          <TabsList variant="line">
             <TabsTrigger value="channels">{t("tabs.channels")}</TabsTrigger>
             <TabsTrigger value="commands">{t("tabs.commands")}</TabsTrigger>
             <TabsTrigger value="events">{t("tabs.events")}</TabsTrigger>
             <TabsTrigger value="other">{t("tabs.other")}</TabsTrigger>
           </TabsList>
-        </section>
+        </div>
 
         <TabsContent data-settings-panel="" value="channels" className="mt-0">
           <ChannelListTab />

@@ -5016,6 +5016,13 @@ fn agent_delivers_wire_mcp(agent_type: AgentType) -> bool {
     !matches!(agent_type, AgentType::Pi)
 }
 
+/// Preview is prepared before the destination connection starts.
+pub(crate) fn can_offer_session_lookup(agent: AgentType) -> bool {
+    registry::get_agent_meta(agent).supports_mcp
+        && agent_delivers_wire_mcp(agent)
+        && locate_maxcode_mcp_binary().is_some()
+}
+
 /// Load MCP servers configured for `agent_type` and convert them into the
 /// ACP wire format. Errors and unsupported entries are logged and skipped so
 /// a single malformed entry never blocks a session from starting.

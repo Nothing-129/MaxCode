@@ -1,5 +1,6 @@
 "use client"
 
+import { SettingsPageHeader } from "./settings-page-header"
 import { SettingsHelp } from "@/components/shared/settings-help"
 import {
   CODEX_DEFAULT_MODEL_PROVIDER,
@@ -149,6 +150,7 @@ import {
   serializeCodexModelConfig,
   type CodexModelConfig,
 } from "@/lib/types"
+import { CodexModelVisibility } from "@/components/settings/codex-model-visibility"
 import { CodexModelListEditor } from "@/components/settings/codex-model-list-editor"
 import {
   OpenCodeConnectDialog,
@@ -7044,14 +7046,8 @@ export function AcpAgentSettings() {
   }
 
   return (
-    <div data-settings-page="wide" className="h-full flex flex-col p-3 md:p-4">
-      <div className="flex items-center justify-between gap-3 pb-4">
-        <div>
-          <div className="settings-help-heading flex items-center gap-1">
-            <h1 data-settings-page-title="">{t("title")}</h1>
-            <SettingsHelp label={t("title")}>{t("description")}</SettingsHelp>
-          </div>
-        </div>
+    <div data-settings-page="wide" className="h-full flex flex-col">
+      <SettingsPageHeader title={t("title")} help={t("description")}>
         {ALLOW_CUSTOM_AGENT_REGISTRATION && (
           <Button
             variant="outline"
@@ -7063,7 +7059,7 @@ export function AcpAgentSettings() {
             {t("addCustomAgent")}
           </Button>
         )}
-      </div>
+      </SettingsPageHeader>
 
       {ALLOW_CUSTOM_AGENT_REGISTRATION && (
         <AddCustomAgentDialog
@@ -7090,8 +7086,8 @@ export function AcpAgentSettings() {
         <SettingsError className="mb-3">{loadingError}</SettingsError>
       )}
 
-      <div className="flex-1 min-h-0 grid grid-rows-[minmax(7rem,1fr)_minmax(0,2fr)] overflow-hidden rounded-xl border border-border/70 lg:grid-rows-1 lg:grid-cols-[minmax(12rem,18rem)_minmax(0,1fr)]">
-        <div className="min-h-0 min-w-0 border-b lg:border-b-0 lg:border-e flex flex-col overflow-hidden bg-(--conversation-sidebar)">
+      <div className="flex-1 min-h-0 grid grid-rows-[minmax(7rem,1fr)_minmax(0,2fr)] overflow-hidden rounded-xl border border-border/70 @3xl:grid-rows-1 @3xl:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)]">
+        <div className="min-h-0 min-w-0 border-b @3xl:border-b-0 @3xl:border-e flex flex-col overflow-hidden bg-(--conversation-sidebar)">
           <div className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">
             {t("agentList")}
           </div>
@@ -7177,7 +7173,7 @@ export function AcpAgentSettings() {
                           agentType={agent.agent_type}
                           className="h-4 w-4"
                         />
-                        <span className="text-sm font-medium truncate">
+                        <span className="text-sm font-medium wrap-anywhere">
                           {agent.name}
                         </span>
                         {draft.enabled && (
@@ -7817,6 +7813,14 @@ export function AcpAgentSettings() {
                         />
                       </div>
                     )}
+
+                    <CodexModelVisibility
+                      config={
+                        selectedDraft.codexAuthMode === "chatgpt_subscription"
+                          ? undefined
+                          : selectedDraft.codexModelList
+                      }
+                    />
 
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between rounded-md border px-3 py-2">

@@ -502,6 +502,7 @@ export interface CreateChatDirResult {
 }
 
 export interface DbConversationSummary {
+  handoff_agents?: AgentType[]
   hide_from_conversation_list?: boolean
   id: number
   folder_id: number

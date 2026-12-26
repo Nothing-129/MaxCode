@@ -1,5 +1,6 @@
 "use client"
 
+import { SettingsPageHeader } from "./settings-page-header"
 import { SettingsHelp } from "@/components/shared/settings-help"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { RotateCcw } from "lucide-react"
@@ -19,6 +20,16 @@ import {
 } from "@/lib/keyboard-shortcuts"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
+
+const shortcutGroups = ["workspace", "tabs", "messages", "appearance"] as const
+
+function shortcutGroup(id: ShortcutActionId) {
+  if (INPUT_SHORTCUT_IDS.has(id)) return "messages"
+  if (id.includes("_tab")) return "tabs"
+  if (id === "toggle_custom_style" || id.startsWith("zoom_"))
+    return "appearance"
+  return "workspace"
+}
 
 export function ShortcutSettings() {
   const t = useTranslations("ShortcutSettings")
@@ -98,17 +109,11 @@ export function ShortcutSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div
-        data-settings-page="shortcut"
-        className="w-full space-y-4 p-3 md:p-4"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="settings-help-heading flex items-center gap-1">
-            <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
-            <SettingsHelp label={t("sectionTitle")}>
-              {t("recordInstruction")}
-            </SettingsHelp>
-          </div>
+      <div data-settings-page="shortcut" className="w-full space-y-4">
+        <SettingsPageHeader
+          title={t("sectionTitle")}
+          help={t("recordInstruction")}
+        >
           <Button
             variant="outline"
             size="sm"
@@ -122,51 +127,58 @@ export function ShortcutSettings() {
             <RotateCcw className="h-3.5 w-3.5" />
             {t("resetDefault")}
           </Button>
-        </div>
+        </SettingsPageHeader>
 
-        <section>
-          <div data-settings-list="">
-            {SHORTCUT_DEFINITIONS.map((definition) => {
-              const isRecording = recordingAction === definition.id
+        {shortcutGroups.map((group) => (
+          <section data-settings-group="" key={group}>
+            <div data-settings-group-heading="">
+              <h2>{t(`groups.${group}`)}</h2>
+            </div>
+            <div data-settings-list="">
+              {SHORTCUT_DEFINITIONS.filter(
+                ({ id }) => shortcutGroup(id) === group
+              ).map((definition) => {
+                const isRecording = recordingAction === definition.id
 
-              return (
-                <div
-                  key={definition.id}
-                  data-settings-search-id={`shortcut-${definition.id}`}
-                  className="flex flex-wrap items-center justify-between gap-2 py-3"
-                >
-                  <div className="flex min-w-0 items-center gap-1">
-                    <div className="text-sm font-medium">
-                      {actionTitle(definition.id)}
-                    </div>
-                    <SettingsHelp label={actionTitle(definition.id)}>
-                      {actionDescription(definition.id)}
-                    </SettingsHelp>
-                  </div>
-                  <Button
-                    variant={isRecording ? "default" : "outline"}
-                    size="sm"
-                    className="min-w-12 max-w-full justify-center rounded-md px-2.5 font-mono tabular-nums"
-                    onClick={() => {
-                      setRecordingAction((previous) =>
-                        previous === definition.id ? null : definition.id
-                      )
-                    }}
+                return (
+                  <div
+                    key={definition.id}
+                    data-settings-search-id={`shortcut-${definition.id}`}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
                   >
-                    <span className="sr-only">
-                      {actionTitle(definition.id)}{" "}
-                    </span>
-                    {isRecording
-                      ? t("recording")
-                      : shortcuts[definition.id]
-                        ? formatShortcutLabel(shortcuts[definition.id], isMac)
-                        : t("unassigned")}
-                  </Button>
-                </div>
-              )
-            })}
-          </div>
-        </section>
+                    <div className="flex min-w-0 items-center gap-1">
+                      <div className="text-sm">
+                        {actionTitle(definition.id)}
+                      </div>
+                      <SettingsHelp label={actionTitle(definition.id)}>
+                        {actionDescription(definition.id)}
+                      </SettingsHelp>
+                    </div>
+                    <Button
+                      variant={isRecording ? "default" : "outline"}
+                      size="sm"
+                      className="min-w-12 max-w-full justify-center rounded-md px-2.5 font-mono tabular-nums"
+                      onClick={() => {
+                        setRecordingAction((previous) =>
+                          previous === definition.id ? null : definition.id
+                        )
+                      }}
+                    >
+                      <span className="sr-only">
+                        {actionTitle(definition.id)}{" "}
+                      </span>
+                      {isRecording
+                        ? t("recording")
+                        : shortcuts[definition.id]
+                          ? formatShortcutLabel(shortcuts[definition.id], isMac)
+                          : t("unassigned")}
+                    </Button>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        ))}
       </div>
     </ScrollArea>
   )

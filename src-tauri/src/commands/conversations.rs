@@ -1295,6 +1295,16 @@ fn inject_delegation_meta(turns: &mut [MessageTurn], children: &[DbConversationS
     }
 }
 
+/// Active chat views show the whole thread. Individual native parsers stay independent.
+async fn get_thread_history(
+    conn: &sea_orm::DatabaseConnection,
+    conversation_id: i32,
+) -> Result<(DbConversationDetail, Option<String>), AppCommandError> {
+    let (mut detail, title) = get_folder_conversation_core(conn, conversation_id).await?;
+    super::chat_history::merge_history(conn, &mut detail, None).await?;
+    Ok((detail, title))
+}
+
 /// Core logic for loading a folder conversation with full OpenClaw fallback.
 /// Shared by both the Tauri command and the web handler.
 ///
@@ -1830,14 +1840,15 @@ fn apply_turn_window(
     use crate::commands::turn_window;
     let offset = turn_window::resolve_window_offset(&detail.turns, req);
     let meta = turn_window::window_meta(&detail.turns, offset);
-    detail.user_turns_total = Some(
-        detail
-            .turns
-            .iter()
-            .filter(|turn| matches!(turn.role, TurnRole::User))
-            .count(),
-    );
     detail.turns.drain(..offset);
+    detail.user_turns_total = Some(
+        meta.user_before
+            + detail
+                .turns
+                .iter()
+                .filter(|turn| matches!(turn.role, TurnRole::User))
+                .count(),
+    );
     detail.turns_offset = Some(meta.offset);
     detail.turns_total = Some(meta.total);
     detail.assistant_turns_before_offset = Some(meta.assistant_before);
@@ -1865,7 +1876,7 @@ pub async fn get_folder_conversation_with_live_core(
     conversation_id: i32,
     window: Option<crate::commands::turn_window::TurnWindowReq>,
 ) -> Result<DbConversationDetail, AppCommandError> {
-    let (mut detail, parsed_title) = get_folder_conversation_core(conn, conversation_id).await?;
+    let (mut detail, parsed_title) = get_thread_history(conn, conversation_id).await?;
 
     // Per-turn auto-title backfill. The parse `get_folder_conversation_core`
     // just did already produced the session-file title; adopt it (and broadcast
@@ -1963,42 +1974,34 @@ pub async fn get_folder_conversation_turns_core(
     limit: usize,
 ) -> Result<ConversationTurnsPage, AppCommandError> {
     use crate::commands::turn_window;
-    let (detail, _parsed_title) = get_folder_conversation_core(conn, conversation_id).await?;
-    let turns = detail.turns;
-    let (start, end) = turn_window::resolve_page_bounds(&turns, before_index, limit);
-    let meta = turn_window::window_meta(&turns, start);
-    let seam = turn_window::window_meta(&turns, before_index.min(turns.len()));
-    Ok(ConversationTurnsPage {
-        turns: turns[start..end].to_vec(),
-        turns_offset: meta.offset,
-        turns_total: meta.total,
-        assistant_turns_before_offset: meta.assistant_before,
-        user_turns_before_offset: meta.user_before,
-        prefix_hash: meta.prefix_hash,
-        prefix_hash_before_index: seam.prefix_hash,
-        uncovered_prefix_max_ts: meta.uncovered_prefix_max_ts,
-    })
+    let (detail, _parsed_title) = get_thread_history(conn, conversation_id).await?;
+    Ok(turn_window::history_page(detail.turns, before_index, limit))
 }
 
 /// The message navigator's outline of the history above a loaded window:
-/// `full[0..min(before_index, total))`, each turn reduced by
-/// [`turn_window::nav_outline_turns`](crate::commands::turn_window::nav_outline_turns)
-/// to what the navigator reads. Same light path as the history page (full
+/// `full[0..min(before_index, total))`, with tool metadata for older readers
+/// and just prompt text for the tick rail. Same path as the history page (full
 /// parse + delegation meta, no live correlation or sidebar events), so its
 /// turn ids are the ones a page of the same history carries.
 pub async fn get_folder_conversation_outline_core(
     conn: &sea_orm::DatabaseConnection,
     conversation_id: i32,
     before_index: usize,
+    text_only: bool,
 ) -> Result<ConversationOutline, AppCommandError> {
     use crate::commands::turn_window;
-    let (detail, _parsed_title) = get_folder_conversation_core(conn, conversation_id).await?;
-    let turns = detail.turns;
-    let end = before_index.min(turns.len());
+    let (detail, _parsed_title) = get_thread_history(conn, conversation_id).await?;
+    let mut turns = detail.turns;
+    let turns_total = turns.len();
+    turns.truncate(before_index);
     Ok(ConversationOutline {
-        turns: turn_window::nav_outline_turns(&turns[..end]),
-        turns_total: turns.len(),
-        prefix_hash: turn_window::prefix_fingerprint(&turns[..end]),
+        turns_total,
+        prefix_hash: turn_window::prefix_fingerprint(&turns),
+        turns: if text_only {
+            turn_window::rail_outline_turns(turns)
+        } else {
+            turn_window::nav_outline_turns(&turns)
+        },
     })
 }
 
@@ -2496,7 +2499,7 @@ pub async fn refresh_conversation_title_core(
     conversation_id: i32,
 ) -> Result<String, AppCommandError> {
     let expected = conversation_service::get_by_id(conn, conversation_id).await?;
-    let (detail, _) = get_folder_conversation_core(conn, conversation_id).await?;
+    let (detail, _) = get_thread_history(conn, conversation_id).await?;
     let title = crate::session_title::generate_manual_title(conn, &expected, &detail.turns).await?;
     if !conversation_service::commit_manual_refreshed_title(conn, &expected, title.clone()).await? {
         return Err(AppCommandError::invalid_input(
@@ -2758,6 +2761,7 @@ mod tests {
         let now = chrono::Utc::now();
         DbConversationSummary {
             hide_from_conversation_list: false,
+            handoff_agents: Vec::new(),
             id,
             folder_id: 1,
             title: None,
@@ -6571,6 +6575,7 @@ mod tests {
             billing_usage: None,
             summary: DbConversationSummary {
                 hide_from_conversation_list: false,
+                handoff_agents: Vec::new(),
                 id: 1,
                 folder_id: 1,
                 title: None,

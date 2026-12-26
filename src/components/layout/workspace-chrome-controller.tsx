@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { openSettingsWindow } from "@/lib/api"
 import { useActiveFolder } from "@/contexts/active-folder-context"
 import { useIsActiveChatMode } from "@/hooks/use-is-active-chat-mode"
-import { useSidebarContext } from "@/contexts/sidebar-context"
+import { useSidebarActions } from "@/contexts/sidebar-context"
 import { useAuxPanelContext } from "@/contexts/aux-panel-context"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
 import {
@@ -41,7 +41,7 @@ export function WorkspaceChromeController() {
   useTabToComposer()
   const { activeFolder } = useActiveFolder()
   const isChatMode = useIsActiveChatMode()
-  const { toggle } = useSidebarContext()
+  const { toggle } = useSidebarActions()
   const { toggle: toggleAuxPanel } = useAuxPanelContext()
   const {
     openNewConversationTab,

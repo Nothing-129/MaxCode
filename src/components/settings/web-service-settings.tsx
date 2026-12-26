@@ -1,5 +1,6 @@
 "use client"
 
+import { SettingsPageHeader } from "./settings-page-header"
 import { ExternalMcpSettings } from "./external-mcp-settings"
 import { SettingsHelp } from "@/components/shared/settings-help"
 import {
@@ -609,15 +610,11 @@ export function WebServiceSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div data-settings-page="web-service" className="space-y-6 p-3 md:p-4">
-        <div>
-          <div className="settings-help-heading flex items-center gap-1">
-            <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
-            <SettingsHelp label={t("sectionTitle")}>
-              {t("sectionDescription")}
-            </SettingsHelp>
-          </div>
-        </div>
+      <div data-settings-page="web-service" className="space-y-6">
+        <SettingsPageHeader
+          title={t("sectionTitle")}
+          help={t("sectionDescription")}
+        />
 
         <div data-settings-panel="" className="space-y-4">
           {showStaleBanner && (

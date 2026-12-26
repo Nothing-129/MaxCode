@@ -482,6 +482,12 @@
     }
   },
   "ShortcutSettings": {
+    "groups": {
+      "workspace": "工作区",
+      "tabs": "标签页",
+      "messages": "消息输入",
+      "appearance": "外观"
+    },
     "sectionTitle": "快捷键",
     "resetDefault": "恢复默认",
     "recordInstruction": "点击右侧按钮后按下组合键即可修改。建议使用 Ctrl/Cmd、Alt、Shift 的组合。按 Esc 可取消录制。",
@@ -755,8 +761,8 @@
       "saveBlockedByUnreadableSource": "保存前请先修复或删除该文件并刷新：分配结果按本页能读到的智能体计算，现在保存可能会把该服务器从读不到的智能体中移除。",
       "empty": "当前未检测到本地 MCP。",
       "description": "本地 MCP 配置可直接编辑并保存。",
-      "enabledApps": "启用应用",
-      "configJson": "MCP 配置(JSON)",
+      "enabledApps": "启用此服务的智能体",
+      "configJson": "MCP 配置 (JSON)",
       "draftTitle": "新建 MCP",
       "draftDescription": "填写 Server ID 与配置以创建本地 MCP 服务器。",
       "serverIdLabel": "Server ID",
@@ -775,9 +781,9 @@
       "owner": "所有者：{owner}",
       "namespace": "命名空间：{namespace}",
       "defaultInstallProtocol": "默认安装协议",
-      "currentOptionParameterCount": "当前选项参数数：{count}",
-      "installConfigDescription": "安装配置(JSON，可修改后安装；修改后将覆盖协议/参数表单)",
-      "selectLeftToView": "请选择左侧市场 MCP 查看详情。"
+      "currentOptionParameterCount": "{count} 个参数",
+      "installConfigDescription": "安装配置 (JSON)，编辑后将覆盖协议和参数表单",
+      "selectLeftToView": "选择市场中的 MCP 服务来查看详情。"
     },
     "badges": {
       "verified": "已验证",
@@ -787,7 +793,7 @@
       "deployed": "已部署",
       "notDeployed": "未部署"
     },
-    "selectLeftMcp": "请选择左侧 MCP。"
+    "selectLeftMcp": "从列表中选择一个 MCP 服务。"
   },
   "AcpAgentSettings": {
     "title": "Agent SDK管理",
@@ -2395,9 +2401,6 @@
         "cacheWrite": "缓存写入",
         "cacheHitRate": "缓存命中率",
         "estimatedCost": "预估费用",
-        "predictionTitle": "下一句预测",
-        "predictionCoverage": "已统计 {measured} / {requests} 次返回，费用单独估算。",
-        "predictionInput": "输入（含缓存）",
         "estimatedPartialCost": "已知部分费用",
         "costLoading": "计算中…",
         "costBasis": "按已记录用量和标准 API 单价估算（USD）；未含阶梯价、套餐或折扣。",
@@ -3486,6 +3489,30 @@
           "scrollPrev": "显示上一组技能",
           "scrollNext": "显示下一组技能"
         }
+      },
+      "handoff": {
+        "readable": "可回查早期记录",
+        "smart": "智能接力",
+        "original": "最初需求",
+        "since": "离开后的首条需求",
+        "decisions": "要求与决策摘录",
+        "recent": "对话记录",
+        "results": "执行结果",
+        "lookup": "允许接手的智能体按需回查更早的记录",
+        "older": "查看更早记录",
+        "more": "再往前看",
+        "add": "加入交接内容",
+        "tooLong": "剩余空间不足，请先精简交接内容。",
+        "stale": "会话内容或回查权限已变化。请刷新交接内容，检查后再发送。",
+        "refresh": "刷新交接内容",
+        "failed": "未能确认接力，请核对会话后再试",
+        "resume": "恢复原会话",
+        "cancel": "取消接力",
+        "preview": "预览或编辑 {count} 个字符",
+        "rounds": "最近 {count} 轮",
+        "empty": "不带上下文",
+        "edit": "交接内容",
+        "switched": "已切换智能体"
       },
       "agentSelector": {
         "noEnabledAgents": "暂无已启用的 Agent",
@@ -4979,7 +5006,7 @@
     "questionLabel": "向用户提问",
     "questionHint": "允许智能体暂停并向你提出多选问题，问题会显示在会话输入框上方。智能体会一直等待，直到你作答（或跳过）。",
     "sessionInfoLabel": "获取会话信息",
-    "sessionInfoHint": "允许智能体查询你在消息中提及的会话（会话徽章），读取其标题、智能体、状态、工作区、Token 用量和最近消息。",
+    "sessionInfoHint": "允许智能体查询你在消息中提及的会话（会话徽章），读取其标题、智能体、状态、工作区、Token 用量和最近消息。智能接力时，也可允许接手方按需读取更早的对话摘录。",
     "automationsLabel": "管理自动化",
     "automationsHint": "允许智能体通过 MCP 创建、查询、修改、启停和运行自动化。默认关闭。",
     "workTasksLabel": "创建待办任务",
@@ -5663,6 +5690,11 @@
     }
   },
   "CodexModelEditor": {
+    "visibilityTitle": "模型显示管理",
+    "visibilityCount": "已显示 {shown}/{total}",
+    "visibilityHint": "仅影响本机聊天模型列表。新模型默认显示，已有会话可继续使用已隐藏的模型。",
+    "visibilityReset": "恢复全部显示",
+    "visibilityError": "无法保存模型显示设置。",
     "customizedNotice": "你已自定义模型列表，MaxCode 将接管 codex 的完整模型表。codex 日后新增的官方模型不会自动出现——点击下方刷新并重新保存即可同步。清空全部自定义即可交回 codex 自动更新。",
     "officialsTitle": "官方模型",
     "officialsHint": "自动纳入你启动的 codex 的官方模型；可删除不需要的。",

@@ -2,10 +2,108 @@
   "version": 2,
   "hotspots": [
     {
+      "id": "chat.agent-handoff",
+      "category": "product",
+      "origins": ["worktree-2026-12-26", "worktree-2026-12-27"],
+      "description": "Switch enabled agents in the model picker and resume each native session. Preview an editable selection of the first request, decisions, recent dialogue and operation results. Only the active recipient of an authorized handoff can page through earlier excerpts.",
+      "paths": [
+        "src/components/chat/agent-selector.tsx",
+        "src/components/chat/chat-input.tsx",
+        "src/components/chat/codex-composer-settings.tsx",
+        "src/components/chat/conversation-shell.tsx",
+        "src/components/chat/message-input.tsx",
+        "src/components/chat/model-option-list.tsx",
+        "src/components/conversations/agent-handoff.tsx",
+        "src/components/conversations/handoff-context.tsx",
+        "src/components/conversations/conversation-detail-panel.tsx",
+        "src/components/conversations/sidebar-conversation-card.tsx",
+        "src/components/message/message-list-view.tsx",
+        "src/lib/types.ts",
+        "src/i18n/messages/",
+        "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/acp/delegation/companion.rs",
+        "src-tauri/src/acp/delegation/listener.rs",
+        "src-tauri/src/acp/delegation/tool_schema.json",
+        "src-tauri/src/acp/delegation/transport.rs",
+        "src-tauri/src/acp/manager.rs",
+        "src-tauri/src/acp/session_info.rs",
+        "src-tauri/src/commands/chat_context.rs",
+        "src-tauri/src/commands/chat_history.rs",
+        "src-tauri/src/commands/conversations.rs",
+        "src-tauri/src/commands/session_info.rs",
+        "src-tauri/src/db/migration/m20261226_000001_chat_delivery.rs",
+        "src-tauri/src/db/migration/m20261227_000001_handoff_history.rs",
+        "src-tauri/src/db/service/conversation_service.rs",
+        "src-tauri/src/models/conversation.rs",
+        "src-tauri/src/web/handlers/chat_handoff.rs",
+        "src-tauri/src/web/router.rs",
+        "src/maxcode-contracts/chat-handoff.contract.rs"
+      ],
+      "contracts": ["src/maxcode-contracts/chat-handoff.contract.test.tsx"]
+    },
+    {
+      "id": "chat.prompt-delivery",
+      "category": "runtime",
+      "origins": ["worktree-2026-12-26"],
+      "description": "Journal direct prompts, validate queue claims and reconcile a lost response against the durable manager receipt. Never automatically repeat a prompt with uncertain delivery.",
+      "paths": [
+        "src/components/conversations/conversation-detail-panel.tsx",
+        "src/contexts/acp-connections-context.tsx",
+        "src/hooks/use-connection.ts",
+        "src/hooks/use-connection-lifecycle.ts",
+        "src/hooks/use-message-queue.ts",
+        "src/stores/conversation-runtime-store.ts",
+        "src/lib/api.ts",
+        "src-tauri/src/db/migration/m20261226_000001_chat_delivery.rs",
+        "src-tauri/src/web/handlers/acp.rs",
+        "src-tauri/src/web/handlers/chat_delivery.rs",
+        "src-tauri/src/web/router.rs",
+        "src/maxcode-contracts/chat-delivery.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/chat-delivery.contract.test.ts"
+      ]
+    },
+    {
+      "id": "chat.codex-model-visibility",
+      "category": "product",
+      "origins": ["worktree-2026-12-26"],
+      "description": "Search the responsive Codex visibility list by name or ID. Hide individual models only in chat, preserving active sessions and automatically showing new model IDs. Equivalent names and IDs use a single line in the visibility and catalog editors.",
+      "paths": [
+        "src/lib/codex-model-visibility.ts",
+        "src/components/settings/codex-model-visibility.tsx",
+        "src/components/settings/codex-model-name.tsx",
+        "src/components/settings/codex-model-list-editor.tsx",
+        "src/components/settings/acp-agent-settings.tsx",
+        "src/components/chat/message-input.tsx",
+        "src/components/chat/codex-composer-settings.tsx"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/codex-model-visibility.contract.test.tsx"
+      ]
+    },
+    {
+      "id": "workspace.on-demand-views",
+      "category": "runtime",
+      "origins": ["worktree-2026-12-26"],
+      "description": "Load file tree, Git changes and commit history only on first use, keeping visited panels mounted when switching tabs. Load the localized calendar with the date form and preserve manual input focus if it arrives late.",
+      "paths": [
+        "src/hooks/use-on-demand-module.ts",
+        "src/components/layout/aux-panel.tsx",
+        "src/components/ui/date-picker.tsx",
+        "src/components/ui/calendar.tsx",
+        "src/components/token-usage/token-usage-filters.tsx"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/workspace-on-demand.contract.test.tsx",
+        "src/maxcode-contracts/todo-schedule.contract.test.tsx"
+      ]
+    },
+    {
       "id": "runtime.external-mcp",
       "category": "runtime",
-      "origins": ["worktree-2026-12-25"],
-      "description": "Web MCP requires explicit public authorization on the shared listener. MCP settings open inline with scoped project search, bulk selection, separate prior grants and agent icons. MCP-owned live chats support permission selection and approval responses. Persistent request IDs deduplicate all writes.",
+      "origins": ["worktree-2026-12-25", "worktree-2026-12-26"],
+      "description": "Web MCP requires explicit public authorization on the shared listener. MCP settings open inline in separate address, project, agent and token groups with scoped project search, bulk selection, separate prior grants, selection counts and agent icons. MCP-owned live chats support permission selection and approval responses. Persistent request IDs deduplicate all writes.",
       "paths": [
         "src-tauri/src/bin/maxcode_server.rs",
         "src-tauri/src/web/mod.rs",
@@ -16,6 +114,7 @@
         "src-tauri/src/web/external_mcp/local.rs",
         "src-tauri/src/web/router.rs",
         "src/components/settings/external-mcp-settings.tsx",
+        "src/components/settings/mcp-agent-choices.tsx",
         "src/components/settings/web-service-settings.tsx",
         "src/components/settings/settings-search.ts",
         "src/lib/api.ts",
@@ -147,10 +246,12 @@
         "worktree-2026-12-02",
         "worktree-2026-12-12",
         "worktree-2026-12-13",
-        "worktree-2026-12-15"
+        "worktree-2026-12-15",
+        "worktree-2026-12-26"
       ],
-      "description": "The Chats sidebar defers manually settled conversations at startup and on refresh. Only the count is requested when collapsed, then 10 summaries on expansion and 25 more per click. Chats uses its saved range or inherits the legacy conversation range on first use. All time and Clear remove the update-time limit for all sections, leaving only a calendar icon in the header. Choosing a preset or custom range restores filtering, with pins always exempt. The view has compact snoozed and settled shelves, and local snooze schedules. Snooze presets and custom date inputs calculate and display Beijing time (Asia/Shanghai), regardless of device or provider timezone. Sidebar New chat opens directly using the last explicit draft folder (including worktrees) or Chat mode, unaffected by history navigation. Missing or deleted targets fall back to the active folder, then Chat mode. One icon-only toolbar button toggles the layout directly at every width. A clock indicates time order (default) and folders indicate project groups. The tooltip and accessible name describe both the current and next layout. The client remembers this choice across restarts. Time view shows the title above the project and compact English relative update time (now, 9m, 2h, 3d, 1mo, 1y) in every locale, omitting redundant Chat labels. At default zoom, regular time rows are 48px tall with 5px vertical padding per side. Pinned and running rows retain their 52px height. Project view groups only the recent rows by root project ID, including worktrees, with a separate Chat group. Both groups and their single-line rows follow latest update first. Group headers and compact shelves use neutral 12px folder or chat outlines regardless of folder color. Hover or keyboard focus on a project header reveals a trailing plus button, always visible on non-hover devices. It opens a draft directly in the displayed root folder, including for grouped worktrees, without toggling the group or opening the project picker. The Chat group uses the same plus button to open a folderless chat draft without toggling the group or opening the picker. The pinned section appears above the divider only when populated. It opens by default, shows its count and remembers manual collapse across layouts and reloads. Collapse hides all pinned rows including the selected one. Global search includes collapsed pins. The divider and all three status shelves stay in place when switching layouts. The list has no drag-and-drop actions. Conversation rows omit agent icons and reserve no space for them in either layout, including on hover and keyboard focus. The selected experimental conversation has a persistent neutral background without a leading stripe, distinct from neutral hover. Experimental conversation titles use regular weight, including unread and running conversations; section headings use semibold weight. The running header keeps its blue (#1677FF) icon, label and count on a transparent background, including on hover. Snoozed and settled headers have neutral hover backgrounds, with an archive icon for settled. The first running row sits directly below its header. Counts follow their labels and the status cues remain visible when collapsed. The repeated Running label on running rows is for screen readers. Unread results remain in update order within the time or project list, with pinned results still under Pinned. A green (#52C41A) dot replaces the timestamp until viewed. Rows with this dot omit inline snooze and settle controls so hovering cannot shift the dot. Reading restores the time in place without changing project expansion. The standard conversation list retains its unread dot. Runtime requests, including delegated approval and input, and terminal failures can wake snoozed threads early. Connection setup preserves the existing conversation row time or reminder and keeps the conversation out of the running shelf. An executing turn takes priority over a second connection preparing. The settled shelf continues to track manual settlement. Upgrade migrates legacy completed top-level regular and chat conversations using their previous update timestamp, preserving existing settlements and explicit undos. The running shelf opens with every matching conversation visible and hides all its rows when collapsed. Settlement and undo sync across clients, and legacy local settlements import only into untouched rows. The settled shelf starts collapsed and remembers manual toggles. Mobile keeps the settled shelf visible with a zero count when no sessions match. Running rows keep the #1677FF 10px arc and medium-weight tabular MM:SS or H:MM:SS timer that ticks each second. Outside the running shelf they also show the Running label. Automation conversations use the active run’s persisted start time, including unopened and reused chats, and clear it when the conversation stops running. Goal rows keep their goal label. Runtime status takes priority over the individually dismissible wake badge and unread completion. Manual wake clears the snooze. Inactive conversations can show their unsent draft. Running rows keep their activity status visible on hover and omit the inline snooze and settle controls. On other rows inline actions share the row background and appear on hover or while their menu is open. On two-line rows they share the metadata line and leave the title, draft, pin and status in place. On single-line rows they replace the compact timestamp. Tab skips the inline actions. The list and shelves use the standard conversation view's edge-aligned overlay scrollbar and eased wheel motion. The only search control in Chats is the shared header magnifier. It opens global search directly, independent of the date filter and settled pages. Mobile closes the drawer. Web keeps the wordmark and calendar on the same row as the magnifier. Native macOS keeps window controls and draggable space clear with the wordmark and calendar below. The next row uses the same left-aligned New chat button as Home and Projects, with a separate icon-only layout toggle on the right. Mobile Chats matches the 32px Home and Projects New chat button, including its 13px semibold label, color and position. The macOS brand, compose and pinned heading share icon and text columns. The icon-only calendar, layout toggle, disclosure and row pin align at the trailing edge. Both Pinned dividers use the sidebar border color at 60% opacity. When pins exist, an inset hairline separates the toolbar from Pinned centered in a 12px desktop or 14px mobile gap. The layout toggle keeps its 40px touch target and Pinned retains its 40px header. Context actions and snooze choices have leading icons. The context menu supports settlement and undo, scoped todo linking, session details and confirmed deletion.",
+      "description": "Long main lists render a window of conversations in both chronological and project layouts, retaining the pinned shelf, selected row and keyboard focus. The Chats sidebar defers manually settled conversations at startup and on refresh. Only the count is requested when collapsed, then 10 summaries on expansion and 25 more per click. Chats uses its saved range or inherits the legacy conversation range on first use. All time and Clear remove the update-time limit for all sections, leaving only a calendar icon in the header. Choosing a preset or custom range restores filtering, with pins always exempt. The view has compact snoozed and settled shelves, and local snooze schedules. Snooze presets and custom date inputs calculate and display Beijing time (Asia/Shanghai), regardless of device or provider timezone. Sidebar New chat opens directly using the last explicit draft folder (including worktrees) or Chat mode, unaffected by history navigation. Missing or deleted targets fall back to the active folder, then Chat mode. One icon-only toolbar button toggles the layout directly at every width. A clock indicates time order (default) and folders indicate project groups. The tooltip and accessible name describe both the current and next layout. The client remembers this choice across restarts. Time view shows the title above the project and compact English relative update time (now, 9m, 2h, 3d, 1mo, 1y) in every locale, omitting redundant Chat labels. At default zoom, regular time rows are 48px tall with 5px vertical padding per side. Pinned and running rows retain their 52px height. Project view groups only the recent rows by root project ID, including worktrees, with a separate Chat group. Both groups and their single-line rows follow latest update first. Group headers and compact shelves use neutral 12px folder or chat outlines regardless of folder color. Hover or keyboard focus on a project header reveals a trailing plus button, always visible on non-hover devices. It opens a draft directly in the displayed root folder, including for grouped worktrees, without toggling the group or opening the project picker. The Chat group uses the same plus button to open a folderless chat draft without toggling the group or opening the picker. The pinned section appears above the divider only when populated. It opens by default, shows its count and remembers manual collapse across layouts and reloads. Collapse hides all pinned rows including the selected one. Global search includes collapsed pins. The divider and all three status shelves stay in place when switching layouts. The list has no drag-and-drop actions. Conversation rows omit agent icons and reserve no space for them in either layout, including on hover and keyboard focus. The selected experimental conversation has a persistent neutral background without a leading stripe, distinct from neutral hover. Experimental conversation titles use regular weight, including unread and running conversations; section headings use semibold weight. The running header keeps its blue (#1677FF) icon, label and count on a transparent background, including on hover. Snoozed and settled headers have neutral hover backgrounds, with an archive icon for settled. The first running row sits directly below its header. Counts follow their labels and the status cues remain visible when collapsed. The repeated Running label on running rows is for screen readers. Unread results remain in update order within the time or project list, with pinned results still under Pinned. A green (#52C41A) dot replaces the timestamp until viewed. Rows with this dot omit inline snooze and settle controls so hovering cannot shift the dot. Reading restores the time in place without changing project expansion. The standard conversation list retains its unread dot. Runtime requests, including delegated approval and input, and terminal failures can wake snoozed threads early. Connection setup preserves the existing conversation row time or reminder and keeps the conversation out of the running shelf. An executing turn takes priority over a second connection preparing. The settled shelf continues to track manual settlement. Upgrade migrates legacy completed top-level regular and chat conversations using their previous update timestamp, preserving existing settlements and explicit undos. The running shelf opens with every matching conversation visible and hides all its rows when collapsed. Settlement and undo sync across clients, and legacy local settlements import only into untouched rows. The settled shelf starts collapsed and remembers manual toggles. Mobile keeps the settled shelf visible with a zero count when no sessions match. Running rows keep the #1677FF 10px arc and medium-weight tabular MM:SS or H:MM:SS timer that ticks each second. Outside the running shelf they also show the Running label. Automation conversations use the active run’s persisted start time, including unopened and reused chats, and clear it when the conversation stops running. Goal rows keep their goal label. Runtime status takes priority over the individually dismissible wake badge and unread completion. Manual wake clears the snooze. Inactive conversations can show their unsent draft. Running rows keep their activity status visible on hover and omit the inline snooze and settle controls. On other rows inline actions share the row background and appear on hover or while their menu is open. On two-line rows they share the metadata line and leave the title, draft, pin and status in place. On single-line rows they replace the compact timestamp. Tab skips the inline actions. The list and shelves use the standard conversation view's edge-aligned overlay scrollbar and eased wheel motion. The only search control in Chats is the shared header magnifier. It opens global search directly, independent of the date filter and settled pages. Mobile closes the drawer. Web keeps the wordmark and calendar on the same row as the magnifier. Native macOS keeps window controls and draggable space clear with the wordmark and calendar below. The next row uses the same left-aligned New chat button as Home and Projects, with a separate icon-only layout toggle on the right. Mobile Chats matches the 32px Home and Projects New chat button, including its 13px semibold label, color and position. The macOS brand, compose and pinned heading share icon and text columns. The icon-only calendar, layout toggle, disclosure and row pin align at the trailing edge. Both Pinned dividers use the sidebar border color at 60% opacity. When pins exist, an inset hairline separates the toolbar from Pinned centered in a 12px desktop or 14px mobile gap. The layout toggle keeps its 40px touch target and Pinned retains its 40px header. Context actions and snooze choices have leading icons. The context menu supports settlement and undo, scoped todo linking, session details and confirmed deletion.",
       "paths": [
+        "src/components/ui/focusable-virtualizer.tsx",
         "src/components/layout/sidebar-nav-button.tsx",
         "src/components/conversations/use-settled-history.ts",
         "src/contexts/app-workspace-context.tsx",
@@ -225,9 +326,9 @@
     {
       "id": "web.p2p-files",
       "category": "product",
-      "origins": ["worktree-2026-12-21"],
-      "description": "Use authenticated, bounded direct file blocks, queue behind reads, distinguish idle frames from slow uploads and diagnose the last completed upload in heartbeat without replay after ambiguous commits.",
-      "paths": ["src/components/chat/heartbeat-network.tsx", "src/lib/api.ts", "src/lib/transport/direct-files.ts", "src/lib/transport/direct-reads.ts", "src-tauri/src/web/p2p/", "src-tauri/src/web/router.rs", "src/maxcode-contracts/p2p-direct-reads.contract.rs"],
+      "origins": ["worktree-2026-12-21", "worktree-2026-12-26"],
+      "description": "Recover advertised direct connections before upload, negotiate up to two checked blocks per grant, queue behind reads, distinguish idle frames from slow uploads and diagnose the last completed upload in heartbeat without replay after ambiguous commits.",
+      "paths": ["src/components/chat/heartbeat-network.tsx", "src/lib/api.ts", "src/lib/transport/direct-files.ts", "src/lib/transport/web-transport.ts", "src/lib/transport/direct-reads.ts", "src-tauri/src/web/p2p/", "src-tauri/src/web/router.rs", "src/maxcode-contracts/p2p-direct-reads.contract.rs"],
       "contracts": ["src/maxcode-contracts/p2p-files.contract.test.ts"]
     },
     {
@@ -269,8 +370,8 @@
     {
       "id": "web.p2p-direct-reads",
       "category": "product",
-      "origins": ["worktree-2026-12-18"],
-      "description": "Opt-in authenticated WebRTC delivery of large read-only responses over a fixed UDP port with HTTP fallback.",
+      "origins": ["worktree-2026-12-18", "worktree-2026-12-26"],
+      "description": "Opt-in authenticated WebRTC delivery of large read-only responses over a fixed UDP port with a bounded read queue, file priority and HTTP fallback. Release received frames after assembly and count decoded HTTP bytes without retaining a second full response.",
       "paths": [
         "src-tauri/Cargo.toml",
         "src-tauri/src/web/p2p/",
@@ -795,7 +896,8 @@
       "id": "ui.shared-form-controls",
       "category": "product",
       "origins": [
-        "worktree-2026-11-18"
+        "worktree-2026-11-18",
+        "worktree-2026-12-26"
       ],
       "description": "Login, sharing, scheduling, teams, credential settings and chat forms use shared controls. File tabs confirm unsaved closes in-app. Collapsed configuration retains user edits, and desktop and browser actions keep the same sizing and keyboard behavior.",
       "paths": [
@@ -824,6 +926,7 @@
         "src/components/settings/backup-settings.tsx",
         "src/components/settings/delegation-agent-defaults.tsx",
         "src/components/settings/mcp-settings.tsx",
+        "src/components/settings/mcp-agent-choices.tsx",
         "src/components/settings/pi-config-panel.tsx",
         "src/components/settings/settings-shell.tsx",
         "src/components/settings/web-service-settings.tsx",
@@ -1636,18 +1739,26 @@
     {
       "id": "sidebar.mobile-content-retention",
       "category": "product",
-      "origins": [
-        "worktree-2026-10-27"
-      ],
-      "description": "Mobile sidebar stays closed by default and retains its drawer contents, conversation list caches and scroll state while closed. Prepare content before opening to avoid repeated list initialization; closed content remains hidden and unavailable to keyboard and accessibility navigation. Other drawers keep their default mount lifecycle.",
+      "origins": ["worktree-2026-10-27", "worktree-2026-12-26"],
+      "description": "The mobile sidebar starts closed and inert. Initialize its scrollport during loading, show placeholders until data arrives and keep existing rows on refresh. Keep the virtual list measured off screen, preserve scroll position and skip list renders on drawer toggles. Slide in immediately using shared motion durations. Sidebar cards mount rename and delete dialogs on first use. Other drawers retain their default lifecycle and motion. Components that only issue sidebar commands do not subscribe to its open state. Prepare swipe properties before the first tap and avoid restyling the list for the initial height measurement.",
       "paths": [
+        "src/app/globals.css",
         "src/app/workspace/layout.tsx",
+        "src/components/conversations/sidebar-conversation-card.tsx",
+        "src/components/conversations/sidebar-conversation-list.tsx",
         "src/components/ui/drawer.tsx",
+        "src/components/ui/scroll-area.tsx",
         "src/components/layout/sidebar.tsx",
-        "src/contexts/sidebar-context.tsx"
+        "src/contexts/sidebar-context.tsx",
+        "src/hooks/use-collapse-sidebar-on-navigate.ts",
+        "src/components/layout/workspace-chrome-controller.tsx"
       ],
       "contracts": [
-        "src/maxcode-contracts/mobile-sidebar-retention.contract.test.tsx"
+        "src/maxcode-contracts/conversation-menu-parity.contract.test.tsx",
+        "src/maxcode-contracts/mobile-sidebar-retention.contract.test.tsx",
+        "src/maxcode-contracts/scrollbar-visibility.contract.test.tsx",
+        "src/maxcode-contracts/sidebar-pagination.contract.test.tsx",
+        "src/maxcode-contracts/sidebar-tools.contract.test.tsx"
       ]
     },
     {
@@ -2438,19 +2549,23 @@
     {
       "id": "transport.delivery-resilience",
       "category": "runtime",
-      "description": "Electron limits concurrent skill and Git HEAD scans, delays focus-triggered skill refreshes and prioritizes attachment uploads and agent connections. HTTP deadlines include success and error response bodies. Individual WebSocket subscriber failures are logged without interrupting sibling subscribers. CI validates the upstream protection manifest alongside the full unit suite.",
+      "description": "Electron limits concurrent skill and Git HEAD scans, delays focus-triggered skill refreshes and prioritizes attachment uploads and agent connections. HTTP deadlines include success and error response bodies. Individual WebSocket subscriber failures are logged without interrupting sibling subscribers. CI validates the upstream protection manifest alongside the full unit suite. Share one autocomplete scan per agent and project across mounted composers. Preserve the last good list on failure, ignore older responses and bound the cache of inactive projects.",
       "origins": [
-        "worktree-2026-10-24"
+        "worktree-2026-10-24",
+        "worktree-2026-12-26"
       ],
       "paths": [
         "src/lib/transport/web-transport.ts",
         "src/lib/api.ts",
         "src/hooks/use-enabled-skill-ids.ts",
-        ".github/workflows/test.yml"
+        ".github/workflows/test.yml",
+        "src/hooks/use-agent-skills.ts",
+        "src/lib/skill-focus-refresh.ts"
       ],
       "contracts": [
         "src/maxcode-contracts/transport-delivery.contract.test.ts",
-        "src/maxcode-contracts/desktop-request-priority.contract.test.ts"
+        "src/maxcode-contracts/desktop-request-priority.contract.test.ts",
+        "src/maxcode-contracts/composer-skill-refresh.contract.test.ts"
       ]
     },
     {
@@ -3187,7 +3302,7 @@
     {
       "id": "chat.codex-prompt-suggestions",
       "category": "runtime",
-      "description": "Trim a final Chinese or English period before deduplicating reply suggestions, preserving ellipses. After a successful interactive reply, all seven maintained agents offer up to three ranked, distinct next messages directly beneath the latest answer’s action row, inside the same virtualized message item. Use borderless neutral 13px pills, 28px high for mouse and 48px for touch at default zoom; keep pills visible while editing until the next message is sent. Clicking the text replaces the draft text and focuses the composer. Hover darkens the whole neutral pill and touch retains native tap feedback. A separate return-arrow icon has an expanded hit area without its own blue background, stays visible on touch and sends only the suggestion without changing the draft or attachments. Also preview the top-ranked reply in the empty composer with the original Tab and arrow controls. Mouse hover temporarily previews the hovered pill instead; leaving restores the first reply. Share the enabled switch and profile per backend across desktop, browser and mobile. Never return the key or header values. Automatically copy the saved desktop profile and enabled flag on workspace startup only to an empty local server. Browser import requires explicit confirmation. Preserve the local original, existing server settings and unsaved edits. Codex uses native history; the other six use scoped live turns. Toggle suggestions immediately without committing draft edits. Invalidate old suggestions on each change. Default to disabled and blank. Support Responses or Chat Completions, custom headers and parameters, low effort and an editable multi-option prompt; upgrade only the old default. Accept ranked JSON plus legacy single JSON or plain text and scope drafts to the active server profile revision. Limit input to 4000 tokens including instructions and the last three user and final assistant text pairs. Exclude project instructions, skills and tools. Meter completed samples separately by conversation and show the returned model, cache coverage and estimated cost in the lower-right usage popover. Never send the suggestion automatically, persist it to history or show a stale result. Restore only the latest three suggestions from a shared SQLite cache for the matching conversation, session and profile after restart. Invalidate on new prompts, deletion and settings changes; expire after 30 idle days and retain at most 1,000 conversations.",
+      "description": "Trim a final Chinese or English period before deduplicating reply suggestions, preserving ellipses. After a successful interactive reply, all seven maintained agents offer up to three ranked, distinct next messages directly beneath the latest answer’s action row, inside the same virtualized message item. Use borderless neutral 13px pills, 28px high for mouse and 48px for touch at default zoom; keep pills visible while editing until the next message is sent. Clicking the text replaces the draft text and focuses the composer. Hover darkens the whole neutral pill and touch retains native tap feedback. A separate return-arrow icon has an expanded hit area without its own blue background, stays visible on touch and sends only the suggestion without changing the draft or attachments. Also preview the top-ranked reply in the empty composer with the original Tab and arrow controls. Mouse hover temporarily previews the hovered pill instead; leaving restores the first reply. Share the enabled switch and profile per backend across desktop, browser and mobile. Never return the key or header values. Automatically copy the saved desktop profile and enabled flag on workspace startup only to an empty local server. Browser import requires explicit confirmation. Preserve the local original, existing server settings and unsaved edits. Codex uses native history; the other six use scoped live turns. Toggle suggestions immediately without committing draft edits. Invalidate old suggestions on each change. Default to disabled and blank. Support Responses or Chat Completions, custom headers and parameters, low effort and an editable multi-option prompt; upgrade only the old default. Accept ranked JSON plus legacy single JSON or plain text and scope drafts to the active server profile revision. Limit input to 4000 tokens including instructions and the last three user and final assistant text pairs. Exclude project instructions, skills and tools. Meter completed samples separately by conversation and keep prediction usage out of the lower-right conversation usage popover. Never send the suggestion automatically, persist it to history or show a stale result. Restore only the latest three suggestions from a shared SQLite cache for the matching conversation, session and profile after restart. Invalidate on new prompts, deletion and settings changes; expire after 30 idle days and retain at most 1,000 conversations.",
       "origins": [
         "worktree-2026-12-13",
         "worktree-2026-12-15",
@@ -3195,7 +3310,8 @@
         "worktree-2026-12-18",
         "worktree-2026-12-19",
         "worktree-2026-12-21",
-        "worktree-2026-12-24"
+        "worktree-2026-12-24",
+        "worktree-2026-12-26"
       ],
       "paths": [
         "src/lib/prediction-model.ts",
@@ -3241,7 +3357,6 @@
         "src/lib/api.ts",
         "src/lib/types.ts",
         "src/components/chat/composer-context-usage.tsx",
-        "src/components/chat/prediction-usage-details.tsx",
         "src-tauri/src/acp/connection/codex/turns.rs",
         "src/contexts/acp-connections-context.tsx",
         "src/lib/snapshot-denormalize.ts",
@@ -3262,7 +3377,7 @@
       "contracts": [
         "src/maxcode-contracts/prediction-model.contract.test.tsx",
         "src/maxcode-contracts/codex-app-server.contract.test.ts",
-        "src/maxcode-contracts/prediction-usage.contract.test.tsx",
+        "src/maxcode-contracts/composer-usage-popover.contract.test.tsx",
         "src/maxcode-contracts/composer-touch-suggestion.contract.test.tsx",
         "src/maxcode-contracts/composer-focus-draft.contract.test.tsx",
         "src/maxcode-contracts/reply-suggestion-options.contract.test.tsx",
@@ -3644,10 +3759,11 @@
     {
       "id": "chat.full-history-rail-20261015",
       "category": "product",
-      "description": "The existing overflow-only desktop message tick rail covers seam-verified history above the loaded window and pages to an earlier selection before jumping. Preserve the rail appearance, loaded question/answer previews, mobile hiding, stale-request isolation and failed-tool exclusion, without restoring the retired navigator card. Upward programmatic jumps release bottom-following while jumps already at the tail keep it. Older servers retain loaded-window navigation.",
+      "description": "The existing overflow-only desktop message tick rail covers seam-verified history above the loaded window and pages to an earlier selection before jumping. Preserve the rail appearance, loaded question/answer previews, mobile hiding, stale-request isolation and failed-tool exclusion, without restoring the retired navigator card. Upward programmatic jumps release bottom-following while jumps already at the tail keep it. Only mounted rows glide. Distant jumps skip intervening mounts and a subsequent history jump can prepend immediately. Older servers retain loaded-window navigation. The rail opts into prompt-only outlines. Preserve tool metadata for older readers, discard unused tool payloads from older servers and scope prefix checkpoints to one response.",
       "origins": [
         "dd1f4dcc1",
-        "e5a91ed6c"
+        "e5a91ed6c",
+        "worktree-2026-12-26"
       ],
       "paths": [
         "src/components/message/conversation-message-rail.tsx",
@@ -3664,10 +3780,13 @@
         "src-tauri/src/commands/conversations.rs",
         "src-tauri/src/models/conversation.rs",
         "src-tauri/src/web/handlers/conversations.rs",
-        "src-tauri/src/web/router.rs"
+        "src-tauri/src/web/router.rs",
+        "src/maxcode-contracts/upstream-runtime-20261015.contract.rs"
       ],
       "contracts": [
-        "src/maxcode-contracts/upstream-navigation-20261015.contract.test.tsx"
+        "src/maxcode-contracts/upstream-navigation-20261015.contract.test.tsx",
+        "src/maxcode-contracts/message-rail.contract.test.tsx",
+        "src/maxcode-contracts/history-outline-memory.contract.test.ts"
       ]
     },
     {
@@ -4620,9 +4739,10 @@
     {
       "id": "settings.reference-grouped-style",
       "category": "product",
-      "description": "All settings entry points expose Back to app, returning standalone settings to the workspace and closing embedded settings in place. Desktop settings reuse the workspace wordmark and sidebar surface, with outline category icons and a grouped version/update footer. Settings groups share the general page panel border, radius and background; split editors keep one outer frame. Appearance, system and version control stack headings over controls. Shortcuts use compact keys, and agent and quick message editors separate the list from detail using the sidebar surface. General settings use a single reading column with headings above subtly tinted control groups. Settings use a compact neutral navigation rail with labeled category buttons with outline icons on desktop and a text strip on mobile, keyboard-selectable system/light/dark workspace previews, aligned provider rows, explicit page titles and page padding without affecting nested lists, grouped cards, shared text and compound inputs, theme-aware errors, and scoped descriptions that preserve warning colors and disclosure icons. Preferences share responsive category and control columns, neutral actions, row-local help and flat lists. The palette picker previews each workspace with its actual light or dark colors. Narrow resource panes wrap names and actions and allow the skill matrix to scroll past the name column. MCP adapts its split to panel width. Log messages get a separate line in narrow viewers, and long diagnostic fields and office paths wrap. Account actions can move below credentials. Quick messages distinguish empty lists from empty searches, and shortcut buttons expose the action and assigned key together. Settings help is available on hover, focus or tap, with warnings and runtime status inline.",
-      "origins": ["worktree-2026-09-26", "worktree-2026-12-02"],
+      "description": "All settings entry points expose Back to app, returning standalone settings to the workspace and closing embedded settings in place. Desktop settings reuse the workspace wordmark and sidebar surface, with outline category icons and a grouped version/update footer. All fourteen settings pages share a wrapping title and action header. The grouped sidebar keeps neutral selection. Switches and theme previews use the workspace accent. Preference headings sit beside controls in roomy panes and above controls in narrow panes. Logs and split editors retain full-width work areas. Shortcuts are grouped by workspace, tabs, messages and appearance, retaining all search targets and compact keycaps. Agent, skills, MCP and quick message editors distinguish the list from detail using the sidebar surface. The palette picker previews each workspace with its actual light or dark colors. Narrow resource panes wrap names and actions and allow the skill matrix to scroll past the name column. MCP adapts its split to panel width, keeps local edits separate from marketplace selection and shares a responsive agent picker. Local assignment offers maintained MCP targets and preserves scan-only assignments. Log messages get a separate line in narrow viewers, and long diagnostic fields and office paths wrap. Account actions can move below credentials. Quick messages distinguish empty lists from empty searches, and shortcut buttons expose the action and assigned key together. Settings help is available on hover, focus or tap, with warnings and runtime status inline.",
+      "origins": ["worktree-2026-09-26", "worktree-2026-12-02", "worktree-2026-12-26"],
       "paths": [
+        "src/components/settings/settings-page-header.tsx",
         "src/app/globals.css",
         "src/components/shared/settings-group.tsx",
         "src/components/shared/settings-section.tsx",
@@ -4648,6 +4768,7 @@
         "src/components/settings/experts-settings.tsx",
         "src/components/settings/general-settings.tsx",
         "src/components/settings/mcp-settings.tsx",
+        "src/components/settings/mcp-agent-choices.tsx",
         "src/components/settings/model-provider-settings.tsx",
         "src/components/settings/science-settings.tsx",
         "src/components/settings/shortcut-settings.tsx",
@@ -4678,6 +4799,7 @@
         "src/maxcode-contracts/settings-context-help.contract.test.tsx",
         "src/maxcode-contracts/appearance-palette-preview.contract.test.tsx",
         "src/maxcode-contracts/settings-resource-layout.contract.test.ts",
+        "src/maxcode-contracts/mcp-settings-layout.contract.test.tsx",
         "src/maxcode-contracts/settings-log-row-layout.contract.test.ts",
         "src/maxcode-contracts/settings-office-account-layout.contract.test.ts",
         "src/maxcode-contracts/settings-feedback.contract.test.tsx"
@@ -5016,10 +5138,11 @@
     {
       "id": "conversation.queued-task-retention",
       "category": "runtime",
-      "description": "Pending prompts retain order, mode and attachments across workspace reloads, mobile process restarts and tab reparenting. A window journals unsaved changes and binds new tabs to the conversation. SQLite arbitrates delivery between clients; confirmed items retire, busy attempts retry and uncertain attempts remain visible for review.",
+      "description": "Pending prompts retain order, mode and attachments across workspace reloads, mobile process restarts and tab reparenting. A window journals unsaved changes and binds new tabs to the conversation. SQLite arbitrates delivery between clients; confirmed items retire, busy attempts retry and uncertain attempts remain visible for review. Recheck the server on activation, skip unchanged empty snapshots and back off on malformed replies.",
       "origins": [
         "worktree-2026-09-18",
-        "worktree-2026-12-04"
+        "worktree-2026-12-04",
+        "worktree-2026-12-26"
       ],
       "paths": [
         "src/components/conversations/conversation-detail-panel.tsx",
@@ -5476,9 +5599,10 @@
     {
       "id": "conversations.cross-device-snooze",
       "category": "runtime",
-      "description": "Snooze deadlines and wake/dismiss state persist on the backend and synchronize across clients and reconnects. One-time local import respects cleared tombstones; revision-guarded automatic wake cannot override a newer snooze.",
+      "description": "Snooze deadlines and wake/dismiss state persist on the backend and synchronize across clients and reconnects. One-time local import respects cleared tombstones. Revision-guarded automatic wake cannot override a newer snooze. Match snapshots by conversation ID in one pass, skip untouched entries and publish one batch including the first confirmed cached marks. Conversation list changes can reuse a subscribed snapshot and later events. Reconnects, focus and storage changes refresh it.",
       "origins": [
-        "worktree-2026-11-25"
+        "worktree-2026-11-25",
+        "worktree-2026-12-26"
       ],
       "paths": [
         "src/lib/conversation-snooze-sync.ts",
@@ -6645,8 +6769,8 @@
     {
       "id": "desktop.electron-runtime",
       "category": "platform",
-      "description": "Electron is the default desktop entry, hosts the shared Rust server on an authenticated private loopback port, preserves desktop preferences and data paths, provides isolated native file and notification capabilities, and owns backend shutdown and installer updates. Finder launches restore the login-shell PATH with standard Node install fallbacks before spawning agents. After the instance lock, overlap PATH and backend startup with native readiness. Prepare the hidden window after launch. Only navigate to /workspace after authenticated health and bridge setup. Only this backend's local static chunks can skip compression.",
-      "origins": ["worktree-2026-09-08", "worktree-2026-12-12"],
+      "description": "Electron is the default desktop entry, hosts the shared Rust server on an authenticated private loopback port, preserves desktop preferences and data paths, provides isolated native file and notification capabilities, and owns backend shutdown and installer updates. Finder launches restore the login-shell PATH with standard Node install fallbacks before spawning agents. After the instance lock, overlap PATH and backend startup with native readiness. Prepare the hidden window after launch. Only navigate to /workspace after authenticated health and bridge setup. Only this backend's local static chunks can skip compression. Skip serialization of unchanged preferences while preserving deletions, pagehide flushes and credential exclusions.",
+      "origins": ["worktree-2026-09-08", "worktree-2026-12-12", "worktree-2026-12-26"],
       "paths": [
         "electron/",
         "package.json",
@@ -6692,7 +6816,8 @@
       ],
       "contracts": [
         "src/maxcode-contracts/electron-runtime.contract.test.ts",
-        "src/maxcode-contracts/electron-frontend.contract.test.ts"
+        "src/maxcode-contracts/electron-frontend.contract.test.ts",
+        "src/maxcode-contracts/electron-preference-sync.contract.test.ts"
       ]
     },
     {
@@ -7429,16 +7554,18 @@
     {
       "id": "chat.message-tick-rail",
       "category": "product",
-      "description": "The old message navigator card is removed. Hidden on mobile viewports below 768px. On desktop, only when the actual transcript overflows its viewport, the conversation edge tick rail previews user questions and assistant text, follows the visible virtual row and jumps within the loaded history without parsing file diffs. Keep scroll position updates local to the rail and preserve focused previews as the active tick changes.",
-      "origins": ["worktree-2026-09-08", "worktree-2026-12-12"],
+      "description": "The old message navigator card is removed. Below 768px, skip mounting the rail and requesting its historical outline. Long rails virtualize ticks while retaining the active and focused entries and their global jump targets. On desktop, only when the actual transcript overflows its viewport, the conversation edge tick rail previews user questions and assistant text, follows the visible virtual row and jumps within the loaded history without parsing file diffs. Keep scroll position updates local to the rail and preserve focused previews as the active tick changes.",
+      "origins": ["worktree-2026-09-08", "worktree-2026-12-12", "worktree-2026-12-26"],
       "paths": [
+        "src/components/ui/focusable-virtualizer.tsx",
         "src/components/message/conversation-message-rail.tsx",
         "src/components/message/observe-thread-overflow.ts",
         "src/components/message/message-list-view.tsx",
         "src/components/message/virtualized-message-thread.tsx"
       ],
       "contracts": [
-        "src/maxcode-contracts/message-rail.contract.test.tsx"
+        "src/maxcode-contracts/message-rail.contract.test.tsx",
+        "src/maxcode-contracts/hidden-conversation-performance.contract.test.tsx"
       ]
     },
     {
@@ -8264,9 +8391,10 @@
         "worktree-2026-11-19",
         "worktree-2026-11-28",
         "worktree-2026-12-10",
-        "worktree-2026-12-11"
+        "worktree-2026-12-11",
+        "worktree-2026-12-26"
       ],
-      "description": "Automation and task editors, task settings and delegation defaults reuse the composer model and mode menus while preserving inherited and explicit overrides. Project, model, reasoning and permission menus share soft neutral floating surfaces, trailing checkmarks and consistent label/description hierarchy, retaining keyboard behavior and available viewport bounds. Adapt reference proportions to the workbench: 296px detail menus, theme-scaled outer radius, 6px inset, 8px vertical row padding and 14px/12px text hierarchy. Keep Fast visible outside the options scroller in regular, searchable and compact model menus. Draw the divider between Fast and the model list, below Fast in compact menus and above Fast in wide menus. The Codex chat composer combines model search, current-model reasoning, available speed tiers, and permission in one popover with a per-conversation model, reasoning and speed summary trigger. The summary uses the compact Codex model label without a GPT prefix. The model panel opens permissions in a separate anchored overlay so the panel does not grow; permission rows keep their full height and the overlay scrolls independently when space is limited, showing permission names, existing icons and the selected checkmark without descriptions. The composer summary shows model and reasoning in the previous selector’s medium-weight muted foreground. Picker labels reuse existing Codex option names and recommendations. Searchable model popovers focus the popup on mobile layouts or with a coarse primary pointer, leaving search unfocused until tapped. The model search and reasoning columns share aligned dividers that do not change color on focus. Center both desktop headings vertically between the panel top and these dividers. The reasoning column visually shows only the current model in its heading. Model and reasoning rows are borderless, with a fill and checkmark for the selection. The model column includes historical options by default and uses an auto-hiding overlay scrollbar. The picker footer uses compact vertical spacing with equal top and bottom padding on desktop and borderless speed and permission controls. The speed control uses segmented choices, mapping binary Fast to Standard and Fast, with a thin outline lightning icon on the Fast option and the same icon-only Fast state in the composer summary. Standard is visible only inside the picker. When Codex advertises its separate ultrafast-mode option, show Ultrafast to the right of Fast in the chat picker and use the adapter’s advertised on/off values. Use one compact outline icon with a large lower-left bolt and a small upper-right bolt on the Ultrafast option and in the selected composer summary. The panel caps its desktop width at 30rem. Reasoning rows grow with the available levels on desktop and mobile without a nested scrollbar. The model list scrolls after seven standard rows on both layouts. Phone layouts keep the viewport-bounded panel and truncate the model summary to available space. Automation editors show permissions inside the model picker only, falling back to a standalone control without a model picker. Never offer Codex collaboration mode or pin its chat default in automation editors; preserve existing overrides. Keep standalone agent modes selectable alongside models when no permission option exists. Preserve block-only prompts on permission edits and save the original option IDs, including mutually exclusive Codex Fast and Ultrafast values. Task and automation editors resolve older Codex Fast aliases and switch values against the current catalog for both display and save.",
+      "description": "Automation and task editors, task settings and delegation defaults reuse the composer model and mode menus while preserving inherited and explicit overrides. Project, model, reasoning and permission menus share soft neutral floating surfaces, trailing checkmarks and consistent label/description hierarchy, retaining keyboard behavior and available viewport bounds. Adapt reference proportions to the workbench: 296px detail menus, theme-scaled outer radius, 6px inset, 8px vertical row padding and 14px/12px text hierarchy. Keep Fast visible outside the options scroller in regular, searchable and compact model menus. Draw the divider between Fast and the model list, below Fast in compact menus and above Fast in wide menus. The Codex chat composer combines model search, current-model reasoning, available speed tiers, and permission in one popover with a per-conversation model, reasoning and speed summary trigger. The first outside tap after changing the model or reasoning level dismisses the picker, including taps on transcript file references with touch or pen. The summary uses the compact Codex model label without a GPT prefix. The model panel opens permissions in a separate anchored overlay so the panel does not grow; permission rows keep their full height and the overlay scrolls independently when space is limited, showing permission names, existing icons and the selected checkmark without descriptions. The composer summary shows model and reasoning in the previous selector’s medium-weight muted foreground. Picker labels reuse existing Codex option names and recommendations. Searchable model popovers focus the popup on mobile layouts or with a coarse primary pointer, leaving search unfocused until tapped. The model search and reasoning columns share aligned dividers that do not change color on focus. Center both desktop headings vertically between the panel top and these dividers. The reasoning column visually shows only the current model in its heading. Model and reasoning rows are borderless, with a fill and checkmark for the selection. The model column includes historical options by default and uses an auto-hiding overlay scrollbar. The picker footer uses compact vertical spacing with equal top and bottom padding on desktop and borderless speed and permission controls. The speed control uses segmented choices, mapping binary Fast to Standard and Fast, with a thin outline lightning icon on the Fast option and the same icon-only Fast state in the composer summary. Standard is visible only inside the picker. When Codex advertises its separate ultrafast-mode option, show Ultrafast to the right of Fast in the chat picker and use the adapter’s advertised on/off values. Use one compact outline icon with a large lower-left bolt and a small upper-right bolt on the Ultrafast option and in the selected composer summary. The panel caps its desktop width at 30rem. Reasoning rows grow with the available levels on desktop and mobile without a nested scrollbar. The model list scrolls after seven standard rows on both layouts. Phone layouts keep the viewport-bounded panel and truncate the model summary to available space. Automation editors show permissions inside the model picker only, falling back to a standalone control without a model picker. Never offer Codex collaboration mode or pin its chat default in automation editors; preserve existing overrides. Keep standalone agent modes selectable alongside models when no permission option exists. Preserve block-only prompts on permission edits and save the original option IDs, including mutually exclusive Codex Fast and Ultrafast values. Task and automation editors resolve older Codex Fast aliases and switch values against the current catalog for both display and save.",
       "paths": [
         "src/components/ui/popover.tsx",
         "src/components/shared/agent-option-picker.tsx",
@@ -8289,6 +8417,8 @@
         "src/components/chat/model-option-picker.tsx",
         "src/components/chat/model-option-list.tsx",
         "src/components/chat/dropdown-radio-item-content.tsx",
+        "src/components/chat/chat-input.tsx",
+        "src/components/message/file-reference-actions.tsx",
         "src/components/chat/message-input.tsx",
         "src/components/chat/session-selectors-panel.tsx"
       ],
@@ -8462,12 +8592,33 @@
       ]
     },
     {
+      "id": "chat.history-memory",
+      "category": "runtime",
+      "origins": ["worktree-2026-12-26"],
+      "description": "Stream ordinary Codex history while preserving fork, replay and rollback handling. Move parsed blocks and earlier pages without duplicating payloads. Keep parser-specific turn boundaries, tool order, metadata and page fingerprints.",
+      "paths": [
+        "src-tauri/src/parsers/mod.rs",
+        "src-tauri/src/parsers/claude.rs",
+        "src-tauri/src/parsers/codex.rs",
+        "src-tauri/src/parsers/pi.rs",
+        "src-tauri/src/parsers/antigravity.rs",
+        "src-tauri/src/commands/conversations.rs",
+        "src-tauri/src/commands/turn_window.rs",
+        "src/maxcode-contracts/history-memory.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/history-outline-memory.contract.test.ts",
+        "src/maxcode-contracts/upstream-navigation-20261015.contract.test.tsx"
+      ]
+    },
+    {
       "id": "chat.hidden-conversation-performance",
       "category": "runtime",
-      "description": "Covered, inactive and hidden-document conversations detach their transcript subscribers and pause live timers and the activity orb while the runtime store keeps all streamed content. Returning shows the latest transcript immediately, preserves pending history navigation, and catches up without a scroll spring. Live replies reuse unchanged history, visible rows and rail data without hiding edits, compaction, tool state or restored turns. Render only the requested rows. Transcript changes alone must not refresh session details or remeasure document scrollbars.",
+      "description": "Covered, inactive and hidden-document conversations detach their transcript subscribers and pause live timers and the activity orb while the runtime store keeps all streamed content. Returning shows the latest transcript immediately, preserves pending history navigation, and catches up without a scroll spring. Live replies reuse unchanged history, visible rows and rail data without hiding edits, compaction, tool state or restored turns. Render only the requested rows. Transcript changes alone must not refresh session details or remeasure document scrollbars. Release inactive rail controls and tooltips. Restore the rail position and preserve drafts on return. Avoid refreshing loaded details on unrelated sidebar changes.",
       "origins": [
         "87eef51ca",
-        "worktree-2026-12-12"
+        "worktree-2026-12-12",
+        "worktree-2026-12-26"
       ],
       "paths": [
         "src/hooks/use-visible-runtime-session.ts",
@@ -8481,7 +8632,8 @@
         "src/components/message/conversation-message-rail.tsx",
         "src/lib/adapters/ai-elements-adapter.ts",
         "src/components/ai-elements/message-thread.tsx",
-        "src/app/globals.css"
+        "src/app/globals.css",
+        "src/components/ai-elements/message.tsx"
       ],
       "contracts": [
         "src/maxcode-contracts/hidden-conversation-performance.contract.test.tsx",

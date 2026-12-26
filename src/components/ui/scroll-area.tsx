@@ -13,13 +13,15 @@ type ScrollAreaProps = {
   x?: "scroll" | "hidden"
   y?: "scroll" | "hidden"
   hideScrollbars?: boolean
+  /** Set to false when the first visible rows depend on the viewport. */
+  defer?: boolean
   autoHide?: "scroll" | "move" | "leave" | "never"
   onScroll?: (event: Event) => void
   /**
    * Receives the real scrollable viewport element once OverlayScrollbars has
    * initialized (and `null` on destroy). Needed when an external library — e.g.
    * a `virtua` Virtualizer — must bind to the actual scroll container rather
-   * than the host. Because the component initializes with `defer`, reading the
+   * than the host. Because initialization is deferred by default, reading the
    * viewport synchronously after mount is racy; this fires at the right time.
    */
   onViewportRef?: (element: HTMLElement | null) => void
@@ -49,6 +51,7 @@ export function ScrollArea({
   x = "hidden",
   y = "scroll",
   hideScrollbars = false,
+  defer = true,
   autoHide = "scroll",
   onScroll,
   onViewportRef,
@@ -89,7 +92,7 @@ export function ScrollArea({
       dir={dir}
       options={options}
       events={events}
-      defer
+      defer={defer}
     >
       {children}
     </OverlayScrollbarsComponent>

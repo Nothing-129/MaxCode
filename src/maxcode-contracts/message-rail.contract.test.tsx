@@ -1,5 +1,6 @@
 import { observeThreadOverflow } from "@/components/message/observe-thread-overflow"
 import { source } from "./contract-source"
+import { stubVirtualViewport } from "./fixtures/virtual-viewport"
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { createStore } from "zustand"
@@ -7,6 +8,7 @@ import type { RefObject } from "react"
 import {
   buildMessageRailEntries,
   ConversationMessageRail,
+  railPreview,
   TrackingConversationMessageRail,
 } from "@/components/message/conversation-message-rail"
 import type { ThreadRenderItem } from "@/components/message/message-list-view"
@@ -22,6 +24,68 @@ function turn(id: string, role: string, text: string): ThreadRenderItem {
 }
 
 describe("MaxCode contract: message tick rail", () => {
+  it("bounds streamed previews without changing trim or line boundaries", () => {
+    for (const parts of [
+      [" \n", "", " hello\t ", "", "there ", "\n"],
+      ["x".repeat(799), "", " next"],
+      ["x".repeat(799), "", "   "],
+      ["x".repeat(798) + "  ", "   ", "more"],
+      ["x".repeat(797), "🙂".repeat(10)],
+      ["  a" + " ".repeat(10000), " end"],
+      ["  a" + " ".repeat(10000), ""],
+    ]) {
+      expect(railPreview(parts.map((text) => ({ type: "text", text })))).toBe(
+        parts.join("\n").trim().slice(0, 800)
+      )
+    }
+    const read = vi.fn(() => "large trailing output")
+    expect(
+      railPreview([
+        { type: "text", text: "x".repeat(800) },
+        {
+          type: "text",
+          get text() {
+            return read()
+          },
+        },
+      ])
+    ).toHaveLength(800)
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it("tracks the nearest loaded row even for overlapping history and an older live prompt", async () => {
+    const entries = [8, null, 1, null, 4].map((threadIndex, i) => ({
+      id: String(i),
+      question: "question " + i,
+      answer: "",
+      threadIndex,
+    }))
+    const visibleIndex = createStore<number>(() => 0)
+    const view = render(
+      <TrackingConversationMessageRail
+        entries={entries}
+        visibleIndex={visibleIndex}
+        liveThreadIndex={8}
+        liveAnswer="updated"
+        scrollApiRef={{ current: null }}
+      />
+    )
+    const buttons = view.getAllByRole("button")
+    for (const [row, selected] of [
+      [0, 3],
+      [2, 2],
+      [4, 4],
+      [9, 0],
+      [1, 2],
+    ]) {
+      act(() => visibleIndex.setState(row))
+      expect(buttons[selected]).toHaveAttribute("aria-current", "location")
+    }
+    fireEvent.focus(buttons[0])
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("updated")
+    expect(entries[0].answer).toBe("")
+  })
+
   it("pairs loaded user turns with reply previews and recomputes indices after prepends", () => {
     const items = [
       turn("u1", "user", "Question"),
@@ -115,6 +179,50 @@ describe("MaxCode contract: message tick rail", () => {
     const rail = screen.getByRole("navigation")
     expect(rail).toHaveClass("hidden", "md:flex")
     expect(rail).not.toHaveClass("flex")
+  })
+
+  it("keeps a long rail bounded while retaining focus and global jump targets", () => {
+    const entries = Array.from({ length: 1000 }, (_, index) => ({
+      id: String(index),
+      question: `Question ${index}`,
+      answer: "",
+      threadIndex: index < 940 ? null : (index - 940) * 2,
+      turnIndex: index * 2,
+    }))
+    const onSelect = vi.fn()
+    const measure = stubVirtualViewport("nav[data-message-rail]", 10)
+    try {
+      render(
+        <ConversationMessageRail
+          entries={entries}
+          visibleIndex={118}
+          scrollApiRef={{ current: null }}
+          onSelect={onSelect}
+        />
+      )
+      act(measure)
+      act(measure)
+      const rail = screen.getByRole("navigation")
+      const tick = (index: number) =>
+        rail.querySelector<HTMLButtonElement>(`[aria-label^="${index + 1}. "]`)!
+      expect(rail.querySelectorAll("button").length).toBeLessThan(100)
+      expect(tick(999)).toHaveAttribute("aria-current", "location")
+      expect(tick(500)).toBeNull()
+      const focused = tick(8)
+      act(() => focused.focus())
+      fireEvent.scroll(rail, { target: { scrollTop: 5000 } })
+      act(measure)
+      expect(focused).toHaveFocus()
+      expect(tick(7)).toBeInTheDocument()
+      expect(tick(9)).toBeInTheDocument()
+      expect(rail.querySelector('[style*="pointer-events: none"]')).toBeNull()
+      expect(tick(500)).toHaveAccessibleName("501. Question 500")
+      fireEvent.click(tick(500))
+      expect(onSelect).toHaveBeenCalledWith(entries[500])
+      expect(rail.querySelectorAll("button").length).toBeLessThan(100)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it("renders no rail for an empty conversation", () => {

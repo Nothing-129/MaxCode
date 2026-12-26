@@ -1,7 +1,8 @@
 "use client"
 
-import { memo, type RefObject } from "react"
+import { memo, useCallback, useMemo, type RefObject } from "react"
 import { Tooltip } from "radix-ui"
+import { FocusableVirtualizer } from "@/components/ui/focusable-virtualizer"
 import { useStore, type StoreApi } from "zustand"
 import { useTranslations } from "next-intl"
 import { Loader2, RotateCw } from "lucide-react"
@@ -22,29 +23,40 @@ export interface MessageRailEntry {
   answer: string
 }
 
-export function railPreview(parts: AdaptedContentPart[]) {
-  return parts
-    .flatMap((part) => (part.type === "text" ? [part.text] : []))
-    .join("\n")
-    .trim()
-    .slice(0, 800)
+const PREVIEW_LIMIT = 800
+
+export function railPreview(
+  parts: readonly (AdaptedContentPart | MessageTurn["blocks"][number])[]
+) {
+  // Equivalent to joining, trimming and slicing, without joining a growing
+  // transcript on every streamed chunk. A space at the cut is significant
+  // only if a non-space still follows it.
+  let preview = ""
+  for (const part of parts) {
+    if (part.type !== "text") continue
+    const text = preview ? part.text : part.text.trimStart()
+    if (preview && preview.length < PREVIEW_LIMIT) preview += "\n"
+    const room = PREVIEW_LIMIT - preview.length
+    preview += text.slice(0, room)
+    if (
+      preview.length === PREVIEW_LIMIT &&
+      (!/\s$/.test(preview) || /\S/.test(text.slice(room)))
+    )
+      return preview
+  }
+  return preview.trimEnd()
 }
 
 /** An earlier outline can contain the loaded prompt too. Its displayed
  * position need not be last, so match the rendered index, not the ordinal. */
 export function withLiveAnswer(
-  entries: MessageRailEntry[],
+  entry: MessageRailEntry,
   threadIndex: number,
   answer: string
 ) {
-  if (!answer) return entries
-  for (let i = entries.length - 1; i >= 0; i--) {
-    if (entries[i].threadIndex !== threadIndex) continue
-    const updated = entries.slice()
-    updated[i] = { ...entries[i], answer }
-    return updated
-  }
-  return entries
+  return answer && entry.threadIndex === threadIndex
+    ? { ...entry, answer }
+    : entry
 }
 
 /** Read plain text only; navigating never parses diffs or renders tools. */
@@ -93,11 +105,6 @@ export function buildHistoryMessageRailEntries(
   const entries: MessageRailEntry[] = []
   const byId = new Map<string, MessageRailEntry>()
   for (const [turnIndex, turn] of earlierTurns.entries()) {
-    const text = turn.blocks
-      .flatMap((block) => (block.type === "text" ? [block.text] : []))
-      .join("\n")
-      .trim()
-      .slice(0, 800)
     if (turn.role === "user") {
       if (byId.has(turn.id)) continue
       const entry: MessageRailEntry = {
@@ -105,13 +112,20 @@ export function buildHistoryMessageRailEntries(
         threadIndex: null,
         turnIndex,
         ordinal: entries.length + 1,
-        question: text,
+        question: railPreview(turn.blocks),
         answer: "",
       }
       entries.push(entry)
       byId.set(turn.id, entry)
-    } else if (turn.role === "assistant" && entries.length && text) {
+    } else if (
+      turn.role === "assistant" &&
+      entries.length &&
+      turn.blocks.length
+    ) {
       const entry = entries[entries.length - 1]
+      if (entry.answer.length >= 1200) continue
+      const text = railPreview(turn.blocks)
+      if (!text) continue
       entry.answer = [entry.answer, text]
         .filter(Boolean)
         .join("\n\n")
@@ -153,6 +167,9 @@ export function buildHistoryMessageRailEntries(
 
 type RailProps = {
   entries: MessageRailEntry[]
+  liveThreadIndex?: number
+  liveAnswer?: string
+  scrollTopRef?: RefObject<number>
   visibleIndex: number
   scrollApiRef: RefObject<MessageScrollContextValue | null>
   onSelect?: (entry: MessageRailEntry) => void
@@ -170,8 +187,37 @@ export const TrackingConversationMessageRail = memo(
   }
 )
 
+// Keep short rails (about two 24rem viewports of 10px ticks) unvirtualized.
+const DIRECT_TICK_LIMIT = 80
+
+// Earlier prompts have no virtual row. A live overlay may place loaded
+// prompts out of history order. Index them once, then seek on scroll.
+function indexRail(entries: MessageRailEntry[]) {
+  let fallback = 0
+  const loaded: number[] = []
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i].threadIndex == null) fallback = i
+    else loaded.push(i)
+  }
+  const row = (i: number) => entries[i].threadIndex!
+  loaded.sort((a, b) => row(a) - row(b) || b - a)
+  return (visible: number) => {
+    let lo = 0
+    let hi = loaded.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (row(loaded[mid]) <= visible) lo = mid + 1
+      else hi = mid
+    }
+    return lo ? loaded[lo - 1] : fallback
+  }
+}
+
 export const ConversationMessageRail = memo(function ConversationMessageRail({
   entries,
+  liveThreadIndex = -1,
+  liveAnswer = "",
+  scrollTopRef,
   visibleIndex,
   scrollApiRef,
   onSelect,
@@ -180,25 +226,36 @@ export const ConversationMessageRail = memo(function ConversationMessageRail({
   onRetryEarlier,
 }: RailProps) {
   const t = useTranslations("Folder.chat.messageNav")
+  const activeTick = useMemo(() => indexRail(entries), [entries])
+  const restoreScroll = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || !scrollTopRef) return
+      if (scrollTopRef.current) node.scrollTop = scrollTopRef.current
+      return () => {
+        scrollTopRef.current = node.scrollTop
+      }
+    },
+    [scrollTopRef]
+  )
   if (!entries.length && earlier == null) return null
-  let active = entries[0]?.id
-  let nearestIndex = -1
-  // Earlier entries have no virtual row yet; overlay duplicates can make
-  // history order differ from row order, so select the nearest loaded row.
-  for (const entry of entries) {
-    if (entry.threadIndex == null) {
-      if (nearestIndex < 0) active = entry.id
-    } else if (
-      entry.threadIndex <= visibleIndex &&
-      entry.threadIndex > nearestIndex
-    ) {
-      nearestIndex = entry.threadIndex
-      active = entry.id
-    }
-  }
+  const active = activeTick(visibleIndex)
+  const renderTick = (entry: MessageRailEntry, index: number) => (
+    <RailTick
+      key={entry.id}
+      entry={withLiveAnswer(entry, liveThreadIndex, liveAnswer)}
+      index={index}
+      active={index === active}
+      revealing={entry.id === revealingTurnId}
+      onSelect={onSelect}
+      scrollApiRef={scrollApiRef}
+    />
+  )
+  // py-2 above the ticks, plus the h-6 status button when present.
+  const startMargin = earlier == null ? 8 : 32
   return (
     <Tooltip.Provider delayDuration={120} skipDelayDuration={100}>
       <nav
+        ref={restoreScroll}
         aria-label={t("title")}
         data-message-rail=""
         className="group/rail absolute start-1 top-1/2 z-20 hidden md:flex max-h-[min(60%,24rem)] w-8 -translate-y-1/2 flex-col overflow-y-auto overscroll-contain py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -221,17 +278,19 @@ export const ConversationMessageRail = memo(function ConversationMessageRail({
             )}
           </button>
         )}
-        {entries.map((entry, index) => (
-          <RailTick
-            key={entry.id}
-            entry={entry}
-            index={index}
-            active={entry.id === active}
-            revealing={entry.id === revealingTurnId}
-            onSelect={onSelect}
-            scrollApiRef={scrollApiRef}
-          />
-        ))}
+        {entries.length <= DIRECT_TICK_LIMIT ? (
+          entries.map(renderTick)
+        ) : (
+          <FocusableVirtualizer
+            data={entries}
+            itemSize={10}
+            startMargin={startMargin}
+            getKey={(entry) => entry.id}
+            currentIndex={active}
+          >
+            {renderTick}
+          </FocusableVirtualizer>
+        )}
       </nav>
     </Tooltip.Provider>
   )

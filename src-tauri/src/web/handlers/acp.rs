@@ -293,12 +293,25 @@ pub struct AcpPromptParams {
     pub conversation_id: Option<i32>,
     #[serde(default)]
     pub client_message_id: Option<String>,
+    #[serde(default)]
+    pub queue_attempt: Option<String>,
 }
 
 pub async fn acp_prompt(
     Extension(state): Extension<Arc<AppState>>,
     Json(params): Json<AcpPromptParams>,
 ) -> Result<Json<()>, AppCommandError> {
+    // Finish the durable receipt even if the sending browser disconnects.
+    tokio::spawn(async move { super::chat_delivery::dispatch(state, params).await })
+        .await
+        .map_err(|_| AppCommandError::task_execution_failed("Prompt outcome unknown"))??;
+    Ok(Json(()))
+}
+
+pub(super) async fn dispatch_prompt(
+    state: &AppState,
+    params: AcpPromptParams,
+) -> Result<(), AppCommandError> {
     // Prediction is optional: a corrupt profile must not block normal chat.
     let prediction = crate::commands::prediction_settings::runtime(&state.db.conn)
         .await
@@ -331,7 +344,7 @@ pub async fn acp_prompt(
                 _ => AppCommandError::task_execution_failed(message),
             }
         })?;
-    Ok(Json(()))
+    Ok(())
 }
 
 // --- Pattern A: Pure function handlers ---

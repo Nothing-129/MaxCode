@@ -127,6 +127,26 @@ fn codex_line_ordinal(line: &str) -> Option<u64> {
         .as_u64()
 }
 
+fn subagent_replay_cut(own: &[String]) -> Option<(usize, u64)> {
+    own.iter()
+        .enumerate()
+        .take_while(|(idx, _)| *idx < FORK_HEADER_SCAN_LINES)
+        .find_map(|(idx, line)| {
+            let value: serde_json::Value = serde_json::from_str(line).ok()?;
+            if value.get("type").and_then(serde_json::Value::as_str) != Some("session_meta") {
+                return None;
+            }
+            let payload = value.get("payload")?;
+            // Both are required: the ordinal alone would let an ordinary thread
+            // that happens to carry the field lose its opening records.
+            codex_parent_thread_id(payload)?;
+            let cut = payload
+                .get("subagent_history_start_ordinal")
+                .and_then(serde_json::Value::as_u64)?;
+            Some((idx, cut))
+        })
+}
+
 /// Drop the parent history a sub-agent rollout opens with, keeping the child's
 /// own header and everything it did itself.
 ///
@@ -148,25 +168,7 @@ fn codex_line_ordinal(line: &str) -> Option<u64> {
 /// every rollout it reads before splicing them together, so the seed is dropped
 /// from whichever file of a lineage holds it.
 fn trim_subagent_replay_prefix(own: Vec<String>) -> Vec<String> {
-    let Some((header_idx, cut)) = own
-        .iter()
-        .enumerate()
-        .take_while(|(idx, _)| *idx < FORK_HEADER_SCAN_LINES)
-        .find_map(|(idx, line)| {
-            let value: serde_json::Value = serde_json::from_str(line).ok()?;
-            if value.get("type").and_then(serde_json::Value::as_str) != Some("session_meta") {
-                return None;
-            }
-            let payload = value.get("payload")?;
-            // Both are required: the ordinal alone would let an ordinary thread
-            // that happens to carry the field lose its opening records.
-            codex_parent_thread_id(payload)?;
-            let cut = payload
-                .get("subagent_history_start_ordinal")
-                .and_then(serde_json::Value::as_u64)?;
-            Some((idx, cut))
-        })
-    else {
+    let Some((header_idx, cut)) = subagent_replay_cut(&own) else {
         return own;
     };
 
@@ -264,16 +266,24 @@ impl CodexParser {
     /// child's header, then the inherited stream, then the child's body —
     /// because the parser latches `parent_id` from the FIRST header it sees and
     /// the child's is the one that declares the lineage.
-    fn rollout_lines(&self, path: &Path) -> Result<Vec<String>, ParseError> {
-        let read = |path: &Path| -> Result<Vec<String>, ParseError> {
-            let own = BufReader::new(fs::File::open(path)?)
-                .lines()
-                .map_while(Result::ok)
-                .collect();
-            Ok(trim_subagent_replay_prefix(own))
-        };
+    fn rollout_lines(&self, path: &Path) -> Result<impl Iterator<Item = String>, ParseError> {
+        let mut rest = BufReader::new(fs::File::open(path)?)
+            .lines()
+            .map_while(Result::ok)
+            .fuse();
+        // Most files are self-contained. Inspect the same bounded header as
+        // both lineage checks, then parse the rest one record at a time.
+        // Keep the buffered splice for seeded, forked and reverted histories.
+        let mut head: Vec<_> = rest.by_ref().take(FORK_HEADER_SCAN_LINES).collect();
+        if inherited_history_pointer(&head).is_some() || subagent_replay_cut(&head).is_some() {
+            head.extend(rest.by_ref());
+            head = self.assemble_rollout(path, head)?;
+        }
+        Ok(head.into_iter().chain(rest))
+    }
 
-        let mut lines = read(path)?;
+    fn assemble_rollout(&self, path: &Path, own: Vec<String>) -> Result<Vec<String>, ParseError> {
+        let mut lines = trim_subagent_replay_prefix(own);
         // Newest first: every rollout that continues another, with its header's
         // index and the cut into the one it continues.
         let mut continuations = Vec::new();
@@ -296,7 +306,12 @@ impl CodexParser {
                 );
                 break;
             };
-            let base = read(&base_path)?;
+            let base = trim_subagent_replay_prefix(
+                BufReader::new(fs::File::open(&base_path)?)
+                    .lines()
+                    .map_while(Result::ok)
+                    .collect(),
+            );
             continuations.push((std::mem::replace(&mut lines, base), header_idx, cut));
         }
         if continuations.is_empty() {
@@ -437,11 +452,34 @@ impl CodexParser {
     /// deliberately ignored. Later non-empty records for the same session win.
     pub(crate) fn load_thread_name_index(&self) -> HashMap<String, String> {
         let mut titles = HashMap::new();
+        self.visit_thread_names(|id, name| {
+            if let Some(title) = codex_thread_title(name) {
+                titles.insert(id.to_string(), title);
+            }
+        });
+        titles
+    }
+
+    // Detail, page and outline reads only need a single session's title.
+    // Keep scanning for a later rename without building the workspace index.
+    fn indexed_thread_title(&self, thread_id: &str) -> Option<String> {
+        let mut title = None;
+        self.visit_thread_names(|id, name| {
+            if id == thread_id {
+                if let Some(next) = codex_thread_title(name) {
+                    title = Some(next);
+                }
+            }
+        });
+        title
+    }
+
+    fn visit_thread_names(&self, mut visit: impl FnMut(&str, &str)) {
         let Some(home_dir) = self.base_dir.parent() else {
-            return titles;
+            return;
         };
         let Ok(file) = fs::File::open(home_dir.join("session_index.jsonl")) else {
-            return titles;
+            return;
         };
 
         for line in BufReader::new(file).lines() {
@@ -456,16 +494,11 @@ impl CodexParser {
                 continue;
             };
             let session_id = value.get("id").and_then(serde_json::Value::as_str);
-            let thread_name = value
-                .get("thread_name")
-                .and_then(serde_json::Value::as_str)
-                .and_then(codex_thread_title);
+            let thread_name = value.get("thread_name").and_then(serde_json::Value::as_str);
             if let (Some(id), Some(name)) = (session_id, thread_name) {
-                titles.insert(id.to_string(), name);
+                visit(id, name);
             }
         }
-
-        titles
     }
 
     fn parse_jsonl_summary(&self, path: &Path) -> Result<Option<ConversationSummary>, ParseError> {
@@ -1006,8 +1039,8 @@ impl AgentParser for CodexParser {
         };
 
         let mut detail = self.parse_conversation_detail(&path, conversation_id)?;
-        if let Some(title) = self.load_thread_name_index().get(conversation_id) {
-            detail.summary.title = Some(title.clone());
+        if let Some(title) = self.indexed_thread_title(conversation_id) {
+            detail.summary.title = Some(title);
         }
         Ok(detail)
     }
@@ -5454,7 +5487,7 @@ impl CodexParser {
         // After the promotion and dedupe passes, which compare the raw text of
         // a record's twins.
         render_agent_message_citations(&mut messages, cwd.as_deref().unwrap_or(""));
-        let mut turns = group_into_turns(messages);
+        let mut turns = super::group_tool_messages(messages);
         reconcile_turn_usage(&mut turns, &recorded_round_usage);
         super::relocate_orphaned_tool_results(&mut turns);
         super::structurize_read_tool_output(&mut turns);
@@ -7322,87 +7355,6 @@ fn strip_blocked_resource_mentions(input: &str) -> String {
     text.trim().to_string()
 }
 
-/// Group flat messages into conversation turns.
-/// Codex rule: consecutive Assistant + Tool messages merge into one Assistant turn.
-fn group_into_turns(messages: Vec<UnifiedMessage>) -> Vec<MessageTurn> {
-    let mut turns = Vec::new();
-    let mut i = 0;
-
-    while i < messages.len() {
-        let msg = &messages[i];
-
-        if matches!(msg.role, MessageRole::User) {
-            turns.push(MessageTurn {
-                id: format!("turn-{}", turns.len()),
-                role: TurnRole::User,
-                blocks: msg.content.clone(),
-                timestamp: msg.timestamp,
-                usage: None,
-                duration_ms: None,
-                model: None,
-                completed_at: msg.completed_at,
-                agent_message_id: None,
-            });
-            i += 1;
-        } else if matches!(msg.role, MessageRole::System) {
-            turns.push(MessageTurn {
-                id: format!("turn-{}", turns.len()),
-                role: TurnRole::System,
-                blocks: msg.content.clone(),
-                timestamp: msg.timestamp,
-                usage: None,
-                duration_ms: None,
-                model: None,
-                completed_at: msg.completed_at,
-                agent_message_id: None,
-            });
-            i += 1;
-        } else {
-            // Assistant or Tool — start a group
-            let mut blocks: Vec<ContentBlock> = msg.content.clone();
-            let mut usage = msg.usage.clone();
-            let mut duration_ms = msg.duration_ms;
-            let mut turn_model = msg.model.clone();
-            let timestamp = msg.timestamp;
-            let mut completed_at = msg.completed_at;
-            i += 1;
-
-            // Only absorb immediately following Tool messages
-            // (stop at the next assistant message to keep turns small for virtualization)
-            while i < messages.len() && matches!(messages[i].role, MessageRole::Tool) {
-                blocks.extend(messages[i].content.clone());
-                if usage.is_none() {
-                    usage = messages[i].usage.clone();
-                }
-                if duration_ms.is_none() {
-                    duration_ms = messages[i].duration_ms;
-                }
-                if turn_model.is_none() {
-                    turn_model = messages[i].model.clone();
-                }
-                if messages[i].completed_at.is_some() {
-                    completed_at = messages[i].completed_at;
-                }
-                i += 1;
-            }
-
-            turns.push(MessageTurn {
-                id: format!("turn-{}", turns.len()),
-                role: TurnRole::Assistant,
-                blocks,
-                timestamp,
-                usage,
-                duration_ms,
-                model: turn_model,
-                completed_at,
-                agent_message_id: None,
-            });
-        }
-    }
-
-    turns
-}
-
 #[cfg(test)]
 mod tests {
     use super::codex_usage_counters;
@@ -8668,6 +8620,60 @@ mod tests {
             "source": {"subagent": {"thread_spawn": {"parent_thread_id": "\t"}}}
         });
         assert_eq!(codex_parent_thread_id(&blank), None);
+    }
+
+    #[test]
+    fn streamed_rollout_preserves_the_header_and_stops_at_the_first_read_error() {
+        let (dir, parser, _) = write_index_title_fixture("stream");
+        let path = dir.path().join("stream.jsonl");
+        let lines = [
+            "preamble",
+            "",
+            "invalid JSON",
+            r#"{"type":"session_meta","payload":{"id":"test"}}"#,
+            "first body line",
+            "last body line",
+        ];
+        for cut in [0, 2, super::FORK_HEADER_SCAN_LINES, lines.len()] {
+            let mut bytes = lines[..cut].join("\r\n").into_bytes();
+            if cut > 0 {
+                bytes.push(b'\n');
+            }
+            bytes.extend_from_slice(b"\xff\nnever parsed\n");
+            fs::write(&path, bytes).unwrap();
+            let actual: Vec<_> = parser.rollout_lines(&path).unwrap().collect();
+            assert_eq!(actual, &lines[..cut]);
+        }
+        fs::write(&path, lines.join("\n")).unwrap();
+        assert_eq!(
+            parser.rollout_lines(&path).unwrap().collect::<Vec<_>>(),
+            lines
+        );
+    }
+
+    #[test]
+    fn single_thread_lookup_matches_the_latest_usable_title_in_the_index() {
+        let (_dir, parser, index) = write_index_title_fixture("target");
+        fs::write(
+            index,
+            [
+                r#"{"id":"target","thread_name":"Old"}"#,
+                "broken",
+                r#"{"id":"other","thread_name":"Other"}"#,
+                r#"{"id":"target","thread_name":"  New   name "}"#,
+                r#"{"id":"target","thread_name":""}"#,
+            ]
+            .join("\n"),
+        )
+        .unwrap();
+        let all = parser.load_thread_name_index();
+        for id in ["target", "other", "missing"] {
+            assert_eq!(parser.indexed_thread_title(id).as_ref(), all.get(id));
+        }
+        assert_eq!(
+            parser.indexed_thread_title("target").as_deref(),
+            Some("New name")
+        );
     }
 
     #[test]

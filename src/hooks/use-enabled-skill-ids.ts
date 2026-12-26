@@ -8,7 +8,7 @@ import {
   scienceListAllInstallStatuses,
 } from "@/lib/api"
 import { useAcpAgents } from "@/hooks/use-acp-agents"
-import { isElectron } from "@/lib/electron"
+import { createSkillFocusSubscription } from "@/lib/skill-focus-refresh"
 import { piUsesCustomAgentDir } from "@/lib/pi-config"
 import type { AgentType, ExpertInstallStatus } from "@/lib/types"
 
@@ -67,27 +67,6 @@ async function loadSnapshot(): Promise<ExpertInstallStatus[] | null> {
   return inflight
 }
 
-// Window-focus refetch is shared across all hook instances via a single
-// module-level listener + refcount. Skill links are edited in the settings
-// window, so we refresh when this window regains focus — but a per-instance
-// listener meant every mounted consumer (e.g. each conversation composer) fired
-// its own refresh on the same focus event, and because the handler clears
-// `inflight` before calling `loadSnapshot`, those N calls defeated the in-flight
-// dedup and ran N concurrent (expert + office) status scans. One coalesced
-// refresh per focus keeps the cost flat regardless of how many composers mount.
-let focusRefcount = 0
-let focusListener: (() => void) | null = null
-
-let focusTimer: number | undefined
-
-function scheduleFocusRefresh(): void {
-  // Returning from a file picker or screenshot tool also focuses Electron.
-  // Let the paste/upload start first and collapse rapid focus changes.
-  if (!isElectron()) return refreshSnapshotOnFocus()
-  window.clearTimeout(focusTimer)
-  focusTimer = window.setTimeout(refreshSnapshotOnFocus, 750)
-}
-
 function refreshSnapshotOnFocus(): void {
   // Force a fresh load even if one is in flight: it may have started before the
   // settings change we just returned from. The generation bump makes any stale
@@ -98,22 +77,7 @@ function refreshSnapshotOnFocus(): void {
   loadSnapshot()
 }
 
-function acquireFocusRefresh(): void {
-  if (typeof window === "undefined") return
-  focusRefcount += 1
-  if (focusListener) return
-  focusListener = scheduleFocusRefresh
-  window.addEventListener("focus", focusListener)
-}
-
-function releaseFocusRefresh(): void {
-  if (typeof window === "undefined") return
-  focusRefcount = Math.max(0, focusRefcount - 1)
-  if (focusRefcount > 0 || !focusListener) return
-  window.removeEventListener("focus", focusListener)
-  window.clearTimeout(focusTimer)
-  focusListener = null
-}
+const subscribeFocus = createSkillFocusSubscription(refreshSnapshotOnFocus)
 
 /**
  * Returns the set of skill ids (built-in experts + office tools + science)
@@ -168,16 +132,7 @@ export function useEnabledSkillIds(agentType: AgentType | null): {
     }
   }, [])
 
-  // Re-fetch when the window regains focus — the settings window links/unlinks
-  // skills while this conversation window stays mounted. The listener is shared
-  // at module scope (refcounted), so N mounted consumers trigger a single
-  // coalesced refresh per focus event rather than one scan each. The refresh
-  // notifies every subscriber (no direct setState here, so the lint rule against
-  // state-in-effect stays satisfied).
-  useEffect(() => {
-    acquireFocusRefresh()
-    return () => releaseFocusRefresh()
-  }, [])
+  useEffect(subscribeFocus, [])
 
   // A pi pointed at a custom PI_CODING_AGENT_DIR isn't managed by MaxCode's
   // default-dir skill store. The custom dir lives in the agent registry's

@@ -1,6 +1,6 @@
 /**
  * On the welcome screen the user can change agents while connecting.
- * Binding the first prompt locks the choice; the transcript has no picker.
+ * Binding the first prompt locks the draft. The model panel uses an explicit handoff.
  *
  * `ConversationTabView` is too heavy to render here (see
  * tab-first-show-auto-connect.test.tsx), so this pins the wiring in its source.
@@ -22,8 +22,10 @@ describe("ConversationTabView agent picker", () => {
   const pickers = panel.match(/<AgentSelector\b[\s\S]*?\/>/g) ?? []
 
   it("locks the welcome picker while binding the first prompt and once saved", () => {
-    expect(pickers).toHaveLength(1)
-    expect(pickers[0]?.match(/\bdisabled=\{([^}]*)\}/)?.[1]).toBe(
+    expect(pickers).toHaveLength(2)
+    expect(pickers[0]).toContain("disabled={switchBlocked}")
+    expect(pickers[0]).toContain("handoff.choose(next)")
+    expect(pickers[1]?.match(/\bdisabled=\{([^}]*)\}/)?.[1]).toBe(
       "dbConversationId != null || creatingConversation"
     )
   })

@@ -1,6 +1,6 @@
 "use client"
 
-import { SettingsHelp } from "@/components/shared/settings-help"
+import { SettingsPageHeader } from "./settings-page-header"
 import { SettingsError } from "@/components/shared/settings-section"
 
 import {
@@ -338,15 +338,8 @@ export function QuickMessagesSettings() {
       : null
 
   return (
-    <div data-settings-page="wide" className="h-full flex flex-col p-3 md:p-4">
-      <div className="flex items-center justify-between gap-3 pb-4">
-        <div>
-          <div className="settings-help-heading flex items-center gap-1">
-            <h1 data-settings-page-title="">{t("title")}</h1>
-            <SettingsHelp label={t("title")}>{t("description")}</SettingsHelp>
-          </div>
-        </div>
-      </div>
+    <div data-settings-page="wide" className="h-full flex flex-col">
+      <SettingsPageHeader title={t("title")} help={t("description")} />
 
       {loadError && <SettingsError className="mb-3">{loadError}</SettingsError>}
 

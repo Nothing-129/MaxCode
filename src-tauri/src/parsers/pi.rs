@@ -10,7 +10,7 @@ use walkdir::WalkDir;
 
 use crate::models::{
     AgentType, ContentBlock, ConversationDetail, ConversationSummary, ImageData, MessageRole,
-    MessageTurn, TurnRole, TurnUsage, UnifiedMessage,
+    TurnUsage, UnifiedMessage,
 };
 use crate::parsers::{
     backfill_turn_durations, compute_session_stats, folder_name_from_path,
@@ -400,7 +400,7 @@ impl PiParser {
     ) -> Result<ConversationDetail, ParseError> {
         let parsed = parse_session(path);
 
-        let mut turns = group_into_turns(parsed.messages);
+        let mut turns = super::group_tool_messages(parsed.messages);
         relocate_orphaned_tool_results(&mut turns);
         structurize_read_tool_output(&mut turns);
         resolve_patch_line_numbers(&mut turns, parsed.cwd.as_deref());
@@ -1434,88 +1434,6 @@ fn text_message(
     }
 }
 
-/// Group the flat, chronologically-ordered `UnifiedMessage`s into `MessageTurn`s:
-/// User/System messages each become their own turn; an Assistant message starts a
-/// turn that absorbs the immediately-following Tool messages (its tool results),
-/// stopping at the next Assistant message to keep turns small for virtualization.
-/// (Private copy mirroring the other single-file-per-session parsers.)
-fn group_into_turns(messages: Vec<UnifiedMessage>) -> Vec<MessageTurn> {
-    let mut turns = Vec::new();
-    let mut i = 0;
-
-    while i < messages.len() {
-        let msg = &messages[i];
-
-        if matches!(msg.role, MessageRole::User) {
-            turns.push(MessageTurn {
-                id: format!("turn-{}", turns.len()),
-                role: TurnRole::User,
-                blocks: msg.content.clone(),
-                timestamp: msg.timestamp,
-                usage: None,
-                duration_ms: None,
-                model: None,
-                completed_at: msg.completed_at,
-                agent_message_id: None,
-            });
-            i += 1;
-        } else if matches!(msg.role, MessageRole::System) {
-            turns.push(MessageTurn {
-                id: format!("turn-{}", turns.len()),
-                role: TurnRole::System,
-                blocks: msg.content.clone(),
-                timestamp: msg.timestamp,
-                usage: None,
-                duration_ms: None,
-                model: None,
-                completed_at: msg.completed_at,
-                agent_message_id: None,
-            });
-            i += 1;
-        } else {
-            // Assistant or Tool — start a group and absorb following Tool messages.
-            let mut blocks: Vec<ContentBlock> = msg.content.clone();
-            let mut usage = msg.usage.clone();
-            let mut duration_ms = msg.duration_ms;
-            let mut turn_model = msg.model.clone();
-            let timestamp = msg.timestamp;
-            let mut completed_at = msg.completed_at;
-            i += 1;
-
-            while i < messages.len() && matches!(messages[i].role, MessageRole::Tool) {
-                blocks.extend(messages[i].content.clone());
-                if usage.is_none() {
-                    usage = messages[i].usage.clone();
-                }
-                if duration_ms.is_none() {
-                    duration_ms = messages[i].duration_ms;
-                }
-                if turn_model.is_none() {
-                    turn_model = messages[i].model.clone();
-                }
-                if messages[i].completed_at.is_some() {
-                    completed_at = messages[i].completed_at;
-                }
-                i += 1;
-            }
-
-            turns.push(MessageTurn {
-                id: format!("turn-{}", turns.len()),
-                role: TurnRole::Assistant,
-                blocks,
-                timestamp,
-                usage,
-                duration_ms,
-                model: turn_model,
-                completed_at,
-                agent_message_id: None,
-            });
-        }
-    }
-
-    turns
-}
-
 #[cfg(test)]
 #[path = "../../../src/maxcode-contracts/pi-model-window.contract.rs"]
 mod maxcode_model_window_contract;
@@ -1523,6 +1441,7 @@ mod maxcode_model_window_contract;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::TurnRole;
     use serde_json::json;
     use std::io::Write;
     use tempfile::tempdir;

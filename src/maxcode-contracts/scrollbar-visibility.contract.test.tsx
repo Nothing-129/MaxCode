@@ -33,12 +33,18 @@ describe("MaxCode contract: scroll-triggered overlay scrollbars", () => {
     render(<ScrollArea>Conversations</ScrollArea>)
     expect(area).toHaveBeenCalledWith(
       expect.objectContaining({
+        defer: true,
         options: expect.objectContaining({
           scrollbars: expect.objectContaining(scrollbars),
           overflow: { x: "hidden", y: "scroll" },
         }),
       })
     )
+  })
+
+  it("can initialize a virtual list viewport without waiting for browser idle", () => {
+    render(<ScrollArea defer={false}>Conversations</ScrollArea>)
+    expect(area).toHaveBeenCalledWith(expect.objectContaining({ defer: false }))
   })
 
   it("applies the same idle behavior to document scrollbars", () => {

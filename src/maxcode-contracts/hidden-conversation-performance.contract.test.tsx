@@ -1,12 +1,15 @@
 import { Fragment, type ReactNode } from "react"
-import { act, cleanup, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
 import { NextIntlClientProvider } from "next-intl"
 import { afterEach, expect, it, vi } from "vitest"
 import { LiveTurnStats } from "@/components/message/live-turn-stats"
 import { MessageListView } from "@/components/message/message-list-view"
 import { OverlayHostHiddenProvider } from "@/components/ui/overlay-host-hidden"
 import { WorkbenchRouteProvider } from "@/contexts/workbench-route-context"
+import * as mobile from "@/hooks/use-mobile"
 import enMessages from "@/i18n/messages/en.json"
+import * as api from "@/lib/api"
+import type { DbConversationDetail, MessageTurn } from "@/lib/types"
 import {
   resetConversationRuntimeStore,
   useConversationRuntimeStore,
@@ -22,14 +25,17 @@ vi.mock("@/components/message/virtualized-message-thread", () => ({
     items,
     renderItem,
     getItemKey,
+    onOverflowChange,
     children,
   }: {
     items: unknown[]
     renderItem: (item: unknown, index: number) => ReactNode
     getItemKey: (item: unknown, index: number) => string
+    onOverflowChange: (overflow: boolean) => void
     children: ReactNode
   }) => (
     <>
+      <button onClick={() => onOverflowChange(true)}>Overflow</button>
       {items.map((item, index) => (
         <Fragment key={getItemKey(item, index)}>
           {renderItem(item, index)}
@@ -42,8 +48,78 @@ vi.mock("@/components/message/virtualized-message-thread", () => ({
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.useRealTimers()
   resetConversationRuntimeStore()
+})
+
+it("loads history only when the desktop rail can actually appear", async () => {
+  const isMobile = vi.spyOn(mobile, "useIsMobile").mockReturnValue(true)
+  const question = (id: string): MessageTurn => ({
+    id,
+    role: "user",
+    blocks: [{ type: "text", text: id }],
+    timestamp: "2026-12-25T12:00:00Z",
+  })
+  vi.spyOn(api, "getFolderConversation").mockResolvedValue({
+    summary: { id: 12, folder_id: 1, agent_type: "codex" },
+    turns: [question("latest")],
+    turns_total: 2,
+    turns_offset: 1,
+    user_turns_before_offset: 1,
+    prefix_hash: "prefix",
+  } as DbConversationDetail)
+  const outline = vi
+    .spyOn(api, "getFolderConversationOutline")
+    .mockResolvedValue({
+      turns: [question("earlier")],
+      turns_total: 2,
+      prefix_hash: "prefix",
+    })
+  await act(async () => {
+    useConversationRuntimeStore.getState().actions.fetchDetail(12)
+  })
+  const conversation = (hidden = false) => (
+    <NextIntlClientProvider locale="en" messages={enMessages}>
+      <WorkbenchRouteProvider>
+        <OverlayHostHiddenProvider hidden={hidden}>
+          <MessageListView conversationId={12} agentType="codex" />
+        </OverlayHostHiddenProvider>
+      </WorkbenchRouteProvider>
+    </NextIntlClientProvider>
+  )
+  const view = render(conversation())
+  fireEvent.click(view.getByText("Overflow"))
+  expect(view.queryByRole("navigation")).toBeNull()
+  expect(outline).not.toHaveBeenCalled()
+  isMobile.mockReturnValue(false)
+  view.rerender(conversation())
+  expect(
+    await view.findByRole("button", { name: "1. earlier" })
+  ).toBeInTheDocument()
+  expect(outline).toHaveBeenCalledExactlyOnceWith(12, 1)
+  const rail = view.getByRole("navigation")
+  rail.scrollTop = 50
+  view.rerender(conversation(true))
+  expect(view.queryByRole("navigation")).toBeNull()
+  expect(view.container).toHaveTextContent("latest")
+  expect(
+    view.container.querySelector(
+      ".maxcode-user-message-action[data-slot=tooltip-trigger]"
+    )
+  ).toBeNull()
+  view.rerender(conversation())
+  expect(view.getByRole("navigation").scrollTop).toBe(50)
+  expect(view.getByRole("button", { name: "1. earlier" })).toBeInTheDocument()
+  const action = view.container.querySelector<HTMLButtonElement>(
+    ".maxcode-user-message-action[data-slot=tooltip-trigger]"
+  )!
+  expect(action).toBeInTheDocument()
+  fireEvent.focus(action)
+  expect(await view.findByRole("tooltip")).toHaveTextContent(
+    action.textContent!
+  )
+  expect(outline).toHaveBeenCalledTimes(1)
 })
 
 it("keeps streaming in the store while a kept-mounted transcript is covered", () => {

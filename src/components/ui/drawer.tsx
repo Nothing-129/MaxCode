@@ -1,7 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import {
+  Drawer as DrawerPrimitive,
+  DrawerBackdropCssVariables,
+  DrawerPopupCssVariables,
+} from "@base-ui/react/drawer"
 
 import { useOverlayHostHidden } from "@/components/ui/overlay-host-hidden"
 import { OverlayPortalContainerProvider } from "@/components/ui/overlay-portal-container"
@@ -259,6 +263,26 @@ function DrawerSwipeHandle({
   )
 }
 
+// Base UI normally registers these just before reading the popup height on
+// first open. Register them with the retained drawer's initial styles so that
+// the user's first tap doesn't invalidate styles across the whole document.
+function prepareSwipeProperties() {
+  if (typeof CSS === "undefined" || !CSS.registerProperty) return
+  for (const [name, syntax, initialValue] of [
+    [DrawerPopupCssVariables.swipeMovementX, "<length>", "0px"],
+    [DrawerPopupCssVariables.swipeMovementY, "<length>", "0px"],
+    [DrawerPopupCssVariables.snapPointOffset, "<length>", "0px"],
+    [DrawerBackdropCssVariables.swipeProgress, "<number>", "0"],
+    [DrawerPopupCssVariables.swipeStrength, "<number>", "1"],
+  ]) {
+    try {
+      CSS.registerProperty({ name, syntax, initialValue, inherits: false })
+    } catch {
+      // Base UI or an earlier mobile layout may already have registered it.
+    }
+  }
+}
+
 function DrawerContent({
   className,
   children,
@@ -273,6 +297,9 @@ function DrawerContent({
   keepMounted?: boolean
 }) {
   const { hasSnapPoints, modal, showSwipeHandle, swipeDirection } = useDrawer()
+  React.useInsertionEffect(() => {
+    if (keepMounted) prepareSwipeProperties()
+  }, [keepMounted])
   const swipeAxis =
     swipeDirection === "down" || swipeDirection === "up" ? "y" : "x"
   // The host surface this drawer was opened from is hidden-but-mounted (the
@@ -348,7 +375,11 @@ function DrawerContent({
             // Stack.
             "[--bleed:3rem] [--peek:1rem] [--stack-height:var(--drawer-frontmost-height,var(--drawer-height,0px))] [--stack-peek-offset:max(0px,calc((var(--nested-drawers)-var(--stack-progress))*var(--peek)))] [--stack-progress:clamp(0,var(--drawer-swipe-progress),1)] [--stack-scale-base:max(0,calc(1-(var(--nested-drawers)*var(--stack-step))))] [--stack-scale:clamp(0,calc(var(--stack-scale-base)+(var(--stack-step)*var(--stack-progress))),1)] [--stack-shrink:calc(1-var(--stack-scale))] [--stack-step:0.05]",
             // Transitions.
-            "data-ending-style:transform-(--closed-transform) data-ending-style:opacity-[0.9999] data-ending-style:duration-[calc(var(--drawer-swipe-strength)*400ms)] data-nested-drawer-swiping:duration-0 data-ending-style:data-nested-drawer-swiping:duration-[calc(var(--drawer-swipe-strength)*400ms)] data-starting-style:transform-(--closed-transform) data-swiping:duration-0 data-ending-style:data-swiping:duration-[calc(var(--drawer-swipe-strength)*400ms)]",
+            "data-ending-style:transform-(--closed-transform) data-ending-style:opacity-[0.9999] data-ending-style:duration-[calc(var(--drawer-swipe-strength)*400ms)] data-nested-drawer-swiping:duration-0 data-ending-style:data-nested-drawer-swiping:duration-[calc(var(--drawer-swipe-strength)*400ms)] data-swiping:duration-0 data-ending-style:data-swiping:duration-[calc(var(--drawer-swipe-strength)*400ms)]",
+            // A retained drawer already sits at the closed transform while
+            // hidden. Start moving on open without a second style change.
+            !keepMounted &&
+              "data-starting-style:transform-(--closed-transform)",
             // Axis: y.
             "data-[swipe-axis=y]:inset-x-0 data-[swipe-axis=y]:data-nested-drawer-open:h-(--stack-height)",
             // Axis: x.

@@ -24,7 +24,7 @@ use std::collections::HashSet;
 
 use chrono::{DateTime, Utc};
 
-use crate::models::{ContentBlock, MessageTurn, TurnRole};
+use crate::models::{ContentBlock, ConversationTurnsPage, MessageTurn, TurnRole};
 
 /// Server-side clamp for `tailTurns` / page `limit`.
 pub const MAX_WINDOW_TURNS: usize = 500;
@@ -89,6 +89,11 @@ fn fnv1a_extend(mut hash: u64, bytes: &[u8]) -> u64 {
     hash
 }
 
+fn extend_turn(hash: u64, turn: &MessageTurn) -> u64 {
+    let hash = fnv1a_extend(hash, &[role_tag(&turn.role)]);
+    fnv1a_extend(hash, &turn.timestamp.timestamp_millis().to_le_bytes())
+}
+
 /// Chained structural fingerprint over `(role_tag, timestamp_millis)` per
 /// turn. Deliberately id-free: parser turn ids are index-derived (`turn-N`),
 /// so they cannot witness a prefix rewrite anyway, and the in-flight user
@@ -103,11 +108,7 @@ fn fnv1a_extend(mut hash: u64, bytes: &[u8]) -> u64 {
 /// Mirrored bit-for-bit by the TypeScript implementation (BigInt); a shared
 /// test vector pins the two.
 pub fn prefix_fingerprint(turns: &[MessageTurn]) -> String {
-    let mut hash = FNV_OFFSET;
-    for turn in turns {
-        hash = fnv1a_extend(hash, &[role_tag(&turn.role)]);
-        hash = fnv1a_extend(hash, &turn.timestamp.timestamp_millis().to_le_bytes());
-    }
+    let hash = turns.iter().fold(FNV_OFFSET, extend_turn);
     format!("{hash:016x}")
 }
 
@@ -151,20 +152,57 @@ pub fn resolve_page_bounds(
 
 /// Compute the response metadata for a window starting at `offset`.
 pub fn window_meta(turns: &[MessageTurn], offset: usize) -> WindowMeta {
+    scan_prefix(turns, offset).0
+}
+
+// Page reads also need the fingerprint at the other end of the page.
+// Keep the accumulator so that the older prefix is scanned only once.
+fn scan_prefix(turns: &[MessageTurn], offset: usize) -> (WindowMeta, u64) {
     let prefix = &turns[..offset.min(turns.len())];
-    WindowMeta {
+    let mut hash = FNV_OFFSET;
+    let mut assistant_before = 0;
+    let mut user_before = 0;
+    let mut uncovered_prefix_max_ts = None;
+    for turn in prefix {
+        match turn.role {
+            TurnRole::User => user_before += 1,
+            TurnRole::Assistant => assistant_before += 1,
+            TurnRole::System => {}
+        }
+        uncovered_prefix_max_ts = uncovered_prefix_max_ts.max(Some(turn.timestamp));
+        hash = extend_turn(hash, turn);
+    }
+    let meta = WindowMeta {
         offset,
         total: turns.len(),
-        assistant_before: prefix
-            .iter()
-            .filter(|t| matches!(t.role, TurnRole::Assistant))
-            .count(),
-        user_before: prefix
-            .iter()
-            .filter(|t| matches!(t.role, TurnRole::User))
-            .count(),
-        prefix_hash: prefix_fingerprint(prefix),
-        uncovered_prefix_max_ts: prefix.iter().map(|t| t.timestamp).max(),
+        assistant_before,
+        user_before,
+        prefix_hash: format!("{hash:016x}"),
+        uncovered_prefix_max_ts,
+    };
+    (meta, hash)
+}
+
+pub fn history_page(
+    mut turns: Vec<MessageTurn>,
+    before_index: usize,
+    limit: usize,
+) -> ConversationTurnsPage {
+    let (start, end) = resolve_page_bounds(&turns, before_index, limit);
+    let (meta, hash) = scan_prefix(&turns, start);
+    // Move the selected turns and their strings, images and tool payloads.
+    turns.truncate(end);
+    let page = turns.split_off(start);
+    let seam = page.iter().fold(hash, extend_turn);
+    ConversationTurnsPage {
+        turns: page,
+        turns_offset: meta.offset,
+        turns_total: meta.total,
+        assistant_turns_before_offset: meta.assistant_before,
+        user_turns_before_offset: meta.user_before,
+        prefix_hash: meta.prefix_hash,
+        prefix_hash_before_index: format!("{seam:016x}"),
+        uncovered_prefix_max_ts: meta.uncovered_prefix_max_ts,
     }
 }
 
@@ -203,23 +241,56 @@ pub fn nav_outline_turns(turns: &[MessageTurn]) -> Vec<MessageTurn> {
     turns.iter().map(nav_outline_turn).collect()
 }
 
+/// Keep the same turn indices and seam as the full outline, but move only
+/// the first prompt text into the rail, releasing tool payloads immediately.
+pub fn rail_outline_turns(turns: Vec<MessageTurn>) -> Vec<MessageTurn> {
+    turns
+        .into_iter()
+        .map(|turn| {
+            let blocks = match turn.role {
+                TurnRole::User => turn
+                    .blocks
+                    .into_iter()
+                    .find(is_prompt_text)
+                    .into_iter()
+                    .collect(),
+                TurnRole::Assistant | TurnRole::System => Vec::new(),
+            };
+            outline_turn(turn.id, turn.role, turn.timestamp, blocks)
+        })
+        .collect()
+}
+
+fn is_prompt_text(block: &ContentBlock) -> bool {
+    matches!(block, ContentBlock::Text { text } if !text.is_empty())
+}
+
 fn nav_outline_turn(turn: &MessageTurn) -> MessageTurn {
     let blocks = match turn.role {
         TurnRole::User => turn
             .blocks
             .iter()
-            .find(|block| matches!(block, ContentBlock::Text { text } if !text.is_empty()))
+            .find(|block| is_prompt_text(block))
             .cloned()
             .into_iter()
             .collect(),
         TurnRole::Assistant => nav_outline_assistant_blocks(&turn.blocks),
         TurnRole::System => Vec::new(),
     };
+    outline_turn(turn.id.clone(), turn.role.clone(), turn.timestamp, blocks)
+}
+
+fn outline_turn(
+    id: String,
+    role: TurnRole,
+    timestamp: DateTime<Utc>,
+    blocks: Vec<ContentBlock>,
+) -> MessageTurn {
     MessageTurn {
-        id: turn.id.clone(),
-        role: turn.role.clone(),
+        id,
+        role,
         blocks,
-        timestamp: turn.timestamp,
+        timestamp,
         usage: None,
         duration_ms: None,
         model: None,
@@ -358,6 +429,49 @@ mod tests {
         assert_eq!(resolve_page_bounds(&turns, 99, 2), (5, 7));
         // before=0 → empty page
         assert_eq!(resolve_page_bounds(&turns, 0, 2), (0, 0));
+    }
+
+    #[test]
+    fn history_page_matches_full_history_at_both_seams() {
+        let mut turns = sample(&[U, A, TurnRole::System, U, A, A, U, A]);
+        turns.swap(1, 7); // The timestamp high-water mark need not be last.
+        for (before, limit) in [(0, 1), (1, 1), (6, 2), (8, 0), (99, 2), (99, 999)] {
+            let page = history_page(turns.clone(), before, limit);
+            let (start, end) = resolve_page_bounds(&turns, before, limit);
+            assert_eq!(page.turns_offset, start);
+            assert_eq!(page.turns_total, turns.len());
+            assert_eq!(page.prefix_hash, prefix_fingerprint(&turns[..start]));
+            assert_eq!(
+                page.prefix_hash_before_index,
+                prefix_fingerprint(&turns[..end])
+            );
+            assert_eq!(
+                page.uncovered_prefix_max_ts,
+                turns[..start].iter().map(|turn| turn.timestamp).max()
+            );
+            assert_eq!(
+                serde_json::to_value(&page.turns).unwrap(),
+                serde_json::to_value(&turns[start..end]).unwrap()
+            );
+        }
+        let empty = history_page(vec![], 1, 1);
+        assert!(empty.turns.is_empty());
+        assert_eq!(empty.prefix_hash_before_index, prefix_fingerprint(&[]));
+    }
+
+    #[test]
+    fn history_page_moves_payloads_without_reallocating() {
+        let mut turns = sample(&[U, A, TurnRole::System, U, A, A, U]);
+        let text = "x".repeat(65536);
+        let original = text.as_ptr();
+        turns[4].blocks.push(ContentBlock::Text { text });
+        let page = history_page(turns, 6, 2);
+        assert_eq!(page.turns_offset, 3);
+        assert_eq!(page.user_turns_before_offset, 1);
+        assert_eq!(page.assistant_turns_before_offset, 1);
+        assert!(
+            matches!(&page.turns[1].blocks[0], ContentBlock::Text { text } if text.as_ptr() == original)
+        );
     }
 
     #[test]

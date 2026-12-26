@@ -1,6 +1,6 @@
 "use client"
 
-import { SettingsHelp } from "@/components/shared/settings-help"
+import { SettingsPageHeader } from "./settings-page-header"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   BookOpenText,
@@ -743,15 +743,8 @@ export function SkillsSettings() {
   }
 
   return (
-    <div data-settings-page="wide" className="h-full flex flex-col p-3 md:p-4">
-      <div className="flex items-center justify-between gap-3 pb-4">
-        <div>
-          <div className="settings-help-heading flex items-center gap-1">
-            <h1 data-settings-page-title="">{t("title")}</h1>
-            <SettingsHelp label={t("title")}>{t("description")}</SettingsHelp>
-          </div>
-        </div>
-      </div>
+    <div data-settings-page="wide" className="h-full flex flex-col">
+      <SettingsPageHeader title={t("title")} help={t("description")} />
 
       {loadingError && (
         <SettingsError className="mb-3">{loadingError}</SettingsError>
@@ -765,14 +758,14 @@ export function SkillsSettings() {
         <div ref={panelContainerRef} className="flex-1 min-h-0 min-w-0">
           <ResizablePanelGroup
             direction={stacked ? "vertical" : "horizontal"}
-            className="h-full min-h-0 min-w-0"
+            className="h-full min-h-0 min-w-0 rounded-xl border border-border/70"
           >
             <ResizablePanel
               defaultSize={36}
               minSize={stacked ? 20 : leftMinSize}
               maxSize={stacked ? 65 : leftMaxSize}
             >
-              <div className="min-h-0 h-full min-w-0 border-t flex flex-col overflow-hidden">
+              <div className="min-h-0 h-full min-w-0 bg-(--conversation-sidebar) flex flex-col overflow-hidden">
                 <div className="border-b p-3 space-y-2.5">
                   <div className="text-xs font-medium text-muted-foreground">
                     {t("managedTarget")}
@@ -1048,7 +1041,7 @@ export function SkillsSettings() {
               defaultSize={64}
               minSize={stacked ? 35 : rightMinSize}
             >
-              <div className="@container/detail h-full flex-1 min-h-0 min-w-0 border-t overflow-hidden">
+              <div className="@container/detail h-full flex-1 min-h-0 min-w-0 overflow-hidden">
                 {selectedAgent ? (
                   selectedSkillId || isDrafting ? (
                     <div className="h-full flex flex-col">

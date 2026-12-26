@@ -48,35 +48,45 @@ function createLabMarksStore() {
   const sync = createLabSnoozeSync({
     conversations: () => useAppWorkspaceStore.getState().conversations,
     mark: (c) => store.getState().marks.get(labKey(c)),
-    apply: (c, mark) => {
-      const key = labKey(c)
-      const previous = store.getState().marks.get(key)
-      const hydrated = hydratedKeys.has(key)
-      hydratedKeys.add(key)
-      if (hydrated && JSON.stringify(previous) === JSON.stringify(mark)) return
-      // Legacy settlement migration owns these entries until it succeeds.
-      if (
-        mark === undefined &&
-        (previous === "finished" || labSettledAt(previous))
-      )
-        return
-      try {
-        if (mark === undefined) localStorage.removeItem(key)
-        else
-          localStorage.setItem(
-            key,
-            typeof mark === "string" ? mark : JSON.stringify(mark)
-          )
-      } catch {}
-      const marks = new Map(store.getState().marks)
-      if (mark === undefined) marks.delete(key)
-      else marks.set(key, mark)
-      store.setState({ marks })
+    apply: (changes) => {
+      // Publish at most once per snapshot. Even a matching cached mark needs
+      // its first notification: automatic wake waits for a server revision.
+      const current = store.getState().marks
+      let marks: Map<string, LabMark> | undefined
+      for (const [c, mark] of changes) {
+        const key = labKey(c)
+        const previous = (marks ?? current).get(key)
+        if (
+          hydratedKeys.has(key) &&
+          (previous === mark ||
+            JSON.stringify(previous) === JSON.stringify(mark))
+        )
+          continue
+        hydratedKeys.add(key)
+        // Legacy settlement migration owns these entries until it succeeds.
+        if (
+          mark === undefined &&
+          (previous === "finished" || labSettledAt(previous))
+        )
+          continue
+        try {
+          if (mark === undefined) localStorage.removeItem(key)
+          else
+            localStorage.setItem(
+              key,
+              typeof mark === "string" ? mark : JSON.stringify(mark)
+            )
+        } catch {}
+        marks ??= new Map(current)
+        if (mark === undefined) marks.delete(key)
+        else marks.set(key, mark)
+      }
+      if (marks) store.setState({ marks })
     },
   })
   const store = createStore<{
     startSync: () => () => void
-    refresh: () => Promise<void>
+    refresh: typeof sync.refresh
     marks: Map<string, LabMark>
     seenFailures: Map<string, string>
     change: (
@@ -143,7 +153,7 @@ function useLabController() {
   const viewed = useConversationUnreadStore((s) => s.viewedIds)
   useEffect(() => store.getState().startSync(), [store])
   useEffect(() => {
-    void store.getState().refresh()
+    if (conversations.length) void store.getState().refresh("conversations")
   }, [conversations, store])
   useEffect(() => {
     let active = true

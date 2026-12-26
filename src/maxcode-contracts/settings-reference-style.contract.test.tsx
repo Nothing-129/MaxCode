@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest"
 import { ThemeProvider } from "next-themes"
 import { NextIntlClientProvider } from "next-intl"
 import { AppearanceProvider } from "@/components/appearance-provider"
+import { SettingsPageHeader } from "@/components/settings/settings-page-header"
+import { ShortcutSettings } from "@/components/settings/shortcut-settings"
+import { SHORTCUT_DEFINITIONS } from "@/lib/keyboard-shortcuts"
 import { AppearanceSettings } from "@/components/settings/appearance-settings"
 import en from "@/i18n/messages/en.json"
 import { SettingsGroup } from "@/components/shared/settings-group"
@@ -12,29 +15,56 @@ import { Switch } from "@/components/ui/switch"
 import { source } from "./contract-source"
 
 describe("reference settings layout", () => {
-  it("frames preference groups and resource tabs with the general settings surface", () => {
-    const css = source("src/app/globals.css")
-    const panel = css
-      .slice(css.indexOf("[data-settings-surface] [data-settings-panel],"))
-      .split("}")[0]
-    for (const page of [
-      "general",
-      "appearance",
-      "system-network",
-      "logs",
-      "shortcut",
-    ]) {
-      expect(panel).toContain(`[data-settings-page="${page}"]`)
-    }
-    for (const page of [
-      "skill-packs",
-      "chat-channel",
-      "web-service",
-      "version-control",
-    ]) {
-      expect(source(`src/components/settings/${page}-settings.tsx`)).toContain(
-        'data-settings-panel=""'
-      )
+  it("keeps the title, help and actions together without nesting controls", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <SettingsPageHeader title="Skills" help="Manage skills">
+          <button>Refresh</button>
+        </SettingsPageHeader>
+      </NextIntlClientProvider>
+    )
+    const title = screen.getByRole("heading", { level: 1, name: "Skills" })
+    expect(title).toHaveAttribute("data-settings-page-title")
+    const header = title.closest("header")!
+    expect(header).toHaveClass("flex-wrap")
+    expect(
+      within(header).getByRole("button", { name: "Refresh" })
+    ).toBeVisible()
+    const hint = within(header).getByText("Manage skills")
+    expect(
+      header.querySelector(`[popovertarget="${hint.id}"]`)
+    ).toBeInTheDocument()
+    expect(within(title).queryByRole("button")).toBeNull()
+  })
+
+  it("groups every shortcut once without losing its search target", () => {
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ShortcutSettings />
+      </NextIntlClientProvider>
+    )
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      en.ShortcutSettings.sectionTitle
+    )
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)
+    ).toEqual(Object.values(en.ShortcutSettings.groups))
+    const rows = container.querySelectorAll("[data-settings-search-id]")
+    expect(
+      Array.from(rows, (row) =>
+        row.getAttribute("data-settings-search-id")
+      ).sort()
+    ).toEqual(SHORTCUT_DEFINITIONS.map(({ id }) => "shortcut-" + id).sort())
+    for (const [id, name] of Object.entries({
+      toggle_search: en.ShortcutSettings.groups.workspace,
+      switch_tab_1: en.ShortcutSettings.groups.tabs,
+      newline_in_message: en.ShortcutSettings.groups.messages,
+      zoom_reset: en.ShortcutSettings.groups.appearance,
+    })) {
+      const group = screen.getByRole("heading", { name }).closest("section")
+      expect(
+        group?.querySelector(`[data-settings-search-id="shortcut-${id}"]`)
+      ).not.toBeNull()
     }
   })
 
@@ -55,16 +85,26 @@ describe("reference settings layout", () => {
     expect(shell).toContain("<SidebarWordmark compact />")
     expect(shell).toContain("bg-(--conversation-sidebar)")
     expect(shell).toContain("<item.icon")
+    expect(shell).toContain("max-w-(--settings-width)")
+    expect(source("src/app/globals.css")).toMatch(
+      /\.settings-drag-strip::before \{[^}]*max-width: var\(--settings-width\)/
+    )
   })
 
-  it("keeps general section headings above their grouped controls on desktop", () => {
+  it("moves preference controls and save actions beside headings only in roomy panes", () => {
     const css = source("src/app/globals.css")
-    const desktopGrid = css
-      .split("@container (min-width: 42rem) {")[1]
-      .split("\n}")[0]
-    expect(desktopGrid).not.toContain('[data-settings-page="general"]')
-    expect(css.replace(/\s+/g, " ")).toContain(
-      '[data-settings-page="general"] > [data-settings-section] :is([data-settings-option-group], [data-setting-card])'
+    const grid = css.split("@container (min-width: 46rem) {")[1].split("\n}")[0]
+    expect(grid).toContain(
+      '[data-settings-page="general"] > [data-settings-section]'
+    )
+    expect(grid).toContain(
+      "grid-template-columns: minmax(10rem, 23%) minmax(0, 1fr)"
+    )
+    expect(grid).toContain("> :not(:first-child)")
+    expect(grid).toContain("grid-column: 2")
+    expect(grid).toContain(':not([data-settings-group="full"])')
+    expect(css).toMatch(
+      /\[data-settings-page\] \[data-settings-group\] \{[^}]*grid-template-columns: minmax\(0, 1fr\)/
     )
   })
 
@@ -127,11 +167,19 @@ describe("reference settings layout", () => {
     expect(start).toBeGreaterThan(-1)
     expect(end).toBeGreaterThan(start)
     const style = document.createElement("style")
-    // Supply palette values directly: jsdom does not resolve theme variables.
+    // jsdom cannot resolve CSS variables in shorthand padding or colors.
+    const settingsCss = css
+      .slice(start, end)
+      .split("var(--muted-foreground)")
+      .join("rgb(120,120,120)")
+      .split("var(--settings-top)")
+      .join("2rem")
+      .split("var(--settings-gutter)")
+      .join("4rem")
     style.textContent = `
       .text-amber-500 { color: rgb(245, 158, 11); }
       .text-destructive { color: rgb(185, 28, 28); }
-      ${css.slice(start, end).split("var(--muted-foreground)").join("rgb(120,120,120)")}
+      ${settingsCss}
     `
     document.head.appendChild(style)
     try {
@@ -158,10 +206,8 @@ describe("reference settings layout", () => {
         "rgb(120, 120, 120)"
       )
       const pageStyle = getComputedStyle(screen.getByTestId("page"))
-      expect(pageStyle.paddingTop).toBe("2.25rem")
-      expect(pageStyle.paddingInlineStart || pageStyle.paddingLeft).toBe(
-        "2.5rem"
-      )
+      expect(pageStyle.paddingTop).toBe("2rem")
+      expect(pageStyle.paddingInlineStart || pageStyle.paddingLeft).toBe("4rem")
       expect(pageStyle.paddingBottom).toBe("3.5rem")
       expect(getComputedStyle(screen.getByTestId("nested-list")).padding).toBe(
         ""
@@ -216,8 +262,8 @@ describe("reference settings layout", () => {
       "web-service-settings",
       "logs-settings",
     ]) {
-      expect(source(`src/components/settings/${name}.tsx`)).toMatch(
-        /<h1\s+data-settings-page-title=""/
+      expect(source(`src/components/settings/${name}.tsx`)).toContain(
+        "<SettingsPageHeader"
       )
     }
     expect(source("src/app/globals.css")).not.toContain(".settings-content h1")
@@ -248,9 +294,11 @@ it("shares responsive groups across preferences and keeps dense viewers full wid
   expect(css).toContain(
     '[data-settings-page] [data-settings-group]:not([data-settings-group="full"])'
   )
-  expect(css).toMatch(
-    /\[data-settings-surface\] \[data-settings-page\] \{[^}]*--primary: var\(--foreground\)/
+  expect(css).not.toMatch(
+    /\[data-settings-surface\] \[data-settings-page\] \{[^}]*--primary:/
   )
+
+  expect(css).toContain("background: var(--settings-tint)")
   expect(
     source("src/components/settings/version-control-settings.tsx")
   ).toContain('data-settings-group=""')

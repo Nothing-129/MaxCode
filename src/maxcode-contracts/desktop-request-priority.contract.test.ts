@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react"
 import { useEnabledSkillIds } from "@/hooks/use-enabled-skill-ids"
+import { useAgentSkills } from "@/hooks/use-agent-skills"
 import * as api from "@/lib/api"
 import { afterEach, expect, it, vi } from "vitest"
 import { WebTransport } from "@/lib/transport/web-transport"
@@ -18,7 +19,7 @@ const scans = [
   "experts_list_all_install_statuses",
   "officecli_skill_list_all_install_statuses",
   "science_list_all_install_statuses",
-  "get_git_head",
+  "acp_list_agent_skills",
   "get_git_head",
   "get_git_head",
 ]
@@ -112,7 +113,17 @@ it("coalesces focus scans after picker return and cancels them on unmount", asyn
     vi.spyOn(api, "scienceListAllInstallStatuses"),
   ]
   for (const read of reads) read.mockResolvedValue([])
-  const hook = renderHook(() => useEnabledSkillIds("codex"))
+  const skills = vi.spyOn(api, "acpListAgentSkills").mockResolvedValue({
+    supported: true,
+    skills: [],
+    message: null,
+    locations: [],
+  })
+  const hook = renderHook(() => {
+    useEnabledSkillIds("codex")
+    useAgentSkills("codex", "/project")
+    useAgentSkills("codex", "/project")
+  })
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0)
     window.dispatchEvent(new Event("focus"))
@@ -121,14 +132,17 @@ it("coalesces focus scans after picker return and cancels them on unmount", asyn
     await vi.advanceTimersByTimeAsync(749)
   })
   for (const read of reads) expect(read).toHaveBeenCalledOnce()
+  expect(skills).toHaveBeenCalledOnce()
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1)
   })
   for (const read of reads) expect(read).toHaveBeenCalledTimes(2)
+  expect(skills).toHaveBeenCalledTimes(2)
   window.dispatchEvent(new Event("focus"))
   hook.unmount()
   await vi.advanceTimersByTimeAsync(750)
   for (const read of reads) expect(read).toHaveBeenCalledTimes(2)
+  expect(skills).toHaveBeenCalledTimes(2)
 })
 
 it("cancels waiting reads when the desktop transport closes", async () => {

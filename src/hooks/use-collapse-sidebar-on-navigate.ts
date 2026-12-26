@@ -2,7 +2,7 @@
 
 import { useCallback } from "react"
 
-import { useSidebarContext } from "@/contexts/sidebar-context"
+import { useSidebarActions } from "@/contexts/sidebar-context"
 import { useIsCoarsePointer } from "@/hooks/use-is-coarse-pointer"
 import { useIsMobile } from "@/hooks/use-mobile"
 
@@ -19,7 +19,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
  * never need their own device branching.
  */
 export function useCollapseSidebarOnNavigate() {
-  const { close } = useSidebarContext()
+  const { close } = useSidebarActions()
   const isMobile = useIsMobile()
   const isCoarsePointer = useIsCoarsePointer()
   return useCallback(() => {

@@ -4069,39 +4069,32 @@ fn is_tool_result_only(msg: &UnifiedMessage) -> bool {
 /// turns assemble exactly like a full detail parse would.
 pub(crate) fn group_into_turns(messages: Vec<UnifiedMessage>) -> Vec<MessageTurn> {
     let mut turns = Vec::new();
-    let mut i = 0;
-
-    while i < messages.len() {
-        let msg = &messages[i];
-
+    let mut messages = messages.into_iter().peekable();
+    while let Some(msg) = messages.next() {
         if matches!(msg.role, MessageRole::Assistant) {
-            let mut blocks: Vec<ContentBlock> = msg.content.clone();
+            let mut blocks: Vec<ContentBlock> = msg.content;
             let timestamp = msg.timestamp;
             let id = format!("turn-{}", turns.len());
             // The turn's fork point is the assistant message that OPENS it —
             // the tool-result-only messages absorbed below are the same API
             // call continuing, and forking "up to" one of those would cut the
             // turn in half. Absent on synthesized turns, which name no record.
-            let agent_message_id = msg.agent_message_id.clone();
-            let usage = msg.usage.clone();
+            let agent_message_id = msg.agent_message_id;
+            let usage = msg.usage;
             let duration_ms = msg.duration_ms;
-            let turn_model = msg.model.clone();
+            let turn_model = msg.model;
             // Track the latest event time across the assistant message and
             // any tool-result-only user messages absorbed below; that's the
             // turn's true completion moment, not `timestamp + duration_ms`
             // (turn_duration encodes the entire turn span and adding it to
             // the assistant event time double-counts).
             let mut completed_at = msg.completed_at;
-            i += 1;
 
             // Only absorb immediately following tool-result-only user msgs
             // (stop at the next assistant message to keep turns small for virtualization)
-            while i < messages.len() && is_tool_result_only(&messages[i]) {
-                blocks.extend(messages[i].content.clone());
-                if messages[i].completed_at.is_some() {
-                    completed_at = messages[i].completed_at;
-                }
-                i += 1;
+            while let Some(result) = messages.next_if(is_tool_result_only) {
+                blocks.extend(result.content);
+                completed_at = result.completed_at.or(completed_at);
             }
 
             turns.push(MessageTurn {
@@ -4119,7 +4112,7 @@ pub(crate) fn group_into_turns(messages: Vec<UnifiedMessage>) -> Vec<MessageTurn
             turns.push(MessageTurn {
                 id: format!("turn-{}", turns.len()),
                 role: TurnRole::System,
-                blocks: msg.content.clone(),
+                blocks: msg.content,
                 timestamp: msg.timestamp,
                 usage: None,
                 duration_ms: None,
@@ -4127,12 +4120,11 @@ pub(crate) fn group_into_turns(messages: Vec<UnifiedMessage>) -> Vec<MessageTurn
                 completed_at: msg.completed_at,
                 agent_message_id: None,
             });
-            i += 1;
         } else {
             turns.push(MessageTurn {
                 id: format!("turn-{}", turns.len()),
                 role: TurnRole::User,
-                blocks: msg.content.clone(),
+                blocks: msg.content,
                 timestamp: msg.timestamp,
                 usage: None,
                 duration_ms: None,
@@ -4140,7 +4132,6 @@ pub(crate) fn group_into_turns(messages: Vec<UnifiedMessage>) -> Vec<MessageTurn
                 completed_at: msg.completed_at,
                 agent_message_id: None,
             });
-            i += 1;
         }
     }
 

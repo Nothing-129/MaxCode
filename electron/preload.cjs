@@ -31,33 +31,49 @@ if (bootstrap) {
     writable = false
     ipcRenderer.send("maxcode:preference-restore-failed")
   }
-  let lastSnapshot = JSON.stringify(storage)
+  let lastSnapshot = storage
+  let savedKeys = null
   const savePreferences = (synchronous = false) => {
     if (!writable) return
     try {
-      const snapshot = {}
-      for (let index = 0; index < localStorage.length; index++) {
+      // A storage event misses writes in this window. Keep polling, but
+      // skip enumeration, token scans and serialization on unchanged ticks.
+      const size = localStorage.length
+      if (
+        savedKeys?.length === size &&
+        savedKeys.every(
+          (key) => localStorage.getItem(key) === lastSnapshot[key]
+        )
+      )
+        return
+
+      const snapshot = Object.create(null)
+      const keys = []
+      let changed = false
+      for (let index = 0; index < size; index++) {
         const key = localStorage.key(index)
+        if (key == null || key === "maxcode_token" || key === "codeg_token")
+          continue
         const value = localStorage.getItem(key)
-        if (
-          key !== "maxcode_token" &&
-          key !== "codeg_token" &&
-          !value?.includes(config.token)
-        ) {
-          Object.defineProperty(snapshot, key, {
-            value,
-            enumerable: true,
-          })
-        }
+        if (value == null || value.includes(config.token)) continue
+        keys.push(key)
+        snapshot[key] = value
+        if (value !== lastSnapshot[key]) changed = true
       }
-      const serialized = JSON.stringify(snapshot)
-      if (serialized === lastSnapshot) return
+      if (
+        !changed &&
+        keys.length === (savedKeys?.length ?? Object.keys(lastSnapshot).length)
+      ) {
+        savedKeys = keys
+        return
+      }
       if (synchronous) {
         ipcRenderer.sendSync("maxcode:save-preferences-sync", snapshot)
       } else {
         ipcRenderer.send("maxcode:save-preferences", snapshot)
       }
-      lastSnapshot = serialized
+      lastSnapshot = snapshot
+      savedKeys = keys
     } catch {
       // Preferences are best effort; main validates size and credential exclusion.
     }

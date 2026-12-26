@@ -28,6 +28,8 @@ pub struct ConversationSummary {
 #[derive(Debug, Clone, Serialize)]
 pub struct DbConversationSummary {
     pub hide_from_conversation_list: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub handoff_agents: Vec<AgentType>,
     pub id: i32,
     pub folder_id: i32,
     #[serde(serialize_with = "serialize_conversation_title")]

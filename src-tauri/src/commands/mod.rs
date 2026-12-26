@@ -8,6 +8,8 @@ pub mod backup;
 pub mod canvas;
 pub mod chat_authoring;
 pub mod chat_channel;
+pub(crate) mod chat_context;
+pub(crate) mod chat_history;
 pub mod codex_quota;
 pub mod conversation_share;
 pub mod conversations;

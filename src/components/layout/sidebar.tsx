@@ -14,7 +14,7 @@ import { SidebarNavButton } from "./sidebar-nav-button"
 import { SidebarFooter } from "./sidebar-footer"
 import { SidebarWordmark } from "./sidebar-wordmark"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import {
   CheckCheck,
   MessagesSquare,
@@ -92,12 +92,24 @@ import { useSearchDialog } from "@/contexts/search-dialog-context"
 export function Sidebar({
   keepVisible = false,
 }: { keepVisible?: boolean } = {}) {
+  const { isOpen, toggle } = useSidebarContext()
+  return <SidebarContent visible={isOpen || keepVisible} toggle={toggle} />
+}
+
+// Sliding the mobile drawer changes the shell, not the contents of its list.
+// Keep the list subscribed to its own data without rerendering it per toggle.
+const SidebarContent = memo(function SidebarContent({
+  visible,
+  toggle,
+}: {
+  visible: boolean
+  toggle: () => void
+}) {
   const t = useTranslations("Folder.sidebar")
   const navigation = useSidebarNavigation()
   const navigationView = navigation?.view ?? "home"
   const tTitleBar = useTranslations("Folder.folderTitleBar")
   const { setOpen: setSearchOpen } = useSearchDialog()
-  const { isOpen, toggle } = useSidebarContext()
   const { openNewConversationTab, openChatModeTab } = useTabActions()
   const { unseenFailures } = useAutomationsView()
   const { routeId, setRoute, openConversations } = useWorkbenchRoute()
@@ -251,7 +263,7 @@ export function Sidebar({
     toggle,
   ])
 
-  if (!isOpen && !keepVisible) return null
+  if (!visible) return null
 
   const headerDateFilter = (view === "conversations" || view === "lab") && (
     <RecentDateFilter />
@@ -627,4 +639,4 @@ export function Sidebar({
       )}
     </aside>
   )
-}
+})

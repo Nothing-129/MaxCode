@@ -1,5 +1,6 @@
 "use client"
 
+import { SettingsPageHeader } from "./settings-page-header"
 import { SettingsHelp } from "@/components/shared/settings-help"
 import { SettingsError } from "@/components/shared/settings-section"
 
@@ -643,15 +644,11 @@ export function LogsSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div data-settings-page="logs" className="w-full space-y-4 p-3 md:p-4">
-        <section className="space-y-1">
-          <div className="settings-help-heading flex items-center gap-1">
-            <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
-            <SettingsHelp label={t("sectionTitle")}>
-              {t("sectionDescription")}
-            </SettingsHelp>
-          </div>
-        </section>
+      <div data-settings-page="logs" className="w-full space-y-4">
+        <SettingsPageHeader
+          title={t("sectionTitle")}
+          help={t("sectionDescription")}
+        />
 
         {loadError && <SettingsError>{loadError}</SettingsError>}
 

@@ -482,6 +482,12 @@
     }
   },
   "ShortcutSettings": {
+    "groups": {
+      "workspace": "工作區",
+      "tabs": "分頁",
+      "messages": "訊息輸入",
+      "appearance": "外觀"
+    },
     "sectionTitle": "快捷鍵",
     "resetDefault": "恢復預設",
     "recordInstruction": "點擊右側按鈕後按下組合鍵即可修改。建議使用 Ctrl/Cmd、Alt、Shift 的組合。按 Esc 可取消錄製。",
@@ -775,9 +781,9 @@
       "owner": "擁有者：{owner}",
       "namespace": "命名空間：{namespace}",
       "defaultInstallProtocol": "預設安裝協議",
-      "currentOptionParameterCount": "目前選項參數數：{count}",
+      "currentOptionParameterCount": "{count} 個參數",
       "installConfigDescription": "安裝配置(JSON，可修改後安裝；修改後將覆蓋協議/參數表單)",
-      "selectLeftToView": "請選擇左側市場 MCP 查看詳情。"
+      "selectLeftToView": "選擇市場中的 MCP 服務來查看詳細資訊。"
     },
     "badges": {
       "verified": "已驗證",
@@ -787,7 +793,7 @@
       "deployed": "已部署",
       "notDeployed": "未部署"
     },
-    "selectLeftMcp": "請選擇左側 MCP。"
+    "selectLeftMcp": "從清單中選擇一個 MCP 服務。"
   },
   "AcpAgentSettings": {
     "title": "Agent SDK管理",
@@ -2395,9 +2401,6 @@
         "cacheWrite": "快取寫入",
         "cacheHitRate": "快取命中率",
         "estimatedCost": "預估費用",
-        "predictionTitle": "下一句預測",
-        "predictionCoverage": "已統計 {measured} / {requests} 次回傳，費用單獨估算。",
-        "predictionInput": "輸入（含快取）",
         "estimatedPartialCost": "已知部分費用",
         "costLoading": "計算中…",
         "costBasis": "依已記錄用量及標準 API 單價估算（USD）；未含階梯價、套餐或折扣。",
@@ -3486,6 +3489,30 @@
           "scrollPrev": "顯示上一組技能",
           "scrollNext": "顯示下一組技能"
         }
+      },
+      "handoff": {
+        "readable": "可回查先前紀錄",
+        "smart": "智慧接力",
+        "original": "最初需求",
+        "since": "離開後的第一項需求",
+        "decisions": "要求與決策摘錄",
+        "recent": "對話紀錄",
+        "results": "執行結果",
+        "lookup": "允許接手的智慧體按需查閱較早的紀錄",
+        "older": "查看較早紀錄",
+        "more": "載入更早的紀錄",
+        "add": "加入交接內容",
+        "tooLong": "剩餘空間不足，請先精簡交接內容。",
+        "stale": "對話內容或查閱權限已變更。請更新交接內容，確認後再傳送。",
+        "refresh": "更新交接內容",
+        "failed": "無法確認接力，請核對對話後再試",
+        "resume": "恢復原對話",
+        "cancel": "取消接力",
+        "preview": "傳送時將提供 {count} 個字元給目標智能體，檢視或修改",
+        "rounds": "最近 {count} 輪",
+        "empty": "不含上下文",
+        "edit": "交接內容",
+        "switched": "已切換智能體"
       },
       "agentSelector": {
         "noEnabledAgents": "暫無已啟用的 Agent",
@@ -4979,7 +5006,7 @@
     "questionLabel": "向使用者提問",
     "questionHint": "允許智能體暫停並向你提出多選問題，問題會顯示在對話輸入框上方。智能體會一直等待，直到你作答（或略過）。",
     "sessionInfoLabel": "取得工作階段資訊",
-    "sessionInfoHint": "允許智慧代理查詢你在訊息中提及的工作階段（工作階段徽章），讀取其標題、代理、狀態、工作區、Token 用量與最近訊息。",
+    "sessionInfoHint": "允許智慧代理查詢你在訊息中提及的工作階段（工作階段徽章），讀取其標題、代理、狀態、工作區、Token 用量與最近訊息。智慧接力時，也可允許接手方視需要讀取較早的對話摘錄。",
     "automationsLabel": "管理自動化",
     "automationsHint": "允許智能體透過 MCP 建立、查詢、修改、啟停和執行自動化。預設關閉。",
     "workTasksLabel": "建立待辦任務",
@@ -5663,6 +5690,11 @@
     }
   },
   "CodexModelEditor": {
+    "visibilityTitle": "模型顯示管理",
+    "visibilityCount": "已顯示 {shown}/{total}",
+    "visibilityHint": "僅影響本機聊天模型清單。新模型預設顯示，既有對話仍可使用已隱藏的模型。",
+    "visibilityReset": "恢復全部顯示",
+    "visibilityError": "無法儲存模型顯示設定。",
     "customizedNotice": "你已自訂模型清單，MaxCode 將接管 codex 的完整模型表。codex 日後新增的官方模型不會自動出現——點擊下方重新整理並再次儲存即可同步。清空所有自訂即可交回 codex 自動更新。",
     "officialsTitle": "官方模型",
     "officialsHint": "自動納入你啟動的 codex 的官方模型；可刪除不需要的。",

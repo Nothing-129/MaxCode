@@ -1,13 +1,15 @@
 "use client"
 
+import { SettingsPageHeader } from "./settings-page-header"
 import { SettingsHelp } from "@/components/shared/settings-help"
-import { Checkbox } from "@/components/ui/checkbox"
+import { McpAgentChoices } from "./mcp-agent-choices"
 import { SettingsError } from "@/components/shared/settings-section"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Globe,
   Loader2,
+  Plug,
   Plus,
   RefreshCw,
   Search,
@@ -36,6 +38,11 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -54,6 +61,8 @@ import {
   mcpUpsertLocalServer,
 } from "@/lib/api"
 import { toLocalizedErrorMessage } from "@/lib/app-error"
+import { MAINTAINED_AGENT_TYPES } from "@/lib/maintained-agents"
+import { AGENT_LABELS } from "@/lib/types"
 import { normalizeMcpType } from "@/lib/mcp-types"
 import { cn } from "@/lib/utils"
 import type {
@@ -68,11 +77,7 @@ import type {
 
 type LeftTab = "local" | "market"
 
-type Selection =
-  | { kind: "local"; id: string }
-  | { kind: "market"; id: string }
-  | { kind: "draft" }
-  | null
+type LocalSelection = { kind: "local"; id: string } | { kind: "draft" } | null
 
 const DEFAULT_DRAFT_SPEC = JSON.stringify(
   {
@@ -89,35 +94,14 @@ type McpTranslator = (
   values?: Record<string, string | number>
 ) => string
 
-const APP_OPTIONS: { value: McpAppType; label: string }[] = [
-  { value: "claude_code", label: "Claude Code" },
-  { value: "codex", label: "Codex CLI" },
-  { value: "gemini", label: "Gemini CLI" },
-  // OpenClaw 不接受 ACP 线缆上的 MCP 服务器条目（后端 registry.rs supports_mcp=false
-  // 会让其 mcpServers 恒为空 []，否则带条目时 OpenClaw 会在建会话阶段报错），按产品
-  // 决策不作为可分配目标。McpAppType 仍保留 "open_claw" 以兼容回读存量配置，
-  // saveLocalServer 也会保留既有 open_claw 分配（不静默清除）。
-  { value: "open_code", label: "OpenCode" },
-  { value: "cline", label: "Cline" },
-  { value: "hermes", label: "Hermes Agent" },
-  { value: "code_buddy", label: "CodeBuddy" },
-  { value: "kimi_code", label: "Kimi Code" },
-  { value: "grok", label: "Grok" },
-  { value: "cursor", label: "Cursor" },
-  { value: "deepseek", label: "DeepSeek Harness" },
-  { value: "qoder", label: "Qoder" },
-  { value: "antigravity", label: "Google Antigravity" },
-  { value: "zcode", label: "ZCode" },
-  // pi 同理不作为可分配目标：读写的 ~/.pi/agent/mcp.json 属于第三方 pi 扩展，
-  // pi 自身没有 MCP，pi-acp 也不转发线缆上的 mcpServers。给没装该扩展的用户
-  // 写这个文件只会造出一个没人读的配置。存量 "pi" 条目照样能改能删——
-  // saveLocalServer 会保留既有分配，后端 ALL_MCP_APPS 也包含 Pi。
-]
+// Pi only reads MCP via a third-party extension. Keep existing assignments
+// for it and other scan-only targets when editing a shared server.
+const APP_OPTIONS: { value: McpAppType; label: string }[] =
+  MAINTAINED_AGENT_TYPES.filter((value) => value !== "pi").map((value) => ({
+    value,
+    label: value === "codex" ? "Codex CLI" : AGENT_LABELS[value],
+  }))
 
-// The backend SCANS more agents than it lets you assign to: OpenClaw and pi are
-// read back so existing entries survive (see each one's note in APP_OPTIONS),
-// but neither is an assignable target in any of the three checkbox grids. A
-// scan warning can still name them, so they need a label.
 const SCAN_ONLY_APP_LABELS: Partial<Record<McpAppType, string>> = {
   open_claw: "OpenClaw",
   pi: "pi",
@@ -127,6 +111,7 @@ function appLabel(app: McpAppType): string {
   return (
     APP_OPTIONS.find((option) => option.value === app)?.label ??
     SCAN_ONLY_APP_LABELS[app] ??
+    AGENT_LABELS[app] ??
     app
   )
 }
@@ -156,8 +141,7 @@ function specSummary(spec: Record<string, unknown>, t: McpTranslator): string {
     return args.length > 0 ? `${command} ${args.join(" ")}` : command
   }
 
-  const url = readString(spec, "url") ?? t("summary.missingUrl")
-  return `${typ}: ${url}`
+  return readString(spec, "url") ?? t("summary.missingUrl")
 }
 
 function protocolBadgeLabel(protocol: string, t: McpTranslator): string {
@@ -166,6 +150,16 @@ function protocolBadgeLabel(protocol: string, t: McpTranslator): string {
   if (canonical === "sse") return "SSE"
   if (canonical === "http") return "HTTP"
   return protocol
+}
+
+function installOptionLabel(
+  option: McpMarketplaceInstallOption,
+  t: McpTranslator
+) {
+  const protocol = protocolBadgeLabel(option.protocol, t)
+  return !option.label || option.label.toLowerCase() === protocol.toLowerCase()
+    ? protocol
+    : `${protocol} · ${option.label}`
 }
 
 function defaultParamDraft(
@@ -356,16 +350,115 @@ function parseJsonObject(
   return parsed
 }
 
+type AppDraft = Record<McpAppType, boolean>
+
+function McpAppPicker({
+  title,
+  draft,
+  setDraft,
+}: {
+  title: string
+  draft: AppDraft
+  setDraft: React.Dispatch<React.SetStateAction<AppDraft>>
+}) {
+  const selection = useTranslations("ImportSessions")
+  return (
+    <fieldset className="min-w-0 space-y-2">
+      <legend className="w-full">
+        <span className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-medium">{title}</span>
+          <span
+            aria-live="polite"
+            className="text-xs tabular-nums text-muted-foreground"
+          >
+            {selection("selectedCount", {
+              count: selectedAppsFromDraft(draft).length,
+            })}
+          </span>
+        </span>
+      </legend>
+      <McpAgentChoices
+        options={APP_OPTIONS}
+        isSelected={(id) => draft[id]}
+        onChange={(id, checked) =>
+          setDraft((prev) => ({ ...prev, [id]: checked }))
+        }
+      />
+    </fieldset>
+  )
+}
+
+function LocalMcpFields({
+  apps,
+  setApps,
+  spec,
+  setSpec,
+  scanDegraded,
+}: {
+  apps: AppDraft
+  setApps: React.Dispatch<React.SetStateAction<AppDraft>>
+  spec: string
+  setSpec: (value: string) => void
+  scanDegraded: boolean
+}) {
+  const t = useTranslations("McpSettings")
+  return (
+    <>
+      <McpAppPicker
+        title={t("local.enabledApps")}
+        draft={apps}
+        setDraft={setApps}
+      />
+      <div className="flex flex-1 flex-col gap-2 border-t border-border/70 pt-4">
+        <div className="settings-help-heading flex items-center gap-1">
+          <label htmlFor="mcp-local-spec" className="text-sm font-medium">
+            {t("local.configJson")}
+          </label>
+          <SettingsHelp label={t("local.configJson")}>
+            {t("local.typeHint")}
+          </SettingsHelp>
+        </div>
+        <Textarea
+          id="mcp-local-spec"
+          dir="ltr"
+          spellCheck={false}
+          value={spec}
+          onChange={(event) => setSpec(event.target.value)}
+          className="field-sizing-fixed min-h-48 flex-auto resize-y font-mono text-xs leading-6 @md/detail:min-h-64"
+        />
+      </div>
+      {detectEnvOnRemote(spec) && (
+        <div
+          role="alert"
+          className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400"
+        >
+          {t("local.envOnRemoteWarning")}
+        </div>
+      )}
+      {scanDegraded && (
+        <div
+          role="alert"
+          className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400"
+        >
+          {t("local.saveBlockedByUnreadableSource")}
+        </div>
+      )}
+    </>
+  )
+}
+
 export function McpSettings() {
   const t = useTranslations("McpSettings")
   const tShell = useTranslations("SettingsShell")
+  const search = useTranslations("Folder.search")
   const ime = useImeGuard()
   const mcpT = useMemo(() => t as unknown as McpTranslator, [t])
   const [loading, setLoading] = useState(true)
   const [loadingError, setLoadingError] = useState<string | null>(null)
 
   const [leftTab, setLeftTab] = useState<LeftTab>("local")
-  const [selection, setSelection] = useState<Selection>(null)
+  const [selection, setSelection] = useState<LocalSelection>(null)
+  const [marketId, setMarketId] = useState<string | null>(null)
 
   const [installedServers, setInstalledServers] = useState<LocalMcpServer[]>([])
   const [sourceWarnings, setSourceWarnings] = useState<LocalMcpSourceWarning[]>(
@@ -395,20 +488,20 @@ export function McpSettings() {
   >({})
 
   const [localSpecText, setLocalSpecText] = useState("")
-  const [localAppsDraft, setLocalAppsDraft] = useState<
-    Record<McpAppType, boolean>
-  >(appsToDraft([]))
+  const [localAppsDraft, setLocalAppsDraft] = useState<AppDraft>(
+    appsToDraft([])
+  )
 
   const [installDialogOpen, setInstallDialogOpen] = useState(false)
-  const [installAppsDraft, setInstallAppsDraft] = useState<
-    Record<McpAppType, boolean>
-  >(appsToDraft(APP_OPTIONS.map((x) => x.value)))
+  const [installAppsDraft, setInstallAppsDraft] = useState<AppDraft>(
+    appsToDraft(APP_OPTIONS.map((x) => x.value))
+  )
 
   const [draftServerId, setDraftServerId] = useState("")
   const [draftSpecText, setDraftSpecText] = useState(DEFAULT_DRAFT_SPEC)
-  const [draftAppsDraft, setDraftAppsDraft] = useState<
-    Record<McpAppType, boolean>
-  >(appsToDraft(APP_OPTIONS.map((x) => x.value)))
+  const [draftAppsDraft, setDraftAppsDraft] = useState<AppDraft>(
+    appsToDraft(APP_OPTIONS.map((x) => x.value))
+  )
 
   const [runningAction, setRunningAction] = useState<string | null>(null)
 
@@ -418,9 +511,9 @@ export function McpSettings() {
   }, [installedServers, selection])
 
   const selectedMarketItem = useMemo(() => {
-    if (selection?.kind !== "market") return null
-    return searchResults.find((item) => item.server_id === selection.id) ?? null
-  }, [searchResults, selection])
+    if (leftTab !== "market") return null
+    return searchResults.find((item) => item.server_id === marketId) ?? null
+  }, [leftTab, searchResults, marketId])
 
   const selectedInstallOption = useMemo(() => {
     if (!marketDetail) return null
@@ -432,15 +525,6 @@ export function McpSettings() {
       null
     )
   }, [marketDetail, selectedInstallOptionId])
-
-  const draftEnvOnRemote = useMemo(
-    () => detectEnvOnRemote(draftSpecText),
-    [draftSpecText]
-  )
-  const localEnvOnRemote = useMemo(
-    () => detectEnvOnRemote(localSpecText),
-    [localSpecText]
-  )
 
   // A scan that could not read every agent is fine to LIST from but not to
   // reassign from: the app checkboxes it seeds drive removals, so an agent
@@ -455,7 +539,10 @@ export function McpSettings() {
     return installedServers.filter((item) => {
       if (item.id.toLowerCase().includes(q)) return true
       const spec = isObject(item.spec) ? item.spec : {}
-      return specSummary(spec, mcpT).toLowerCase().includes(q)
+      return (
+        specSummary(spec, mcpT).toLowerCase().includes(q) ||
+        (readString(spec, "type") ?? "stdio").toLowerCase().includes(q)
+      )
     })
   }, [installedServers, localFilter, mcpT])
 
@@ -507,7 +594,8 @@ export function McpSettings() {
   }, [selectedLocal])
 
   useEffect(() => {
-    if (selection?.kind !== "market" || !selectedMarketItem) {
+    if (!selectedMarketItem) {
+      setMarketDetailLoading(false)
       setMarketDetail(null)
       setMarketDetailError(null)
       setMarketSpecText("")
@@ -517,6 +605,7 @@ export function McpSettings() {
       return
     }
 
+    let active = true
     setMarketDetailLoading(true)
     setMarketDetailError(null)
 
@@ -525,6 +614,7 @@ export function McpSettings() {
       serverId: selectedMarketItem.server_id,
     })
       .then((detail) => {
+        if (!active) return
         setMarketDetail(detail)
         const defaultOption =
           detail.install_options.find(
@@ -540,6 +630,7 @@ export function McpSettings() {
         setMarketSpecDirty(false)
       })
       .catch((err) => {
+        if (!active) return
         const message = toLocalizedErrorMessage(err, mcpT)
         setMarketDetailError(message)
         setMarketDetail(null)
@@ -549,9 +640,12 @@ export function McpSettings() {
         setInstallParamDraft({})
       })
       .finally(() => {
-        setMarketDetailLoading(false)
+        if (active) setMarketDetailLoading(false)
       })
-  }, [selection, selectedMarketItem, mcpT])
+    return () => {
+      active = false
+    }
+  }, [selectedMarketItem, mcpT])
 
   const executeSearch = useCallback(
     async ({
@@ -574,15 +668,11 @@ export function McpSettings() {
         })
         setSearchResults(results)
 
-        if (results[0]) {
-          setSelection((current) => {
-            if (current?.kind === "market") {
-              const hit = results.some((item) => item.server_id === current.id)
-              if (hit) return current
-            }
-            return { kind: "market", id: results[0].server_id }
-          })
-        }
+        setMarketId((id) =>
+          results.some((item) => item.server_id === id)
+            ? id
+            : (results[0]?.server_id ?? null)
+        )
       } catch (err) {
         const message = toLocalizedErrorMessage(err, mcpT)
         setSearchError(message)
@@ -651,13 +741,8 @@ export function McpSettings() {
 
     // Apps the user can see and toggle in the UI.
     const visibleApps = selectedAppsFromDraft(localAppsDraft)
-    // Carry forward assignments for agents not offered in the UI (OpenClaw,
-    // which no longer accepts MCP over the ACP wire, and pi, whose config
-    // belongs to a third-party extension). We never add these, but must not
-    // silently strip such an assignment from a server the user is editing —
-    // the backend save means "these agents and no others", so dropping one
-    // here DELETES that agent's on-disk entry, and it could also wedge an
-    // OpenClaw- or pi-only server into an unsavable "no apps" state.
+    // Save replaces the entire assignment set. Preserve every scan-only app
+    // so editing another target never silently deletes an existing entry.
     const hiddenLegacyApps = selectedLocal.apps.filter(
       (app) => !APP_OPTIONS.some((option) => option.value === app)
     )
@@ -898,7 +983,7 @@ export function McpSettings() {
   return (
     <>
       <Dialog open={installDialogOpen} onOpenChange={setInstallDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>{t("installDialog.title")}</DialogTitle>
             <DialogDescription>
@@ -912,14 +997,17 @@ export function McpSettings() {
 
           <div className="space-y-4 text-sm">
             <div className="space-y-2">
-              <div className="text-xs text-muted-foreground">
+              <label
+                className="block text-sm font-medium"
+                htmlFor="mcp-install-protocol"
+              >
                 {t("installDialog.protocol")}
-              </div>
+              </label>
               <Select
                 value={selectedInstallOption?.id ?? ""}
                 onValueChange={switchInstallOption}
               >
-                <SelectTrigger>
+                <SelectTrigger id="mcp-install-protocol">
                   <SelectValue
                     placeholder={t("installDialog.selectProtocol")}
                   />
@@ -927,8 +1015,7 @@ export function McpSettings() {
                 <SelectContent>
                   {(marketDetail?.install_options ?? []).map((option) => (
                     <SelectItem key={option.id} value={option.id}>
-                      {protocolBadgeLabel(option.protocol, mcpT)} ·{" "}
-                      {option.label}
+                      {installOptionLabel(option, mcpT)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -940,7 +1027,7 @@ export function McpSettings() {
                 <div className="text-xs text-muted-foreground">
                   {t("installDialog.parameters")}
                 </div>
-                <div className="max-h-56 overflow-auto space-y-2 pr-1">
+                <div className="space-y-3">
                   {selectedInstallOption.parameters.map((field) => {
                     const raw = installParamDraft[field.key] ?? ""
                     return (
@@ -966,7 +1053,7 @@ export function McpSettings() {
                               }))
                             }
                           >
-                            <SelectTrigger>
+                            <SelectTrigger aria-label={field.label}>
                               <SelectValue
                                 placeholder={t(
                                   "installDialog.booleanPlaceholder"
@@ -988,7 +1075,7 @@ export function McpSettings() {
                               }))
                             }
                           >
-                            <SelectTrigger>
+                            <SelectTrigger aria-label={field.label}>
                               <SelectValue
                                 placeholder={t("installDialog.selectOneValue")}
                               />
@@ -1003,6 +1090,9 @@ export function McpSettings() {
                           </Select>
                         ) : field.kind === "json" ? (
                           <Textarea
+                            aria-label={field.label}
+                            dir="ltr"
+                            spellCheck={false}
                             value={raw}
                             onChange={(event) =>
                               setInstallParamDraft((prev) => ({
@@ -1015,6 +1105,7 @@ export function McpSettings() {
                           />
                         ) : (
                           <Input
+                            aria-label={field.label}
                             type={field.secret ? "password" : "text"}
                             value={raw}
                             onChange={(event) =>
@@ -1038,28 +1129,11 @@ export function McpSettings() {
               </div>
             ) : null}
 
-            <div className="space-y-2">
-              <div className="text-xs text-muted-foreground">
-                {t("installDialog.targetApps")}
-              </div>
-              {APP_OPTIONS.map((app) => (
-                <label
-                  key={app.value}
-                  className="inline-flex w-full items-center gap-2 rounded-md border px-2 py-1.5"
-                >
-                  <Checkbox
-                    checked={installAppsDraft[app.value]}
-                    onCheckedChange={(checked) => {
-                      setInstallAppsDraft((prev) => ({
-                        ...prev,
-                        [app.value]: checked === true,
-                      }))
-                    }}
-                  />
-                  <span>{app.label}</span>
-                </label>
-              ))}
-            </div>
+            <McpAppPicker
+              title={t("installDialog.targetApps")}
+              draft={installAppsDraft}
+              setDraft={setInstallAppsDraft}
+            />
           </div>
 
           <DialogFooter>
@@ -1091,19 +1165,40 @@ export function McpSettings() {
         </DialogContent>
       </Dialog>
 
-      <div
-        data-settings-page="wide"
-        className="flex h-full min-h-0 flex-col p-3 md:p-4"
-      >
-        <h1 data-settings-page-title="">{tShell("nav.mcp")}</h1>
-        <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,2fr)_minmax(0,3fr)] border-t @3xl:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)] @3xl:grid-rows-1">
-          <section className="min-h-0 min-w-0 overflow-auto border-b p-3 @3xl:border-b-0 @3xl:border-e">
+      <div data-settings-page="wide" className="flex h-full min-h-0 flex-col">
+        <SettingsPageHeader title={tShell("nav.mcp")}>
+          {leftTab === "local" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  refreshLocalServers().catch((err) => {
+                    console.error("[Settings] refresh local MCP failed:", err)
+                  })
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                {t("actions.refresh")}
+              </Button>
+              <Button size="sm" onClick={handleCreateDraft}>
+                <Plus className="h-3.5 w-3.5" />
+                {t("actions.newMcp")}
+              </Button>
+            </div>
+          )}
+        </SettingsPageHeader>
+        <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,2fr)_minmax(0,3fr)] overflow-hidden rounded-xl border border-border/70 @3xl:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)] @3xl:grid-rows-1">
+          <section className="min-h-0 min-w-0 overflow-auto border-b bg-(--conversation-sidebar) p-3 @3xl:border-b-0 @3xl:border-e">
             <Tabs
               value={leftTab}
               onValueChange={(value) => setLeftTab(value as LeftTab)}
               className="h-full"
             >
-              <TabsList className="w-full">
+              <TabsList
+                variant="line"
+                className="w-full shrink-0 border-b border-border/70"
+              >
                 <TabsTrigger value="local" className="flex-1">
                   {t("tabs.local")}
                 </TabsTrigger>
@@ -1114,15 +1209,20 @@ export function McpSettings() {
 
               <TabsContent
                 value="local"
-                className="h-full min-h-0 pt-2 flex flex-col"
+                className="flex min-h-0 flex-col gap-2 pt-1"
               >
-                <div className="pb-2">
-                  <Input
+                <InputGroup className="shrink-0 rounded-lg bg-background">
+                  <InputGroupAddon>
+                    <Search aria-hidden />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    type="search"
                     value={localFilter}
                     onChange={(event) => setLocalFilter(event.target.value)}
                     placeholder={t("local.filterPlaceholder")}
+                    aria-label={t("local.filterPlaceholder")}
                   />
-                </div>
+                </InputGroup>
 
                 {loadingError ? (
                   <SettingsError>
@@ -1145,37 +1245,64 @@ export function McpSettings() {
                   </div>
                 ))}
 
-                <div className="flex-1 min-h-0 overflow-auto space-y-1">
+                <div className="min-h-20 flex-1 space-y-1 overflow-auto">
                   {filteredLocalServers.length === 0 ? (
-                    <div className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-                      {t("local.empty")}
-                    </div>
+                    <p
+                      role="status"
+                      className="px-2 py-6 text-center text-sm text-muted-foreground"
+                    >
+                      {localFilter.trim()
+                        ? search("noResults")
+                        : t("local.empty")}
+                    </p>
                   ) : (
                     filteredLocalServers.map((server) => {
                       const active =
                         selection?.kind === "local" &&
                         selection.id === server.id
                       const spec = isObject(server.spec) ? server.spec : {}
+                      const protocol = readString(spec, "type") ?? "stdio"
+                      const Icon =
+                        normalizeMcpType(protocol) === "stdio"
+                          ? TerminalSquare
+                          : Globe
                       return (
                         <ContextMenu key={server.id}>
                           <ContextMenuTrigger asChild>
                             <button
+                              type="button"
+                              aria-current={active ? "true" : undefined}
                               className={cn(
-                                "w-full rounded-md border p-2 text-left transition-colors",
+                                "block w-full rounded-lg px-3 py-2.5 text-start transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                                 active
-                                  ? "border-primary bg-primary/5"
+                                  ? "bg-foreground/[0.07]"
                                   : "hover:bg-interaction-hover"
                               )}
                               onClick={() => {
                                 setSelection({ kind: "local", id: server.id })
                               }}
                             >
-                              <div className="text-sm font-medium break-all">
-                                {server.id}
-                              </div>
-                              <div className="text-xs text-muted-foreground line-clamp-2 break-all">
+                              <span className="flex items-center gap-2.5">
+                                <Icon
+                                  aria-hidden
+                                  className="size-4 shrink-0 text-muted-foreground"
+                                />
+                                <span
+                                  className="min-w-0 flex-1 truncate font-medium"
+                                  title={server.id}
+                                >
+                                  {server.id}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                  {protocolBadgeLabel(protocol, mcpT)}
+                                </span>
+                              </span>
+                              <span
+                                dir="ltr"
+                                className="mt-1 block truncate ps-[1.625rem] text-xs text-muted-foreground"
+                              >
                                 {specSummary(spec, mcpT)}
-                              </div>
+                              </span>
                             </button>
                           </ContextMenuTrigger>
                           <ContextMenuContent>
@@ -1198,33 +1325,6 @@ export function McpSettings() {
                     })
                   )}
                 </div>
-
-                <div className="border-t pt-2 mt-2 flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => {
-                      refreshLocalServers().catch((err) => {
-                        console.error(
-                          "[Settings] refresh local MCP failed:",
-                          err
-                        )
-                      })
-                    }}
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    {t("actions.refresh")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="flex-1"
-                    onClick={handleCreateDraft}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    {t("actions.newMcp")}
-                  </Button>
-                </div>
               </TabsContent>
 
               {/* Flex column rather than `h-[calc(100% - <header>)]` on the list:
@@ -1233,14 +1333,17 @@ export function McpSettings() {
                 disappears, neither of which a hardcoded subtrahend can track. */}
               <TabsContent
                 value="market"
-                className="flex h-full min-h-0 flex-col pt-2"
+                className="flex min-h-0 flex-col pt-1"
               >
                 <div className="shrink-0 space-y-2 pb-2">
                   <Select
                     value={selectedProvider}
                     onValueChange={setSelectedProvider}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger
+                      aria-label={t("market.selectMarketplace")}
+                      className="w-full! max-w-full!"
+                    >
                       <SelectValue
                         placeholder={t("market.selectMarketplace")}
                       />
@@ -1256,6 +1359,8 @@ export function McpSettings() {
 
                   <div className="flex gap-2">
                     <Input
+                      aria-label={t("market.searchPlaceholder")}
+                      type="search"
                       value={marketQuery}
                       onChange={(event) => setMarketQuery(event.target.value)}
                       placeholder={t("market.searchPlaceholder")}
@@ -1275,6 +1380,8 @@ export function McpSettings() {
                       }}
                     />
                     <Button
+                      aria-label={t("market.searchPlaceholder")}
+                      size="icon"
                       onClick={() => {
                         executeSearch({
                           providerId: selectedProvider,
@@ -1303,102 +1410,76 @@ export function McpSettings() {
                   </SettingsError>
                 ) : null}
 
-                <div className="min-h-0 flex-1 overflow-auto space-y-1">
+                <div className="min-h-20 flex-1 space-y-1 overflow-auto">
                   {searching ? (
                     <div className="h-full min-h-24 rounded-md border border-dashed flex items-center justify-center gap-2 text-xs text-muted-foreground">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       {t("market.loadingList")}
                     </div>
                   ) : searchResults.length === 0 ? (
-                    <div className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
+                    <p
+                      role="status"
+                      className="px-2 py-6 text-center text-sm text-muted-foreground"
+                    >
                       {t("market.empty")}
-                    </div>
+                    </p>
                   ) : (
                     searchResults.map((item) => {
-                      const active =
-                        selection?.kind === "market" &&
-                        selection.id === item.server_id
+                      const active = marketId === item.server_id
                       return (
                         <ContextMenu
                           key={`${item.provider_id}:${item.server_id}`}
                         >
                           <ContextMenuTrigger asChild>
                             <button
+                              type="button"
+                              aria-current={active ? "true" : undefined}
                               className={cn(
-                                "w-full rounded-md border p-2 text-left transition-colors",
+                                "block w-full rounded-lg px-3 py-2.5 text-start transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                                 active
-                                  ? "border-primary bg-primary/5"
+                                  ? "bg-foreground/[0.07]"
                                   : "hover:bg-interaction-hover"
                               )}
                               onClick={() => {
-                                setSelection({
-                                  kind: "market",
-                                  id: item.server_id,
-                                })
+                                setMarketId(item.server_id)
                               }}
                             >
-                              <div className="flex items-start gap-2">
-                                <div className="mt-0.5 h-7 w-7 overflow-hidden rounded-md border bg-muted/40 shrink-0">
-                                  {item.icon_url ? (
-                                    // eslint-disable-next-line @next/next/no-img-element
-                                    <img
-                                      src={item.icon_url}
-                                      alt={item.name}
-                                      className="h-full w-full object-cover"
-                                    />
-                                  ) : (
-                                    <div className="h-full w-full flex items-center justify-center text-3xs text-muted-foreground">
-                                      MCP
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="text-sm font-medium break-all">
-                                    {item.name}
-                                  </div>
-                                  <div className="text-xs text-muted-foreground break-all">
-                                    {item.server_id}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="mt-2 flex flex-wrap gap-1">
-                                {item.protocols.map((protocol) => (
-                                  <Badge
-                                    key={`${item.server_id}-${protocol}`}
-                                    variant="secondary"
-                                    className="text-3xs"
-                                  >
-                                    {protocolBadgeLabel(protocol, mcpT)}
-                                  </Badge>
-                                ))}
-                                {item.latest_version ? (
-                                  <Badge variant="outline" className="text-3xs">
-                                    v{item.latest_version}
-                                  </Badge>
-                                ) : null}
-                                {item.verified ? (
-                                  <Badge className="text-3xs">
-                                    {t("badges.verified")}
-                                  </Badge>
-                                ) : null}
-                                {typeof item.downloads === "number" ? (
-                                  <Badge variant="outline" className="text-3xs">
-                                    {t("badges.uses", {
-                                      count: item.downloads,
-                                    })}
-                                  </Badge>
-                                ) : null}
-                              </div>
+                              <span className="flex items-center gap-2.5">
+                                {item.icon_url ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={item.icon_url}
+                                    alt=""
+                                    className="size-5 shrink-0 rounded-sm object-cover"
+                                  />
+                                ) : (
+                                  <Plug
+                                    aria-hidden
+                                    className="size-5 shrink-0 text-muted-foreground"
+                                  />
+                                )}
+                                <span
+                                  className="min-w-0 flex-1 truncate font-medium"
+                                  title={item.name}
+                                >
+                                  {item.name}
+                                </span>
+                                {item.verified && (
+                                  <ShieldCheck
+                                    className="size-4 shrink-0 text-primary"
+                                    aria-label={t("badges.verified")}
+                                  />
+                                )}
+                              </span>
+                              <span className="mt-1 block truncate ps-[1.875rem] text-xs text-muted-foreground">
+                                {item.server_id}
+                              </span>
                             </button>
                           </ContextMenuTrigger>
                           <ContextMenuContent>
                             <ContextMenuItem
                               onClick={() => {
-                                setSelection({
-                                  kind: "market",
-                                  id: item.server_id,
-                                })
+                                setMarketId(item.server_id)
                               }}
                             >
                               {t("actions.viewDetails")}
@@ -1413,9 +1494,16 @@ export function McpSettings() {
             </Tabs>
           </section>
 
-          <section className="min-h-0 min-w-0 overflow-auto p-4">
-            {selection?.kind === "draft" ? (
-              <div className="space-y-4">
+          <section
+            className="@container/detail min-h-0 min-w-0 overflow-auto p-4 @3xl:p-6"
+            key={
+              leftTab +
+              ":" +
+              (leftTab === "market" ? marketId : (selectedLocal?.id ?? "draft"))
+            }
+          >
+            {leftTab === "local" && selection?.kind === "draft" ? (
+              <div className="flex min-h-full flex-col gap-4">
                 <div>
                   <div className="settings-help-heading flex items-center gap-1">
                     <h2 className="text-base font-semibold">
@@ -1428,69 +1516,27 @@ export function McpSettings() {
                 </div>
 
                 <div className="space-y-2">
-                  <div className="text-xs text-muted-foreground">
+                  <label
+                    htmlFor="mcp-server-id"
+                    className="block text-sm font-medium"
+                  >
                     {t("local.serverIdLabel")}
-                  </div>
+                  </label>
                   <Input
+                    id="mcp-server-id"
                     value={draftServerId}
                     onChange={(event) => setDraftServerId(event.target.value)}
                     placeholder={t("local.serverIdPlaceholder")}
                   />
                 </div>
 
-                <div className="space-y-2">
-                  <div className="text-xs text-muted-foreground">
-                    {t("local.enabledApps")}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {APP_OPTIONS.map((app) => (
-                      <label
-                        key={app.value}
-                        className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs"
-                      >
-                        <Checkbox
-                          checked={draftAppsDraft[app.value]}
-                          onCheckedChange={(checked) => {
-                            setDraftAppsDraft((prev) => ({
-                              ...prev,
-                              [app.value]: checked === true,
-                            }))
-                          }}
-                        />
-                        {app.label}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="text-xs text-muted-foreground">
-                    {t("local.configJson")}
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {t("local.typeHint")}
-                  </p>
-                  <Textarea
-                    value={draftSpecText}
-                    onChange={(event) => setDraftSpecText(event.target.value)}
-                    className="min-h-[22.5rem] font-mono text-xs"
-                  />
-                </div>
-
-                {draftEnvOnRemote ? (
-                  <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
-                    {t("local.envOnRemoteWarning")}
-                  </div>
-                ) : null}
-
-                {/* Creating writes through the same command, which refuses while
-                  any agent's config is unreadable — an id that already exists
-                  in the unread one would be assigned away from it. */}
-                {scanDegraded ? (
-                  <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
-                    {t("local.saveBlockedByUnreadableSource")}
-                  </div>
-                ) : null}
+                <LocalMcpFields
+                  apps={draftAppsDraft}
+                  setApps={setDraftAppsDraft}
+                  spec={draftSpecText}
+                  setSpec={setDraftSpecText}
+                  scanDegraded={scanDegraded}
+                />
 
                 <div className="flex justify-end gap-2">
                   <Button
@@ -1527,19 +1573,27 @@ export function McpSettings() {
               </div>
             ) : null}
 
-            {selection?.kind === "local" && selectedLocal ? (
-              <div className="space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-semibold break-all">
+            {leftTab === "local" && selectedLocal ? (
+              <div className="flex min-h-full flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4">
+                  <div className="settings-help-heading flex min-w-0 flex-wrap items-center gap-2">
+                    <h2 className="min-w-0 text-base font-semibold wrap-anywhere">
                       {selectedLocal.id}
                     </h2>
-                    <p className="text-xs text-muted-foreground mt-1">
+                    <Badge variant="secondary">
+                      {protocolBadgeLabel(
+                        readString(selectedLocal.spec, "type") ?? "stdio",
+                        mcpT
+                      )}
+                    </Badge>
+                    <SettingsHelp label={selectedLocal.id}>
                       {t("local.description")}
-                    </p>
+                    </SettingsHelp>
                   </div>
                   <Button
-                    variant="destructive"
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => {
                       uninstallServer(selectedLocal.id).catch((err) => {
                         console.error("[Settings] uninstall MCP failed:", err)
@@ -1558,62 +1612,13 @@ export function McpSettings() {
                   </Button>
                 </div>
 
-                <div className="space-y-2">
-                  <div className="text-xs text-muted-foreground">
-                    {t("local.enabledApps")}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {APP_OPTIONS.map((app) => (
-                      <label
-                        key={app.value}
-                        className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs"
-                      >
-                        <Checkbox
-                          checked={localAppsDraft[app.value]}
-                          onCheckedChange={(checked) => {
-                            setLocalAppsDraft((prev) => ({
-                              ...prev,
-                              [app.value]: checked === true,
-                            }))
-                          }}
-                        />
-                        {app.label}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="text-xs text-muted-foreground">
-                    {t("local.configJson")}
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {t("local.typeHint")}
-                  </p>
-                  <Textarea
-                    value={localSpecText}
-                    onChange={(event) => setLocalSpecText(event.target.value)}
-                    className="min-h-[22.5rem] font-mono text-xs"
-                  />
-                </div>
-
-                {localEnvOnRemote ? (
-                  <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
-                    {t("local.envOnRemoteWarning")}
-                  </div>
-                ) : null}
-
-                {/* The checkboxes above were seeded from a scan that could not
-                  read every agent, so an agent that holds this server may be
-                  showing as unchecked — and saving means "remove it from every
-                  unchecked agent". The backend refuses such a save too; this
-                  keeps the user from composing one whose stale draft would
-                  still be accepted once they repair the file out of band. */}
-                {scanDegraded ? (
-                  <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
-                    {t("local.saveBlockedByUnreadableSource")}
-                  </div>
-                ) : null}
+                <LocalMcpFields
+                  apps={localAppsDraft}
+                  setApps={setLocalAppsDraft}
+                  spec={localSpecText}
+                  setSpec={setLocalSpecText}
+                  scanDegraded={scanDegraded}
+                />
 
                 <div className="flex justify-end">
                   <Button
@@ -1640,8 +1645,8 @@ export function McpSettings() {
               </div>
             ) : null}
 
-            {selection?.kind === "market" ? (
-              <div className="space-y-4">
+            {leftTab === "market" ? (
+              <div className="flex min-h-full flex-col gap-4">
                 {marketDetailLoading ? (
                   <div className="h-40 flex items-center justify-center gap-2 text-sm text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1655,8 +1660,8 @@ export function McpSettings() {
                   </SettingsError>
                 ) : marketDetail ? (
                   <>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-3">
                         <div className="h-12 w-12 overflow-hidden rounded-lg border bg-muted/40 shrink-0">
                           {marketDetail.icon_url ? (
                             // eslint-disable-next-line @next/next/no-img-element
@@ -1666,15 +1671,22 @@ export function McpSettings() {
                               className="h-full w-full object-cover"
                             />
                           ) : (
-                            <div className="h-full w-full flex items-center justify-center text-xs text-muted-foreground">
-                              MCP
+                            <div className="flex h-full w-full items-center justify-center text-muted-foreground">
+                              <Plug className="size-5" aria-hidden />
                             </div>
                           )}
                         </div>
                         <div className="min-w-0">
-                          <h2 className="text-base font-semibold break-all">
-                            {marketDetail.name}
-                          </h2>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-base font-semibold wrap-anywhere">
+                              {marketDetail.name}
+                            </h2>
+                            {marketDetail.latest_version && (
+                              <span className="text-xs wrap-anywhere text-muted-foreground">
+                                v{marketDetail.latest_version}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-muted-foreground break-all mt-1">
                             {marketDetail.server_id}
                           </p>
@@ -1685,33 +1697,26 @@ export function McpSettings() {
                       </Button>
                     </div>
 
-                    <div className="flex flex-wrap gap-1.5">
-                      {marketDetail.verified ? (
-                        <Badge>{t("badges.verified")}</Badge>
-                      ) : null}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {marketDetail.verified && (
+                        <span className="inline-flex items-center gap-1 text-xs text-primary">
+                          <ShieldCheck className="size-4" aria-hidden />
+                          {t("badges.verified")}
+                        </span>
+                      )}
                       {marketDetail.remote ? (
                         <Badge variant="secondary">{t("badges.remote")}</Badge>
-                      ) : null}
-                      {marketDetail.homepage ? (
-                        <Badge variant="outline">
-                          {t("badges.hasHomepage")}
-                        </Badge>
                       ) : null}
                       {marketDetail.protocols.map((protocol) => (
                         <Badge key={`detail-${protocol}`} variant="secondary">
                           {protocolBadgeLabel(protocol, mcpT)}
                         </Badge>
                       ))}
-                      {marketDetail.latest_version ? (
-                        <Badge variant="outline">
-                          v{marketDetail.latest_version}
-                        </Badge>
-                      ) : null}
-                      {typeof marketDetail.downloads === "number" ? (
-                        <Badge variant="outline">
+                      {typeof marketDetail.downloads === "number" && (
+                        <span className="text-xs text-muted-foreground">
                           {t("badges.uses", { count: marketDetail.downloads })}
-                        </Badge>
-                      ) : null}
+                        </span>
+                      )}
                     </div>
 
                     <p className="text-sm text-muted-foreground leading-6">
@@ -1727,7 +1732,7 @@ export function McpSettings() {
                       </BrowserLink>
                     ) : null}
 
-                    <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
+                    <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs wrap-anywhere text-muted-foreground">
                       {marketDetail.owner ? (
                         <div className="inline-flex items-center gap-1.5">
                           <ShieldCheck className="h-3.5 w-3.5" />
@@ -1752,15 +1757,18 @@ export function McpSettings() {
                       ) : null}
                     </div>
 
-                    <div className="space-y-2">
-                      <div className="text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-3 border-t border-border/70 pt-4">
+                      <label
+                        htmlFor="mcp-protocol"
+                        className="block text-sm font-medium"
+                      >
                         {t("market.defaultInstallProtocol")}
-                      </div>
+                      </label>
                       <Select
                         value={selectedInstallOption?.id ?? ""}
                         onValueChange={switchInstallOption}
                       >
-                        <SelectTrigger>
+                        <SelectTrigger id="mcp-protocol">
                           <SelectValue
                             placeholder={t("installDialog.selectProtocol")}
                           />
@@ -1768,44 +1776,57 @@ export function McpSettings() {
                         <SelectContent>
                           {marketDetail.install_options.map((option) => (
                             <SelectItem key={option.id} value={option.id}>
-                              {protocolBadgeLabel(option.protocol, mcpT)} ·{" "}
-                              {option.label}
+                              {installOptionLabel(option, mcpT)}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
-                      <div className="text-2xs text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         {t("market.currentOptionParameterCount", {
                           count: selectedInstallOption?.parameters.length ?? 0,
                         })}
                       </div>
                     </div>
 
-                    <div className="space-y-2">
-                      <div className="text-xs text-muted-foreground">
+                    <div className="flex flex-1 flex-col gap-2">
+                      <label
+                        htmlFor="mcp-install-spec"
+                        className="block text-sm font-medium"
+                      >
                         {t("market.installConfigDescription")}
-                      </div>
+                      </label>
                       <Textarea
+                        id="mcp-install-spec"
+                        dir="ltr"
+                        spellCheck={false}
                         value={marketSpecText}
                         onChange={(event) => {
                           setMarketSpecText(event.target.value)
                           setMarketSpecDirty(true)
                         }}
-                        className="min-h-[22.5rem] font-mono text-xs"
+                        className="field-sizing-fixed min-h-48 flex-auto resize-y font-mono text-xs leading-6 @md/detail:min-h-64"
                       />
                     </div>
                   </>
                 ) : (
-                  <div className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-                    {t("market.selectLeftToView")}
+                  <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground">
+                    <Plug aria-hidden className="size-6" />
+                    {searching
+                      ? t("market.loadingList")
+                      : t("market.selectLeftToView")}
                   </div>
                 )}
               </div>
             ) : null}
 
-            {!selection ? (
-              <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
-                {t("selectLeftMcp")}
+            {leftTab === "local" &&
+            !selectedLocal &&
+            selection?.kind !== "draft" ? (
+              <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground">
+                <Plug aria-hidden className="size-6" />
+                {installedServers.length
+                  ? t("selectLeftMcp")
+                  : t("local.draftDescription")}
               </div>
             ) : null}
           </section>

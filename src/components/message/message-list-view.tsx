@@ -4,7 +4,6 @@ import {
   TrackingConversationMessageRail,
   buildHistoryMessageRailEntries,
   railPreview,
-  withLiveAnswer,
   type MessageRailEntry,
 } from "./conversation-message-rail"
 import { useConversationOutline } from "@/hooks/use-conversation-outline"
@@ -19,6 +18,7 @@ import {
 import { useOverlayHostHidden } from "@/components/ui/overlay-host-hidden"
 import { useVisibleRuntimeSession } from "@/hooks/use-visible-runtime-session"
 import { useDocumentVisible } from "@/lib/document-visibility"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { isWindowedDetail } from "@/lib/turn-window"
 import { TurnFeedback } from "./turn-feedback"
 import {
@@ -91,6 +91,8 @@ import { useNewChatFromMessage } from "./use-new-chat-from-message"
 import { useTodoFromMessage } from "./use-todo-from-message"
 import { SHOW_OPTIONAL_MESSAGE_ACTIONS } from "./message-action-visibility"
 import { Button } from "@/components/ui/button"
+import { getAgentLabel } from "@/lib/custom-agents"
+import { isMaintainedAgent } from "@/lib/maintained-agents"
 import { useTranslations } from "next-intl"
 import {
   buildPlanKey,
@@ -963,7 +965,11 @@ export const HistoricalMessageGroup = memo(function HistoricalMessageGroup({
   )
   // Merged replies fork after their last source turn, never at a local stream id.
   const point = sourceTurns?.[sourceTurns.length - 1]
-  const forkId = point?.source_turn_id ?? point?.id
+  const previousAgent =
+    point?.id.startsWith("history-") || point?.id.startsWith("handoff:")
+  const forkId = previousAgent
+    ? undefined
+    : (point?.source_turn_id ?? point?.id)
   const displayParts =
     group.role === "user"
       ? withoutResourceLinks(group.parts, group.resources)
@@ -1049,12 +1055,30 @@ export const HistoricalMessageGroup = memo(function HistoricalMessageGroup({
           completedAt={group.completed_at}
         />
       )}
+      {point?.id.startsWith("handoff:") && <HandoffDivider id={point.id} />}
       {showReplySuggestions &&
         group.role === "assistant" &&
         isResponseComplete && <ReplySuggestionSlot />}
     </div>
   )
 })
+
+function HandoffDivider({ id }: { id: string }) {
+  const t = useTranslations("Folder.chat.handoff")
+  const [, from, to] = id.split(":")
+  if (!isMaintainedAgent(from) || !isMaintainedAgent(to)) return null
+  return (
+    <div
+      className="my-3 flex items-center gap-3 text-xs text-muted-foreground"
+      role="separator"
+      aria-label={t("switched")}
+    >
+      <span className="h-px flex-1 bg-border" />
+      {getAgentLabel(from as AgentType)} → {getAgentLabel(to as AgentType)}
+      <span className="h-px flex-1 bg-border" />
+    </div>
+  )
+}
 
 /** The pending row and its first streamed reply share a virtualizer key and
  * exactly the same component tree. Confirmation of the user turn must not
@@ -1726,35 +1750,41 @@ export function MessageListView({
   const selectionBoxRef = useRef<HTMLDivElement | null>(null)
 
   const [threadOverflows, setThreadOverflows] = useState(false)
+  const isMobile = useIsMobile()
+  // The desktop rail is the only consumer of the historical outline.
+  // Keep find-in-conversation independent of the rail's visibility.
+  // A covered tab keeps its editor, transcript and verified history. Drop
+  // only the offscreen navigation controls, keeping their scroll position.
+  const showRail = showMessageNav && threadOverflows && !isMobile && !hostHidden
+  const railScrollTop = useRef(0)
   // Only the navigation rail subscribes to the scrolling row.
   const [visibleThreadIndex] = useState(() => createStore<number>(() => 0))
   const threadIndexByTurnId = useMemo(() => {
     const indices = new Map<string, number>()
-    if (!showMessageNav) return indices
+    if (!showMessageNav || !visible) return indices
     for (const [index, item] of navigationItems.entries()) {
       if (item.kind === "turn" && item.group.role === "user") {
         indices.set(item.group.id, index)
       }
     }
     return indices
-  }, [showMessageNav, navigationItems])
+  }, [showMessageNav, visible, navigationItems])
   const windowedDetail = isWindowedDetail(detail) ? detail : null
   // The count doubles as the server's outline capability flag. Older
   // servers keep the existing rail over the loaded window, with no fetch.
-  const earlierUserCount = showMessageNav
+  const earlierUserCount = showRail
     ? (windowedDetail?.user_turns_before_offset ?? 0)
     : 0
   const earlierOutline = useConversationOutline({
     fetchId: session?.dbConversationId ?? conversationId,
     offset: windowedDetail?.turns_offset ?? 0,
     prefixHash: windowedDetail?.prefix_hash ?? null,
-    enabled:
-      showMessageNav && threadOverflows && isActive && earlierUserCount > 0,
+    enabled: isActive && earlierUserCount > 0,
   })
   const earlierOutlineState = earlierOutline.state
   const railBase = useMemo(
     () =>
-      showMessageNav
+      showRail
         ? buildHistoryMessageRailEntries(
             navigationItems,
             earlierOutlineState.status === "ready"
@@ -1763,19 +1793,13 @@ export function MessageListView({
             earlierUserCount
           )
         : [],
-    [showMessageNav, navigationItems, earlierOutlineState, earlierUserCount]
+    [showRail, navigationItems, earlierOutlineState, earlierUserCount]
   )
   const liveTail = threadItems[threadItems.length - 1]
   const liveAnswer =
-    showMessageNav &&
-    navigationItems !== threadItems &&
-    liveTail?.kind === "turn"
+    showRail && navigationItems !== threadItems && liveTail?.kind === "turn"
       ? railPreview(liveTail.group.parts)
       : ""
-  const railEntries = useMemo(
-    () => withLiveAnswer(railBase, navigationItems.length - 1, liveAnswer),
-    [railBase, navigationItems.length, liveAnswer]
-  )
   const { select: selectNavEntry, revealingTurnId } = useMessageNavJump({
     conversationId,
     threadIndexByTurnId,
@@ -1928,9 +1952,12 @@ export function MessageListView({
             isStreaming={connStatus === "prompting"}
           />
         )}
-        {showMessageNav && threadOverflows && (
+        {showRail && (
           <TrackingConversationMessageRail
-            entries={railEntries}
+            entries={railBase}
+            liveThreadIndex={navigationItems.length - 1}
+            liveAnswer={liveAnswer}
+            scrollTopRef={railScrollTop}
             visibleIndex={visibleThreadIndex}
             scrollApiRef={scrollApiRef}
             onSelect={selectRailEntry}

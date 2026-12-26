@@ -6,6 +6,8 @@ pub mod backup;
 pub mod canvas;
 pub mod chat_authoring;
 pub mod chat_channel;
+pub mod chat_delivery;
+pub mod chat_handoff;
 pub mod conversation_share;
 pub mod conversations;
 pub mod custom_skills;

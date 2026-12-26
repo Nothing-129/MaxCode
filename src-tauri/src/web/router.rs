@@ -206,6 +206,16 @@ pub fn build_router(
             "/get_folder_conversation_outline",
             post(handlers::conversations::get_folder_conversation_outline),
         )
+        .route("/chat_receipt", post(handlers::chat_delivery::chat_receipt))
+        .route(
+            "/chat_handoff_status",
+            post(handlers::chat_handoff::chat_handoff_status),
+        )
+        .route(
+            "/chat_handoff",
+            post(handlers::chat_handoff::chat_handoff)
+                .layer(DefaultBodyLimit::max(UPLOAD_MAX_BYTES as usize * 2)),
+        )
         .route(
             "/conversation_message_queue",
             post(handlers::message_queue::conversation_message_queue)

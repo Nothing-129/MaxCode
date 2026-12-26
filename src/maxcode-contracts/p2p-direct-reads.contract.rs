@@ -117,6 +117,23 @@ async fn p2p_requires_auth_is_opt_in_and_only_diverts_large_reads() {
     assert_eq!(read("/get_conversation").await.unwrap().status(), 200);
 }
 
+#[test]
+fn p2p_upload_grants_only_complete_windows_and_supports_old_clients() {
+    let block = 512 * 1024;
+    for (size, expected) in [
+        (block, vec![1]),
+        (block + 1, vec![2, 0]),
+        (2 * block + 37, vec![2, 0, 1]),
+        (4 * block, vec![2, 0, 2, 0]),
+    ] {
+        for (index, credit) in expected.into_iter().enumerate() {
+            let left = size - index as u64 * block;
+            assert_eq!(files::upload_credit(true, size, left), credit);
+            assert_eq!(files::upload_credit(false, size, left), 1);
+        }
+    }
+}
+
 #[tokio::test]
 async fn direct_file_validates_before_publish_and_keeps_workspace_guards() {
     use sha2::{Digest, Sha256};

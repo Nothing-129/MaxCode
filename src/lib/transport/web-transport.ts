@@ -20,6 +20,7 @@ const desktopScans = new Set([
   "experts_list_all_install_statuses",
   "officecli_skill_list_all_install_statuses",
   "science_list_all_install_statuses",
+  "acp_list_agent_skills",
   "get_git_head",
 ])
 const connectionRequests = new Set([
@@ -475,7 +476,7 @@ export class WebTransport implements Transport {
     // Drop any lingering socket before opening a new one. teardownWs detaches
     // handlers first, so the old socket's async onclose can't fire after we've
     // moved on and corrupt the state machine / schedule a duplicate backoff.
-    this.teardownWs()
+    this.teardownWs(true)
     this.bindWakeListeners()
     this.setConnState(
       this.connState === "connected" && !this.hasReadiedOnce
@@ -554,7 +555,7 @@ export class WebTransport implements Transport {
           this.startHeartbeat()
           if (event.directReads === true && !isElectron()) {
             void this.direct.connect(this.baseUrl, token)
-          }
+          } else this.direct.close()
           if (this.hasReadiedOnce) {
             // Reconnect path: server-side receiver_count was 0 during the
             // disconnect window, so any event fired in that gap was dropped.
@@ -591,7 +592,7 @@ export class WebTransport implements Transport {
     }
 
     ws.onclose = () => {
-      if (this.ws === ws) this.direct.close()
+      if (this.ws === ws) this.direct.close(true)
       if (this.ws !== ws || this.destroyed) return
       this.ws = null
       this.wsOpen = false
@@ -699,8 +700,8 @@ export class WebTransport implements Transport {
   // this instance and drive a spurious state transition / backoff schedule.
   // Shared by connectWs (pre-rebuild), reconnectNow, markUnauthorized, and
   // destroy. Idempotent — a no-op when there's no live socket.
-  private teardownWs() {
-    this.direct.close()
+  private teardownWs(reconnecting = false) {
+    this.direct.close(reconnecting)
     this.clearConnectWait()
     if (this.ws) {
       this.ws.onopen = null

@@ -1,6 +1,6 @@
 "use client"
 
-import { SettingsHelp } from "@/components/shared/settings-help"
+import { SettingsPageHeader } from "./settings-page-header"
 import { useCallback, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
@@ -98,54 +98,49 @@ export function SkillPacksSettings() {
   }, [t])
 
   return (
-    <div data-settings-page="wide" className="h-full flex flex-col p-3 md:p-4">
-      <div className="shrink-0 pb-4">
-        <div className="settings-help-heading flex items-center gap-1">
-          <h1 data-settings-page-title="">{t("title")}</h1>
-          <SettingsHelp label={t("title")}>{t("description")}</SettingsHelp>
+    <div data-settings-page="wide" className="h-full flex flex-col">
+      <SettingsPageHeader title={t("title")} help={t("description")}>
+        {/* Fixed toolbar — identical on every tab. */}
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              handleOpenCentralDir().catch((err) => {
+                console.error(
+                  "[SkillPacksSettings] open central dir failed:",
+                  err
+                )
+              })
+            }}
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            {t("actions.openCentralDir")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => activeRefreshRef.current?.()}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            {t("actions.refresh")}
+          </Button>
         </div>
-      </div>
+      </SettingsPageHeader>
 
       <Tabs
         value={tab}
         onValueChange={handleTabChange}
         className="flex flex-col flex-1 min-h-0"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 pb-2">
+        <div className="shrink-0 border-b">
           <div className="min-w-0 max-w-full overflow-x-auto">
-            <TabsList className="mb-1">
+            <TabsList variant="line">
               <TabsTrigger value="experts">{t("tabs.experts")}</TabsTrigger>
               <TabsTrigger value="science">{t("tabs.science")}</TabsTrigger>
               <TabsTrigger value="office">{t("tabs.office")}</TabsTrigger>
               <TabsTrigger value="custom">{t("tabs.custom")}</TabsTrigger>
             </TabsList>
-          </div>
-
-          {/* Fixed toolbar — identical on every tab. */}
-          <div className="flex max-w-full flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                handleOpenCentralDir().catch((err) => {
-                  console.error(
-                    "[SkillPacksSettings] open central dir failed:",
-                    err
-                  )
-                })
-              }}
-            >
-              <FolderOpen className="h-3.5 w-3.5" />
-              {t("actions.openCentralDir")}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => activeRefreshRef.current?.()}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              {t("actions.refresh")}
-            </Button>
           </div>
         </div>
 

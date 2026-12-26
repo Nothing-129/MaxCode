@@ -1,6 +1,6 @@
 "use client"
 
-import { SettingsHelp } from "@/components/shared/settings-help"
+import { SettingsPageHeader } from "./settings-page-header"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Loader2, Pencil, Plus, Server, Trash2 } from "lucide-react"
 import { useTranslations } from "next-intl"
@@ -94,19 +94,13 @@ export function ModelProviderSettings() {
 
   return (
     <ScrollArea className="h-full">
-      <div data-settings-page="" className="w-full space-y-4 p-3 md:p-4">
-        <section className="space-y-3">
-          <div>
-            <div className="settings-help-heading flex items-center gap-1">
-              <h1 data-settings-page-title="">{t("sectionTitle")}</h1>
-              <SettingsHelp label={t("sectionTitle")}>
-                {t("sectionDescription")}
-              </SettingsHelp>
-            </div>
-          </div>
-        </section>
+      <div data-settings-page="providers" className="w-full space-y-4">
+        <SettingsPageHeader
+          title={t("sectionTitle")}
+          help={t("sectionDescription")}
+        />
 
-        <section className="space-y-2">
+        <section data-settings-panel="" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Select
               value={filter ?? "__all__"}

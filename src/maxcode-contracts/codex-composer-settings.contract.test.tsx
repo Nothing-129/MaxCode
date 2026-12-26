@@ -3,8 +3,10 @@ import userEvent from "@testing-library/user-event"
 import { NextIntlClientProvider } from "next-intl"
 import { useState } from "react"
 import { expect, it, vi } from "vitest"
+import { ChatInput } from "@/components/chat/chat-input"
 import { CodexComposerSettings } from "@/components/chat/codex-composer-settings"
 import type { SessionSelectorSetting } from "@/components/chat/session-selectors-panel"
+import { FileReferenceActions } from "@/components/message/file-reference-actions"
 import messages from "@/i18n/messages/en.json"
 
 function setting(
@@ -83,6 +85,55 @@ function ConversationSettings() {
     />
   )
 }
+
+vi.mock("@/components/chat/message-queue-display", () => ({
+  MessageQueueDisplay: () => null,
+}))
+
+vi.mock("@/components/chat/message-input", () => ({
+  MessageInput: () => <ConversationSettings />,
+}))
+
+it.each([
+  ["6.2 Astra", "blank space"],
+  ["High", "blank space"],
+  ["High", "file reference"],
+])(
+  "after choosing %s, dismisses on the first tap on %s",
+  async (name, outside) => {
+    const user = userEvent.setup()
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <FileReferenceActions path="example.txt">
+          <span>example.txt</span>
+        </FileReferenceActions>
+        <ChatInput
+          status="connected"
+          promptCapabilities={{
+            image: false,
+            audio: false,
+            embedded_context: false,
+          }}
+          onSend={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </NextIntlClientProvider>
+    )
+    const tap = (target: HTMLElement) =>
+      user.pointer({ keys: "[TouchA]", target })
+    await tap(screen.getByRole("button", { name: "6.2 Sol · Low" }))
+    const panel = screen.getByRole("dialog")
+    const option = within(panel).getByRole("button", { name })
+    await tap(option)
+    expect(option).toHaveAttribute("aria-pressed", "true")
+    await tap(
+      outside === "file reference"
+        ? screen.getByText("example.txt")
+        : document.body
+    )
+    expect(screen.queryByRole("dialog")).toBeNull()
+  }
+)
 
 it("lets desktop and mobile reasoning rows grow while bounding the model list and popup", () => {
   const levels = ["None", "Minimal", "Low", "Medium", "High", "Xhigh", "Max"]

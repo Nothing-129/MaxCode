@@ -27,29 +27,50 @@ const IDLE: ConversationOutlineState = { status: "idle" }
 const LOADING: ConversationOutlineState = { status: "loading" }
 const ERROR: ConversationOutlineState = { status: "error" }
 
-/**
- * `outline.turns[0..offset)` when it provably is the history above a window
- * starting at `offset` whose prefix fingerprint is `prefixHash`; null when it
- * isn't (the window moved past it, or the history was rewritten since).
- *
- * An outline fetched for a window keeps serving it as older pages are
- * prepended (the offset only shrinks), checked by fingerprinting the shorter
- * prefix it now has to cover.
- */
-export function outlinePrefix(
-  outline: ConversationOutline,
-  offset: number,
-  prefixHash: string
-): readonly MessageTurn[] | null {
-  const { turns } = outline
-  if (turns.length < offset) return null
-  if (turns.length === offset) {
-    return outline.prefix_hash === prefixHash ? turns : null
+const CHECKPOINT_SIZE = 256
+
+/** One reader per response. Only compute intermediate fingerprints if a
+ * prepend actually shortens the window. Subsequent pages can verify their
+ * own seam from the nearest checkpoint of this same immutable outline. */
+export function createOutlineReader({
+  turns: source,
+  prefix_hash: fullHash,
+}: ConversationOutline) {
+  // An older server can ignore textOnly. Don't retain its tool payloads in
+  // covered tabs. Keep text from either role, global indices and timestamps.
+  const turns = source.map((turn) =>
+    turn.blocks.some((block) => block.type !== "text")
+      ? {
+          ...turn,
+          blocks: turn.blocks.filter((block) => block.type === "text"),
+        }
+      : turn
+  )
+  const hashes = [FNV_SEED_HEX]
+  return (
+    offset: number,
+    prefixHash: string
+  ): readonly MessageTurn[] | null => {
+    if (turns.length < offset) return null
+    if (turns.length === offset) return fullHash === prefixHash ? turns : null
+
+    const block = Math.floor(offset / CHECKPOINT_SIZE)
+    while (hashes.length <= block) {
+      const end = hashes.length * CHECKPOINT_SIZE
+      const next = extendPrefixFingerprint(
+        hashes[hashes.length - 1],
+        turns.slice(end - CHECKPOINT_SIZE, end)
+      )
+      if (next == null) return null
+      hashes.push(next)
+    }
+    const start = block * CHECKPOINT_SIZE
+    const hash =
+      start === offset
+        ? hashes[block]
+        : extendPrefixFingerprint(hashes[block], turns.slice(start, offset))
+    return hash === prefixHash ? turns.slice(0, offset) : null
   }
-  const prefix = turns.slice(0, offset)
-  return extendPrefixFingerprint(FNV_SEED_HEX, prefix) === prefixHash
-    ? prefix
-    : null
 }
 
 /**
@@ -74,10 +95,12 @@ export function useConversationOutline({
 } {
   const [fetched, setFetched] = useState<{
     fetchId: number
-    outline: ConversationOutline
+    read: ReturnType<typeof createOutlineReader>
   } | null>(null)
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const inFlight = useRef(false)
+  // Fully loaded history already lives in the conversation store.
+  if (offset === 0 && fetched) setFetched(null)
 
   const key =
     enabled && fetchId != null && prefixHash != null && offset > 0
@@ -87,7 +110,7 @@ export function useConversationOutline({
   const turns = useMemo(() => {
     if (key == null || prefixHash == null) return null
     if (fetched == null || fetched.fetchId !== fetchId) return null
-    return outlinePrefix(fetched.outline, offset, prefixHash)
+    return fetched.read(offset, prefixHash)
   }, [key, fetched, fetchId, offset, prefixHash])
 
   useEffect(() => {
@@ -98,10 +121,9 @@ export function useConversationOutline({
     getFolderConversationOutline(requested.fetchId, requested.offset)
       .then((outline) => {
         inFlight.current = false
-        setFetched({ fetchId: requested.fetchId, outline })
-        if (
-          outlinePrefix(outline, requested.offset, requested.prefixHash) == null
-        ) {
+        const read = createOutlineReader(outline)
+        setFetched({ fetchId: requested.fetchId, read })
+        if (read(requested.offset, requested.prefixHash) == null) {
           setFailedKey(requested.key)
         }
       })

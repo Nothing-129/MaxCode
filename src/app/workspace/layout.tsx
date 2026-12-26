@@ -681,12 +681,13 @@ function MobileFolderWorkspaceShell({
       >
         <DrawerContent
           keepMounted
+          inert={!sidebarRestored || !sidebarOpen}
           showCloseButton={false}
           className="mobile-sidebar-drawer w-[90vw] max-w-[26rem] p-0"
         >
           <DrawerTitle className="sr-only">Sidebar</DrawerTitle>
-          {/* Prepare the list while closed and retain its caches and scroll
-              state across drawer toggles. The drawer hides closed content. */}
+          {/* Keep the viewport measurable off screen. The inert popup prevents
+              its controls from taking focus or handling taps while closed. */}
           <div
             data-mobile-function-drawer
             className="flex h-full min-h-0 overflow-hidden"

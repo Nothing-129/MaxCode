@@ -37,6 +37,19 @@ interface SidebarContextValue {
 }
 
 const SidebarContext = createContext<SidebarContextValue | null>(null)
+const SidebarActionsContext = createContext<Pick<
+  SidebarContextValue,
+  "toggle" | "close"
+> | null>(null)
+
+// The conversation panel and global shortcuts only issue commands. They do
+// not need to render whenever the drawer opens or its width changes.
+export function useSidebarActions() {
+  const actions = useContext(SidebarActionsContext)
+  if (!actions)
+    throw new Error("useSidebarActions must be used within SidebarProvider")
+  return actions
+}
 
 export function useSidebarContext() {
   const ctx = useContext(SidebarContext)
@@ -133,6 +146,7 @@ export function SidebarProvider({ children }: SidebarProviderProps) {
     }
   }, [storageKey])
 
+  const actions = useMemo(() => ({ toggle, close }), [toggle, close])
   const value = useMemo(
     () => ({
       isOpen,
@@ -148,6 +162,10 @@ export function SidebarProvider({ children }: SidebarProviderProps) {
   )
 
   return (
-    <SidebarContext.Provider value={value}>{children}</SidebarContext.Provider>
+    <SidebarActionsContext.Provider value={actions}>
+      <SidebarContext.Provider value={value}>
+        {children}
+      </SidebarContext.Provider>
+    </SidebarActionsContext.Provider>
   )
 }

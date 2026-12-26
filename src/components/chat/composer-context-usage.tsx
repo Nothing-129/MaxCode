@@ -11,9 +11,7 @@ import { useConnectionStore } from "@/contexts/acp-connections-context"
 import { useTabStore } from "@/contexts/tab-context"
 import { useConversationRuntimeStore } from "@/stores/conversation-runtime-store"
 import { formatTokenCount } from "@/lib/token-format"
-import { isMaintainedAgent } from "@/lib/maintained-agents"
 import { formatContextWindowPercent } from "@/lib/context-window"
-import { PredictionUsageDetails } from "./prediction-usage-details"
 import { ComposerUsageDetails } from "./composer-usage-details"
 import {
   Popover,
@@ -59,12 +57,6 @@ export function ComposerContextUsage({ tabId }: { tabId: string | null }) {
         s.byConversationId.get(runtimeConversationId)?.detail?.billing_usage ??
         null)
       : null
-  )
-  const agentType = useConversationRuntimeStore((s) =>
-    runtimeConversationId != null
-      ? s.byConversationId.get(runtimeConversationId)?.detail?.summary
-          ?.agent_type
-      : undefined
   )
   const cost = useComposerCostEstimate(billingUsage)
   const usage = sessionStats?.total_usage
@@ -219,14 +211,6 @@ export function ComposerContextUsage({ tabId }: { tabId: string | null }) {
           onClose={() => setOpen(false)}
         >
           <ComposerCostDetails cost={cost} />
-          {open &&
-            runtimeConversationId != null &&
-            isMaintainedAgent(conn?.agentType ?? agentType ?? "") && (
-              <PredictionUsageDetails
-                key={runtimeConversationId}
-                conversationId={runtimeConversationId}
-              />
-            )}
         </ComposerUsageDetails>
       </PopoverContent>
     </Popover>

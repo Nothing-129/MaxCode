@@ -1745,7 +1745,14 @@ impl ConnectionManager {
         // dedup), falling back to a connection-scoped id for non-UI senders.
         let user_message: Option<(String, Vec<crate::acp::UserMessageBlock>)> =
             if delegation.is_none() && conversation_id_for_status.is_some() {
-                let user_blocks = crate::acp::user_blocks_from_prompt(&blocks);
+                let mut user_blocks = crate::acp::user_blocks_from_prompt(&blocks);
+                // Keep the editable handoff excerpt on the agent wire only.
+                // The viewer and in-flight matcher use the same text as history.
+                if let (Some(id), Some(crate::acp::UserMessageBlock::Text { text })) =
+                    (client_message_id.as_deref(), user_blocks.first_mut())
+                {
+                    crate::commands::chat_history::strip_context(text, id);
+                }
                 if user_blocks.is_empty() {
                     None
                 } else {

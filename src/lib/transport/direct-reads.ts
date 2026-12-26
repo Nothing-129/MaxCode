@@ -11,6 +11,44 @@ const readable = new Set([
 const MAX_BODY = 16 * 1024 * 1024
 const INACTIVITY_MS = 4000
 
+// Count the decoded response even when Content-Length describes compressed
+// bytes. An ASCII JSON/base64 response needs no encoding. For mixed text,
+// encodeInto stops before a partial code point and bounds scratch memory.
+function decodedBytes(body: string) {
+  if (!/[\u0080-\uffff]/.test(body)) return body.length
+  const encoder = new TextEncoder()
+  const buffer = new Uint8Array(Math.min(32768, body.length * 3))
+  let bytes = 0
+  for (let start = 0; start < body.length; ) {
+    // Bound the input too, on engines that copy substrings. Each UTF-16
+    // unit needs at least a byte, so a trailing high surrogate at this
+    // boundary cannot fit and will be read with its pair on the next pass.
+    const chunk = body.slice(start, start + buffer.length)
+    const { read, written } = encoder.encodeInto(chunk, buffer)
+    start += read
+    bytes += written
+  }
+  return bytes
+}
+
+type Waiters = Set<() => void>
+
+function waitForTurn(waiters: Waiters, signal?: AbortSignal, ms?: number) {
+  signal?.throwIfAborted()
+  return new Promise<boolean>((resolve) => {
+    const finish = (ready: boolean) => {
+      clearTimeout(timer)
+      waiters.delete(wake)
+      signal?.removeEventListener("abort", wake)
+      resolve(ready)
+    }
+    const wake = () => finish(true)
+    const timer = ms == null ? undefined : setTimeout(() => finish(false), ms)
+    signal?.addEventListener("abort", wake, { once: true })
+    waiters.add(wake)
+  })
+}
+
 // Current tab only. Desktop hosts must not imply that a remote peer is connected.
 const listeners = new Set<() => void>()
 let status = ""
@@ -38,6 +76,23 @@ export class DirectReads {
   private files = false
   private fileBusy = false
   private readonly fileWaiters = new Set<() => void>()
+  private readonly readWaiters: Waiters = new Set()
+  private readonly openWaiters: Waiters = new Set()
+  private retryNow?: () => void
+  private recovering = false
+
+  async waitForUpload(signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    if (this.activeChannel) return
+    // Advance an already scheduled retry only. Never initiate negotiation
+    // for a server that has not advertised direct reads.
+    this.retryNow?.()
+    if (!this.activeChannel && (this.connecting || this.recovering)) {
+      await waitForTurn(this.openWaiters, signal, INACTIVITY_MS)
+      signal?.throwIfAborted()
+    }
+  }
+
   async claimFile(signal?: AbortSignal) {
     const channel = this.activeChannel
     if (!channel || !this.files || !this.peer) return
@@ -45,20 +100,11 @@ export class DirectReads {
     // the first file through the relay. A queued upload can still be cancelled.
     while (this.fileBusy || this.pending) {
       const waitingForRead = !!this.pending
-      signal?.throwIfAborted()
-      await new Promise<void>((resolve) => {
-        const wake = () => {
-          clearTimeout(deadline)
-          this.fileWaiters.delete(wake)
-          signal?.removeEventListener("abort", wake)
-          resolve()
-        }
-        const deadline = waitingForRead
-          ? setTimeout(wake, INACTIVITY_MS)
-          : undefined
-        signal?.addEventListener("abort", wake, { once: true })
-        this.fileWaiters.add(wake)
-      })
+      await waitForTurn(
+        this.fileWaiters,
+        signal,
+        waitingForRead ? INACTIVITY_MS : undefined
+      )
       signal?.throwIfAborted()
       if (channel !== this.activeChannel || (waitingForRead && this.pending))
         return
@@ -96,7 +142,7 @@ export class DirectReads {
     this.metrics = m
     listeners.forEach((notify) => notify())
   }
-  private delivered = new WeakSet<Response>()
+  private delivered = new WeakMap<Response, number>()
   private fallbacks = new WeakMap<Response, ReadFallback>()
   private metrics = {
     upload: undefined as
@@ -121,12 +167,13 @@ export class DirectReads {
   // protocol overhead or unrelated HTTP requests in the direct-read ratio.
   recordRead(command: string, response: Response, body: string) {
     if (!readable.has(command)) return
-    const bytes = new Blob([body]).size
+    const directBytes = this.delivered.get(response)
     const m = { ...this.metrics }
-    if (this.delivered.has(response)) {
-      m.directBytes += bytes
+    if (directBytes != null) {
+      m.directBytes += directBytes
       m.directCount++
     } else {
+      const bytes = decodedBytes(body)
       m.httpBytes += bytes
       m.httpCount++
       let reason = this.fallbacks.get(response)
@@ -162,11 +209,16 @@ export class DirectReads {
   }
   private pending?: {
     id: string
-    receive: (part: Uint8Array) => void
+    receive: (part: Uint8Array<ArrayBuffer>) => void
     finish: (body?: Blob) => void
   }
 
-  close() {
+  close(reconnecting = false) {
+    this.recovering =
+      reconnecting && !!(this.pc || this.retryNow || this.recovering)
+    this.retryNow = undefined
+    if (!reconnecting) this.openWaiters.forEach((wake) => wake())
+    this.fileWaiters.forEach((wake) => wake())
     window.clearTimeout(this.retry)
     window.clearTimeout(this.publicFallback)
     this.files = false
@@ -180,29 +232,28 @@ export class DirectReads {
   }
 
   async connect(base: string, token: string) {
-    this.close()
+    this.close(true)
+    this.recovering = false
     if (
       !token ||
       !base.startsWith("https://") ||
       !window.RTCPeerConnection ||
       !window.crypto?.randomUUID
     )
-      return
+      return this.close()
     let pc: RTCPeerConnection
     try {
       pc = new RTCPeerConnection()
     } catch {
-      return
+      return this.close()
     }
     this.pc = pc
     report("HTTPS → P2P…")
     const failed = () => {
       if (this.pc !== pc) return
       this.close()
-      this.retry = window.setTimeout(
-        () => void this.connect(base, token),
-        120000
-      )
+      this.retryNow = () => void this.connect(base, token)
+      this.retry = window.setTimeout(this.retryNow, 120000)
     }
     this.handshake = window.setTimeout(failed, 18000)
     try {
@@ -213,6 +264,7 @@ export class DirectReads {
         if (this.pc !== pc) return
         window.clearTimeout(this.handshake)
         window.clearTimeout(this.publicFallback)
+        this.openWaiters.forEach((wake) => wake())
         report("HTTPS + P2P")
         void this.updatePath(pc)
         const ice = pc.sctp?.transport?.iceTransport
@@ -287,6 +339,27 @@ export class DirectReads {
     url: string,
     init: RequestInit & { signal: AbortSignal }
   ): Promise<Response> {
+    const channel = this.activeChannel
+    if (channel && readable.has(command) && this.pending) {
+      // Keep a single deadline across the entire burst. Files retain priority.
+      const deadline = performance.now() + 1200
+      while (
+        this.pending &&
+        !this.fileWaiters.size &&
+        !this.fileBusy &&
+        channel === this.activeChannel
+      ) {
+        const remaining = deadline - performance.now()
+        if (remaining <= 0) break
+        const ready = await waitForTurn(
+          this.readWaiters,
+          init.signal,
+          remaining
+        )
+        init.signal.throwIfAborted()
+        if (!ready) break
+      }
+    }
     if (
       !(readable.has(command) || command === "network_probe") ||
       !this.peer ||
@@ -315,9 +388,11 @@ export class DirectReads {
     let total = 0
     const finish = (value?: Blob) => {
       window.clearTimeout(timer)
+      chunks.length = 0
       if (this.pending?.finish === finish) {
         this.pending = undefined
         this.fileWaiters.forEach((wake) => wake())
+        this.readWaiters.forEach((wake) => wake())
       }
       resolve(value)
     }
@@ -339,7 +414,9 @@ export class DirectReads {
           finish()
           return
         }
-        chunks.push(part.slice())
+        // A channel message owns its ArrayBuffer. Keep the payload view
+        // until the final Blob takes its snapshot, without copying each part.
+        chunks.push(part)
         arm()
       },
     }
@@ -372,7 +449,7 @@ export class DirectReads {
         )
       }
       const response = new Response(data)
-      this.delivered.add(response)
+      this.delivered.set(response, data.size)
       return response
     } finally {
       init.signal.removeEventListener("abort", abort)

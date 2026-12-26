@@ -281,7 +281,8 @@ export async function acpPrompt(
   blocks: PromptInputBlock[],
   folderId: number | null = null,
   conversationId: number | null = null,
-  clientMessageId: string | null = null
+  clientMessageId: string | null = null,
+  queueAttempt?: string
 ): Promise<void> {
   try {
     await getTransport().call("acp_prompt", {
@@ -291,9 +292,33 @@ export async function acpPrompt(
       folderId,
       conversationId,
       clientMessageId,
+      queueAttempt,
     })
   } catch (e) {
     if (isTurnInProgressRejection(e)) throw new TurnBusyError()
+    // A timeout, broken transport or invalid response body is not a rejection.
+    // Query the durable receipt, never replay the original prompt on a guess.
+    if (
+      conversationId &&
+      clientMessageId &&
+      (e instanceof Error ||
+        (typeof e === "object" &&
+          e !== null &&
+          "code" in e &&
+          e.code === "network_error"))
+    ) {
+      const accepted = await getTransport()
+        .call<boolean>(
+          "chat_receipt",
+          {
+            conversationId,
+            clientMessageId,
+          },
+          { timeoutMs: 4000 }
+        )
+        .catch(() => false)
+      if (accepted === true) return
+    }
     throw e
   }
 }
@@ -2278,7 +2303,7 @@ export async function revokeConversationShare(
   return getTransport().call("revoke_conversation_share", { conversationId })
 }
 
-/** Fetch the message navigator's outline of the history before `beforeIndex`. */
+/** The desktop rail reads prompt text only. Older servers ignore textOnly. */
 export async function getFolderConversationOutline(
   conversationId: number,
   beforeIndex: number
@@ -2286,6 +2311,7 @@ export async function getFolderConversationOutline(
   return getTransport().call("get_folder_conversation_outline", {
     conversationId,
     beforeIndex,
+    textOnly: true,
   })
 }
 
@@ -3436,21 +3462,6 @@ export async function quickMessagesDelete(id: number): Promise<void> {
 
 export async function quickMessagesReorder(ids: number[]): Promise<void> {
   return getTransport().call("quick_messages_reorder", { ids })
-}
-
-export interface PredictionUsage {
-  model: string
-  requests: number
-  measured: number
-  input_tokens: number
-  cached_input_tokens: number
-  output_tokens: number
-}
-
-export function getPredictionUsage(
-  conversationId: number
-): Promise<PredictionUsage[]> {
-  return getTransport().call("prediction_usage", { conversationId })
 }
 
 // Token usage dashboard

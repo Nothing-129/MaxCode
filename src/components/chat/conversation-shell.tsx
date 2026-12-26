@@ -78,7 +78,7 @@ interface ConversationShellProps {
   /** Awaiting-decision Grok `exit_plan_mode` approval. */
   pendingPlanApproval: PendingPlanApprovalState | null
   onFocus: () => void
-  onSend: (draft: PromptDraft, modeId?: string | null) => void
+  onSend: (draft: PromptDraft, modeId?: string | null) => void | boolean
   onCancel: () => void
   onRespondPermission: (requestId: string, optionId: string) => void
   onAnswerQuestion: (answer: string) => void
@@ -99,6 +99,8 @@ interface ConversationShellProps {
   selectorsLoading?: boolean
   selectedModeId?: string | null
   onModeChange?: (modeId: string) => void
+  handoffBanner?: ReactNode
+  agentSwitcher?: React.ReactNode
   onConfigOptionChange?: (configId: string, valueId: string) => void
   agentType?: AgentType | null
   availableCommands?: AvailableCommandInfo[] | null
@@ -201,6 +203,8 @@ export function ConversationShell({
   selectorsLoading = false,
   selectedModeId,
   onModeChange,
+  handoffBanner,
+  agentSwitcher,
   onConfigOptionChange,
   agentType,
   availableCommands,
@@ -304,6 +308,7 @@ export function ConversationShell({
 
         {!hideInput && (
           <div className="mx-auto w-full maxcode-chat-column">
+            {handoffBanner}
             <ChatInput
               status={status}
               promptCapabilities={promptCapabilities}
@@ -320,6 +325,7 @@ export function ConversationShell({
               selectorsLoading={selectorsLoading}
               selectedModeId={selectedModeId}
               onModeChange={onModeChange}
+              agentSwitcher={agentSwitcher}
               onConfigOptionChange={onConfigOptionChange}
               agentType={agentType}
               availableCommands={availableCommands}

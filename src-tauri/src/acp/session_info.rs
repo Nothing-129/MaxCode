@@ -57,6 +57,9 @@ pub struct SessionMessages {
     pub included: u32,
     /// True when older turns were dropped to fit `included` / the char budget.
     pub truncated: bool,
+    /// Only for a handoff page. Exclusive upper bound of the next older page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_before_turn: Option<usize>,
     pub items: Vec<SessionMessageItem>,
 }
 
@@ -136,6 +139,15 @@ pub trait SessionInfoAccess: Send + Sync {
     /// most recent compacted turns (capped at [`MAX_SESSION_MESSAGES`]). A
     /// missing / deleted id yields [`SessionInfo::not_found`].
     async fn resolve(&self, session_id: i32, max_messages: u32) -> SessionInfo;
+
+    /// Handoff pages require a live destination and an explicit history grant.
+    async fn resolve_handoff(
+        &self,
+        caller: i32,
+        session_id: i32,
+        before: usize,
+        max_messages: u32,
+    ) -> SessionInfo;
 }
 
 /// The hot-swappable feature config read at MCP injection time. Kept tiny and

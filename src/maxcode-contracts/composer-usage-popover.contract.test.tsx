@@ -21,9 +21,14 @@ const state = vi.hoisted(() => ({
 }))
 const originalStats = structuredClone(state.stats)
 const fetchCatalog = vi.hoisted(() => vi.fn(() => new Promise(() => {})))
-vi.mock("@/lib/api", () => ({ opencodeProviderCatalog: fetchCatalog }))
+const fetchPredictionUsage = vi.hoisted(() => vi.fn(async () => []))
+vi.mock("@/lib/api", () => ({
+  opencodeProviderCatalog: fetchCatalog,
+  getPredictionUsage: fetchPredictionUsage,
+}))
 beforeEach(() => {
   fetchCatalog.mockClear()
+  fetchPredictionUsage.mockClear()
   state.stats = structuredClone(originalStats)
   state.connection = undefined
 })
@@ -45,6 +50,7 @@ vi.mock("@/stores/conversation-runtime-store", () => ({
           {
             sessionStats: state.stats,
             detail: {
+              summary: { agent_type: "codex" },
               billing_usage: [
                 { model: "claude-test", usage: state.stats.total_usage },
               ],
@@ -166,6 +172,8 @@ describe("MaxCode: composer usage popover", () => {
     expect(screen.getByText("$0.1166")).toBeTruthy()
     expect(screen.getByText("$0.12")).toBeTruthy()
     expect(fetchCatalog).toHaveBeenCalledTimes(1)
+    expect(fetchPredictionUsage).not.toHaveBeenCalled()
+    expect(screen.queryByText("predictionTitle")).toBeNull()
   })
 
   it.each([

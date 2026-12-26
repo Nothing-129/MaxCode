@@ -20,7 +20,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { dateFnsLocale } from "@/lib/date-fns-locale"
 import {
   fromLocalDayValue,
   rangeDefaultMonth,
@@ -410,7 +409,6 @@ export function CustomRangeFields({
           mode="range"
           autoFocus
           numberOfMonths={2}
-          locale={dateFnsLocale(locale)}
           disabled={{ after: today }}
           // Left pane one month back, so the right one is the end of the range
           // (today's month by default) rather than an all-future, all-disabled

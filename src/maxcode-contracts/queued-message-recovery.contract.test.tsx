@@ -35,6 +35,56 @@ beforeEach(() => {
 })
 
 describe("queued message recovery", () => {
+  it("does not republish an empty queue on revisit but still reports remote changes", async () => {
+    const store = new ConversationMessageQueue("conv:432", 432)
+    const changed = vi.fn()
+    const off = store.subscribe(changed)
+    call.mockResolvedValue(reply([]))
+    try {
+      store.refresh()
+      await Promise.resolve()
+      const first = store.getSnapshot()
+      expect(first.ready).toBe(true)
+      store.refresh()
+      await Promise.resolve()
+      expect(call).toHaveBeenCalledTimes(2)
+      expect(changed).toHaveBeenCalledTimes(1)
+      expect(store.getSnapshot()).toBe(first)
+      call.mockResolvedValueOnce(reply([stored("new")]))
+      store.refresh()
+      await Promise.resolve()
+      expect(store.peekSendable()).toMatchObject(stored("new"))
+      store.refresh()
+      await Promise.resolve()
+      expect(store.getSnapshot().queue).toEqual([])
+      expect(changed).toHaveBeenCalledTimes(3)
+    } finally {
+      off()
+    }
+  })
+
+  it("backs off malformed responses and resets only after a usable read", async () => {
+    vi.useFakeTimers()
+    const store = new ConversationMessageQueue("conv:433", 433)
+    const off = store.subscribe(vi.fn())
+    call.mockResolvedValue([])
+    try {
+      store.refresh()
+      await vi.advanceTimersByTimeAsync(2999)
+      expect(call).toHaveBeenCalledTimes(2)
+      expect(store.getSnapshot().ready).toBe(false)
+      call.mockResolvedValueOnce(reply([]))
+      await vi.advanceTimersByTimeAsync(1)
+      expect(store.getSnapshot().ready).toBe(true)
+      store.refresh()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(call).toHaveBeenCalledTimes(5)
+    } finally {
+      off()
+      vi.useRealTimers()
+    }
+  })
+
   it("restores the full draft in another client with no browser cache and removes it only after delivery", async () => {
     let rows: QueuedMessage[] = []
     call.mockImplementation(

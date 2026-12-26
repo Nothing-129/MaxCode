@@ -7,6 +7,11 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { createRef } from "react"
+import type { StickToBottomContext } from "use-stick-to-bottom"
+import { MessageThread } from "@/components/ai-elements/message-thread"
+import { VirtualizedMessageThread } from "@/components/message/virtualized-message-thread"
+import { stubVirtualViewport } from "./fixtures/virtual-viewport"
 import type { MessageTurn, ConversationOutline } from "@/lib/types"
 import type { ThreadRenderItem } from "@/components/message/message-list-view"
 import type { MessageScrollContextValue } from "@/components/message/message-scroll-context"
@@ -134,6 +139,51 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("MaxCode full-history navigation retains the question/answer tick rail", () => {
+  it("animates nearby rows and skips intermediate mounts on a distant jump", async () => {
+    const context = createRef<StickToBottomContext>()
+    const scrollApiRef = createRef<MessageScrollContextValue>()
+    const visible = vi.fn()
+    const measure = stubVirtualViewport(".scrollbar-thin", 100.25)
+    try {
+      render(
+        <MessageThread contextRef={context}>
+          <VirtualizedMessageThread
+            items={Array.from({ length: 1000 }, (_, i) => String(i))}
+            getItemKey={(item) => item}
+            renderItem={(item) => item}
+            scrollApiRef={scrollApiRef}
+            itemSize={100.25}
+            onVisibleIndexChange={visible}
+          />
+        </MessageThread>
+      )
+      const viewport = context.current!.scrollRef.current!
+      const scrollTo = vi.fn()
+      viewport.scrollTo = scrollTo
+      await act(async () => measure())
+      act(measure)
+      const jump = (index: number) =>
+        scrollApiRef.current!.scrollToIndex(index, {
+          align: "start",
+          smooth: true,
+        })
+      await act(async () => jump(1))
+      expect(scrollTo).toHaveBeenCalledWith({ top: 100.25, behavior: "smooth" })
+      fireEvent.scroll(viewport, { target: { scrollTop: 100 } })
+      expect(visible).toHaveBeenLastCalledWith(1)
+      await act(async () => jump(900))
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        top: 90225,
+        behavior: "instant",
+      })
+      expect(
+        viewport.querySelectorAll("[data-thread-index]").length
+      ).toBeLessThan(40)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("keeps the loaded question/answer tooltip and makes no outline request against older servers", async () => {
     render(<Rail count={0} />)
     const tick = screen.getByRole("button", { name: "1. Current question" })

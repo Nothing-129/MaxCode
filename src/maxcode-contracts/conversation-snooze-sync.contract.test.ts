@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest"
+import { subscribe } from "@/lib/platform"
 import type { DbConversationSummary } from "@/lib/types"
 import type { LabMark } from "@/lib/conversation-lab"
 const wire = vi.hoisted(() => ({
@@ -10,10 +11,10 @@ vi.mock("@/lib/transport", () => ({
   getTransport: () => ({ call: wire.call }),
 }))
 vi.mock("@/lib/platform", () => ({
-  subscribe: async (_: string, cb: typeof wire.event) => {
+  subscribe: vi.fn(async (_: string, cb: typeof wire.event) => {
     wire.event = cb
     return () => {}
-  },
+  }),
   onTransportReconnect: (cb: () => void) => {
     wire.reconnect = cb
     return () => {}
@@ -32,12 +33,126 @@ function client(initial?: LabMark) {
   const sync = createLabSnoozeSync({
     conversations: () => [c],
     mark: () => mark,
-    apply: (_, next) => {
+    apply: ([[, next]]) => {
       mark = next
     },
   })
   return { sync, mark: () => mark }
 }
+it("refreshes a large list in one pass and applies only the latest server marks", async () => {
+  const rows = Array.from({ length: 1_000 }, (_, id) => ({ ...c, id }))
+  const conversations = vi.fn(() => rows)
+  const apply = vi.fn()
+  const sync = createLabSnoozeSync({
+    conversations,
+    mark: () => undefined,
+    apply,
+  })
+  await sync.refresh()
+  await sync.refresh()
+  expect(apply).not.toHaveBeenCalled()
+  wire.call.mockResolvedValue([
+    { conversation_id: 999, mark: "woken", revision: 2 },
+    { conversation_id: 999, mark: null, revision: 1 },
+    { conversation_id: 700, mark: null, revision: 3 },
+    { conversation_id: 1_001, mark: "woken", revision: 1 },
+  ])
+  await sync.refresh()
+  expect(conversations).toHaveBeenCalledTimes(3)
+  expect(apply).toHaveBeenCalledExactlyOnceWith([
+    [rows[700], undefined],
+    [rows[999], "woken"],
+  ])
+})
+
+it("keeps later server marks current while an earlier legacy import is pending", async () => {
+  const rows = [c, { ...c, id: 8 }, { ...c, id: 9 }]
+  const apply = vi.fn()
+  const sync = createLabSnoozeSync({
+    conversations: () => rows,
+    mark: () => "woken",
+    apply,
+  })
+  let finish!: () => void
+  wire.call
+    .mockResolvedValueOnce([{ conversation_id: 9, mark: null, revision: 2 }])
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({ conversation_id: 7, mark: "woken", revision: 1 })
+        })
+    )
+  const stop = sync.start()
+  await settle()
+  expect(apply).toHaveBeenCalledWith([[rows[2], undefined]])
+  wire.event?.({ conversation_id: 8, mark: null, revision: 4 })
+  finish()
+  await settle()
+  expect(wire.call).toHaveBeenCalledTimes(2)
+  expect(apply).toHaveBeenCalledWith([[rows[1], undefined]])
+  expect(apply).toHaveBeenCalledWith([[c, "woken"]])
+  stop()
+})
+
+it("joins a live snapshot and newer events to late rows without downloading them again", async () => {
+  const rows: DbConversationSummary[] = []
+  const apply = vi.fn()
+  const sync = createLabSnoozeSync({
+    conversations: () => rows,
+    mark: () => undefined,
+    apply,
+  })
+  wire.call.mockResolvedValue([
+    { conversation_id: 7, mark: "woken", revision: 2 },
+    { conversation_id: 8, mark: "woken", revision: 1 },
+  ])
+  const stop = sync.start()
+  try {
+    await settle()
+    expect(apply).not.toHaveBeenCalled()
+    wire.event?.({ conversation_id: 8, mark: null, revision: 2 })
+    rows.push(c, { ...c, id: 8 })
+    await sync.refresh("conversations")
+    expect(apply).toHaveBeenCalledExactlyOnceWith([
+      [c, "woken"],
+      [rows[1], undefined],
+    ])
+    rows.reverse()
+    await sync.refresh("conversations")
+    expect(wire.call).toHaveBeenCalledTimes(1)
+    window.dispatchEvent(new Event("focus"))
+    await settle()
+    expect(wire.call).toHaveBeenCalledTimes(2)
+  } finally {
+    stop()
+  }
+})
+
+it("still fetches on list changes when the subscription or latest snapshot failed", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  const { sync } = client()
+  vi.mocked(subscribe).mockRejectedValueOnce(new Error("unavailable"))
+  let stop = sync.start()
+  try {
+    await settle()
+    await sync.refresh("conversations")
+    await sync.refresh("conversations")
+    expect(wire.call).toHaveBeenCalledTimes(2)
+    stop()
+    stop = sync.start()
+    await settle()
+    wire.call.mockRejectedValueOnce(new Error("offline"))
+    await sync.refresh()
+    await sync.refresh("conversations")
+    expect(wire.call).toHaveBeenCalledTimes(5)
+    expect(warn).toHaveBeenCalledTimes(2)
+  } finally {
+    stop()
+    warn.mockRestore()
+  }
+})
+
 it("restores snooze on a new device, reconciles reconnect, and ignores stale events", async () => {
   const mark = { until: Date.now() + 3600000, since: Date.now() }
   wire.call.mockResolvedValue([{ conversation_id: 7, mark, revision: 1 }])

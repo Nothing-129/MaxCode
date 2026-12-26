@@ -4,6 +4,7 @@ import {
 } from "@/stores/conversation-unread-store"
 import {
   createRef,
+  isValidElement,
   type ReactNode,
   type Ref,
   useEffect,
@@ -27,7 +28,8 @@ import {
 import enMessages from "@/i18n/messages/en.json"
 
 // ── Probes ────────────────────────────────────────────────────────────────
-// ConversationDeleteDialog renders once per card body → counts card re-renders. The Folder /
+// Each card renders one context menu trigger around its data-conv-key row,
+// regardless of whether any action dialog has ever opened. The Folder /
 // FolderOpen lucide icon renders once per FolderHeader body → counts folder
 // re-renders. Both increment only when the owning memoized component does NOT
 // bail out, so they measure exactly the production memo path.
@@ -99,16 +101,21 @@ const copyMocks = vi.hoisted(() => ({
   toastError: vi.fn(),
 }))
 
-vi.mock("./conversation-delete-dialog", async (importOriginal) => {
+vi.mock("@/components/ui/context-menu", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("./conversation-delete-dialog")>()
+    await importOriginal<typeof import("@/components/ui/context-menu")>()
   return {
     ...actual,
-    ConversationDeleteDialog: (
-      props: React.ComponentProps<typeof actual.ConversationDeleteDialog>
+    ContextMenuTrigger: (
+      props: React.ComponentProps<typeof actual.ContextMenuTrigger>
     ) => {
-      probes.card++
-      return <actual.ConversationDeleteDialog {...props} />
+      if (
+        isValidElement<{ "data-conv-key"?: string }>(props.children) &&
+        props.children.props["data-conv-key"]
+      ) {
+        probes.card++
+      }
+      return <actual.ContextMenuTrigger {...props} />
     },
   }
 })

@@ -1218,6 +1218,44 @@ pub(crate) fn attach_compaction_summary(blocks: &mut [ContentBlock], summary: St
     true
 }
 
+/// Codex and Pi absorb only immediately following Tool records, stopping at
+/// the next Assistant. Move blocks (including attachments) out of the input.
+fn group_tool_messages(messages: Vec<crate::models::UnifiedMessage>) -> Vec<MessageTurn> {
+    use crate::models::MessageRole;
+
+    let mut messages = messages.into_iter().peekable();
+    let mut turns = Vec::new();
+    while let Some(mut msg) = messages.next() {
+        let role = match msg.role {
+            MessageRole::User => TurnRole::User,
+            MessageRole::System => TurnRole::System,
+            MessageRole::Assistant | MessageRole::Tool => {
+                while let Some(tool) = messages.next_if(|m| matches!(m.role, MessageRole::Tool)) {
+                    msg.content.extend(tool.content);
+                    msg.usage = msg.usage.or(tool.usage);
+                    msg.duration_ms = msg.duration_ms.or(tool.duration_ms);
+                    msg.model = msg.model.or(tool.model);
+                    msg.completed_at = tool.completed_at.or(msg.completed_at);
+                }
+                TurnRole::Assistant
+            }
+        };
+        let assistant = matches!(role, TurnRole::Assistant);
+        turns.push(MessageTurn {
+            id: format!("turn-{}", turns.len()),
+            role,
+            blocks: msg.content,
+            timestamp: msg.timestamp,
+            usage: if assistant { msg.usage } else { None },
+            duration_ms: if assistant { msg.duration_ms } else { None },
+            model: if assistant { msg.model } else { None },
+            completed_at: msg.completed_at,
+            agent_message_id: None,
+        });
+    }
+    turns
+}
+
 /// Relocate orphaned tool_result blocks to the turn that contains their matching tool_use.
 ///
 /// After `group_into_turns` splits assistant rounds, async tool execution can cause
@@ -1242,60 +1280,33 @@ pub fn relocate_orphaned_tool_results(turns: &mut Vec<MessageTurn>) {
         return;
     }
 
-    // Collect (source_turn, target_turn, block) for orphaned results
-    let mut relocations: Vec<(usize, usize, ContentBlock)> = Vec::new();
-    for (turn_idx, turn) in turns.iter().enumerate() {
-        for block in &turn.blocks {
-            if let ContentBlock::ToolResult {
-                tool_use_id: Some(ref id),
+    // Extract in source order. Defer all appends until every source has
+    // been visited, including when two turns exchange results.
+    let mut targets = Vec::new();
+    let mut results = Vec::new();
+    for (turn_idx, turn) in turns.iter_mut().enumerate() {
+        results.extend(turn.blocks.extract_if(.., |block| {
+            let ContentBlock::ToolResult {
+                tool_use_id: Some(id),
                 ..
             } = block
-            {
-                if let Some(&target) = tool_use_turn.get(id) {
-                    if target != turn_idx {
-                        relocations.push((turn_idx, target, block.clone()));
-                    }
-                }
+            else {
+                return false;
+            };
+            let Some(&target) = tool_use_turn.get(id) else {
+                return false;
+            };
+            if target == turn_idx {
+                return false;
             }
-        }
+            targets.push(target);
+            true
+        }));
     }
-
-    if relocations.is_empty() {
+    if targets.is_empty() {
         return;
     }
-
-    // Build set of (turn_idx, tool_use_id) to remove
-    let remove_set: HashMap<usize, Vec<String>> = {
-        let mut map: HashMap<usize, Vec<String>> = HashMap::new();
-        for (from, _, block) in &relocations {
-            if let ContentBlock::ToolResult {
-                tool_use_id: Some(ref id),
-                ..
-            } = block
-            {
-                map.entry(*from).or_default().push(id.clone());
-            }
-        }
-        map
-    };
-
-    // Remove from source turns
-    for (&turn_idx, ids) in &remove_set {
-        turns[turn_idx].blocks.retain(|block| {
-            if let ContentBlock::ToolResult {
-                tool_use_id: Some(ref id),
-                ..
-            } = block
-            {
-                !ids.contains(id)
-            } else {
-                true
-            }
-        });
-    }
-
-    // Append to target turns
-    for (_, target, block) in relocations {
+    for (target, block) in targets.into_iter().zip(results) {
         turns[target].blocks.push(block);
     }
 
@@ -2064,6 +2075,10 @@ mod route_sanitizer_tests {
         assert_eq!(listed[0].title, None);
     }
 }
+
+#[cfg(test)]
+#[path = "../../../src/maxcode-contracts/history-memory.contract.rs"]
+mod history_memory;
 
 #[cfg(test)]
 mod tests {

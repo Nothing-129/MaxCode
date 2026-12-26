@@ -1150,7 +1150,6 @@ export function SidebarConversationList({
   )
   const setFolderGroupAction = useAppWorkspaceStore((s) => s.setFolderGroup)
   const refreshFolder = useAppWorkspaceStore((s) => s.refreshFolder)
-  const refreshing = loading
   const { activeFolder } = useActiveFolder()
 
   const activeTabId = useTabStore((s) => s.activeTabId)
@@ -3329,10 +3328,12 @@ export function SidebarConversationList({
     })
   }, [])
 
+  // Prepare the phone's scrollport while the first request is in flight.
+  // A refresh with existing rows must keep the list and scroll position.
+  const empty = folders.length === 0 && conversations.length === 0
+  const showLoadingRows = isMobile && loading && empty
   const showEmptyWorkspaceActions =
-    view !== "conversations" &&
-    folders.length === 0 &&
-    conversations.length === 0
+    view !== "conversations" && empty && !showLoadingRows
 
   // A folder's chosen colour drives both its title tint and MaxCode's scoped
   // row theme. The wrapper stays per-row (rather than around the virtualized
@@ -4104,7 +4105,7 @@ export function SidebarConversationList({
           onClose={() => setTodoLinkTarget(null)}
         />
       )}
-      {(loading || refreshing) && (
+      {loading && !showLoadingRows && (
         // z-20 keeps the refresh spinner above the sticky header overlay (z-10),
         // which lives in a later sibling and would otherwise paint over it.
         <div className="absolute top-0 left-0 right-0 flex items-center justify-center py-1 z-20 pointer-events-none">
@@ -4112,13 +4113,7 @@ export function SidebarConversationList({
         </div>
       )}
 
-      {loading && !refreshing ? (
-        <div className="px-3 space-y-1.5 overflow-hidden">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-14 w-full rounded-md" />
-          ))}
-        </div>
-      ) : error ? (
+      {error ? (
         <div className="flex-1 flex items-center justify-center px-3">
           <p className="text-destructive text-xs">
             {t("error", { message: error })}
@@ -4172,13 +4167,14 @@ export function SidebarConversationList({
             >
               <ScrollArea
                 onViewportRef={handleViewportRef}
+                defer={!isMobile}
                 className={cn(
                   "h-full min-h-0 px-2 pb-1.5",
                   "[overflow-anchor:none]",
                   "[--conv-rail-axis:0.875rem]"
                 )}
               >
-                {viewportEl ? (
+                {viewportEl && !showLoadingRows ? (
                   <>
                     {/* Keep the pointerdown node mounted while the collapsed
                         drag surface is shown; WebKit otherwise loses pointerup. */}

@@ -1,6 +1,12 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+} from "react"
 import { useNow, useTranslations } from "next-intl"
 import {
   Activity,
@@ -13,6 +19,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { FocusableVirtualizer } from "@/components/ui/focusable-virtualizer"
 import { usePersistedNavigation } from "@/hooks/use-persisted-navigation"
 import { useSidebarScrollMotion } from "@/hooks/use-sidebar-scroll-motion"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
@@ -57,6 +64,8 @@ interface Row {
   projectFolder: FolderDetail | null
 }
 const layouts = ["time", "project"] as const
+// Short lists can render immediately, before OverlayScrollbars initializes.
+const DIRECT_ROW_LIMIT = 60
 
 // Rows already arrive newest first. Map insertion order also puts the most
 // recently updated project first, without merging projects with the same alias.
@@ -94,7 +103,9 @@ function LabScrollArea({
   children,
   className,
 }: {
-  children: React.ReactNode
+  children:
+    | React.ReactNode
+    | ((viewport: HTMLElement | null) => React.ReactNode)
   className: string
 }) {
   const [viewport, setViewport] = useState<HTMLElement | null>(null)
@@ -105,7 +116,7 @@ function LabScrollArea({
       className={cn("px-2 [overflow-anchor:none]", className)}
       onViewportRef={setViewport}
     >
-      {children}
+      {typeof children === "function" ? children(viewport) : children}
     </ScrollArea>
   )
 }
@@ -364,7 +375,61 @@ export function ConversationLab({
       change(c)
     return true
   }
-  function renderRows(group: LabGroup, expanded = true, items = groups[group]) {
+  function renderRow(
+    group: LabGroup,
+    { c, project, projectId, projectFolder }: Row
+  ) {
+    return (
+      <LabRow
+        key={labKey(c)}
+        c={c}
+        project={project}
+        hasProject={projectId !== "none"}
+        projectColor={projectFolder?.color}
+        group={group}
+        grouped={group === "main" && layout === "project"}
+        mark={marks.get(labKey(c))}
+        now={now}
+        selected={selected === c.id}
+        open={() => open(c)}
+        signal={signals.get(c.id)}
+        failureSeen={seenFailures.get(labKey(c)) === signals.get(c.id)?.edge}
+        change={(mark) =>
+          change(
+            c,
+            mark,
+            typeof mark === "number" && mark > now
+              ? signals.get(c.id)?.edge
+              : undefined
+          )
+        }
+        details={() => setDialog({ kind: "details", c })}
+        remove={() => setDialog({ kind: "delete", c })}
+        linkTodo={
+          todoState &&
+          (todoState.mode === "personal" || todoState.active_team_id)
+            ? () =>
+                setLinkTarget({
+                  conversationId: c.id,
+                  title: formatConversationTitle(c.title) || untitled,
+                  scopeId:
+                    todoState.mode === "personal"
+                      ? "personal"
+                      : todoState.active_team_id!,
+                  scopeName:
+                    todoState.mode === "personal"
+                      ? tTodos("personalMode")
+                      : (todoState.teams.find(
+                          (team) => team.id === todoState.active_team_id
+                        )?.name ?? tTodos("teamMode")),
+                })
+            : undefined
+        }
+      />
+    )
+  }
+  function renderRows(group: LabGroup, expanded = true) {
+    const items = groups[group]
     const paged = group === "finished" && history.enabled
     const limit = group === "finished" && !paged ? settledLimit : items.length
     const visible = items.filter(
@@ -373,56 +438,7 @@ export function ConversationLab({
     const remaining = paged ? history.remaining : items.length - visible.length
     return (
       <>
-        {visible.map(({ c, project, projectId, projectFolder }) => (
-          <LabRow
-            key={labKey(c)}
-            c={c}
-            project={project}
-            hasProject={projectId !== "none"}
-            projectColor={projectFolder?.color}
-            group={group}
-            grouped={group === "main" && layout === "project"}
-            mark={marks.get(labKey(c))}
-            now={now}
-            selected={selected === c.id}
-            open={() => open(c)}
-            signal={signals.get(c.id)}
-            failureSeen={
-              seenFailures.get(labKey(c)) === signals.get(c.id)?.edge
-            }
-            change={(mark) =>
-              change(
-                c,
-                mark,
-                typeof mark === "number" && mark > now
-                  ? signals.get(c.id)?.edge
-                  : undefined
-              )
-            }
-            details={() => setDialog({ kind: "details", c })}
-            remove={() => setDialog({ kind: "delete", c })}
-            linkTodo={
-              todoState &&
-              (todoState.mode === "personal" || todoState.active_team_id)
-                ? () =>
-                    setLinkTarget({
-                      conversationId: c.id,
-                      title: formatConversationTitle(c.title) || untitled,
-                      scopeId:
-                        todoState.mode === "personal"
-                          ? "personal"
-                          : todoState.active_team_id!,
-                      scopeName:
-                        todoState.mode === "personal"
-                          ? tTodos("personalMode")
-                          : (todoState.teams.find(
-                              (team) => team.id === todoState.active_team_id
-                            )?.name ?? tTodos("teamMode")),
-                    })
-                : undefined
-            }
-          />
-        ))}
+        {visible.map((item) => renderRow(group, item))}
         {expanded && paged && history.pending && (
           <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
             {l("loading")}
@@ -444,6 +460,86 @@ export function ConversationLab({
           )}
       </>
     )
+  }
+
+  // One scroll range for the pinned shelf, project headings and conversations.
+  // Keep rows as data so a large project doesn't build every menu and draft.
+  const mainItems: (Row | ReactElement)[] = []
+  if (groups.pinned.length > 0) {
+    mainItems.push(
+      <Fragment key="pinned">
+        <LabShelf mobile={mobile} group="pinned" count={groups.pinned.length}>
+          {() => renderRows("pinned")}
+        </LabShelf>
+        <hr
+          aria-hidden="true"
+          data-lab-pinned-divider=""
+          className="mx-2 my-1.5 border-sidebar-border/60"
+        />
+      </Fragment>
+    )
+  }
+  if (layout === "time") {
+    for (const row of groups.main) mainItems.push(row)
+  } else {
+    for (const [index, items] of groupByProject(groups.main).entries()) {
+      const { projectId, project, projectFolder } = items[0]
+      const expanded = !collapsedProjects.has(projectId)
+      const composeLabel = l("composeInProject", { project })
+      mainItems.push(
+        <div key={projectId} className={index > 0 ? "pt-3" : undefined}>
+          <div className="group/project flex items-center rounded-md pe-0.5 hover:bg-interaction-hover">
+            <button
+              type="button"
+              className="flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2"
+              aria-expanded={expanded}
+              onClick={() => toggleProject(projectId)}
+            >
+              <LabProjectBadge name={projectId === "none" ? null : project} />
+              <span className="truncate">{project}</span>
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "size-3.5 shrink-0",
+                  !expanded && "-rotate-90 rtl:rotate-90"
+                )}
+              />
+            </button>
+            <button
+              type="button"
+              aria-label={composeLabel}
+              title={composeLabel}
+              className={cn(
+                labTool,
+                "opacity-0 group-hover/project:opacity-100 group-focus-within/project:opacity-100 [@media(hover:none)]:opacity-100"
+              )}
+              onClick={() => start(projectFolder ?? undefined)}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+        </div>
+      )
+      if (expanded) {
+        for (const row of items) mainItems.push(row)
+      }
+    }
+  }
+  if (!error && !finishedCount && !labGroups.some((g) => groups[g].length)) {
+    mainItems.push(
+      <p
+        key="empty"
+        role="status"
+        className="p-2 text-xs text-muted-foreground"
+      >
+        {loading || history.pending
+          ? l("loading")
+          : t("noMatchingConversations")}
+      </p>
+    )
+  }
+  function renderItem(item: Row | ReactElement) {
+    return "c" in item ? renderRow("main", item) : item
   }
   return (
     <section
@@ -498,75 +594,29 @@ export function ConversationLab({
       )}
       <div className="min-h-0 flex-1">
         <LabScrollArea className="h-full">
-          {groups.pinned.length > 0 && (
-            <>
-              <LabShelf
-                mobile={mobile}
-                group="pinned"
-                count={groups.pinned.length}
+          {(viewport) => {
+            if (groups.main.length <= DIRECT_ROW_LIMIT)
+              return mainItems.map(renderItem)
+            // OverlayScrollbars creates its real viewport after mount.
+            if (!viewport) return null
+            const current = mainItems.findIndex(
+              (item) => "c" in item && item.c.id === selected
+            )
+            // The compact project rows and two-line timeline rows need
+            // independent height estimates when switching layouts.
+            return (
+              <FocusableVirtualizer
+                key={layout}
+                data={mainItems}
+                scrollRef={{ current: viewport }}
+                getKey={(item) => ("c" in item ? labKey(item.c) : item.key!)}
+                currentIndex={current}
+                bufferSize={400}
               >
-                {() => renderRows("pinned")}
-              </LabShelf>
-              <hr
-                aria-hidden="true"
-                data-lab-pinned-divider=""
-                className="mx-2 my-1.5 border-sidebar-border/60"
-              />
-            </>
-          )}
-          {layout === "time"
-            ? renderRows("main")
-            : groupByProject(groups.main).map((items) => {
-                const { projectId, project, projectFolder } = items[0]
-                const expanded = !collapsedProjects.has(projectId)
-                const composeLabel = l("composeInProject", { project })
-                return (
-                  <div key={projectId} className="mb-3 last:mb-0">
-                    <div className="group/project flex items-center rounded-md pe-0.5 hover:bg-interaction-hover">
-                      <button
-                        type="button"
-                        className="flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2"
-                        aria-expanded={expanded}
-                        onClick={() => toggleProject(projectId)}
-                      >
-                        <LabProjectBadge
-                          name={projectId === "none" ? null : project}
-                        />
-                        <span className="truncate">{project}</span>
-                        <ChevronDown
-                          aria-hidden="true"
-                          className={cn(
-                            "size-3.5 shrink-0",
-                            !expanded && "-rotate-90 rtl:rotate-90"
-                          )}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={composeLabel}
-                        title={composeLabel}
-                        className={cn(
-                          labTool,
-                          "opacity-0 group-hover/project:opacity-100 group-focus-within/project:opacity-100 [@media(hover:none)]:opacity-100"
-                        )}
-                        onClick={() => start(projectFolder ?? undefined)}
-                      >
-                        <Plus aria-hidden="true" className="size-4" />
-                      </button>
-                    </div>
-                    {expanded && renderRows("main", true, items)}
-                  </div>
-                )
-              })}
-          {!error &&
-            !finishedCount &&
-            !labGroups.some((g) => groups[g].length) && (
-              <p role="status" className="p-2 text-xs text-muted-foreground">
-                {loading || history.pending
-                  ? l("loading")
-                  : t("noMatchingConversations")}
-              </p>
-            )}
+                {renderItem}
+              </FocusableVirtualizer>
+            )
+          }}
         </LabScrollArea>
       </div>
       {visibleShelves.length > 0 && (

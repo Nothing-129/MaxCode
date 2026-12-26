@@ -36,6 +36,7 @@ interface ModelOptionListProps {
   listAriaLabel: string
   emptyLabel: string
   /** Focus the search box on mount (the wide popover opens straight into it). */
+  hideSearch?: boolean
   autoFocus?: boolean
 }
 
@@ -68,6 +69,7 @@ export function ModelOptionList({
   searchAriaLabel,
   listAriaLabel,
   emptyLabel,
+  hideSearch = false,
   autoFocus = false,
 }: ModelOptionListProps) {
   const ime = useImeGuard()
@@ -148,7 +150,7 @@ export function ModelOptionList({
   )
 
   const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
+    (event: React.KeyboardEvent<HTMLElement>) => {
       // Don't steal Enter/arrows while an IME composition is in flight (CJK
       // input): Enter there confirms the candidate, it must not pick a model.
       if (ime.isComposing(event)) return
@@ -209,31 +211,33 @@ export function ModelOptionList({
     <div className="flex min-h-0 min-w-0 flex-col">
       {/* `shrink-0`: when the popover is capped to the room it has, the rows
           below give way — the search box never does. */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-border/60 mx-2 px-1 py-2.5">
-        <Search className="size-4 shrink-0 text-muted-foreground" />
-        <InputGroupInput
-          type="text"
-          value={query}
-          autoFocus={autoFocus}
-          spellCheck={false}
-          autoComplete="off"
-          role="combobox"
-          aria-expanded
-          aria-controls={listId}
-          aria-activedescendant={
-            optionCount > 0 ? optionId(activeIndexClamped) : undefined
-          }
-          aria-label={searchAriaLabel}
-          placeholder={searchPlaceholder}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setActiveIndex(0)
-          }}
-          {...ime.props}
-          onKeyDown={handleKeyDown}
-          className="h-auto px-0 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-        />
-      </div>
+      {!hideSearch && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-border/60 mx-2 px-1 py-2.5">
+          <Search className="size-4 shrink-0 text-muted-foreground" />
+          <InputGroupInput
+            type="text"
+            value={query}
+            autoFocus={autoFocus}
+            spellCheck={false}
+            autoComplete="off"
+            role="combobox"
+            aria-expanded
+            aria-controls={listId}
+            aria-activedescendant={
+              optionCount > 0 ? optionId(activeIndexClamped) : undefined
+            }
+            aria-label={searchAriaLabel}
+            placeholder={searchPlaceholder}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setActiveIndex(0)
+            }}
+            {...ime.props}
+            onKeyDown={handleKeyDown}
+            className="h-auto px-0 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          />
+        </div>
+      )}
 
       {!query.trim() && historyCount > 0 && (
         <ModelHistoryToggle
@@ -270,6 +274,13 @@ export function ModelOptionList({
           >
             <div
               role="listbox"
+              tabIndex={hideSearch ? 0 : undefined}
+              onKeyDown={hideSearch ? handleKeyDown : undefined}
+              aria-activedescendant={
+                hideSearch && optionCount > 0
+                  ? optionId(activeIndexClamped)
+                  : undefined
+              }
               id={listId}
               aria-label={listAriaLabel}
               className="p-1 in-[.ui-selector-frame]:p-0"

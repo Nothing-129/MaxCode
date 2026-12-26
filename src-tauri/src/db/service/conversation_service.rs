@@ -79,7 +79,7 @@ pub async fn create_with_delegation(
     .await
 }
 
-async fn create_inner(
+pub(crate) async fn create_inner(
     conn: &impl ConnectionTrait,
     folder_id: i32,
     agent_type: AgentType,
@@ -1367,6 +1367,7 @@ fn conv_to_summary(r: conversation::Model) -> DbConversationSummary {
         .unwrap_or_else(|| format!("{:?}", r.status));
     DbConversationSummary {
         hide_from_conversation_list: false,
+        handoff_agents: Vec::new(),
         id: r.id,
         folder_id: r.folder_id,
         title: r.title,
@@ -1430,7 +1431,7 @@ async fn fill_summary_metadata(
         }
     }
     // Resolve against current task settings so toggling also affects old runs.
-    let hidden_ids: std::collections::HashSet<i32> =
+    let mut hidden_ids: std::collections::HashSet<i32> =
         crate::db::entities::automation_run::Entity::find()
             .inner_join(crate::db::entities::automation::Entity)
             .filter(crate::db::entities::automation_run::Column::ConversationId.is_in(ids))
@@ -1445,6 +1446,29 @@ async fn fill_summary_metadata(
             .into_iter()
             .flatten()
             .collect();
+    // Each agent keeps a real, independently resumable session. Only the
+    // current member represents the thread in the sidebar.
+    let mut participants: HashMap<i32, Vec<AgentType>> = HashMap::new();
+    let query = "SELECT m.conversation_id, m.active, member.agent
+                 FROM chat_member m JOIN chat_member member ON m.root=member.root
+                 WHERE (m.active=1 OR m.conversation_id=member.conversation_id)";
+    let query = if let [one] = summaries {
+        sea_orm::Statement::from_sql_and_values(
+            sea_orm::DbBackend::Sqlite,
+            format!("{query} AND m.conversation_id=?"),
+            [one.id.into()],
+        )
+    } else {
+        sea_orm::Statement::from_string(sea_orm::DbBackend::Sqlite, query)
+    };
+    for row in conn.query_all_raw(query).await? {
+        let id: i32 = row.try_get("", "conversation_id")?;
+        if !row.try_get::<bool>("", "active")? {
+            hidden_ids.insert(id);
+        } else if let Some(agent) = AgentType::from_wire(&row.try_get::<String>("", "agent")?) {
+            participants.entry(id).or_default().push(agent);
+        }
+    }
     // A busy folder can have thousands of conversations. Bind its id only once.
     let folder_ids: std::collections::HashSet<i32> =
         summaries.iter().map(|summary| summary.folder_id).collect();
@@ -1485,6 +1509,7 @@ async fn fill_summary_metadata(
     for s in summaries.iter_mut() {
         s.hide_from_conversation_list =
             hidden_ids.contains(&s.id) || assistant_folders.contains(&s.folder_id);
+        s.handoff_agents = participants.remove(&s.id).unwrap_or_default();
         s.child_count = counts.get(&s.id).copied().unwrap_or(0);
         s.automation_started_at = automation_starts.get(&s.id).copied();
     }
@@ -1678,6 +1703,7 @@ fn settled_query(start: Option<i64>, end: Option<i64>) -> sea_orm::Select<conver
     use conversation::Column as C;
     let mut query = conversation::Entity::find()
         .filter(C::LabSettledAt.gt(0))
+        .filter(Expr::cust("conversation.id NOT IN (SELECT conversation_id FROM chat_member WHERE active=0)"))
         .filter(C::DeletedAt.is_null())
         .filter(C::ParentId.is_null())
         .filter(C::Kind.is_in([ConversationKind::Regular, ConversationKind::Chat]))
@@ -1729,6 +1755,9 @@ pub async fn conversation_agents(
 ) -> Result<Vec<AgentType>, DbError> {
     use conversation::Column as C;
     let mut query = conversation::Entity::find()
+        .filter(Expr::cust(
+            "conversation.id NOT IN (SELECT conversation_id FROM chat_member WHERE active=0)",
+        ))
         .select_only()
         .column(C::AgentType)
         .distinct()
