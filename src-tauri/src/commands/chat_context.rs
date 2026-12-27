@@ -1,4 +1,4 @@
-//! A handoff is made from attributable excerpts, never a generated summary.
+//! Local excerpts and optional AI summaries share the same input filters.
 //! Preview and paginated reads share the same filtered, numbered transcript.
 use crate::{
     acp::session_info::{SessionMessageItem, SessionMessages, MAX_SESSION_MESSAGES},
@@ -200,9 +200,19 @@ static CONFIRMATION: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub(crate) fn smart_context(turns: &[MessageTurn]) -> SmartContext {
+    select_context(turns, BUDGET, false)
+}
+
+// Allow the model to see more than the local preview, including messages
+// without decision keywords. Keep the same priority rules for long threads.
+pub(crate) fn model_transcript(turns: &[MessageTurn]) -> Option<String> {
+    let lines = select_context(turns, 48000, true).recent;
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+fn select_context(turns: &[MessageTurn], mut budget: usize, chronological: bool) -> SmartContext {
     let rows = entries(turns);
     let mut selected = vec![false; rows.len()];
-    let mut budget = BUDGET;
     let mut take = |i: usize, pool: &mut usize| {
         let cost = rows[i].cost;
         if selected[i] {
@@ -279,7 +289,9 @@ pub(crate) fn smart_context(turns: &[MessageTurn]) -> SmartContext {
             continue;
         }
         let line = format!("#{} {}: {}", i + 1, row.role, row.text);
-        if Some(i) == first {
+        if chronological {
+            context.recent.push(line);
+        } else if Some(i) == first {
             context.original = Some(line);
         } else if row.role == "result" {
             context.results.push(line);

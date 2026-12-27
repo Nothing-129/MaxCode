@@ -40,6 +40,7 @@ interface ChatInputProps {
   selectorsLoading?: boolean
   selectedModeId?: string | null
   onModeChange?: (modeId: string) => void
+  handoffBanner?: React.ReactNode
   agentSwitcher?: React.ReactNode
   onConfigOptionChange?: (configId: string, valueId: string) => void
   agentType?: AgentType | null
@@ -121,6 +122,7 @@ export const ChatInput = memo(function ChatInput({
   selectorsLoading = false,
   selectedModeId,
   onModeChange,
+  handoffBanner,
   agentSwitcher,
   onConfigOptionChange,
   agentType,
@@ -240,6 +242,7 @@ export const ChatInput = memo(function ChatInput({
             }
           />
         )}
+      {handoffBanner}
       <MessageInput
         onSend={onSend}
         getSentHistory={getSentHistory}

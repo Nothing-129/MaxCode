@@ -37,6 +37,7 @@ pub mod opencode_catalog;
 pub mod opencode_plugins;
 pub mod plan_approval;
 mod prediction;
+pub(crate) use prediction::summarize_handoff;
 pub mod preflight;
 pub mod prompt_hydration;
 pub mod question;

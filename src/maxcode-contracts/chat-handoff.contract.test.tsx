@@ -4,6 +4,7 @@ import {
   render,
   renderHook,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react"
 import { NextIntlClientProvider } from "next-intl"
@@ -14,6 +15,7 @@ import {
   loadMessageInputDraft,
   saveMessageInputDraft,
 } from "@/lib/message-input-draft"
+import { ChatInput } from "@/components/chat/chat-input"
 import { ComposerModelSettings } from "@/components/chat/codex-composer-settings"
 import {
   useAgentHandoff,
@@ -26,6 +28,12 @@ const { call, bind, refresh } = vi.hoisted(() => ({
   call: vi.fn(),
   bind: vi.fn(),
   refresh: vi.fn(),
+}))
+vi.mock("@/components/chat/message-queue-display", () => ({
+  MessageQueueDisplay: () => null,
+}))
+vi.mock("@/components/chat/message-input", () => ({
+  MessageInput: () => <textarea aria-label="Draft" />,
 }))
 vi.mock("@/lib/transport", () => ({ getTransport: () => ({ call }) }))
 vi.mock("@/lib/platform", () => ({
@@ -209,6 +217,7 @@ it.each(["empty", "edited", "recent"])(
     render(<Chat />, { wrapper })
     fireEvent.click(screen.getByRole("button", { name: "Pi" }))
     const t = messages.Folder.chat.handoff
+    fireEvent.click(await screen.findByRole("button", { name: /Codex → Pi/ }))
     const editor = await screen.findByLabelText(t.edit)
     if (choice === "empty") fireEvent.click(screen.getByText(t.empty))
     if (choice === "edited")
@@ -231,7 +240,8 @@ it.each(["empty", "edited", "recent"])(
       sessionId: null,
       revision: "new",
     })
-    fireEvent.click(screen.getByText(t.refresh))
+    fireEvent.click(screen.getByRole("button", { name: t.refresh }))
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
     expect(await screen.findByLabelText(t.edit)).toHaveValue(
       choice === "empty"
         ? ""
@@ -239,7 +249,6 @@ it.each(["empty", "edited", "recent"])(
           ? "share this only"
           : recentContext(more, 5)
     )
-    expect(screen.queryByRole("alert")).toBeNull()
     expect(bind).not.toHaveBeenCalled()
   }
 )
@@ -265,7 +274,17 @@ function SmartChat() {
     <>
       <button onClick={() => void handoff.choose("claude_code")}>Switch</button>
       <button onClick={() => void handoff.send("conn", draft)}>Send</button>
-      {handoff.banner}
+      <ChatInput
+        handoffBanner={handoff.banner}
+        status="connected"
+        promptCapabilities={{
+          image: false,
+          audio: false,
+          embedded_context: false,
+        }}
+        onSend={vi.fn()}
+        onCancel={vi.fn()}
+      />
     </>
   )
 }
@@ -288,8 +307,15 @@ async function openSmart(canRead = true) {
   render(<SmartChat />, { wrapper })
   fireEvent.click(screen.getByText("Switch"))
   const t = messages.Folder.chat.handoff
+  const trigger = await screen.findByRole("button", {
+    name: /Codex → Claude Code/,
+  })
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(trigger.closest("[data-agent-handoff]")?.nextElementSibling).toBe(
+    screen.getByLabelText("Draft")
+  )
+  fireEvent.click(trigger)
   const editor = (await screen.findByLabelText(t.edit)) as HTMLTextAreaElement
-  fireEvent.click(editor.closest("details")!.querySelector("summary")!)
   return { editor, t }
 }
 async function submitSmart() {
@@ -378,9 +404,92 @@ it("does not restore access after opt-out on refresh or append excerpts from ano
     revision: "latest",
     smart: { ...smartPreview.smart, recent: ["Updated"] },
   })
-  fireEvent.click(screen.getByText(t.refresh))
+  fireEvent.click(screen.getByRole("button", { name: t.refresh }))
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
   expect(
     ((await screen.findByLabelText(t.edit)) as HTMLTextAreaElement).value
   ).toContain("Updated")
   expect(screen.getByRole("checkbox", { hidden: true })).not.toBeChecked()
 })
+
+it.each([true, false])(
+  "only requests AI after opt-in, shows the actual source and sends reviewed text (success %s)",
+  async (success) => {
+    try {
+      const { t } = await openSmart()
+      expect(call).toHaveBeenCalledWith(
+        "chat_handoff",
+        expect.objectContaining({ ai: false })
+      )
+      call.mockResolvedValueOnce({
+        ...smartPreview,
+        aiSummary: success ? "Review changes" : null,
+      })
+      await act(async () => {
+        fireEvent.click(screen.getByRole("switch"))
+      })
+      expect(call).toHaveBeenCalledWith(
+        "chat_handoff",
+        expect.objectContaining({ ai: true })
+      )
+      expect(
+        screen.getByRole("button", { name: /Codex → Claude Code/ })
+      ).toHaveTextContent(success ? t.ai : t.fallback)
+      if (!success)
+        expect(screen.getByRole("status")).toHaveTextContent(t.fallback)
+      const editor = screen.getByLabelText(t.edit) as HTMLTextAreaElement
+      expect(editor.value).toContain(
+        success ? "Review changes" : "Build the picker"
+      )
+      fireEvent.change(editor, { target: { value: "Reviewed text" } })
+      const submit = await submitSmart()
+      expect(submit.context).toEqual("Reviewed text")
+      expect(submit.historyBefore).toBeUndefined()
+    } finally {
+      localStorage.removeItem("maxcode.handoff.ai")
+    }
+  }
+)
+
+it.each([false, true])(
+  "keeps edits when the handoff panel closes and cancels only on explicit request (mobile %s)",
+  async (mobile) => {
+    const match = window.matchMedia
+    const media = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation((query) =>
+        query === "(max-width: 767px)"
+          ? { ...match(query), matches: mobile }
+          : match(query)
+      )
+    try {
+      const { editor, t } = await openSmart()
+      const panel = screen.getByRole("dialog")
+      expect(panel).toHaveAttribute(
+        "data-slot",
+        mobile ? "drawer-popup" : "popover-content"
+      )
+      expect(panel).toHaveTextContent(
+        t.onSend.replace("{agent}", "Claude Code")
+      )
+      fireEvent.change(editor, { target: { value: "My handoff" } })
+      fireEvent.click(within(panel).getByRole("button", { name: t.done }))
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      const trigger = screen.getByRole("button", {
+        name: /Codex → Claude Code/,
+      })
+      expect(trigger).toHaveTextContent(t.edited)
+      fireEvent.click(trigger)
+      expect(await screen.findByLabelText(t.edit)).toHaveValue("My handoff")
+      fireEvent.click(screen.getByRole("button", { name: t.cancel }))
+      expect(screen.queryByRole("dialog")).toBeNull()
+      expect(
+        screen.queryByRole("button", { name: /Codex → Claude Code/ })
+      ).toBeNull()
+      expect(bind).not.toHaveBeenCalled()
+      expect(call.mock.calls.some(([, args]) => args.submit)).toBe(false)
+    } finally {
+      media.mockRestore()
+    }
+  }
+)

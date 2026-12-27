@@ -1,7 +1,21 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ArrowRight, Loader2, X } from "lucide-react"
+import { ArrowRight, ChevronDown, Loader2, Undo2 } from "lucide-react"
+import { AgentIcon } from "@/components/agent-icon"
+import { Button } from "@/components/ui/button"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useTranslations } from "next-intl"
 import { toast } from "sonner"
 import { extractAppCommandError, toErrorMessage } from "@/lib/app-error"
@@ -20,6 +34,7 @@ import { useTabStore } from "@/contexts/tab-context"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import {
   HandoffContextEditor,
+  contextLabel,
   contextForSend,
   preparePreview,
   type HistoryPreview,
@@ -27,6 +42,8 @@ import {
 } from "./handoff-context"
 
 export { recentContext } from "./handoff-context"
+const aiPreference = "maxcode.handoff.ai"
+
 type Move = {
   source: number
   target: number
@@ -42,6 +59,7 @@ export function useAgentHandoff(
   const t = useTranslations("Folder.chat.handoff")
   const [preview, setPreview] = useState<Preview | null>(null)
   const [loading, setLoading] = useState<AgentType | null>(null)
+  const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const generation = useRef(0)
   const request = useRef<string | null>(null)
@@ -51,6 +69,7 @@ export function useAgentHandoff(
   const cancel = useCallback(() => {
     invalidate()
     setLoading(null)
+    setOpen(false)
     setPreview(null)
   }, [invalidate])
   const follow = useCallback(
@@ -108,24 +127,37 @@ export function useAgentHandoff(
       void unsub.then((fn) => fn()).catch(() => {})
     }
   }, [source, follow, invalidate])
-  const choose = async (agent: AgentType) => {
+  const choose = async (agent: AgentType, enableAI?: boolean) => {
     if (!source || request.current) return
     if (agent === original) {
       cancel()
       return
     }
+    const prior = preview?.agent === agent ? preview : null
+    let ai = enableAI ?? false
+    try {
+      if (enableAI !== undefined)
+        localStorage.setItem(aiPreference, enableAI ? "1" : "0")
+      else if (!prior || prior.rounds === "smart")
+        ai = localStorage.getItem(aiPreference) === "1"
+    } catch {
+      // Storage can be unavailable. Only honor an explicit choice this time.
+    }
     const token = ++generation.current
+    if (!prior) setOpen(false)
     setLoading(agent)
     try {
       const data = await getTransport().call<HistoryPreview>("chat_handoff", {
         source,
         agent,
+        ai,
       })
       if (token === generation.current) {
         // Refresh only the selected range. A manually written excerpt must
         // never be replaced by the full transcript without an explicit choice.
-        const prior = preview?.agent === agent ? preview : null
-        setPreview(preparePreview(data, agent, t, prior))
+        setPreview(
+          preparePreview({ ...data, aiRequested: ai }, agent, t, prior)
+        )
       }
     } catch (error) {
       if (token === generation.current)
@@ -141,7 +173,7 @@ export function useAgentHandoff(
   ) => {
     if (!source || !preview || loading || request.current) return
     if (preview.stale) {
-      toast.error(t("stale"))
+      setOpen(true)
       return
     }
     const { agent, revision } = preview
@@ -178,64 +210,228 @@ export function useAgentHandoff(
         extractAppCommandError(error)?.i18n_key === "Folder.chat.handoff.stale"
       ) {
         setPreview({ ...preview, stale: true })
+        setOpen(true)
       } else toast.error(t("failed"), { description: toErrorMessage(error) })
     } finally {
       request.current = null
       setSending(false)
     }
   }
+  const target = loading ?? preview?.agent
   const banner =
-    preview || loading ? (
+    target && source != null ? (
       <div
-        className="mx-2 mb-1 rounded-xl border bg-muted/40 px-3 py-2 text-xs"
+        className="mb-2 flex min-w-0 items-center gap-2"
         data-agent-handoff=""
       >
-        <div className="flex items-center gap-2">
-          <span className="truncate">{getAgentLabel(original)}</span>
-          {loading || sending ? (
-            <Loader2 className="size-3 shrink-0 animate-spin" />
-          ) : (
-            <ArrowRight className="size-3 shrink-0" />
-          )}
-          <strong className="min-w-0 truncate">
-            {getAgentLabel(loading ?? preview!.agent)}
-          </strong>
-          {preview?.target && !loading ? (
-            <span className="text-muted-foreground">{t("resume")}</span>
-          ) : null}
-          <button
-            type="button"
-            disabled={sending}
-            className="ms-auto rounded p-1 hover:bg-muted"
-            aria-label={t("cancel")}
-            title={t("cancel")}
-            onClick={cancel}
+        {preview && preview.agent === target ? (
+          <HandoffPanel
+            key={target}
+            original={original}
+            preview={preview}
+            open={open}
+            onOpenChange={setOpen}
+            sending={sending}
+            refreshing={!!loading}
+            onCancel={cancel}
+            onRefresh={() => void choose(target)}
           >
-            <X className="size-4" />
-          </button>
+            <HandoffContextEditor
+              key={preview.revision}
+              source={source}
+              preview={preview}
+              busy={!!loading || sending}
+              onAIChange={(enabled) => void choose(target, enabled)}
+              onChange={setPreview}
+            />
+          </HandoffPanel>
+        ) : (
+          <div
+            role="status"
+            className="flex min-w-0 items-center gap-2 px-1 text-sm"
+          >
+            <AgentRoute original={original} target={target} />
+            <Loader2 className="size-4 shrink-0 animate-spin" />
+          </div>
+        )}
+        {loading && !open && (
+          <Button type="button" variant="ghost" size="sm" onClick={cancel}>
+            {t("cancel")}
+          </Button>
+        )}
+      </div>
+    ) : null
+  return { preview, loading, sending, choose, cancel, send, banner }
+}
+
+function AgentRoute({
+  original,
+  target,
+}: {
+  original: AgentType
+  target: AgentType
+}) {
+  return (
+    <span
+      dir="ltr"
+      className="inline-flex min-w-0 items-center gap-1.5 font-medium"
+    >
+      <span aria-hidden className="flex shrink-0">
+        <AgentIcon agentType={original} className="size-[1.1em]" />
+      </span>
+      <span className="max-w-[38%] shrink-0 truncate">
+        {getAgentLabel(original)}
+      </span>
+      <ArrowRight
+        aria-hidden
+        className="size-[1.05em] shrink-0 text-muted-foreground"
+      />
+      <span aria-hidden className="flex shrink-0">
+        <AgentIcon agentType={target} className="size-[1.1em]" />
+      </span>
+      <span className="truncate">{getAgentLabel(target)}</span>
+    </span>
+  )
+}
+
+function HandoffPanel({
+  original,
+  preview,
+  open,
+  onOpenChange,
+  sending,
+  refreshing,
+  onCancel,
+  onRefresh,
+  children,
+}: {
+  original: AgentType
+  preview: Preview
+  open: boolean
+  onOpenChange: (value: boolean) => void
+  sending: boolean
+  refreshing: boolean
+  onCancel: () => void
+  onRefresh: () => void
+  children: React.ReactNode
+}) {
+  const t = useTranslations("Folder.chat.handoff")
+  const mobile = useIsMobile()
+  const target = getAgentLabel(preview.agent)
+  const routeName = `${getAgentLabel(original)} → ${target}`
+  const route = <AgentRoute original={original} target={preview.agent} />
+  const label = preview.stale ? t("refresh") : contextLabel(preview, t)
+  const hint = t(preview.target ? "resume" : "onSend", { agent: target })
+  const trigger = (
+    <button
+      type="button"
+      className="inline-flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full bg-muted px-3 text-[0.8125rem] hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring aria-expanded:bg-accent md:h-8"
+      title={hint}
+      aria-label={`${routeName}, ${label}`}
+    >
+      {route}
+      <span aria-hidden className="h-3.5 w-px shrink-0 bg-foreground/15" />
+      <span className="max-w-[38%] shrink-0 truncate text-muted-foreground">
+        {label}
+      </span>
+      {refreshing || sending ? (
+        <Loader2 className="size-3.5 shrink-0 animate-spin" />
+      ) : (
+        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+      )}
+    </button>
+  )
+  const content = (
+    <>
+      <div
+        className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-5"
+        onContextMenu={(event) => event.stopPropagation()}
+      >
+        <div className="space-y-1">
+          {mobile ? (
+            <DrawerTitle className="flex text-lg">{route}</DrawerTitle>
+          ) : (
+            <h2 className="flex text-base">{route}</h2>
+          )}
+          <p className="text-sm text-muted-foreground">{hint}</p>
         </div>
-        {preview?.stale && !loading && (
-          <div className="my-1 flex flex-wrap items-center gap-2" role="alert">
-            <span>{t("stale")}</span>
+        {preview.stale && (
+          <div
+            className="flex flex-wrap items-center gap-2 rounded-xl bg-muted p-3 text-sm"
+            role="alert"
+          >
+            {t("stale")}
             <button
               type="button"
+              disabled={refreshing || sending}
               className="font-medium underline underline-offset-2"
-              onClick={() => void choose(preview.agent)}
+              onClick={onRefresh}
             >
               {t("refresh")}
             </button>
           </div>
         )}
-        {preview && !loading && source != null && (
-          <HandoffContextEditor
-            key={preview.agent}
-            source={source}
-            preview={preview}
-            sending={sending}
-            onChange={setPreview}
-          />
-        )}
+        {children}
       </div>
-    ) : null
-  return { preview, loading, sending, choose, cancel, send, banner }
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t px-4 py-3">
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={sending}
+          className="text-muted-foreground"
+          onClick={onCancel}
+        >
+          <Undo2 aria-hidden />
+          {t("cancel")}
+        </Button>
+        <Button
+          type="button"
+          shape="pill"
+          className="h-10 bg-foreground px-6 text-background hover:bg-foreground/85 md:h-9"
+          onClick={() => onOpenChange(false)}
+        >
+          {refreshing && <Loader2 className="animate-spin" />}
+          {t("done")}
+        </Button>
+      </div>
+    </>
+  )
+  return mobile ? (
+    <Drawer
+      open={open}
+      onOpenChange={onOpenChange}
+      modal
+      disablePointerDismissal={false}
+      showSwipeHandle
+    >
+      <DrawerTrigger render={trigger} />
+      <DrawerContent
+        showCloseButton={false}
+        overlayClassName="bg-black/25 dark:bg-black/50 supports-backdrop-filter:backdrop-blur-[2px]"
+        className="rounded-3xl pb-[env(safe-area-inset-bottom)]"
+        style={{
+          bottom:
+            "max(0px, calc(100% - var(--maxcode-visual-viewport-height, 100%) - var(--maxcode-visual-viewport-top, 0px)))",
+          maxHeight:
+            "calc(var(--maxcode-visual-viewport-height, 100dvh) - 2rem)",
+        }}
+      >
+        {content}
+      </DrawerContent>
+    </Drawer>
+  ) : (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={8}
+        collisionPadding={12}
+        aria-label={routeName}
+        className="w-[30rem] max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) gap-0 overflow-hidden rounded-3xl p-0 shadow-xl"
+      >
+        {content}
+      </PopoverContent>
+    </Popover>
+  )
 }

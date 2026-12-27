@@ -2,8 +2,11 @@
 
 import { useState, type Dispatch, type SetStateAction } from "react"
 import { ChevronDown, Loader2, Plus } from "lucide-react"
+import { Switch } from "@/components/ui/switch"
+import { Checkbox } from "@/components/ui/checkbox"
 import { useTranslations } from "next-intl"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
 import { toErrorMessage } from "@/lib/app-error"
 import { getTransport } from "@/lib/transport"
 import type { AgentType } from "@/lib/types"
@@ -21,6 +24,8 @@ export type HistoryPreview = {
   sessionId: string | null
   revision: string
   messages: HistoryText[]
+  aiSummary?: string | null
+  aiRequested?: boolean
   smart?: SmartContext
   canRead?: boolean
 }
@@ -51,6 +56,7 @@ export function recentContext(messages: HistoryText[], rounds: number) {
 }
 
 function smartText(data: HistoryPreview, t: Translate) {
+  if (data.aiSummary) return data.aiSummary
   const s = data.smart
   if (!s) return recentContext(data.messages, 10)
   return [
@@ -108,15 +114,26 @@ export function contextForSend(p: Preview, source: number) {
   }
 }
 
+export function contextLabel(preview: Preview, t: Translate) {
+  if (preview.rounds === null) return t("edited")
+  if (preview.rounds === "smart") {
+    if (preview.aiSummary) return t("ai")
+    return preview.aiRequested ? t("fallback") : t("smart")
+  }
+  return preview.rounds ? t("rounds", { count: preview.rounds }) : t("empty")
+}
+
 export function HandoffContextEditor({
   source,
   preview,
-  sending,
+  busy,
   onChange,
+  onAIChange,
 }: {
   source: number
   preview: Preview
-  sending: boolean
+  busy: boolean
+  onAIChange: (enabled: boolean) => void
   onChange: Dispatch<SetStateAction<Preview | null>>
 }) {
   const t = useTranslations("Folder.chat.handoff")
@@ -125,7 +142,7 @@ export function HandoffContextEditor({
   const { context, reference } = contextForSend(preview, source)
   const before = preview.smart?.beforeTurn
   const smart = preview.rounds === "smart"
-  const disabled = sending || preview.stale
+  const disabled = busy || preview.stale
   const readPage = async (beforeTurn: number) => {
     setLoading(true)
     try {
@@ -163,132 +180,156 @@ export function HandoffContextEditor({
     onChange({ ...preview, context: value, rounds: null, shareHistory: false })
   }
   return (
-    <details className="group/handoff min-w-0">
-      <summary className="flex cursor-pointer items-center gap-1 text-muted-foreground">
-        <ChevronDown className="size-3 shrink-0 group-open/handoff:rotate-180" />
-        {smart && (
-          <span className="shrink-0 font-medium text-foreground group-open/handoff:hidden">
-            {t("smart")}
-          </span>
+    <>
+      <div
+        className={cn(
+          "grid gap-0.5 rounded-xl bg-muted p-1",
+          preview.smart ? "grid-cols-2 min-[375px]:grid-cols-4" : "grid-cols-3"
         )}
-        <span>
-          {t("preview", { count: context.length })}
-          {reference && " · " + t("readable")}
+      >
+        {[...(preview.smart ? ["smart" as const] : []), 5, 10, 0].map(
+          (rounds) => (
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={preview.rounds === rounds}
+              className="min-h-9 rounded-lg px-1 py-1 text-[0.8125rem] leading-tight text-balance wrap-anywhere font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm md:min-h-8"
+              key={rounds}
+              onClick={() =>
+                onChange(
+                  preparePreview(preview, preview.agent, t, {
+                    ...preview,
+                    rounds,
+                  })
+                )
+              }
+            >
+              {rounds === "smart"
+                ? t("smart")
+                : rounds
+                  ? t("rounds", { count: rounds })
+                  : t("empty")}
+            </button>
+          )
+        )}
+      </div>
+      {smart && preview.aiRequested && !preview.aiSummary && !busy && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("fallback")}
+        </p>
+      )}
+      <label className="block space-y-2">
+        <span className="flex flex-wrap items-baseline justify-between gap-1">
+          <span className="text-sm font-medium">{t("edit")}</span>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {t("preview", { count: context.length })}
+          </span>
         </span>
-      </summary>
-      <div className="mt-2 max-h-[min(42dvh,24rem)] space-y-2 overflow-y-auto overscroll-contain">
-        <div className="flex flex-wrap gap-1">
-          {[...(preview.smart ? ["smart" as const] : []), 5, 10, 0].map(
-            (rounds) => (
-              <button
-                type="button"
-                disabled={disabled}
-                aria-pressed={preview.rounds === rounds}
-                className="rounded-md border bg-background px-2 py-1 hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-primary"
-                key={rounds}
-                onClick={() =>
-                  onChange(
-                    preparePreview(preview, preview.agent, t, {
-                      ...preview,
-                      rounds,
-                    })
-                  )
-                }
-              >
-                {rounds === "smart"
-                  ? t("smart")
-                  : rounds
-                    ? t("rounds", { count: rounds })
-                    : t("empty")}
-              </button>
-            )
-          )}
-        </div>
         <textarea
           aria-label={t("edit")}
           maxLength={16000}
-          disabled={sending}
-          className="block h-36 w-full resize-y rounded-md border bg-background p-2 text-xs leading-relaxed"
+          disabled={disabled}
+          placeholder={t("empty")}
+          className="block h-48 w-full resize-none rounded-xl border border-input bg-transparent px-3.5 py-3 text-base leading-relaxed outline-none focus-visible:border-foreground/40 md:h-40 md:resize-y md:text-sm md:leading-relaxed"
           value={preview.context}
           onChange={(e) => edit(e.target.value)}
         />
-        {smart && before && preview.canRead && (
-          <label className="flex cursor-pointer items-start gap-2">
-            <input
-              type="checkbox"
-              aria-label={t("lookup")}
-              disabled={disabled}
-              checked={preview.shareHistory}
-              onChange={(e) =>
-                onChange({ ...preview, shareHistory: e.target.checked })
-              }
-            />
-            <span className="min-w-0">
-              {t("lookup")}
-              {reference && (
-                <code
-                  dir="ltr"
-                  className="block break-all text-[11px] text-muted-foreground"
-                >
-                  {reference}
-                </code>
-              )}
+      </label>
+      {smart && (
+        <label className="flex cursor-pointer items-center justify-between gap-4">
+          <span className="space-y-1">
+            <span className="block text-sm font-medium">
+              {t("autoSummary")}
             </span>
-          </label>
-        )}
-        {before && (
-          <button
-            type="button"
-            className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
-            disabled={disabled || loading}
-            aria-expanded={Boolean(page)}
-            onClick={() => (page ? setPage(null) : void readPage(before))}
-          >
-            {loading ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <ChevronDown className="size-3" />
-            )}
-            {t("older")}
-          </button>
-        )}
-        {page && (
-          <div className="space-y-1">
-            {page.next_before_turn && (
-              <button
-                type="button"
-                className="font-medium underline underline-offset-2"
-                disabled={disabled || loading}
-                onClick={() => void readPage(page.next_before_turn!)}
+            <span className="block text-[0.8125rem] leading-5 text-muted-foreground">
+              {t("useAI")}
+            </span>
+          </span>
+          <Switch
+            className="data-[state=checked]:bg-foreground"
+            aria-label={t("autoSummary")}
+            disabled={disabled}
+            checked={!!preview.aiRequested}
+            onCheckedChange={onAIChange}
+          />
+        </label>
+      )}
+      {smart && before && preview.canRead && (
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
+          <Checkbox
+            aria-label={t("lookup")}
+            className="mt-0.5 data-[state=checked]:border-foreground data-[state=checked]:bg-foreground dark:data-[state=checked]:bg-foreground data-[state=checked]:text-background"
+            disabled={disabled}
+            checked={preview.shareHistory}
+            onCheckedChange={(value) =>
+              onChange({ ...preview, shareHistory: value === true })
+            }
+          />
+          <span className="min-w-0">
+            {t("lookup")}
+            {reference && (
+              <code
+                dir="ltr"
+                className="mt-1 block wrap-anywhere text-xs text-muted-foreground"
               >
-                {t("more")}
-              </button>
+                {reference}
+              </code>
             )}
-            {page.items.map(({ role, text }, i) => (
-              <button
-                type="button"
-                key={i}
-                aria-label={t("add") + " · " + role + " " + text.slice(0, 64)}
-                title={t("add")}
-                disabled={disabled || loading}
-                className="flex w-full items-start gap-2 rounded-md border bg-background p-2 text-start hover:border-primary/50"
-                onClick={() =>
-                  edit(
-                    [preview.context, role + ": " + text]
-                      .filter(Boolean)
-                      .join("\n\n")
-                  )
-                }
-              >
-                <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
-                  {role + ": " + text}
-                </span>
-                <Plus className="size-4 shrink-0" />
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </details>
+          </span>
+        </label>
+      )}
+      {before && (
+        <button
+          type="button"
+          className="flex min-h-8 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          disabled={disabled || loading}
+          aria-expanded={Boolean(page)}
+          onClick={() => (page ? setPage(null) : void readPage(before))}
+        >
+          {loading ? (
+            <Loader2 className="size-3 animate-spin" />
+          ) : (
+            <ChevronDown className="size-3" />
+          )}
+          {t("older")}
+        </button>
+      )}
+      {page && (
+        <div className="space-y-1">
+          {page.next_before_turn && (
+            <button
+              type="button"
+              className="font-medium underline underline-offset-2"
+              disabled={disabled || loading}
+              onClick={() => void readPage(page.next_before_turn!)}
+            >
+              {t("more")}
+            </button>
+          )}
+          {page.items.map(({ role, text }, i) => (
+            <button
+              type="button"
+              key={i}
+              aria-label={t("add") + " · " + role + " " + text.slice(0, 64)}
+              title={t("add")}
+              disabled={disabled || loading}
+              className="flex w-full items-start gap-2 rounded-md border bg-background p-2 text-start hover:border-primary/50"
+              onClick={() =>
+                edit(
+                  [preview.context, role + ": " + text]
+                    .filter(Boolean)
+                    .join("\n\n")
+                )
+              }
+            >
+              <span className="min-w-0 whitespace-pre-wrap break-words">
+                {role + ": " + text}
+              </span>
+              <Plus className="size-4 shrink-0" />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   )
 }

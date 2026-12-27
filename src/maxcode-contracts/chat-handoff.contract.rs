@@ -427,3 +427,55 @@ fn smart_handoff_keeps_accepted_proposals_and_excludes_recurring_progress_from_d
     assert!(smart.decisions[2].contains("Never publish"));
     assert!(smart.recent.last().unwrap().contains("Ready"));
 }
+
+#[tokio::test]
+async fn ai_handoff_reuses_prediction_profile_but_never_its_prompt_or_raw_secrets() {
+    use crate::commands::prediction_settings;
+    use axum::{routing::post, Router};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let db = fresh_in_memory_db().await;
+    let turns = vec![
+        text_turn("user", "Contact me at alice@example.com"),
+        text_turn("assistant", "Ready"),
+    ];
+    assert!(ai_summary(&db.conn, 1, &turns).await.is_none());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = calls.clone();
+    let app = Router::new().route(
+        "/chat/completions",
+        post(move |Json(body): Json<Value>| async move {
+            counter.fetch_add(1, Ordering::SeqCst);
+            assert_eq!(body["model"], "fixture");
+            assert_eq!(body["temperature"], 0);
+            let wire = body.to_string();
+            assert!(!wire.contains("alice@example.com"));
+            assert!(!wire.contains("predict-only"));
+            assert!(wire.contains("redacted-email") && wire.contains("Ready"));
+            Json(json!({"choices":[{"message":{"content":r#"{"summary":"Review next"}"#}}]}))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/chat/completions", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let profile = prediction_settings::save(&db.conn, serde_json::from_value(json!({
+        "enabled":true, "config":{"baseUrl":url, "model":"fixture","prompt":"predict-only","params":{"temperature":0}}
+    })).unwrap()).await.unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            ai_summary(&db.conn, 1, &turns).await.as_deref(),
+            Some("Review next")
+        );
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    prediction_settings::save(
+        &db.conn,
+        serde_json::from_value(json!({
+            "enabled":false, "revision":profile.revision
+        }))
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert!(ai_summary(&db.conn, 1, &turns).await.is_none());
+    server.abort();
+}

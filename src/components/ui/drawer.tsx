@@ -288,12 +288,14 @@ function DrawerContent({
   children,
   closeButtonClassName,
   showCloseButton = true,
+  overlayClassName,
   keepMounted = false,
   ref,
   ...props
 }: DrawerPrimitive.Popup.Props & {
   closeButtonClassName?: string
   showCloseButton?: boolean
+  overlayClassName?: string
   keepMounted?: boolean
 }) {
   const { hasSnapPoints, modal, showSwipeHandle, swipeDirection } = useDrawer()
@@ -329,9 +331,10 @@ function DrawerContent({
       {modal === true && (
         <DrawerOverlay
           data-snap-points={hasSnapPoints ? "" : undefined}
-          className={
-            hostHidden ? "conversation-tab-hidden invisible" : undefined
-          }
+          className={cn(
+            overlayClassName,
+            hostHidden && "conversation-tab-hidden invisible"
+          )}
         />
       )}
       <DrawerPrimitive.Viewport

@@ -308,8 +308,8 @@ export function ConversationShell({
 
         {!hideInput && (
           <div className="mx-auto w-full maxcode-chat-column">
-            {handoffBanner}
             <ChatInput
+              handoffBanner={handoffBanner}
               status={status}
               promptCapabilities={promptCapabilities}
               defaultPath={defaultPath}

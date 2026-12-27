@@ -28,6 +28,8 @@ pub struct Request {
     agent: AgentType,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     before_turn: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ai: Option<bool>,
     submit: Option<Submission>,
 }
 
@@ -257,6 +259,50 @@ async fn commit(
     Ok(target)
 }
 
+async fn ai_summary(
+    db: &DatabaseConnection,
+    source: i32,
+    turns: &[crate::models::MessageTurn],
+) -> Option<String> {
+    use std::{
+        collections::VecDeque,
+        sync::{LazyLock, Mutex},
+    };
+    use tokio::sync::OnceCell;
+    type Entry = (String, Arc<OnceCell<String>>);
+    static CACHE: LazyLock<Mutex<VecDeque<Entry>>> = LazyLock::new(Default::default);
+    let config = crate::commands::prediction_settings::runtime(db)
+        .await
+        .ok()??;
+    let text = crate::commands::chat_context::model_transcript(turns)?;
+    let key = fingerprint(&(source, &config.client_id, &text)).ok()?;
+    let cell = {
+        let mut cache = CACHE.lock().ok()?;
+        if let Some((_, hit)) = cache.iter().find(|(k, _)| k == &key) {
+            hit.clone()
+        } else {
+            if cache.len() >= 16 {
+                cache.pop_front();
+            }
+            let cell = Arc::new(OnceCell::new());
+            cache.push_back((key, cell.clone()));
+            cell
+        }
+    };
+    cell.get_or_try_init(|| async move {
+        let redacted =
+            tokio::task::spawn_blocking(move || crate::session_title::redact_title_input(&text))
+                .await
+                .map_err(|_| ())?;
+        crate::acp::summarize_handoff(config, redacted)
+            .await
+            .ok_or(())
+    })
+    .await
+    .ok()
+    .cloned()
+}
+
 pub async fn chat_handoff(
     Extension(state): Extension<Arc<AppState>>,
     Json(req): Json<Request>,
@@ -267,6 +313,7 @@ pub async fn chat_handoff(
         source,
         agent,
         before_turn,
+        ai,
         submit,
     } = req;
     if let Some(input) = &submit {
@@ -342,7 +389,19 @@ pub async fn chat_handoff(
             let page = history_page(&detail.turns, before, 12);
             return Ok(Json(json!({"revision":revision, "page":page})));
         }
+        let summary = if ai == Some(true) {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(15),
+                ai_summary(db, source, &detail.turns),
+            )
+            .await
+            .ok()
+            .flatten()
+        } else {
+            None
+        };
         return Ok(Json(json!({
+            "aiSummary":summary,
             "target":target, "sessionId":session,
             "revision":revision, "messages":preview(&detail.turns),
             "smart":smart_context(&detail.turns), "canRead":can_read,
