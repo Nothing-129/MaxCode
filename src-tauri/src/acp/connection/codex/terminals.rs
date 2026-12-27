@@ -126,6 +126,9 @@ impl Driver {
             }
             params["cursor"] = json!(cursor);
         }
+        // Only a complete native listing can renew a running terminal. Do not
+        // publish duplicate task events or count polling as user activity.
+        let mut confirmed = false;
         for item in self.events.terminals.commands.clone() {
             if let Some((process, command)) = alive.remove(&item) {
                 if self
@@ -136,10 +139,15 @@ impl Driver {
                     .is_none()
                 {
                     self.terminal_event(&item, Some(&command), "running").await;
+                } else {
+                    confirmed = true;
                 }
             } else if self.active.is_none() || self.events.terminals.live.contains_key(&item) {
                 self.close_terminal(&item, "completed").await;
             }
+        }
+        if confirmed {
+            self.session.state.write().await.async_task_activity_at = Some(chrono::Utc::now());
         }
         Ok(())
     }

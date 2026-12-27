@@ -3272,13 +3272,15 @@
     {
       "id": "runtime.codex-app-server",
       "category": "runtime",
-      "description": "Codex uses the official CLI App Server v2 over stdio for desktop and server conversations. Preserve the recorded thread id and provider on resume, keep native defaults until an explicit choice, and share the existing MaxCode event stream, approvals, goal controls, model selectors and task lifecycle. Capitalize the first letter of reasoning effort labels and preserve the lowercase protocol values. Reuse the verified managed Codex installation instead of launching --version on first connect. Still probe other executable paths. After thread and provider verification, give model pages a shared 75 ms grace period and never wait solely for the saved goal. Accept late metadata without blocking or replaying the first turn. Share only complete live model catalogs across matching CLI, account, config and provider scopes for ten minutes. Coalesce concurrent loads, refresh stale entries in the background and keep per-thread choices separate. A failed native turn (including quota exhaustion) clears the sidebar running state and persists the new status without closing the thread. Other agents retain their own transports.",
+      "description": "Refresh background keepalive only on confirmed live native terminal polls, without replaying task events. Codex uses the official CLI App Server v2 over stdio for desktop and server conversations. Preserve the recorded thread id and provider on resume, keep native defaults until an explicit choice, and share the existing MaxCode event stream, approvals, goal controls, model selectors and task lifecycle. Capitalize the first letter of reasoning effort labels and preserve the lowercase protocol values. Reuse the verified managed Codex installation instead of launching --version on first connect. Still probe other executable paths. After thread and provider verification, give model pages a shared 75 ms grace period and never wait solely for the saved goal. Accept late metadata without blocking or replaying the first turn. Share only complete live model catalogs across matching CLI, account, config and provider scopes for ten minutes. Coalesce concurrent loads, refresh stale entries in the background and keep per-thread choices separate. A failed native turn (including quota exhaustion) clears the sidebar running state and persists the new status without closing the thread. Other agents retain their own transports.",
       "origins": [
         "worktree-2026-12-13",
         "worktree-2026-12-14",
-        "worktree-2026-12-18"
+        "worktree-2026-12-18",
+        "worktree-2026-12-27"
       ],
       "paths": [
+        "src-tauri/src/acp/session_state.rs",
         "electron/scripts/smoke.mjs",
         "src-tauri/src/acp/connection/codex/",
         "src-tauri/src/acp/connection.rs",
@@ -6658,12 +6660,14 @@
     {
       "id": "desktop.electron-release-pipeline",
       "category": "release",
-      "description": "Owner main pushes and dispatches may opt into three separate disposable Mac test runners with read-only checkout, per-run labels and hosted fallback. PRs never use local runners. Protected owner release tags may opt into an isolated macOS arm64 runner with manual cloud fallback. Require a non-admin desktop, verify cached binaries and allow preflight without JIT registration. Read-only desktop builds stage artifacts for hosted release upload and publication. Default CI packages and smoke-tests Electron without Tauri; future desktop releases select only macOS Apple Silicon and Windows x64, leaving existing tag workflows unchanged. Native desktop release matrices require complete installers and checksums, signed/notarized macOS apps and successful selected builds before publishing only to the personal repository. Release code signing retries explicit timestamp-service failures four times with 30/60/120/240-second backoff without rebuilding or weakening signing; other signing failures stop immediately. Accepted notarization retries only transient network staple failures (68) four times without resubmission. Apple ticket validation retries error 68 at most three times and never bypasses signature or notarization checks. Server minisign compatibility remains; legacy Tauri shell and CI are retired.",
+      "description": "Launch the isolated Mac release controller in its own session with detached streams and a single-run lock. Owner main pushes and dispatches may opt into three separate disposable Mac test runners with read-only checkout, per-run labels and hosted fallback. PRs never use local runners. Protected owner release tags may opt into an isolated macOS arm64 runner with manual cloud fallback. Require a non-admin desktop, verify cached binaries and allow preflight without JIT registration. Read-only desktop builds stage artifacts for hosted release upload and publication. Default CI packages and smoke-tests Electron without Tauri; future desktop releases select only macOS Apple Silicon and Windows x64, leaving existing tag workflows unchanged. Native desktop release matrices require complete installers and checksums, signed/notarized macOS apps and successful selected builds before publishing only to the personal repository. Release code signing retries explicit timestamp-service failures four times with 30/60/120/240-second backoff without rebuilding or weakening signing; other signing failures stop immediately. Accepted notarization retries only transient network staple failures (68) four times without resubmission. Apple ticket validation retries error 68 at most three times and never bypasses signature or notarization checks. Server minisign compatibility remains; legacy Tauri shell and CI are retired.",
       "origins": [
         "worktree-2026-09-08",
-        "worktree-2026-10-15"
+        "worktree-2026-10-15",
+        "worktree-2026-12-27"
       ],
       "paths": [
+        "electron/scripts/launch-mac-release.py",
         ".github/workflows/test.yml",
         ".github/workflows/release.yml",
         "electron/scripts/",

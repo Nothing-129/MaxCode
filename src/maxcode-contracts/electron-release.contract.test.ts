@@ -220,6 +220,21 @@ if [ "$count" -le "$TEST_FAILURES" ]; then exit "$TEST_FAILURE_CODE"; fi`
     )
   })
 
+  it("keeps the one-shot Mac release independent of the chat session", () => {
+    const script = source("electron/scripts/launch-mac-release.py")
+    expect(script).toContain("start_new_session=True")
+    expect(script).toContain("stdin=subprocess.DEVNULL")
+    expect(script).toContain("stdout=output")
+    expect(script).toContain("stderr=subprocess.STDOUT")
+    expect(script).toContain("fcntl.LOCK_EX | fcntl.LOCK_NB")
+    expect(script).toContain("pass_fds=(lock.fileno(),)")
+    expect(script).toContain('"/usr/bin/caffeinate", "-i"')
+    expect(script).toContain('folder / "lifecycle.py"')
+    expect(source("docs/releasing/local-mac.md")).toContain(
+      "python3 electron/scripts/launch-mac-release.py JOB_ID"
+    )
+  })
+
   it("checks the Mac desktop and runner before allowing JIT registration", () => {
     const script = source("electron/scripts/start-release-mac.sh")
     const [preflight, registration] = script.split(

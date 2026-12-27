@@ -806,6 +806,7 @@ enum LocalReply {
     RequestCommand,
     RequestEdit,
     ReadOnlyCommand,
+    BackgroundSleep,
 }
 
 fn local_response(index: usize, action: LocalReply) -> String {
@@ -824,6 +825,7 @@ fn local_response(index: usize, action: LocalReply) -> String {
         LocalReply::RequestEdit => Some(json!({
             "cmd":"apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: denied.txt\n+sample\n*** End Patch\nPATCH"
         })),
+        LocalReply::BackgroundSleep => Some(json!({"cmd":"sleep 32", "yield_time_ms":100})),
         LocalReply::ReadOnlyCommand => Some(json!({"cmd":"printf local-check"})),
         _ => None,
     };
@@ -1179,6 +1181,139 @@ enabled = false
     assert!(!body.to_string().contains("AGENTS.md"));
     assert!(body.get("tools").is_none());
     server.abort();
+}
+
+// Run separately with MAXCODE_ACP_BACKGROUND_KEEPALIVE_MAX_SECS=12 and
+// MAXCODE_TEST_CODEX_BINARY set. The model is local, the shell process is real.
+#[tokio::test]
+#[ignore = "requires Codex CLI and a shortened keepalive window"]
+async fn real_codex_background_sleep_outlives_two_keepalive_windows() {
+    use axum::{routing::post, Router};
+    use std::sync::atomic::AtomicUsize;
+    assert_eq!(
+        std::env::var("MAXCODE_ACP_BACKGROUND_KEEPALIVE_MAX_SECS").unwrap(),
+        "12"
+    );
+    let binary = PathBuf::from(std::env::var_os("MAXCODE_TEST_CODEX_BINARY").unwrap());
+    let count = Arc::new(AtomicUsize::new(0));
+    let app = Router::new().route(
+        "/v1/responses",
+        post(move || {
+            let index = count.fetch_add(1, Ordering::SeqCst);
+            async move {
+                let reply = if index == 0 {
+                    LocalReply::BackgroundSleep
+                } else {
+                    LocalReply::Text
+                };
+                (
+                    [("content-type", "text/event-stream")],
+                    local_response(index, reply),
+                )
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    fs::write(
+        root.join("config.toml"),
+        format!(
+            r#"
+model_provider = "local_fixture"
+model = "gpt-5.4"
+approval_policy = "never"
+sandbox_mode = "read-only"
+[model_providers.local_fixture]
+name = "Local test"
+base_url = "http://{addr}/v1"
+wire_api = "responses"
+[features]
+apps = false
+[analytics]
+enabled = false
+"#
+        ),
+    )
+    .unwrap();
+    let mut c = Client::scripted(&root, &binary, None).await;
+    c.ready().await;
+    c.send("test background terminal").await;
+    c.turn("end_turn").await;
+    timeout(Duration::from_secs(8), async {
+        while !c.state.read().await.has_live_async_task(chrono::Utc::now()) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
+    for _ in 0..5 {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert!(c.state.read().await.has_live_async_task(chrono::Utc::now()));
+        assert_eq!(c.manager.sweep_idle(Duration::from_secs(2)).await, 0);
+    }
+    timeout(Duration::from_secs(20), async {
+        while c
+            .state
+            .read()
+            .await
+            .async_tasks
+            .values()
+            .any(|t| t.state == "running")
+        {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(c.manager.sweep_idle(Duration::from_secs(2)).await, 1);
+    server.abort();
+}
+
+#[tokio::test]
+async fn background_terminals_renew_only_while_confirmed_alive() {
+    use chrono::Utc;
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Client::fake(dir.path(), None).await;
+    c.ready().await;
+    c.send("background").await;
+    c.turn("end_turn").await;
+    while !matches!(c.next().await, AcpEvent::AsyncTask { .. }) {}
+
+    // Age the session past both deadlines. Let real native polls renew it twice.
+    let expired = Utc::now() - chrono::Duration::hours(2);
+    for _ in 0..2 {
+        {
+            let mut state = c.state.write().await;
+            state.last_activity_at = expired;
+            state.async_task_activity_at = Some(expired);
+            assert!(!state.has_active_background_work(Utc::now()));
+        }
+        timeout(Duration::from_secs(12), async {
+            while !c.state.read().await.has_active_background_work(Utc::now()) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("live terminal did not renew its lease");
+        assert_eq!(c.state.read().await.last_activity_at, expired);
+        assert_eq!(c.manager.sweep_idle(Duration::from_secs(180)).await, 0);
+    }
+
+    assert!(c.manager.stop_async_task(&c.id, "shell").await.unwrap());
+    loop {
+        if let AcpEvent::AsyncTask { delta } = c.next().await {
+            assert!(!delta.spawned);
+            assert_eq!(delta.state.as_deref(), Some("stopped"));
+            break;
+        }
+    }
+    assert!(!c.state.read().await.has_active_background_work(Utc::now()));
+    c.state.write().await.last_activity_at = expired;
+    assert_eq!(c.manager.sweep_idle(Duration::from_secs(180)).await, 1);
 }
 
 #[tokio::test]
