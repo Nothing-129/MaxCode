@@ -93,16 +93,11 @@ pub struct EventBusMetrics {
     /// (FIFO trim by either count cap or byte cap). Drives the snapshot-vs-
     /// replay decision when an attach-with-cursor lands too late.
     pub ring_buffer_evict_count: AtomicU64,
-    /// Attach decisions: client supplied a cursor that fell within the ring
-    /// buffer and was small enough to batch. Tracks happy-path resync.
+    /// Resumed from the retained events, including already-current clients.
     pub replay_count: AtomicU64,
-    /// Sum of envelope counts across all replay batches. Average batch size
-    /// = `replay_event_total / replay_count`, useful for sizing
-    /// `REPLAY_BATCH_THRESHOLD`.
+    /// Sum of envelope counts across all replay batches.
     pub replay_event_total: AtomicU64,
-    /// Attach decisions: client supplied a cursor that fell outside the
-    /// ring buffer (or buffer was too large to batch), so the server fell
-    /// back to a full snapshot. High rate suggests buffer caps need lifting.
+    /// The ring no longer covered the gap, so the client needed a snapshot.
     pub snapshot_fallback_count: AtomicU64,
     /// Attach decisions: client requested a snapshot explicitly (no cursor).
     /// Cold-start frontends + post-disconnect re-attaches with no preserved

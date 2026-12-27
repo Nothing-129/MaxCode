@@ -1,11 +1,13 @@
 use std::collections::HashMap;
+use std::io::Write;
 use std::sync::Arc;
 
-use axum::extract::ws::{Message, WebSocket};
+use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
 use axum::{
     extract::{Extension, WebSocketUpgrade},
     response::IntoResponse,
 };
+use flate2::{write::GzEncoder, Compression};
 use futures::{Sink, SinkExt};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -272,17 +274,55 @@ async fn handle_ws_connection(
     }
 }
 
-async fn send_server_msg<S>(socket: &mut S, msg: &ServerMsg) -> Result<(), S::Error>
+// Each chunk is a complete WebSocket message: browsers only report
+// progress at message boundaries. Keep one byte for the end marker.
+const CHUNK_BYTES: usize = 64 * 1024;
+
+async fn send_server_msg<S>(
+    socket: &mut S,
+    msg: &ServerMsg,
+    gzip_chunks: bool,
+) -> Result<(), S::Error>
 where
     S: Sink<Message> + Unpin,
 {
-    match serde_json::to_string(msg) {
-        Ok(text) => socket.send(Message::Text(text.into())).await,
+    let text = match serde_json::to_string(msg) {
+        Ok(text) => Utf8Bytes::from(text),
         Err(e) => {
             tracing::warn!("[WS][WARN] failed to serialize ServerMsg: {e}");
-            Ok(())
+            return Ok(());
         }
+    };
+    if !gzip_chunks || text.len() <= CHUNK_BYTES {
+        return socket.send(Message::Text(text)).await;
     }
+
+    // Compression runs off the async executor, after handle_attach has
+    // dropped the session lock. Keep the original for a lossless fallback.
+    let input = text.clone();
+    let compressed = tokio::task::spawn_blocking(move || {
+        let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
+        gzip.write_all(input.as_bytes())?;
+        gzip.finish()
+    })
+    .await;
+    let Ok(Ok(bytes)) = compressed else {
+        tracing::warn!("[WS] gzip failed, sending the original JSON");
+        return socket.send(Message::Text(text)).await;
+    };
+    drop(text);
+
+    // The socket has one writer. Finish the whole group before starting
+    // the live forwarder. Byte 0: 0 = more, 1 = last, then gzip payload.
+    let chunks = bytes.chunks(CHUNK_BYTES - 1);
+    let count = chunks.len();
+    for (index, chunk) in chunks.enumerate() {
+        let mut frame = Vec::with_capacity(chunk.len() + 1);
+        frame.push(u8::from(index + 1 == count));
+        frame.extend_from_slice(chunk);
+        socket.send(Message::Binary(frame.into())).await?;
+    }
+    Ok(())
 }
 
 async fn handle_client_msg<S>(
@@ -302,6 +342,7 @@ where
             subscription_id,
             connection_id,
             since_seq,
+            gzip_chunks,
         } => {
             // Re-attach with the same subscription_id replaces the prior
             // forwarder. Abort the old one first so its receiver drops
@@ -323,7 +364,7 @@ where
                     // Send the initial frame (snapshot or replay) BEFORE
                     // spawning the forwarder so the client sees state
                     // before the first live event.
-                    send_server_msg(socket, &outcome.initial_msg).await?;
+                    send_server_msg(socket, &outcome.initial_msg, gzip_chunks).await?;
                     // Allocate a fresh epoch for this spawn. wrapping_add is
                     // defensive — u64 overflow per WS session is impossible
                     // in practice (would require ~10^19 attaches on one
@@ -348,6 +389,7 @@ where
                             subscription_id,
                             reason,
                         },
+                        false,
                     )
                     .await?;
                 }
@@ -359,7 +401,7 @@ where
             }
         }
         ClientMsg::Ping => {
-            send_server_msg(socket, &ServerMsg::Pong).await?;
+            send_server_msg(socket, &ServerMsg::Pong, false).await?;
         }
     }
     Ok(())

@@ -1,6 +1,6 @@
 //! One bounded window per peer. HTTPS carries metadata and the final application
 //! result. A block is SHA-256 checked before advancing the receiver's window.
-use super::{AppState, Bytes, Command, Transfer};
+use super::{AppState, Bytes, Command, FileInput, Transfer};
 use crate::web::handlers::{files, workspace_files};
 use axum::{
     body::Body,
@@ -12,7 +12,14 @@ use axum::{
 use futures_util::{stream, StreamExt};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::{io, sync::Arc, time::Duration};
+use std::{
+    io,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
+    time::{Duration, Instant},
+};
 use tokio::{
     sync::{mpsc, oneshot},
     time::timeout,
@@ -29,6 +36,8 @@ pub(in crate::web) struct FileRequest {
     id: String,
     #[serde(default)]
     upload_window: Option<u8>,
+    #[serde(default)]
+    parallel_upload: bool,
     #[serde(flatten)]
     action: Action,
 }
@@ -58,6 +67,7 @@ struct Pipe {
     id: Uuid,
     tx: mpsc::Sender<Command>,
     rx: mpsc::Receiver<Bytes>,
+    secondary: Option<mpsc::Receiver<Bytes>>,
 }
 impl Pipe {
     async fn send(&self, bytes: Bytes) -> Result<(), StatusCode> {
@@ -81,13 +91,50 @@ impl Pipe {
                 .await
                 .map_err(|_| "credit")?;
         }
+        let first = Self::frame(&mut self.rx).await?;
+        // For a split pair, the primary sends only the second block's digest.
+        // The secondary can never select an offset or publish a file of its own.
+        if credit == 0 && len == BLOCK && first.len() == 32 {
+            if let Some(rx) = &mut self.secondary {
+                match timeout(Duration::from_secs(5), Self::collect(rx, len, &first)).await {
+                    Ok(Ok(block)) => return Ok(block),
+                    Ok(Err("closed")) | Err(_) => {
+                        // Retire the lane before requesting the missing block.
+                        // No delayed fragment may be consumed by the next pair.
+                        self.secondary = None;
+                        self.send(Bytes::from_static(&[0]))
+                            .await
+                            .map_err(|_| "credit")?;
+                        let retry = Self::frame(&mut self.rx).await?;
+                        if !retry.starts_with(&first) {
+                            return Err("hash");
+                        }
+                        return Self::collect(&mut self.rx, len, &retry).await;
+                    }
+                    Ok(Err(reason)) => return Err(reason),
+                }
+            }
+        }
+        Self::collect(&mut self.rx, len, &first).await
+    }
+    async fn frame(rx: &mut mpsc::Receiver<Bytes>) -> Result<Bytes, &'static str> {
+        timeout(WAIT, rx.recv())
+            .await
+            .map_err(|_| "idle")?
+            .ok_or("closed")
+    }
+    async fn collect(
+        rx: &mut mpsc::Receiver<Bytes>,
+        len: usize,
+        first: &[u8],
+    ) -> Result<Bytes, &'static str> {
+        if first.is_empty() || first.len() > len + 32 {
+            return Err("frame");
+        }
         let mut block = Vec::with_capacity(len + 32);
+        block.extend_from_slice(first);
         while block.len() < len + 32 {
-            // Measure idle time between frames, not the duration of a whole block.
-            let part = timeout(WAIT, self.rx.recv())
-                .await
-                .map_err(|_| "idle")?
-                .ok_or("closed")?;
+            let part = Self::frame(rx).await?;
             if part.is_empty() || part.len() > len + 32 - block.len() {
                 return Err("frame");
             }
@@ -161,6 +208,7 @@ pub(in crate::web) async fn file_transfer(
     Extension(state): Extension<Arc<AppState>>,
     Json(request): Json<FileRequest>,
 ) -> Result<Response, StatusCode> {
+    let started = Instant::now();
     let peer = Uuid::parse_str(&request.peer).map_err(|_| StatusCode::BAD_REQUEST)?;
     let id = Uuid::parse_str(&request.id).map_err(|_| StatusCode::BAD_REQUEST)?;
     let tx = state
@@ -175,7 +223,16 @@ pub(in crate::web) async fn file_transfer(
         .clone();
     // Legacy clients expect exactly one block per credit.
     let paired = request.upload_window == Some(2);
-    let (input, rx) = mpsc::channel(if paired { 80 } else { 40 });
+    let (frames, rx) = mpsc::channel(if paired { 80 } else { 40 });
+    let parallel =
+        paired && request.parallel_upload && !matches!(request.action, Action::Download { .. });
+    let (spare, secondary) = parallel.then(|| mpsc::channel(40)).unzip();
+    let packets = Arc::new(AtomicU64::new(0));
+    let input = FileInput {
+        frames,
+        secondary: spare,
+        packets: packets.clone(),
+    };
     let (ack, ready) = oneshot::channel();
     tx.try_send(Command::File(peer, id, input, ack))
         .map_err(|_| RETRY)?;
@@ -183,7 +240,13 @@ pub(in crate::web) async fn file_transfer(
         .await
         .map_err(|_| RETRY)?
         .map_err(|_| RETRY)?;
-    let pipe = Pipe { peer, id, tx, rx };
+    let pipe = Pipe {
+        peer,
+        id,
+        tx,
+        rx,
+        secondary,
+    };
     let mut fields = Vec::new();
     let (name, mime, size, attachment) = match request.action {
         Action::Download { ticket } => {
@@ -243,14 +306,16 @@ pub(in crate::web) async fn file_transfer(
         .checked_add((prefix.len() + suffix.len()) as u64)
         .ok_or(StatusCode::BAD_REQUEST)?;
     let (failed, mut interrupted) = oneshot::channel();
+    let waiting = Arc::new(AtomicU64::new(0));
     let chunks = stream::try_unfold(
-        (pipe, size, failed),
-        move |(mut pipe, left, failed)| async move {
+        (pipe, size, failed, waiting.clone()),
+        move |(mut pipe, left, failed, waiting)| async move {
             if left == 0 {
                 return Ok(None);
             }
             let len = left.min(BLOCK as u64) as usize;
             // A slow trickle must still be bounded even if it never goes idle.
+            let start = Instant::now();
             let bytes = match timeout(
                 Duration::from_secs(60),
                 pipe.block(len, upload_credit(paired, size, left)),
@@ -264,7 +329,8 @@ pub(in crate::web) async fn file_transfer(
                     return Err(io::Error::other("P2P file interrupted"));
                 }
             };
-            Ok::<_, io::Error>(Some((bytes, (pipe, left - len as u64, failed))))
+            waiting.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
+            Ok::<_, io::Error>(Some((bytes, (pipe, left - len as u64, failed, waiting))))
         },
     );
     let body = Body::from_stream(
@@ -286,7 +352,7 @@ pub(in crate::web) async fn file_transfer(
         .await
         .map_err(|_| StatusCode::BAD_REQUEST)?;
     // Let handler cleanup run even if the HTTP client disconnects mid-stream.
-    let response = tokio::spawn(async move {
+    let mut response = tokio::spawn(async move {
         if attachment {
             files::upload_attachment(headers, multipart)
                 .await
@@ -310,6 +376,19 @@ pub(in crate::web) async fn file_transfer(
             )
                 .into_response());
         }
+    } else {
+        // Time outside receiving/verifying blocks includes staging and finalization.
+        let processing = started
+            .elapsed()
+            .saturating_sub(Duration::from_micros(waiting.load(Ordering::Relaxed)));
+        response.headers_mut().insert(
+            "x-maxcode-processing-ms",
+            (processing.as_millis() as u64).into(),
+        );
+        response.headers_mut().insert(
+            "x-maxcode-udp-received",
+            packets.load(Ordering::Relaxed).into(),
+        );
     }
     Ok(response)
 }

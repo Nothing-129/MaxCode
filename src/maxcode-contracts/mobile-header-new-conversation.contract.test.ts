@@ -2,15 +2,25 @@ import { describe, expect, it } from "vitest"
 import { source } from "./contract-source"
 
 describe("MaxCode contract: mobile header conversation tools", () => {
-  it("extends both mobile touch targets to the edges without shifting the title", () => {
+  it("keeps the full left edge tappable while showing circular feedback", () => {
     const bar = source("src/components/layout/folder-title-bar.tsx")
-    expect(bar.match(/className="size-12 shrink-0 rounded-full/g)).toHaveLength(
-      2
-    )
+    const sidebar = bar.split("<DrawerTrigger")[1].split("</DrawerTrigger>")[0]
+    const [target, feedback] = sidebar.split("<span")
     expect(bar).not.toMatch(/<header[^>]*\bpx-/)
-    expect(bar).toContain("onClick={toggle}")
-    expect(bar).toContain(
+    expect(bar).toMatch(/h-full w-12 shrink-0 overflow-clip">\s*<DrawerTrigger/)
+    expect(target).toContain("size-14")
+    expect(target).toContain("justify-start")
+    expect(target).toContain("rounded-none")
+    expect(target).toContain("touch-manipulation")
+    expect(target).not.toContain("onClick=")
+    expect(feedback).toContain("pointer-events-none")
+    expect(feedback).toContain("size-12")
+    expect(feedback).toContain("rounded-full")
+    expect(feedback).toContain(
       '<DesktopChromeIcon name="sidebar" className="size-5.5" />'
+    )
+    expect(bar.split("<DropdownMenuTrigger")[1]).toContain(
+      "size-12 shrink-0 rounded-full"
     )
   })
 

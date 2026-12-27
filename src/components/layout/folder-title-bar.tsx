@@ -14,9 +14,9 @@ import { useActiveFolder } from "@/contexts/active-folder-context"
 import { useCollapseSidebarOnNavigate } from "@/hooks/use-collapse-sidebar-on-navigate"
 import { useIsActiveChatMode } from "@/hooks/use-is-active-chat-mode"
 import { Button } from "@/components/ui/button"
+import { DrawerTrigger } from "@/components/ui/drawer"
 import { DesktopChromeIcon } from "./desktop-chrome-icon"
 import { useSearchDialog } from "@/contexts/search-dialog-context"
-import { useSidebarContext } from "@/contexts/sidebar-context"
 import { useAuxPanelContext } from "@/contexts/aux-panel-context"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
 import { openSettingsWindow } from "@/lib/api"
@@ -44,7 +44,6 @@ export function FolderTitleBar() {
   const conversationActions = useMobileHeaderActions()
   const tTitleBar = useTranslations("Folder.folderTitleBar")
   const tCard = useTranslations("Folder.conversationCard")
-  const { isOpen: sidebarOpen, toggle } = useSidebarContext()
   const { toggle: toggleAuxPanel } = useAuxPanelContext()
   const { setOpen: setSearchOpen } = useSearchDialog()
   const { activeFolder } = useActiveFolder()
@@ -83,15 +82,26 @@ export function FolderTitleBar() {
       data-mobile-workspace-header=""
       className="flex h-14 shrink-0 items-center gap-0.5 bg-background text-foreground select-none"
     >
-      <Button
-        variant="ghost"
-        size="icon"
-        className="size-12 shrink-0 rounded-full active:bg-foreground/5"
-        onClick={toggle}
-        aria-label={tTitleBar(sidebarOpen ? "hideSidebar" : "showSidebar")}
-      >
-        <DesktopChromeIcon name="sidebar" className="size-5.5" />
-      </Button>
+      {/* A square target keeps touch adjustment from redirecting bottom-corner
+          taps to the transcript. Clip it to the existing column so the title
+          keeps its full hit area. Only the press feedback is circular. */}
+      <div className="flex h-full w-12 shrink-0 overflow-clip">
+        <DrawerTrigger
+          render={(props, { open }) => (
+            <Button
+              {...props}
+              variant="ghost"
+              size="icon"
+              className="size-14 shrink-0 touch-manipulation justify-start rounded-none border-0 hover:bg-transparent focus-visible:ring-0 aria-expanded:bg-transparent dark:hover:bg-transparent"
+              aria-label={tTitleBar(open ? "hideSidebar" : "showSidebar")}
+            />
+          )}
+        >
+          <span className="pointer-events-none flex size-12 items-center justify-center rounded-full transition-colors group-hover/button:bg-interaction-hover group-active/button:bg-foreground/5 group-focus-visible/button:ring-1 group-focus-visible/button:ring-ring group-focus-visible/button:ring-inset">
+            <DesktopChromeIcon name="sidebar" className="size-5.5" />
+          </span>
+        </DrawerTrigger>
+      </div>
       <MobileHeaderTarget hidden={!isConversations} />
       {!isConversations && <div className="min-w-0 flex-1" />}
       <WorkbenchRouteChromeActions

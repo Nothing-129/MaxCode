@@ -188,6 +188,26 @@ vi.mock("@/components/chat/conversation-context-bar", () => ({
 
 import { ConversationDetailHeader } from "./conversation-detail-header"
 import { FolderTitleBar } from "@/components/layout/folder-title-bar"
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
+
+function MobileTitleBar({
+  onOpenChange,
+}: {
+  onOpenChange?: (open: boolean) => void
+}) {
+  return (
+    <Drawer
+      swipeDirection="left"
+      disablePointerDismissal={false}
+      onOpenChange={onOpenChange}
+    >
+      <FolderTitleBar />
+      <DrawerContent showCloseButton={false}>
+        <DrawerTitle>Sidebar</DrawerTitle>
+      </DrawerContent>
+    </Drawer>
+  )
+}
 
 type Props = ComponentProps<typeof ConversationDetailHeader>
 
@@ -298,13 +318,30 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
     }
   )
 
+  it("handles one sidebar change per tap, including on the exposed trigger edge", async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    const view = render(withIntl(<MobileTitleBar onOpenChange={changed} />))
+    const trigger = view.getByRole("button", { name: "Show Sidebar" })
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    await user.pointer({ keys: "[TouchA]", target: trigger })
+    const sidebar = await view.findByRole("dialog", { name: "Sidebar" })
+    expect(trigger).toHaveAttribute("aria-controls", sidebar.id)
+    expect(trigger).toHaveAccessibleName("Hide Sidebar")
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
+    await user.pointer({ keys: "[TouchA]", target: trigger })
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger).toHaveAccessibleName("Show Sidebar")
+    expect(changed.mock.calls.map(([open]) => open)).toEqual([true, false])
+  })
+
   it("uses the active pane's conversation actions in the mobile workspace menu", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 })
     h.tabs.push({ id: "tab-b", conversationId: 2 })
     const layout = () =>
       withIntl(
         <MobileHeaderProvider>
-          <FolderTitleBar />
+          <MobileTitleBar />
           <ConversationDetailHeader {...A} />
           <ConversationDetailHeader {...B} />
         </MobileHeaderProvider>
@@ -363,7 +400,7 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
     const layout = (mounted: boolean) =>
       withIntl(
         <MobileHeaderProvider>
-          <FolderTitleBar />
+          <MobileTitleBar />
           {mounted && (
             <ConversationDetailHeader
               {...A}
@@ -412,7 +449,7 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
     const { rerender, getByRole, findByLabelText, getAllByRole } = render(
       withIntl(
         <>
-          <FolderTitleBar />
+          <MobileTitleBar />
           <ConversationDetailHeader {...A} />
           <ConversationDetailHeader {...B} />
         </>
@@ -438,7 +475,7 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
     rerender(
       withIntl(
         <>
-          <FolderTitleBar />
+          <MobileTitleBar />
           <ConversationDetailHeader {...A} />
           <ConversationDetailHeader {...B} />
         </>
@@ -454,7 +491,7 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
   it("disables mobile sharing for a draft and enables it after persistence", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 })
     h.tabs = [{ id: "tab-a", conversationId: null }]
-    const { rerender, getByRole } = render(withIntl(<FolderTitleBar />))
+    const { rerender, getByRole } = render(withIntl(<MobileTitleBar />))
     await user.click(getByRole("button", { name: "Workspace tools" }))
     expect(
       getByRole("menuitem", { name: "Share conversation" })
@@ -462,13 +499,13 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
     expect(h.createConversationShare).not.toHaveBeenCalled()
 
     h.tabs = [{ id: "tab-a", conversationId: 1 }]
-    rerender(withIntl(<FolderTitleBar />))
+    rerender(withIntl(<MobileTitleBar />))
     expect(
       getByRole("menuitem", { name: "Share conversation" })
     ).not.toHaveAttribute("aria-disabled", "true")
 
     h.tabs = []
-    rerender(withIntl(<FolderTitleBar />))
+    rerender(withIntl(<MobileTitleBar />))
     expect(
       getByRole("menuitem", { name: "Share conversation" })
     ).toHaveAttribute("aria-disabled", "true")
@@ -477,7 +514,7 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
   it("omits mobile conversation sharing on other workbench pages", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 })
     h.isConversations = false
-    const { getByRole, queryByRole } = render(withIntl(<FolderTitleBar />))
+    const { getByRole, queryByRole } = render(withIntl(<MobileTitleBar />))
     await user.click(getByRole("button", { name: "Workspace tools" }))
     expect(queryByRole("menuitem", { name: "Share conversation" })).toBeNull()
   })

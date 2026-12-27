@@ -27,6 +27,23 @@ fn claim(id: &str, attempt: &str) -> JsonValue {
 }
 
 #[tokio::test]
+async fn reconnect_does_not_restore_a_direct_message_with_a_confirmed_receipt() {
+    let db = crate::db::test_helpers::fresh_in_memory_db().await;
+    let folder = seed_folder(&db, "/work").await;
+    let conv = seed_conversation(&db, folder, AgentType::Codex).await;
+    db.conn.execute_raw(sql(
+        "INSERT INTO chat_receipt(conversation_id,message_id,fingerprint,accepted) VALUES(?,'direct','body',1)",
+        vec![conv.into()],
+    )).await.unwrap();
+    let mut recovery = add("direct");
+    recovery["item"]["flushBlocked"] = json!(true);
+    let snapshot = op(&db.conn, conv, recovery).await;
+    assert!(!snapshot.applied);
+    assert!(snapshot.items.is_empty());
+    assert!(op(&db.conn, conv, add("next")).await.applied);
+}
+
+#[tokio::test]
 async fn another_client_restores_the_queue_after_reopen_and_only_one_client_can_deliver() {
     let dir = tempfile::tempdir().unwrap();
     let db = fresh_disk_db(dir.path()).await;

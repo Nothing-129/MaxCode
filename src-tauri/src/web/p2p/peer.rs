@@ -1,4 +1,4 @@
-use super::{Command, Transfer};
+use super::{Command, FileInput, OfferTarget, Transfer};
 use std::{
     net::SocketAddr,
     time::{Duration, Instant},
@@ -27,10 +27,11 @@ pub(super) fn valid_offer(sdp: &str) -> bool {
 pub(super) struct Peer {
     id: Uuid,
     rtc: Rtc,
-    endpoint: SocketAddr,
+    addresses: Vec<SocketAddr>,
+    auxiliary: bool,
     channel: Option<ChannelId>,
     transfer: Option<Transfer>,
-    file: Option<(Uuid, mpsc::Sender<axum::body::Bytes>)>,
+    file: Option<(Uuid, FileInput)>,
     expires: Instant,
     wake: Instant,
 }
@@ -44,7 +45,7 @@ impl Peer {
             .build(now);
         // All advertised routes terminate on the same wildcard UDP socket.
         // Give each interface a separate foundation and prefer LAN over WAN.
-        let endpoint = *addresses.first()?;
+        addresses.first()?;
         for (index, address) in addresses.iter().enumerate() {
             let priority = 2_130_706_431 - index * 256;
             let candidate = Candidate::from_sdp_string(&format!(
@@ -61,7 +62,8 @@ impl Peer {
             Self {
                 id: Uuid::new_v4(),
                 rtc,
-                endpoint,
+                addresses: addresses.to_vec(),
+                auxiliary: false,
                 channel: None,
                 transfer: None,
                 file: None,
@@ -71,6 +73,29 @@ impl Peer {
             answer,
         ))
     }
+    fn from_offer(sdp: &str, target: OfferTarget, peers: &mut [Peer]) -> Option<(Self, String)> {
+        let (peer, id) = match target {
+            OfferTarget::New(addresses) => return Self::new(sdp, &addresses),
+            OfferTarget::Upload { peer, id } => (peer, id),
+        };
+        let parent = peers.iter_mut().find(|p| p.id == peer && !p.auxiliary)?;
+        let (active, input) = parent.file.as_mut()?;
+        if *active != id || input.frames.is_closed() || input.secondary.is_none() {
+            return None;
+        }
+        let (mut child, answer) = Self::new(sdp, &parent.addresses)?;
+        child.auxiliary = true;
+        child.file = Some((
+            id,
+            FileInput {
+                frames: input.secondary.take()?,
+                secondary: None,
+                packets: input.packets.clone(),
+            },
+        ));
+        Some((child, answer))
+    }
+
     fn pump(&mut self) -> Option<()> {
         let Some(t) = self.transfer.as_mut() else {
             return Some(());
@@ -137,6 +162,7 @@ impl Peer {
                     if let Some((id, tx)) = &self.file {
                         if frame.data.starts_with(id.as_bytes())
                             && tx
+                                .frames
                                 .try_send(axum::body::Bytes::copy_from_slice(&frame.data[16..]))
                                 .is_err()
                         {
@@ -165,7 +191,14 @@ pub(super) async fn run(socket: UdpSocket, mut rx: mpsc::Receiver<Command>) {
     let mut idle_until = Instant::now() + Duration::from_secs(12);
     loop {
         let now = Instant::now();
-        peers.retain(|p| p.expires > now && p.rtc.is_alive());
+        peers.retain(|p| {
+            p.expires > now
+                && p.rtc.is_alive()
+                && (!p.auxiliary
+                    || p.file
+                        .as_ref()
+                        .is_some_and(|(_, input)| !input.frames.is_closed()))
+        });
         if !peers.is_empty() {
             idle_until = now + Duration::from_secs(5);
         }
@@ -177,22 +210,26 @@ pub(super) async fn run(socket: UdpSocket, mut rx: mpsc::Receiver<Command>) {
         let index = tokio::select! {
             cmd = rx.recv() => match cmd {
                 None => break,
-                Some(Command::Offer(sdp, addresses, answer)) => {
+                Some(Command::Offer(sdp, target, answer)) => {
                     if peers.len() >= 8 { continue; }
-                    let Some((peer, sdp)) = Peer::new(&sdp, &addresses) else { continue };
+                    let Some((peer, sdp)) = Peer::from_offer(&sdp, target, &mut peers) else { continue };
                     if answer.send((peer.id, sdp)).is_err() { continue; }
                     peers.push(peer);
                     peers.len() - 1
                 }
                 Some(Command::File(peer, id, tx, ack)) => {
-                    let Some(p) = peers.iter_mut().find(|p| p.id == peer && p.channel.is_some() && p.transfer.is_none() && p.file.as_ref().is_none_or(|(_,tx)| tx.is_closed())) else {continue};
+                    let Some(p) = peers.iter_mut().find(|p| {
+                        !p.auxiliary && p.id == peer && p.channel.is_some()
+                            && p.transfer.is_none()
+                            && p.file.as_ref().is_none_or(|(_, input)| input.frames.is_closed())
+                    }) else { continue };
                     p.file = Some((id,tx));
                     let _ = ack.send(());
                     continue;
                 }
                 Some(Command::Transfer(peer, transfer, ack)) => {
                     let Some(i) = peers.iter().position(|p| {
-                        p.id == peer && p.channel.is_some() && p.transfer.is_none()
+                        !p.auxiliary && p.id == peer && p.channel.is_some() && p.transfer.is_none()
                     }) else { continue };
                     if ack.send(true).is_err() { continue; }
                     peers[i].transfer = Some(transfer);
@@ -202,17 +239,25 @@ pub(super) async fn run(socket: UdpSocket, mut rx: mpsc::Receiver<Command>) {
             result = socket.recv_from(&mut buf) => {
                 let Ok((n, source)) = result else { break };
                 let Some(first) = peers.first() else { continue };
-                let Ok(packet) = Receive::new(Protocol::Udp, source, first.endpoint, &buf[..n]) else {
+                let Ok(packet) = Receive::new(Protocol::Udp, source, first.addresses[0], &buf[..n]) else {
                     continue;
                 };
                 let now = Instant::now();
                 let mut input = Input::Receive(now, packet);
                 let Some(i) = peers.iter().position(|p| {
                     if let Input::Receive(_, packet) = &mut input {
-                        packet.destination = p.endpoint;
+                        packet.destination = p.addresses[0];
                     }
                     p.rtc.accepts(&input)
                 }) else { continue };
+                // Only DTLS application data, excluding ICE checks and handshakes.
+                if buf[0] == 23 && peers[i].channel.is_some() {
+                    if let Some((_, file)) = &peers[i].file {
+                        if !file.frames.is_closed() {
+                            file.packets.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                }
                 let _ = peers[i].rtc.handle_input(input);
                 i
             },

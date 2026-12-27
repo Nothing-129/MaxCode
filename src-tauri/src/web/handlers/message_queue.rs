@@ -139,13 +139,16 @@ async fn apply(db: &DatabaseConnection, request: Request) -> Result<Snapshot, Db
     let changed = match request.operation {
         Operation::Read => unreachable!(),
         Operation::Add { item, front, attempt } => {
+            // An uncertain direct send may have been accepted while the client
+            // was reconnecting. Never resurrect it as a pending draft.
             let payload = serde_json::to_string(&item).map_err(|e| DbError::Validation(e.to_string()))?;
             tx.execute_raw(sql(
                 "INSERT INTO conversation_message_queue (conversation_id, id, position, payload, attempt)
-                 SELECT ?, ?, CASE WHEN ? THEN COALESCE(MIN(position), 0) - 1 ELSE COALESCE(MAX(position), 0) + 1 END, ?, ?
-                 FROM conversation_message_queue WHERE conversation_id = ? AND payload IS NOT NULL
+                 SELECT ?1, ?2, CASE WHEN ?3 THEN COALESCE(MIN(position), 0) - 1 ELSE COALESCE(MAX(position), 0) + 1 END, ?4, ?5
+                 FROM conversation_message_queue WHERE conversation_id = ?1 AND payload IS NOT NULL
+                 HAVING NOT EXISTS (SELECT 1 FROM chat_receipt WHERE conversation_id = ?1 AND message_id = ?2 AND accepted = 1)
                  ON CONFLICT(conversation_id, id) DO NOTHING",
-                vec![conv.into(), item.id.into(), front.into(), payload.into(), attempt.into(), conv.into()],
+                vec![conv.into(), item.id.into(), front.into(), payload.into(), attempt.into()],
             )).await?.rows_affected() > 0
         }
         Operation::Remove { id, attempt } => {

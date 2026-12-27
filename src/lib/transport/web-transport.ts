@@ -458,6 +458,15 @@ export class WebTransport implements Transport {
   private sendWsFrame(frame: object): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false
     try {
+      // Old servers ignore this optional attach field. Old clients and
+      // browsers without native gzip support keep the text protocol.
+      if (
+        "action" in frame &&
+        frame.action === "attach" &&
+        typeof DecompressionStream === "function"
+      ) {
+        frame = { ...frame, gzip_chunks: true }
+      }
       this.ws.send(JSON.stringify(frame))
       return true
     } catch (err) {
@@ -486,6 +495,7 @@ export class WebTransport implements Transport {
 
     const wsUrl = this.baseUrl.replace(/^http/, "ws") + "/ws/events"
     const ws = new WebSocket(wsUrl, buildMaxCodeWebSocketProtocols(token))
+    ws.binaryType = "arraybuffer"
     this.ws = ws
     this.wsConnectDeadlineAt = Date.now() + WS_CONNECT_TIMEOUT_MS
     this.wsConnectTimer = setTimeout(() => {
@@ -519,14 +529,9 @@ export class WebTransport implements Transport {
       }
     }
 
-    ws.onmessage = (msg) => {
+    const deliver = (parsed: unknown) => {
       if (this.ws !== ws || this.destroyed) return
       try {
-        const parsed = JSON.parse(msg.data) as unknown
-        // Any well-formed inbound frame proves the link is alive — streaming
-        // events, snapshots, `__ready__`, and pong all count. Clear the
-        // outstanding ping deadline so a busy socket is never torn down.
-        this.noteInbound()
         // Attach-protocol frames carry a `type` discriminator; legacy
         // global-broadcast frames carry a `channel` discriminator. Routing
         // by which field is present lets the two coexist on the same WS.
@@ -589,6 +594,58 @@ export class WebTransport implements Transport {
       } catch {
         // ignore malformed messages
       }
+    }
+
+    // A group of binary messages is one gzip stream. State belongs to
+    // this socket only: a dropped prefix cannot contaminate a reconnect.
+    let chunks: Uint8Array<ArrayBuffer>[] = []
+    let pending: Promise<void> | undefined
+    const failFrame = () => {
+      if (this.ws !== ws || this.destroyed) return
+      // Never advance the applied cursor past a missing initial snapshot.
+      this.teardownWs(true)
+      this.setConnState("reconnecting")
+      this.scheduleReconnect()
+    }
+    ws.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
+      if (this.ws !== ws || this.destroyed) return
+      let read: () => Promise<unknown>
+      if (typeof data === "string") {
+        if (chunks.length) return failFrame()
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(data)
+        } catch {
+          return
+        }
+        this.noteInbound()
+        if (!pending) return deliver(parsed)
+        read = async () => parsed
+      } else {
+        // Byte 0 matches send_server_msg in ws.rs. Each complete chunk
+        // proves liveness even when the full transfer takes several pings.
+        const bytes = new Uint8Array(data)
+        if (bytes.length < 2 || bytes[0] > 1) return failFrame()
+        this.noteInbound()
+        chunks.push(bytes.subarray(1))
+        if (bytes[0] === 0) return
+        const gzip = new Blob(chunks)
+        chunks = []
+        read = () =>
+          new Response(
+            gzip.stream().pipeThrough(new DecompressionStream("gzip"))
+          ).json()
+      }
+      // Gzip decode is asynchronous. Keep subsequent live events and other
+      // subscriptions in wire order, leaving normal text delivery synchronous.
+      const next = (pending ?? Promise.resolve())
+        .then(read)
+        .then(deliver)
+        .catch(failFrame)
+      pending = next
+      void next.then(() => {
+        if (pending === next) pending = undefined
+      })
     }
 
     ws.onclose = () => {

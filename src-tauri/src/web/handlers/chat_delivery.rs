@@ -2,7 +2,9 @@
 //! connection manager, not that a model finished (or even began) the turn.
 use super::acp::{dispatch_prompt, AcpPromptParams};
 use crate::{
-    app_error::AppCommandError, app_state::AppState, db::error::DbError,
+    app_error::{AppCommandError, AppErrorCode},
+    app_state::AppState,
+    db::error::DbError,
     web::event_bridge::emit_event,
 };
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait, Value};
@@ -95,27 +97,28 @@ impl Receipt {
         Ok(true)
     }
 
-    async fn finish(&self, db: &DatabaseConnection, accepted: bool) -> Result<(), DbError> {
+    // Notify queue listeners only if an item actually left the queue.
+    async fn finish(&self, db: &DatabaseConnection, accepted: bool) -> Result<bool, DbError> {
         let tx = db.begin().await?;
-        if accepted {
+        let removed = if accepted {
             tx.execute_raw(sql(
                 "UPDATE chat_receipt SET accepted=1 WHERE conversation_id=? AND message_id=?",
                 self.key(),
             ))
             .await?;
-            if let Some(token) = &self.attempt {
-                // A lost response can mark the draft blocked first. Preserve an
-                // edit that has already taken ownership of the original draft.
-                let mut args = self.key();
-                args.push(token.clone().into());
-                tx.execute_raw(sql(
+            // A direct send has no claim. Only a blocked recovery copy can
+            // match it, never a draft already reserved for editing.
+            let mut args = self.key();
+            args.push(self.attempt.clone().into());
+            let updated = tx
+                .execute_raw(sql(
                     "UPDATE conversation_message_queue SET payload=NULL,attempt=NULL
-                     WHERE conversation_id=? AND id=? AND (attempt=? OR
-                       (attempt IS NULL AND json_extract(payload,'$.flushBlocked')=1))",
+                 WHERE conversation_id=? AND id=? AND (attempt=? OR
+                   (attempt IS NULL AND json_extract(payload,'$.flushBlocked')=1))",
                     args,
                 ))
                 .await?;
-            }
+            updated.rows_affected() > 0
         } else {
             // The manager returned before admission. A busy bounce is retryable.
             tx.execute_raw(sql(
@@ -123,14 +126,14 @@ impl Receipt {
                 self.key(),
             ))
             .await?;
-        }
+            false
+        };
         tx.commit().await?;
-        Ok(())
+        Ok(removed)
     }
 }
 
-// A reconnect may have attached a different conversation while the
-// browser was claiming its queued draft. Never deliver through that socket.
+// A reconnect can change the destination during either a direct or queued send.
 async fn validate_destination(
     state: &AppState,
     conv: i32,
@@ -154,13 +157,20 @@ async fn validate_destination(
         }
         live.agent_type.as_wire().into_owned()
     };
-    let exists = state.db.conn.query_one_raw(sql(
-        "SELECT 1 FROM conversation WHERE id=? AND folder_id=? AND agent_type=? AND deleted_at IS NULL",
-        vec![conv.into(),params.folder_id.into(),agent.into()],
-    )).await.map_err(DbError::from)?.is_some();
-    if !exists {
-        return Err(AppCommandError::invalid_input(
-            "Message destination no longer matches the agent",
+    let row = state.db.conn.query_one_raw(sql(
+        "SELECT EXISTS(SELECT 1 FROM conversation_message_queue q
+                       WHERE q.conversation_id=c.id AND q.payload IS NOT NULL) AS queued
+         FROM conversation c WHERE c.id=? AND c.folder_id=? AND c.agent_type=? AND c.deleted_at IS NULL",
+        vec![conv.into(), params.folder_id.into(), agent.into()],
+    )).await.map_err(DbError::from)?.ok_or_else(|| {
+        AppCommandError::invalid_input("Message destination no longer matches the agent")
+    })?;
+    // A different device may have queued work since the last snapshot.
+    // Refuse admission so this submission can join the tail instead.
+    if params.queue_attempt.is_none() && row.try_get::<bool>("", "queued").map_err(DbError::from)? {
+        return Err(AppCommandError::new(
+            AppErrorCode::TurnInProgress,
+            "This conversation already has queued messages",
         ));
     }
     Ok(())
@@ -188,15 +198,12 @@ pub(super) async fn dispatch(
     if !receipt.reserve(&state.db.conn).await? {
         return Ok(());
     }
-    if receipt.attempt.is_some() {
-        if let Err(error) = validate_destination(&state, conv, &params).await {
-            receipt.finish(&state.db.conn, false).await?;
-            return Err(error);
-        }
+    if let Err(error) = validate_destination(&state, conv, &params).await {
+        receipt.finish(&state.db.conn, false).await?;
+        return Err(error);
     }
     let result = dispatch_prompt(&state, params).await;
-    receipt.finish(&state.db.conn, result.is_ok()).await?;
-    if receipt.attempt.is_some() && result.is_ok() {
+    if receipt.finish(&state.db.conn, result.is_ok()).await? {
         emit_event(&state.emitter, "conversation-queue://changed", conv);
     }
     result

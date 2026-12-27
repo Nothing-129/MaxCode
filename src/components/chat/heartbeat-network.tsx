@@ -128,6 +128,49 @@ function NetworkDetails({ transport }: { transport: WebTransport }) {
               {bytes(upload.bytes)} · {(upload.elapsed / 1000).toFixed(1)} s
             </span>
           </div>
+          {upload.direct &&
+            upload.elapsed > 0 &&
+            upload.firstCreditMs != null && (
+              <details className="text-muted-foreground">
+                <summary className="cursor-pointer py-1.5 text-foreground">
+                  {((upload.bytes * 8) / upload.elapsed / 1000).toFixed(2)} Mbps
+                  ·{" "}
+                  {upload.parallel === "used"
+                    ? t("uploadParallel")
+                    : upload.parallel === "retired"
+                      ? t("uploadRetired")
+                      : t("uploadSingle")}
+                </summary>
+                <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-2">
+                  <dt>{t("uploadWait")}</dt>
+                  <dd className="text-end">
+                    {Math.round(upload.firstCreditMs)} ms
+                  </dd>
+                  {upload.prepareMs != null && (
+                    <>
+                      <dt>{t("uploadPrepare")}</dt>
+                      <dd className="text-end">
+                        {Math.round(upload.prepareMs)} ms
+                      </dd>
+                    </>
+                  )}
+                  {upload.processingMs != null && (
+                    <>
+                      <dt>{t("uploadServer")}</dt>
+                      <dd className="text-end">{upload.processingMs} ms</dd>
+                    </>
+                  )}
+                  {upload.udpSent != null && upload.udpReceived != null && (
+                    <>
+                      <dt>{t("uploadPackets")}</dt>
+                      <dd className="text-end" dir="ltr">
+                        {upload.udpSent} / {upload.udpReceived}
+                      </dd>
+                    </>
+                  )}
+                </dl>
+              </details>
+            )}
           {!upload.direct && upload.code && (
             <p className="text-muted-foreground">
               {upload.reason && `${t(upload.reason)} · `}

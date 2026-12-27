@@ -418,10 +418,15 @@ describe("ConversationDetailPanel send-path hardening", () => {
   })
 
   it("parks the same queue item after a failed flush", () => {
-    const start = source.indexOf("const onSendFailed = () => {")
-    const block = source.slice(start, start + 600)
+    const start = source.indexOf("const releaseClaim =")
+    expect(start).toBeGreaterThan(-1)
+    const block = source.slice(
+      start,
+      source.indexOf("if (persistedId) {", start)
+    )
+    expect(block).toContain("const onSendFailed = () => releaseClaim(true)")
     expect(block).toContain(
-      "mqFinishSteering(queueItemId, false, { flushBlocked: true })"
+      "mqFinishSteering(queueItemId, false, { flushBlocked: blocked })"
     )
   })
 
@@ -453,7 +458,14 @@ describe("ConversationDetailPanel send-path hardening", () => {
     )
     expect(catchIdx).toBeGreaterThan(-1)
     const catchBlock = source.slice(catchIdx, catchIdx + 1500)
-    expect(catchBlock).toContain("restoreFirstPrompt()")
+    expect(catchBlock).toContain("onSendFailed()")
+    const recovery = source.slice(
+      source.indexOf("const releaseClaim ="),
+      catchIdx
+    )
+    expect(recovery).toContain("removeOptimisticTurn(")
+    expect(recovery).toContain("setHasSentMessage(false)")
+    expect(recovery).toContain("recoverFirstPrompt(")
     expect(catchBlock).toContain(
       'setAgentConnectError(tWelcome("createConversationFailed"))'
     )

@@ -10,6 +10,7 @@ use std::time::Duration;
 #[derive(Default)]
 struct RecordingSocket {
     frames: Vec<Value>,
+    binary: Vec<Vec<u8>>,
     fail: bool,
     on_send: Option<Box<dyn FnOnce() + Send>>,
 }
@@ -29,10 +30,11 @@ impl Sink<Message> for RecordingSocket {
     }
 
     fn start_send(mut self: Pin<&mut Self>, message: Message) -> Result<(), Self::Error> {
-        let Message::Text(text) = message else {
-            panic!("expected a JSON control frame");
-        };
-        self.frames.push(serde_json::from_str(&text).unwrap());
+        match message {
+            Message::Text(text) => self.frames.push(serde_json::from_str(&text).unwrap()),
+            Message::Binary(chunk) => self.binary.push(chunk.to_vec()),
+            _ => panic!("unexpected control frame"),
+        }
         if let Some(on_send) = self.on_send.take() {
             on_send();
         }
@@ -80,6 +82,7 @@ fn attach(since_seq: Option<u64>) -> ClientMsg {
         subscription_id: "mobile-sub".into(),
         connection_id: "mobile-connection".into(),
         since_seq,
+        gzip_chunks: false,
     }
 }
 
@@ -202,7 +205,7 @@ async fn snapshot_precedes_buffered_live_events_with_a_full_mobile_queue() {
         .await
         .expect("the event buffered during the snapshot must survive")
         .unwrap();
-    send_server_msg(&mut socket, &next).await.unwrap();
+    send_server_msg(&mut socket, &next, false).await.unwrap();
     assert_eq!(socket.frames[1]["type"], "event");
     assert_eq!(socket.frames[1]["envelope"]["seq"], 1);
 
@@ -326,4 +329,119 @@ async fn failed_snapshot_write_does_not_spawn_a_replacement_forwarder() {
         old_abort.is_finished(),
         "the replaced forwarder was aborted"
     );
+}
+
+#[tokio::test]
+async fn long_turn_is_lossless_across_bounded_gzip_messages() {
+    use crate::acp::session_state::{SessionState, ToolCallState, ToolCallStatus, ToolKind};
+    use flate2::read::GzDecoder;
+    use std::io::Read;
+
+    // Retained tool identity fields alone can exceed the result budget.
+    let mut snapshot =
+        SessionState::new("long".into(), AgentType::Codex, None, "web".into(), None).to_snapshot();
+    snapshot.active_tool_calls = (0..7258)
+        .map(|i| ToolCallState {
+            id: format!("tool-{i:05}"),
+            kind: ToolKind::Execute,
+            label: format!(
+                "检查 {i}: {}",
+                "cargo test --lib && git status\n".repeat(80)
+            ),
+            status: ToolCallStatus::Completed,
+            input: None,
+            output: None,
+            content: None,
+            locations: None,
+            meta: Some(json!({"id": i})),
+            images: Vec::new(),
+            raw_input_chunks: Vec::new(),
+        })
+        .collect();
+    let msg = ServerMsg::Snapshot {
+        subscription_id: "sub".into(),
+        connection_id: "long".into(),
+        snapshot: Box::new(snapshot),
+        event_seq: 0,
+    };
+    let expected = serde_json::to_vec(&msg).unwrap();
+    assert!(expected.len() > 19_000_000);
+    let mut socket = RecordingSocket::default();
+    send_server_msg(&mut socket, &msg, true).await.unwrap();
+    assert!(socket.frames.is_empty());
+    assert!(socket.binary.len() > 1);
+    let mut gzip = Vec::new();
+    for (i, chunk) in socket.binary.iter().enumerate() {
+        assert!((2..=65536).contains(&chunk.len()));
+        assert_eq!(chunk[0], u8::from(i + 1 == socket.binary.len()));
+        gzip.extend_from_slice(&chunk[1..]);
+    }
+    eprintln!(
+        "long turn: {} JSON bytes -> {} gzip bytes in {} messages",
+        expected.len(),
+        gzip.len(),
+        socket.binary.len()
+    );
+    assert!(gzip.len() < expected.len() / 2);
+    let mut decoded = Vec::new();
+    GzDecoder::new(gzip.as_slice())
+        .read_to_end(&mut decoded)
+        .unwrap();
+    assert!(decoded == expected, "no change to the JSON snapshot");
+}
+
+#[tokio::test]
+async fn reconnect_replays_only_the_retained_gap_and_keeps_cold_recovery() {
+    let (state, _dir) = state().await;
+    let manager = &state.connection_manager;
+    manager
+        .insert_test_connection(
+            "mobile-connection",
+            AgentType::Codex,
+            None,
+            state.emitter.clone(),
+        )
+        .await;
+    let session = manager.get_state("mobile-connection").await.unwrap();
+    let initial = |since| {
+        ws_attach::handle_attach(
+            manager,
+            state.acp_event_bus.metrics(),
+            "sub".into(),
+            "mobile-connection".into(),
+            since,
+        )
+    };
+    assert!(matches!(
+        initial(Some(0)).await.unwrap().initial_msg,
+        ServerMsg::Snapshot { .. }
+    ));
+    {
+        let mut s = session.write().await;
+        s.event_seq = 100;
+        for seq in 51..=100 {
+            let _ = s.push_recent_event(event(seq));
+        }
+    }
+    for (since, count) in [(50, 50), (99, 1), (100, 0)] {
+        let ServerMsg::Replay {
+            events,
+            high_water_seq,
+            ..
+        } = initial(Some(since)).await.unwrap().initial_msg
+        else {
+            panic!("expected replay")
+        };
+        assert_eq!(high_water_seq, 100);
+        assert_eq!(events.len(), count);
+        assert!(events.iter().map(|e| e.seq).eq(since + 1..=100));
+    }
+    // Handler recovery omits the cursor. A stale or impossible cursor also
+    // needs real state, never a partial replay with a misleading high water.
+    for since in [None, Some(0), Some(49), Some(101)] {
+        assert!(matches!(
+            initial(since).await.unwrap().initial_msg,
+            ServerMsg::Snapshot { event_seq: 100, .. }
+        ));
+    }
 }

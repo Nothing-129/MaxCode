@@ -44,19 +44,22 @@
     {
       "id": "chat.prompt-delivery",
       "category": "runtime",
-      "origins": ["worktree-2026-12-26"],
-      "description": "Journal direct prompts, validate queue claims and reconcile a lost response against the durable manager receipt. Never automatically repeat a prompt with uncertain delivery.",
+      "origins": ["worktree-2026-12-26", "worktree-2026-12-27"],
+      "description": "Send ready, idle prompts directly with a stable ID and uploaded image references. Keep the queue for pending work and handoffs. Check the destination and reconcile lost replies against durable receipts. Never automatically repeat a prompt with uncertain delivery.",
       "paths": [
         "src/components/conversations/conversation-detail-panel.tsx",
         "src/contexts/acp-connections-context.tsx",
         "src/hooks/use-connection.ts",
         "src/hooks/use-connection-lifecycle.ts",
         "src/hooks/use-message-queue.ts",
+        "src/lib/conversation-message-queue.ts",
+        "src/lib/queue-flush.ts",
         "src/stores/conversation-runtime-store.ts",
         "src/lib/api.ts",
         "src-tauri/src/db/migration/m20261226_000001_chat_delivery.rs",
         "src-tauri/src/web/handlers/acp.rs",
         "src-tauri/src/web/handlers/chat_delivery.rs",
+        "src-tauri/src/web/handlers/message_queue.rs",
         "src-tauri/src/web/router.rs",
         "src/maxcode-contracts/chat-delivery.contract.rs"
       ],
@@ -326,9 +329,9 @@
     {
       "id": "web.p2p-files",
       "category": "product",
-      "origins": ["worktree-2026-12-21", "worktree-2026-12-26"],
-      "description": "Recover advertised direct connections before upload, negotiate up to two checked blocks per grant, queue behind reads, distinguish idle frames from slow uploads and diagnose the last completed upload in heartbeat without replay after ambiguous commits.",
-      "paths": ["src/components/chat/heartbeat-network.tsx", "src/lib/api.ts", "src/lib/transport/direct-files.ts", "src/lib/transport/web-transport.ts", "src/lib/transport/direct-reads.ts", "src-tauri/src/web/p2p/", "src-tauri/src/web/router.rs", "src/maxcode-contracts/p2p-direct-reads.contract.rs"],
+      "origins": ["worktree-2026-12-21", "worktree-2026-12-26", "worktree-2026-12-27"],
+      "description": "Recover advertised direct connections before upload, negotiate up to two checked blocks per grant, queue behind reads, distinguish idle frames from slow uploads and diagnose the last completed upload in heartbeat without replay after ambiguous commits. On slow WAN uploads try a second connection bound to the same file, retain it only with measured gains, and repair a lost secondary block on the primary without another commit.",
+      "paths": ["src/components/chat/heartbeat-network.tsx", "src/lib/api.ts", "src/lib/transport/direct-files.ts", "src/lib/transport/upload-lanes.ts", "src/lib/transport/web-transport.ts", "src/lib/transport/direct-reads.ts", "src-tauri/src/web/p2p/", "src-tauri/src/web/router.rs", "src/maxcode-contracts/p2p-direct-reads.contract.rs"],
       "contracts": ["src/maxcode-contracts/p2p-files.contract.test.ts"]
     },
     {
@@ -348,8 +351,8 @@
     {
       "id": "web.heartbeat-network-probe",
       "category": "product",
-      "origins": ["worktree-2026-12-21"],
-      "description": "Only inside the existing heartbeat popover, authenticated HTTPS clients can inspect read traffic, retry direct reads and manually benchmark both paths without restarting ACP.",
+      "origins": ["worktree-2026-12-21", "worktree-2026-12-27"],
+      "description": "Only inside the existing heartbeat popover, authenticated HTTPS clients can inspect read traffic, retry direct reads and manually benchmark both paths without restarting ACP. Distinguish the short probe from actual upload throughput, connection use, timing and approximate UDP packet totals.",
       "paths": [
         "src/components/chat/composer-connection-status.tsx",
         "src/components/chat/heartbeat-network.tsx",
@@ -1739,8 +1742,8 @@
     {
       "id": "sidebar.mobile-content-retention",
       "category": "product",
-      "origins": ["worktree-2026-10-27", "worktree-2026-12-26"],
-      "description": "The mobile sidebar starts closed and inert. Initialize its scrollport during loading, show placeholders until data arrives and keep existing rows on refresh. Keep the virtual list measured off screen, preserve scroll position and skip list renders on drawer toggles. Slide in immediately using shared motion durations. Sidebar cards mount rename and delete dialogs on first use. Other drawers retain their default lifecycle and motion. Components that only issue sidebar commands do not subscribe to its open state. Prepare swipe properties before the first tap and avoid restyling the list for the initial height measurement.",
+      "origins": ["worktree-2026-10-27", "worktree-2026-12-26", "worktree-2026-12-27"],
+      "description": "The mobile sidebar starts closed and inert. Register the header button as its drawer trigger so one tap cannot also dismiss it from outside. Apply the requested open state for taps, swipes and back navigation. Initialize its scrollport during loading, show placeholders until data arrives and keep existing rows on refresh. Keep the virtual list measured off screen, preserve scroll position and skip list renders on drawer toggles. Slide in immediately using shared motion durations. Sidebar cards mount rename and delete dialogs on first use. Other drawers retain their default lifecycle and motion. Components that only issue sidebar commands do not subscribe to its open state. Prepare swipe properties before the first tap and avoid restyling the list for the initial height measurement.",
       "paths": [
         "src/app/globals.css",
         "src/app/workspace/layout.tsx",
@@ -1748,6 +1751,7 @@
         "src/components/conversations/sidebar-conversation-list.tsx",
         "src/components/ui/drawer.tsx",
         "src/components/ui/scroll-area.tsx",
+        "src/components/layout/folder-title-bar.tsx",
         "src/components/layout/sidebar.tsx",
         "src/contexts/sidebar-context.tsx",
         "src/hooks/use-collapse-sidebar-on-navigate.ts",
@@ -1755,6 +1759,7 @@
       ],
       "contracts": [
         "src/maxcode-contracts/conversation-menu-parity.contract.test.tsx",
+        "src/maxcode-contracts/mobile-header-new-conversation.contract.test.ts",
         "src/maxcode-contracts/mobile-sidebar-retention.contract.test.tsx",
         "src/maxcode-contracts/scrollbar-visibility.contract.test.tsx",
         "src/maxcode-contracts/sidebar-pagination.contract.test.tsx",
@@ -4519,9 +4524,10 @@
     {
       "id": "web.mobile-live-recovery",
       "category": "runtime",
-      "description": "Mobile wake and reuse catch up retained sessions without restarting the agent, including replies completed during an event gap. Server transport loss overrides stale agent connection indicators and reconnects only the WebSocket. TCP/application-ready deadlines, fresh readiness waits, bounded wake heartbeat deadlines and offline signals prevent invisible zombie links. WebSocket control responses never await the bounded event queue drained by their own task; snapshots precede live events.",
+      "description": "Mobile wake and reuse catch up retained sessions without restarting the agent, including replies completed during an event gap. Server transport loss overrides stale agent connection indicators and reconnects only the WebSocket. TCP/application-ready deadlines, fresh readiness waits, bounded wake heartbeat deadlines and offline signals prevent invisible zombie links. WebSocket control responses never await the bounded event queue drained by their own task; snapshots precede live events. Reconnects replay retained gaps, including empty gaps. Capable clients receive large attach responses as lossless gzip chunks that prove liveness without advancing the cursor before decode.",
       "origins": [
-        "worktree-2026-10-02"
+        "worktree-2026-10-02",
+        "worktree-2026-12-27"
       ],
       "paths": [
         "src/lib/transport/web-transport.ts",
@@ -4530,6 +4536,7 @@
         "src/components/chat/composer-connection-status.tsx",
         "src/components/connection/web-connection-guard.tsx",
         "src-tauri/src/web/ws.rs",
+        "src-tauri/src/web/ws_attach.rs",
         "src/maxcode-contracts/mobile-ws-control-recovery.contract.rs"
       ],
       "contracts": [
@@ -5702,11 +5709,12 @@
     {
       "id": "chat.mobile-header-new-conversation",
       "category": "product",
-      "description": "The mobile rightmost workspace menu renders the active pane conversation actions shared with desktop, including rename, pin, details, sharing, todo linking and deletion. Persisted-only actions stay disabled for drafts. Conversation actions follow tab changes and clear on unmount. New conversation is omitted while conversation actions are present. Extend the two mobile header buttons to the edges with matching 48px square touch targets, a 22px sidebar icon and a 20px ellipsis. Keep 44px menu item touch targets.",
+      "description": "The mobile rightmost workspace menu renders the active pane conversation actions shared with desktop, including rename, pin, details, sharing, todo linking and deletion. Persisted-only actions stay disabled for drafts. Conversation actions follow tab changes and clear on unmount. New conversation is omitted while conversation actions are present. Keep both edge buttons 48px wide. The sidebar button accepts taps across the full header height, including the corners outside the circular feedback. Keep the 22px sidebar icon, 20px ellipsis and 44px menu item touch targets.",
       "origins": [
         "worktree-2026-09-10",
         "worktree-2026-12-12",
-        "worktree-2026-12-13"
+        "worktree-2026-12-13",
+        "worktree-2026-12-27"
       ],
       "paths": [
         "src/components/conversations/conversation-detail-header.tsx",
@@ -6564,12 +6572,13 @@
     {
       "id": "workspace.mobile-header",
       "category": "product",
-      "description": "Mobile shares a single canvas-colored header with the active title. Long titles stay on one line between the controls and show an ellipsis. On both platforms the header shows the hostname for an unlocked bare-URL title while it waits for the generated topic. Automatic title changes crossfade in place within the same tab. Tab switches and manually named titles show the current title immediately. Use the desktop sidebar drawing at 22px with a 48px mobile touch target. Secondary workspace actions stay in the tools menu to preserve title width. Keep settings available in both the mobile tools menu and the sidebar. Omit the terminal toggle from the mobile tools menu. Desktop title placement is unchanged.",
+      "description": "Mobile shares a single canvas-colored header with the active title. Long titles stay on one line between the controls and show an ellipsis. On both platforms the header shows the hostname for an unlocked bare-URL title while it waits for the generated topic. Automatic title changes crossfade in place within the same tab. Tab switches and manually named titles show the current title immediately. Center the 22px desktop sidebar icon in a rectangular 48px-wide target spanning the mobile header height. Secondary workspace actions stay in the tools menu to preserve title width. Keep settings available in both the mobile tools menu and the sidebar. Omit the terminal toggle from the mobile tools menu. Desktop title placement is unchanged.",
       "origins": [
         "worktree-2026-09-08",
         "worktree-2026-11-19",
         "worktree-2026-12-12",
-        "worktree-2026-12-13"
+        "worktree-2026-12-13",
+        "worktree-2026-12-27"
       ],
       "paths": [
         "src/components/layout/mobile-header-slot.tsx",
@@ -6580,6 +6589,7 @@
         "src/app/workspace/layout.tsx"
       ],
       "contracts": [
+        "src/maxcode-contracts/mobile-header-new-conversation.contract.test.ts",
         "src/maxcode-contracts/mobile-header.contract.test.tsx",
         "src/maxcode-contracts/title-completion-only.contract.test.tsx"
       ]

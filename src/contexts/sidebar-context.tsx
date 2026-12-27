@@ -28,6 +28,7 @@ interface SidebarContextValue {
   width: number
   minWidth: number
   maxWidth: number
+  setOpen: (open: boolean) => void
   toggle: () => void
   // Idempotent close — the right primitive when several layers may react to the
   // same navigation (a handler collapsing for touch plus the entry point that
@@ -99,10 +100,14 @@ export function SidebarProvider({ children }: SidebarProviderProps) {
       return !prev
     })
   }, [persistPanel])
-  const close = useCallback(() => {
-    setIsOpen(false)
-    if (!isTouchSidebarLayout()) persistPanel({ isOpen: false })
-  }, [persistPanel])
+  const setOpen = useCallback(
+    (open: boolean) => {
+      setIsOpen(open)
+      if (!isTouchSidebarLayout()) persistPanel({ isOpen: open })
+    },
+    [persistPanel]
+  )
+  const close = useCallback(() => setOpen(false), [setOpen])
 
   const setWidth = useCallback(
     (w: number) => {
@@ -154,11 +159,12 @@ export function SidebarProvider({ children }: SidebarProviderProps) {
       width,
       minWidth: MIN_WIDTH,
       maxWidth: MAX_WIDTH,
+      setOpen,
       toggle,
       close,
       setWidth,
     }),
-    [isOpen, restored, width, toggle, close, setWidth]
+    [isOpen, restored, width, setOpen, toggle, close, setWidth]
   )
 
   return (

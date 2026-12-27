@@ -1,4 +1,5 @@
 import type { DirectReads, UploadTrace } from "./direct-reads"
+import { sentPackets, UploadLanes } from "./upload-lanes"
 
 const BLOCK = 512 * 1024
 const FRAME = 16384 - 16
@@ -48,6 +49,20 @@ async function exchange(
   const prefix = Uint8Array.from(id.replace(/-/g, "").match(/../g)!, (x) =>
     parseInt(x, 16)
   )
+  const lanes =
+    job.kind !== "download" &&
+    job.file.size >= 8 * 1048576 &&
+    lease.parallelUpload &&
+    direct.selectedPath === "wan"
+      ? new UploadLanes(token, { peer, id }, trace)
+      : undefined
+  const before =
+    trace && job.kind !== "download" && job.file.size >= 1048576
+      ? sentPackets(lease.pc)
+      : undefined
+  let pairStarted: number | undefined
+  let prepareMs = 0
+  let spareBlock: Uint8Array | undefined
   const controller = new AbortController()
   const abort = () => controller.abort()
   const closed = () => {
@@ -70,14 +85,18 @@ async function exchange(
   let processing = false
   const buffer = new Uint8Array(BLOCK + 32)
   let used = 0
-  function send(data: Uint8Array) {
+  function send(data: Uint8Array, target = channel) {
     controller.signal.throwIfAborted()
-    if (channel.bufferedAmount > 2 * BLOCK + 2048)
+    if (target.bufferedAmount > 2 * BLOCK + 2048)
       throw Error("File channel stalled")
     const packet = new Uint8Array(16 + data.length)
     packet.set(prefix)
     packet.set(data, 16)
-    channel.send(packet)
+    target.send(packet)
+  }
+  function sendBlock(data: Uint8Array, target = channel) {
+    for (let pos = 0; pos < data.length; pos += FRAME)
+      send(data.subarray(pos, pos + FRAME), target)
   }
   async function consume(part: Uint8Array<ArrayBuffer>) {
     if (job.kind === "download") {
@@ -91,23 +110,65 @@ async function exchange(
       send(Uint8Array.of(1))
     } else {
       const count = part[0]
+      if (part.length === 1 && count === 0 && spareBlock) {
+        // Only the unconfirmed second block, within this same HTTP request.
+        lanes?.retire()
+        sendBlock(spareBlock)
+        spareBlock = undefined
+        pairStarted = undefined
+        arm()
+        return
+      }
       if (
         part.length !== 1 ||
         (count !== 1 && count !== 2) ||
         offset + (count - 1) * BLOCK >= job.file.size
       )
         throw Error("Unexpected file credit")
-      if (trace) trace.confirmed = offset
+      const now = performance.now()
+      if (pairStarted != null) {
+        lanes?.acknowledged(
+          now - pairStarted,
+          prepareMs,
+          job.file.size - offset,
+          !!spareBlock
+        )
+      }
+      spareBlock = undefined
+      prepareMs = 0
+      pairStarted =
+        count === 2 && offset + 2 * BLOCK <= job.file.size ? now : undefined
+      if (trace) {
+        trace.confirmed = offset
+        trace.firstCreditMs ??= now - trace.started
+      }
       if (offset) job.onProgress?.(offset, job.file.size)
       for (let i = 0; i < count; i++) {
+        const start = performance.now()
         const bytes = await job.file.slice(offset, offset + BLOCK).arrayBuffer()
         if (bytes.byteLength !== Math.min(BLOCK, job.file.size - offset))
           throw Error("File changed")
         const data = new Uint8Array(bytes.byteLength + 32)
         data.set(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))
         data.set(new Uint8Array(bytes), 32)
-        for (let pos = 0; pos < data.length; pos += FRAME)
-          send(data.subarray(pos, pos + FRAME))
+        const elapsed = performance.now() - start
+        prepareMs += elapsed
+        if (trace) trace.prepareMs = (trace.prepareMs ?? 0) + elapsed
+        const extra =
+          i === 1 && bytes.byteLength === BLOCK ? lanes?.ready : undefined
+        if (extra) {
+          try {
+            // Queue the payload first. Only then commit its digest to the
+            // primary. A synchronous failure can still use the original path.
+            sendBlock(data.subarray(32), extra)
+            spareBlock = data
+            if (trace) trace.parallel = "used"
+          } catch {
+            lanes?.retire()
+          }
+        }
+        if (spareBlock) send(data.subarray(0, 32))
+        else sendBlock(data)
         offset += bytes.byteLength
       }
       sentLast = offset === job.file.size
@@ -140,6 +201,12 @@ async function exchange(
         used = 0
       })
   }
+  function stopListening() {
+    clearTimeout(timer)
+    signal?.removeEventListener("abort", abort)
+    channel.removeEventListener("message", receive)
+    channel.removeEventListener("close", closed)
+  }
   try {
     signal?.throwIfAborted()
     signal?.addEventListener("abort", abort, { once: true })
@@ -152,6 +219,7 @@ async function exchange(
         : {
             kind: job.kind,
             upload_window: 2,
+            ...(lanes && { parallel_upload: true }),
             name: job.file.name,
             size: job.file.size,
             mime: job.file.type || "application/octet-stream",
@@ -195,7 +263,28 @@ async function exchange(
       )
     }
     if (res.ok && !sentLast) return note("server", "no-credit")
-    return { res, offset }
+    const completedAt = performance.now()
+    if (res.ok && trace) {
+      // A late channel close while sampling stats must not abort the
+      // already-committed HTTP response or change the measured transfer time.
+      stopListening()
+      const serverMs = res.headers.get("x-maxcode-processing-ms")
+      if (serverMs && /^\d+$/.test(serverMs))
+        trace.processingMs = Number(serverMs)
+      const received = res.headers.get("x-maxcode-udp-received")
+      if (before && received && /^\d+$/.test(received)) {
+        const [start, end, extra] = await Promise.all([
+          before,
+          sentPackets(lease.pc),
+          lanes ? lanes.sent() : 0,
+        ])
+        if (start != null && end != null && end >= start && extra != null) {
+          trace.udpSent = end - start + extra
+          trace.udpReceived = Number(received)
+        }
+      }
+    }
+    return { res, offset, completedAt }
   } catch (error) {
     signal?.throwIfAborted()
     // An ambiguous final acknowledgement must never cause a second upload.
@@ -204,10 +293,8 @@ async function exchange(
   } finally {
     // Stop any still-pending slice read before the caller starts HTTP fallback.
     if (!sentLast) abort()
-    clearTimeout(timer)
-    signal?.removeEventListener("abort", abort)
-    channel.removeEventListener("message", receive)
-    channel.removeEventListener("close", closed)
+    stopListening()
+    lanes?.close()
     lease.release()
   }
 }
@@ -228,7 +315,7 @@ export async function directUpload(
   }
   const result = await exchange(direct, token, job)
   if (result?.res.ok) {
-    direct.recordFile(result.offset, true, job.trace)
+    direct.recordFile(result.offset, true, job.trace, result.completedAt)
     job.onProgress?.(result.offset, result.offset)
   }
   return result?.res

@@ -1023,8 +1023,8 @@ const ConversationTabView = memo(function ConversationTabView({
   // that see the same idle transition. Busy rejections retain the queue order.
   useEffect(() => {
     // Never drain the source queue through a preview connection.
-    if (!connectionReady || preparingHandoff || firstPromptRetryRef.current)
-      return
+    if (!connectionReady) return
+    if (preparingHandoff || firstPromptRetryRef.current) return
     if (runtimeSyncState === "awaiting_persist") return
     if (
       !mqReady ||
@@ -1286,40 +1286,31 @@ const ConversationTabView = memo(function ConversationTabView({
         return
       }
 
-      // Every submission has a durable identity before it can be dispatched.
-      // Keep explicit queued messages behind the head, even on a same-tick send.
-      if (!queueItem) {
-        if (!connectionReady || firstPromptRetryRef.current) {
-          handleEnqueue(draft, selectedModeIdArg ?? null)
-        } else if (
-          !mqReady ||
-          runtimeSyncState === "awaiting_persist" ||
-          shouldQueueDirectSend(false, mqGetQueueLength())
-        ) {
-          mqEnqueue(draft, selectedModeIdArg ?? null)
-        } else {
-          mqEnqueue(draft, selectedModeIdArg ?? null, {
-            submittedAt: new Date().toISOString(),
-          })
-          setHasSentMessage(true)
-          setSendSignal((prev) => prev + 1)
-        }
-        return
-      }
-
+      // A ready, idle submission uses the prompt receipt directly. Read the
+      // live stores so a second submit before React renders can't overtake it.
       const persistedId = dbConvIdRef.current
-      if (!connectionReady) return
-      if (
-        runtimeSyncState === "awaiting_persist" ||
+      const busy =
+        getRuntimeSession(effectiveConversationId)?.syncState ===
+          "awaiting_persist" ||
         shouldRejectDuplicateCreate(
           persistedId != null,
           createConversationPendingRef.current
         )
-      )
+      if (
+        !queueItem &&
+        (!connectionReady ||
+          busy ||
+          !mqReady ||
+          shouldQueueDirectSend(false, mqGetQueueLength()))
+      ) {
+        handleEnqueue(draft, selectedModeIdArg ?? null)
         return
-      draft = prepareQueuedPrompt(draft, conn.promptCapabilities)
+      }
+      if (!connectionReady || busy) return
+      firstPromptRetryRef.current = false
+      if (queueItem) draft = prepareQueuedPrompt(draft, conn.promptCapabilities)
       const sendOwnTab = ownTab
-      const queueItemId = queueItem.id
+      const queueItemId = queueItem?.id
       let recoveryConversationId = persistedId
       const firstPrompt =
         persistedId == null ||
@@ -1337,14 +1328,14 @@ const ConversationTabView = memo(function ConversationTabView({
         draft,
         sharedT("attachedResources"),
         queueItemId,
-        queueItem.submittedAt
+        queueItem?.submittedAt
       )
       appendOptimisticTurn(
         effectiveConversationId,
         optimisticTurn,
         optimisticTurn.id
       )
-      if (!queueItem.submittedAt) setSendSignal((prev) => prev + 1)
+      if (!queueItem?.submittedAt) setSendSignal((prev) => prev + 1)
       setSyncState(effectiveConversationId, "awaiting_persist")
       setHasSentMessage(true)
 
@@ -1352,7 +1343,7 @@ const ConversationTabView = memo(function ConversationTabView({
       const onSent = () => {
         firstPromptAcceptedRef.current = true
         onSendPendingChange(-1)
-        mqFinishSteering(queueItemId, true)
+        if (queueItemId) mqFinishSteering(queueItemId, true)
       }
 
       // Only a busy rejection proves it is safe to retry automatically. Any
@@ -1371,11 +1362,18 @@ const ConversationTabView = memo(function ConversationTabView({
             recoveryConversationId == null
               ? buildNewConversationDraftStorageKey(tabId)
               : buildConversationDraftStorageKey(recoveryConversationId),
-            queueItem.draft
+            queueItem?.draft ?? draft
           )
-          mqFinishSteering(queueItemId, true)
-        } else {
+          if (queueItemId) mqFinishSteering(queueItemId, true)
+        } else if (queueItemId) {
           mqFinishSteering(queueItemId, false, { flushBlocked: blocked })
+        } else {
+          // A different device may already have queued work. Join the tail
+          // and preserve the original ID for any late receipt.
+          mqEnqueue(draft, selectedModeIdArg ?? null, {
+            id: optimisticTurn.id,
+            flushBlocked: blocked,
+          })
         }
       }
       const onTurnInProgress = () => {
@@ -1395,7 +1393,7 @@ const ConversationTabView = memo(function ConversationTabView({
           // so viewers' synthesized user turn dedups against our own optimistic
           // turn by exact id (and never suppresses a different sender's prompt).
           clientMessageId: optimisticTurn.id,
-          queueAttempt: queueItem.attempt,
+          queueAttempt: queueItem?.attempt,
           onTurnInProgress,
           onSendFailed,
           onSent,
@@ -1477,7 +1475,7 @@ const ConversationTabView = memo(function ConversationTabView({
             folderId: sendFolderId,
             conversationId: newConversationId,
             clientMessageId: optimisticTurn.id,
-            queueAttempt: queueItem.attempt,
+            queueAttempt: queueItem?.attempt,
             onTurnInProgress,
             onSendFailed,
             onSent,
@@ -1499,8 +1497,8 @@ const ConversationTabView = memo(function ConversationTabView({
       preparingHandoff,
       appendOptimisticTurn,
       removeOptimisticTurn,
-      mqEnqueue,
       mqGetQueueLength,
+      mqEnqueue,
       mqFinishSteering,
       mqBind,
       mqReady,
@@ -1511,7 +1509,6 @@ const ConversationTabView = memo(function ConversationTabView({
       detail?.summary.external_id,
       detail?.summary.handoff_agents,
       handleEnqueue,
-      runtimeSyncState,
       effectiveConversationId,
       folderId,
       hasPersistedConversation,

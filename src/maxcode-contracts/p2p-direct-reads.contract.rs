@@ -135,6 +135,104 @@ fn p2p_upload_grants_only_complete_windows_and_supports_old_clients() {
 }
 
 #[tokio::test]
+async fn parallel_upload_orders_blocks_replays_only_missing_data_and_rejects_corruption() {
+    use sha2::{Digest, Sha256};
+    const BLOCK: usize = 512 * 1024;
+    let db = crate::db::test_helpers::fresh_in_memory_db().await;
+    let dir = tempfile::tempdir().unwrap();
+    let state = Arc::new(AppState::new_for_test(db, dir.path().into()));
+    let mut content = vec![17; BLOCK];
+    content.extend(vec![42; BLOCK]);
+    content.extend(b"tail");
+    for mode in ["parallel", "disconnect", "stall", "corrupt", "wrong-retry"] {
+        let peer = Uuid::new_v4();
+        let id = Uuid::new_v4();
+        let (tx, mut commands) = mpsc::channel(8);
+        let task = tokio::spawn(async move {
+            let Some(Command::File(p, i, input, ready)) = commands.recv().await else {
+                panic!()
+            };
+            assert_eq!((p, i), (peer, id));
+            let primary = input.frames;
+            let secondary = input.secondary.unwrap();
+            ready.send(()).unwrap();
+            let mut grant = async |count: u8| {
+                let Some(Command::Transfer(p, t, ack)) = commands.recv().await else {
+                    panic!()
+                };
+                assert_eq!((p, t.id), (peer, id));
+                assert_eq!(t.bytes.as_ref(), &[count]);
+                ack.send(true).unwrap();
+            };
+            grant(2).await;
+            // Simulate a faster second connection and a partially delivered block.
+            let second = vec![42; BLOCK];
+            let payload = match mode {
+                "disconnect" | "stall" | "wrong-retry" => vec![42; 4096],
+                "corrupt" => vec![3; BLOCK],
+                _ => second.clone(),
+            };
+            for part in payload.chunks(16368) {
+                secondary.send(Bytes::copy_from_slice(part)).await.unwrap();
+            }
+            // Keeping the sender alive in the stall case forces the deadline path.
+            let stalled = (mode == "stall").then_some(secondary);
+            let block = |bytes: &[u8]| [Sha256::digest(bytes).to_vec(), bytes.to_vec()].concat();
+            for part in block(&vec![17; BLOCK]).chunks(16368) {
+                primary.send(Bytes::copy_from_slice(part)).await.unwrap();
+            }
+            primary
+                .send(Sha256::digest(&second).to_vec().into())
+                .await
+                .unwrap();
+            if mode == "corrupt" {
+                return;
+            }
+            if matches!(mode, "disconnect" | "stall" | "wrong-retry") {
+                grant(0).await;
+                if let Some(late) = stalled {
+                    assert!(late.is_closed());
+                }
+                if mode == "wrong-retry" {
+                    primary.send(block(b"different").into()).await.unwrap();
+                    return;
+                }
+                for part in block(&second).chunks(16368) {
+                    primary.send(Bytes::copy_from_slice(part)).await.unwrap();
+                }
+            }
+            grant(1).await;
+            primary.send(block(b"tail").into()).await.unwrap();
+        });
+        *state.web_server_state.p2p.0.lock().await = Some(Worker { tx, task });
+        let meta = serde_json::json!({
+            "kind":"workspace", "root_path":dir.path(), "target_path":"",
+            "relative_path":mode, "name":"sample.bin", "mime":"application/octet-stream",
+            "size":content.len(), "peer":peer.to_string(),"id":id.to_string(),
+            "upload_window":2,"parallel_upload":true
+        });
+        tokio::time::pause();
+        let response = file_transfer(
+            Extension(state.clone()),
+            Json(serde_json::from_value(meta).unwrap()),
+        )
+        .await
+        .unwrap();
+        tokio::time::resume();
+        let path = dir.path().join(mode);
+        if matches!(mode, "corrupt" | "wrong-retry") {
+            assert_eq!(response.headers()["x-maxcode-file-reason"], "hash");
+            assert!(!path.exists());
+        } else {
+            assert!(response.status().is_success());
+            assert!(response.headers().contains_key("x-maxcode-processing-ms"));
+            assert_eq!(response.headers()["x-maxcode-udp-received"], "0");
+            assert_eq!(std::fs::read(path).unwrap(), content);
+        }
+    }
+}
+
+#[tokio::test]
 async fn direct_file_validates_before_publish_and_keeps_workspace_guards() {
     use sha2::{Digest, Sha256};
     let db = crate::db::test_helpers::fresh_in_memory_db().await;
@@ -161,11 +259,11 @@ async fn direct_file_validates_before_publish_and_keeps_workspace_guards() {
                 if !corrupt {
                     tokio::time::sleep(Duration::from_secs(11)).await;
                 }
-                send.send(hash.into()).await.unwrap();
+                send.frames.send(hash.into()).await.unwrap();
                 if !corrupt {
                     tokio::time::sleep(Duration::from_secs(11)).await;
                 }
-                let _ = send.send(Bytes::from_static(b"test")).await;
+                let _ = send.frames.send(Bytes::from_static(b"test")).await;
             }
         });
         *state.web_server_state.p2p.0.lock().await = Some(Worker { tx, task });
@@ -270,6 +368,8 @@ async fn p2p_browser_smoke() {
                 Some("download") =>serde_json::json!({"kind":"download","ticket":ticket}),
                 _=>return Err(StatusCode::BAD_REQUEST),
             };
+            meta["upload_window"]=value["upload_window"].clone();
+            meta["parallel_upload"]=serde_json::json!(value["parallel_upload"].as_bool().unwrap_or(false));
             meta["peer"]=value["peer"].clone();
             meta["id"]=value["id"].clone();
             file_transfer(state,Json(serde_json::from_value(meta).map_err(|_|StatusCode::BAD_REQUEST)?)).await
@@ -293,11 +393,15 @@ async fn p2p_browser_smoke() {
             post(move |Json(o): Json<Offer>| async move {
                 assert!(peer::valid_offer(&o.sdp));
                 let (ack, answer) = oneshot::channel();
-                send.send(Command::Offer(o.sdp, candidates, ack))
+                let target = match o.upload {
+                    Some(u) => OfferTarget::Upload { peer: u.peer.parse().unwrap(), id: u.id.parse().unwrap() },
+                    None => OfferTarget::New(candidates),
+                };
+                send.send(Command::Offer(o.sdp, target, ack))
                     .await
                     .unwrap();
                 let (id, sdp) = answer.await.unwrap();
-                Json(serde_json::json!({"sdp":sdp,"peer":id.to_string(),"files":true}))
+                Json(serde_json::json!({"sdp":sdp,"peer":id.to_string(),"files":true,"parallel_upload":true}))
             }),
         )
         .nest("/api", reads);

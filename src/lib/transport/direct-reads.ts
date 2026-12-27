@@ -69,11 +69,18 @@ export type UploadTrace = {
   started: number
   route: DirectRoute
   confirmed: number
+  firstCreditMs?: number
+  prepareMs?: number
+  processingMs?: number
+  udpSent?: number
+  udpReceived?: number
+  parallel?: "used" | "retired"
   reason?: ReadFallback
   code?: string
 }
 export class DirectReads {
   private files = false
+  private parallelUpload = false
   private fileBusy = false
   private readonly fileWaiters = new Set<() => void>()
   private readonly readWaiters: Waiters = new Set()
@@ -114,6 +121,8 @@ export class DirectReads {
     return {
       channel,
       peer: this.peer,
+      pc: this.pc,
+      parallelUpload: this.parallelUpload,
       release: () => {
         this.fileBusy = false
         this.fileWaiters.forEach((wake) => wake())
@@ -123,7 +132,12 @@ export class DirectReads {
   startUpload(): UploadTrace {
     return { started: performance.now(), route: this.route, confirmed: 0 }
   }
-  recordFile(bytes: number, direct: boolean, trace?: UploadTrace) {
+  recordFile(
+    bytes: number,
+    direct: boolean,
+    trace?: UploadTrace,
+    completedAt = performance.now()
+  ) {
     const m = { ...this.metrics }
     if (direct) {
       m.directCount++
@@ -137,7 +151,7 @@ export class DirectReads {
         ...trace,
         bytes,
         direct,
-        elapsed: performance.now() - trace.started,
+        elapsed: completedAt - trace.started,
       }
     this.metrics = m
     listeners.forEach((notify) => notify())
@@ -222,6 +236,7 @@ export class DirectReads {
     window.clearTimeout(this.retry)
     window.clearTimeout(this.publicFallback)
     this.files = false
+    this.parallelUpload = false
     this.route = "unknown"
     window.clearTimeout(this.handshake)
     this.pending?.finish()
@@ -312,8 +327,9 @@ export class DirectReads {
         else this.close()
         return
       }
-      const { sdp, peer, files } = await res.json()
+      const { sdp, peer, files, parallel_upload } = await res.json()
       if (this.pc !== pc) return
+      this.parallelUpload = parallel_upload === true
       this.peer = peer
       this.files = files === true
       await pc.setLocalDescription(offer)

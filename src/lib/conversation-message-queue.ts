@@ -328,7 +328,9 @@ export class ConversationMessageQueue {
         /* Keep the old journal. */
       }
     }
-    this.refresh()
+    // The bound tab subscribes and reads its queue on mount. Only drafts
+    // already waiting for this ID need an immediate write before dispatch.
+    if (this.pending.length) this.refresh()
     return bound
   }
 
@@ -417,11 +419,14 @@ export class ConversationMessageQueue {
   enqueue = (
     draft: PromptDraft,
     modeId: string | null,
-    opts?: Pick<QueuedMessage, "adoptSendTimeMode" | "submittedAt">
+    opts?: Pick<
+      QueuedMessage,
+      "adoptSendTimeMode" | "submittedAt" | "flushBlocked"
+    > & { id?: string }
   ) => {
     this.change({
       type: "add",
-      item: { id: randomUUID(), draft, modeId, ...opts },
+      item: { draft, modeId, ...opts, id: opts?.id ?? randomUUID() },
       front: false,
     })
   }

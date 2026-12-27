@@ -1,3 +1,5 @@
+import { Blob as NodeBlob } from "node:buffer"
+import { gzipSync } from "node:zlib"
 import {
   afterEach,
   beforeEach,
@@ -16,7 +18,8 @@ class Socket {
   onopen: (() => void) | null = null
   onclose: (() => void) | null = null
   onerror: (() => void) | null = null
-  onmessage: ((event: { data: string }) => void) | null = null
+  binaryType = "blob"
+  onmessage: ((event: { data: string | ArrayBuffer }) => void) | null = null
   sent: object[] = []
   constructor() {
     Socket.instances.push(this)
@@ -51,6 +54,7 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {})
   Socket.instances = []
   vi.stubGlobal("WebSocket", Socket)
+  vi.stubGlobal("Blob", NodeBlob) // jsdom Blob lacks the browser stream() method
   localStorage.setItem("maxcode_token", "mobile-token")
   Object.defineProperty(document, "visibilityState", {
     configurable: true,
@@ -192,5 +196,122 @@ describe("mobile WebSocket health", () => {
     expect(transport.getConnectionSnapshot()).toBe("reconnecting")
     await vi.advanceTimersByTimeAsync(0)
     expect(socket()).not.toBe(stalled)
+  })
+})
+
+function attachLargeTurn() {
+  healthy()
+  const seen: string[] = []
+  const { subscriptionId } = transport.eventStream().attach(
+    "long",
+    { sinceSeq: 0 },
+    {
+      onSnapshot: (snapshot, seq) =>
+        seen.push(`snapshot ${seq} ${snapshot.external_id}`),
+      onReplay: vi.fn(),
+      onEvent: (event) => seen.push(`event ${event.seq}`),
+      onDetached: vi.fn(),
+    }
+  )
+  const snapshot = gzipSync(
+    JSON.stringify({
+      type: "snapshot",
+      subscription_id: subscriptionId,
+      event_seq: 10,
+      snapshot: {
+        external_id: "会话",
+        live_message: { content: "消息".repeat(50_000) },
+      },
+    })
+  )
+  const cut = Math.floor(snapshot.length / 2)
+  const part = (last: boolean) => {
+    const payload = last ? snapshot.subarray(cut) : snapshot.subarray(0, cut)
+    const data = new Uint8Array(1 + payload.length)
+    data[0] = Number(last)
+    data.set(payload, 1)
+    socket().onmessage?.({ data: data.buffer })
+  }
+  const event = () =>
+    socket().onmessage?.({
+      data: JSON.stringify({
+        type: "event",
+        subscription_id: subscriptionId,
+        envelope: { seq: 11 },
+      }),
+    })
+  return { seen, part, event }
+}
+
+describe("large WebSocket session recovery", () => {
+  it("counts chunks as heartbeat progress and delivers live events after the full snapshot", async () => {
+    const { seen, part, event } = attachLargeTurn()
+    expect(socket().binaryType).toBe("arraybuffer")
+    expect(socket().sent).toContainEqual(
+      expect.objectContaining({ action: "attach", gzip_chunks: true })
+    )
+    await vi.advanceTimersByTimeAsync(24_000)
+    part(false)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(seen).toEqual([])
+    part(true)
+    event()
+    await vi.waitFor(() =>
+      expect(seen).toEqual(["snapshot 10 会话", "event 11"])
+    )
+    expect(Socket.instances).toHaveLength(1)
+    expect(transport.getConnectionSnapshot()).toBe("connected")
+    transport.reconnectNow()
+    await vi.advanceTimersByTimeAsync(0)
+    healthy()
+    expect(socket().sent).toContainEqual(
+      expect.objectContaining({ action: "attach", since_seq: 11 })
+    )
+  })
+
+  it("drops partial chunks on a real loss and retries with the last applied cursor", async () => {
+    const { seen, part } = attachLargeTurn()
+    part(false)
+    await vi.advanceTimersByTimeAsync(28_000)
+    expect(transport.getConnectionSnapshot()).toBe("reconnecting")
+    await vi.advanceTimersByTimeAsync(0)
+    healthy()
+    expect(socket().sent).toContainEqual(
+      expect.objectContaining({ action: "attach", since_seq: 0 })
+    )
+    part(false)
+    part(true)
+    await vi.waitFor(() => expect(seen).toEqual(["snapshot 10 会话"]))
+  })
+
+  it("isolates an old socket's pending decode and queued events", async () => {
+    const { seen, part, event } = attachLargeTurn()
+    part(false)
+    part(true)
+    event()
+    transport.reconnectNow()
+    await vi.advanceTimersByTimeAsync(0)
+    healthy()
+    part(false)
+    part(true)
+    await vi.waitFor(() => expect(seen).toEqual(["snapshot 10 会话"]))
+  })
+
+  it("does not advance past a corrupt gzip group", async () => {
+    const { seen, event } = attachLargeTurn()
+    socket().onmessage?.({ data: new Uint8Array([1, 0, 0]).buffer })
+    event()
+    await vi.waitFor(() =>
+      expect(transport.getConnectionSnapshot()).toBe("reconnecting")
+    )
+    expect(seen).toEqual([])
+  })
+
+  it("keeps the legacy text protocol without native decompression", () => {
+    vi.stubGlobal("DecompressionStream", undefined)
+    const { seen, event } = attachLargeTurn()
+    expect(socket().sent[0]).not.toHaveProperty("gzip_chunks")
+    event()
+    expect(seen).toEqual(["event 11"])
   })
 })

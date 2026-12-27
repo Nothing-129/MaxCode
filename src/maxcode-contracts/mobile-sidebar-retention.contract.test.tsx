@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react"
 import {
+  act,
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react"
@@ -84,6 +86,28 @@ describe("mobile sidebar retention", () => {
     }
   })
 
+  it("applies repeated mobile open and dismiss requests without reversing them", () => {
+    vi.stubGlobal("innerWidth", 390)
+    try {
+      const { result } = renderHook(() => useSidebarContext(), {
+        wrapper: SidebarProvider,
+      })
+      expect(result.current.isOpen).toBe(false)
+      act(() => {
+        result.current.setOpen(true)
+        result.current.setOpen(true)
+      })
+      expect(result.current.isOpen).toBe(true)
+      act(() => {
+        result.current.setOpen(false)
+        result.current.close()
+      })
+      expect(result.current.isOpen).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("prepares closed content once and retains local state across reopening", async () => {
     const mounted = vi.fn()
     const unmounted = vi.fn()
@@ -143,6 +167,9 @@ describe("mobile sidebar retention", () => {
       layout.indexOf("function FolderWorkspaceShell(")
     )
     expect(mobile).toContain("open={sidebarRestored && sidebarOpen}")
+    expect(mobile).toMatch(
+      /onOpenChange=\{setSidebarOpen\}[^>]*>[\s\S]*?<FolderTitleBar \/>\s*<DrawerContent/
+    )
     expect(mobile).toContain("inert={!sidebarRestored || !sidebarOpen}")
     expect(mobile).toMatch(/<DrawerContent\s+keepMounted/)
     expect(mobile).toContain("<Sidebar keepVisible />")

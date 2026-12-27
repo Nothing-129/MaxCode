@@ -23,12 +23,6 @@ use crate::acp::manager::ConnectionManager;
 use crate::acp::session_state::LiveSessionSnapshot;
 use crate::acp::types::EventEnvelope;
 
-/// Maximum number of events delivered in a single `replay` response. Larger
-/// gaps fall through to a `snapshot` even when the ring buffer can satisfy
-/// them — past this many events, snapshot serialization is comparable in
-/// size and avoids forcing the client to apply the events one-by-one.
-pub const REPLAY_BATCH_THRESHOLD: usize = 32;
-
 /// Capacity of the per-WS-connection outbound mpsc channel. Backpressure
 /// from a slow WS write naturally throttles per-subscription forwarders;
 /// 64 in-flight messages is enough for short bursts without making
@@ -46,6 +40,9 @@ pub enum ClientMsg {
         connection_id: String,
         #[serde(default)]
         since_seq: Option<u64>,
+        /// Opt in to ordered gzip chunks for large initial responses.
+        #[serde(default)]
+        gzip_chunks: bool,
     },
     /// Cancel a prior `attach` by `subscription_id`.
     Detach { subscription_id: String },
@@ -119,7 +116,7 @@ pub struct AttachOutcome {
 ///
 /// `metrics` records which response shape was returned (cold snapshot vs.
 /// resumed replay vs. snapshot fallback) so operators can spot when the
-/// `REPLAY_BATCH_THRESHOLD` / ring-buffer caps need tuning.
+/// ring-buffer caps need tuning.
 pub async fn handle_attach(
     manager: &ConnectionManager,
     metrics: &EventBusMetrics,
@@ -134,14 +131,6 @@ pub async fn handle_attach(
 
     let s = state_arc.read().await;
 
-    // Decide response shape. Order of checks matters:
-    //   - explicit None → snapshot (fresh attach; client has no state yet)
-    //   - cursor at or past head → snapshot anyway, defends against client
-    //     bugs where lastAppliedSeq was advanced past an event we never
-    //     actually broadcast (not currently possible, but cheap to guard)
-    //   - cursor in ring buffer with small gap → replay
-    //   - cursor in ring buffer with large gap → snapshot (cheaper)
-    //   - cursor older than ring buffer → snapshot (only choice)
     let snapshot_msg = || ServerMsg::Snapshot {
         subscription_id: subscription_id.clone(),
         connection_id: connection_id.clone(),
@@ -149,41 +138,39 @@ pub async fn handle_attach(
         event_seq: s.event_seq,
     };
 
+    // The ring already limits both bytes and count. Replaying a retained
+    // gap (even >32 small deltas) avoids resending the entire running turn.
+    // A positive cursor at head has nothing to catch up on, even if an
+    // oversized event emptied the ring. Zero can mean an unhydrated client.
     let initial_msg = match since_seq {
-        None => {
-            metrics.snapshot_cold_count.fetch_add(1, Ordering::Relaxed);
-            snapshot_msg()
-        }
-        Some(cursor) if cursor >= s.event_seq => {
-            // Cursor at-or-past head — treat as fresh attach. Doesn't bump
-            // `snapshot_fallback_count` because there's no gap-too-large
-            // semantic; this is just a defensive equivalent of cold start.
-            metrics.snapshot_cold_count.fetch_add(1, Ordering::Relaxed);
-            snapshot_msg()
-        }
-        Some(cursor) => match s.recent_events_after(cursor) {
-            Some(events) if events.len() <= REPLAY_BATCH_THRESHOLD && !events.is_empty() => {
-                let event_count = events.len() as u64;
-                let high_water_seq = events.last().expect("non-empty checked above").seq;
+        Some(cursor) if s.event_seq > 0 && cursor <= s.event_seq => {
+            let gap = if cursor == s.event_seq {
+                Some(Vec::new())
+            } else {
+                s.recent_events_after(cursor)
+            };
+            if let Some(events) = gap {
                 metrics.replay_count.fetch_add(1, Ordering::Relaxed);
                 metrics
                     .replay_event_total
-                    .fetch_add(event_count, Ordering::Relaxed);
+                    .fetch_add(events.len() as u64, Ordering::Relaxed);
                 ServerMsg::Replay {
-                    subscription_id: subscription_id.clone(),
-                    connection_id: connection_id.clone(),
+                    subscription_id,
+                    connection_id,
                     events,
-                    high_water_seq,
+                    high_water_seq: s.event_seq,
                 }
-            }
-            // Either too many to batch, or buffer doesn't cover the cursor.
-            _ => {
+            } else {
                 metrics
                     .snapshot_fallback_count
                     .fetch_add(1, Ordering::Relaxed);
                 snapshot_msg()
             }
-        },
+        }
+        _ => {
+            metrics.snapshot_cold_count.fetch_add(1, Ordering::Relaxed);
+            snapshot_msg()
+        }
     };
 
     let receiver = s.event_stream().subscribe();

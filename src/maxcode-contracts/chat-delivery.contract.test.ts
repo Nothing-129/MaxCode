@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { acpPrompt } from "@/lib/api"
+import { ConversationMessageQueue } from "@/lib/conversation-message-queue"
 import {
   getTimelineTurns,
   resetConversationRuntimeStore,
@@ -13,6 +15,83 @@ vi.mock("@/lib/transport", () => ({ getTransport: () => ({ call }) }))
 beforeEach(() => call.mockReset())
 const send = () =>
   acpPrompt("session", [{ type: "text", text: "go" }], 3, 8, "stable", "ticket")
+
+it("sends a ready message directly without saving an uploaded image again", async () => {
+  const panel = readFileSync(
+    "src/components/conversations/conversation-detail-panel.tsx",
+    "utf8"
+  )
+  const send = panel.slice(
+    panel.indexOf("const handleSend = useCallback("),
+    panel.indexOf("// Keep the auto-send timer")
+  )
+  expect(send).toContain("shouldQueueDirectSend(false, mqGetQueueLength())")
+  expect(send.slice(0, send.indexOf("const releaseClaim ="))).not.toContain(
+    "mqEnqueue("
+  )
+  expect(send).toContain("queueAttempt: queueItem?.attempt")
+  const image = {
+    type: "image" as const,
+    uri: "file:///uploads/shot.png",
+    mime_type: "image/png",
+    data: "YWJj",
+  }
+  call.mockResolvedValueOnce(null)
+  await acpPrompt("session", [image], 3, 8, "direct")
+  expect(call).toHaveBeenCalledOnce()
+  expect(call).toHaveBeenCalledWith("acp_prompt", {
+    connectionId: "session",
+    conversationId: 8,
+    folderId: 3,
+    clientMessageId: "direct",
+    blocks: [{ ...image, data: "" }],
+  })
+  expect(image.data).toBe("YWJj")
+})
+
+it("checks a lost direct reply by ID and never auto-sends an uncertain draft", async () => {
+  const queue = new ConversationMessageQueue(null, 8)
+  const text = "check delivery"
+  const draft = { displayText: text, blocks: [{ type: "text" as const, text }] }
+  const id = "direct"
+  call.mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce(false)
+  await expect(acpPrompt("session", draft.blocks, 3, 8, id)).rejects.toThrow(
+    "timeout"
+  )
+  expect(call.mock.calls[1][1]).toEqual({
+    conversationId: 8,
+    clientMessageId: id,
+  })
+  call.mockImplementationOnce(async (_, { operation }) => ({
+    applied: true,
+    items: [operation.item],
+  }))
+  queue.enqueue(draft, null, { id, flushBlocked: true })
+  await Promise.resolve()
+  expect(queue.getSnapshot().ready).toBe(true)
+  expect(queue.getSnapshot().queue).toEqual([
+    { id, draft, modeId: null, flushBlocked: true },
+  ])
+  expect(queue.peekSendable()).toBeUndefined()
+  expect(call.mock.calls.map(([name]) => name)).toEqual([
+    "acp_prompt",
+    "chat_receipt",
+    "conversation_message_queue",
+  ])
+})
+
+it("binds an empty new conversation without an extra pre-send queue request", async () => {
+  const queue = new ConversationMessageQueue(null, null)
+  expect(await queue.bind(18)).toBe(true)
+  expect(queue.getSnapshot().saveStatus).toBeNull()
+  expect(call).not.toHaveBeenCalled()
+  call.mockResolvedValueOnce({ items: [], applied: false })
+  queue.refresh()
+  await Promise.resolve()
+  expect(queue.getSnapshot().ready).toBe(true)
+  expect(call).toHaveBeenCalledOnce()
+})
+
 it("checks the durable receipt after a lost response without sending twice", async () => {
   call
     .mockRejectedValueOnce(new TypeError("connection reset"))

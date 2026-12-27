@@ -54,13 +54,20 @@ impl Service {
     }
 }
 
+enum OfferTarget {
+    New(Vec<std::net::SocketAddr>),
+    Upload { peer: Uuid, id: Uuid },
+}
+
+struct FileInput {
+    frames: mpsc::Sender<Bytes>,
+    secondary: Option<mpsc::Sender<Bytes>>,
+    packets: Arc<std::sync::atomic::AtomicU64>,
+}
+
 enum Command {
-    Offer(
-        String,
-        Vec<std::net::SocketAddr>,
-        oneshot::Sender<(Uuid, String)>,
-    ),
-    File(Uuid, Uuid, mpsc::Sender<Bytes>, oneshot::Sender<()>),
+    Offer(String, OfferTarget, oneshot::Sender<(Uuid, String)>),
+    File(Uuid, Uuid, FileInput, oneshot::Sender<()>),
     Transfer(Uuid, Transfer, oneshot::Sender<bool>),
 }
 struct Transfer {
@@ -107,8 +114,14 @@ fn local_candidates(port: u16) -> Vec<std::net::SocketAddr> {
 }
 
 #[derive(Deserialize)]
+struct UploadLink {
+    peer: String,
+    id: String,
+}
+#[derive(Deserialize)]
 pub(super) struct Offer {
     sdp: String,
+    upload: Option<UploadLink>,
 }
 pub(super) async fn offer(
     Extension(state): Extension<Arc<AppState>>,
@@ -136,25 +149,37 @@ pub(super) async fn offer(
     }
     let sender = worker.as_ref().unwrap().tx.clone();
     drop(worker);
-    // Refresh addresses for each new peer without holding up business reads.
-    let local = tokio::task::spawn_blocking(move || local_candidates(port));
-    let (local, public) = tokio::join!(local, stun::discover());
-    let mut addresses = local.unwrap_or_default();
-    if let Some(ip) = public {
-        addresses.push((ip, port).into());
-    }
-    if addresses.is_empty() {
-        return Err(unavailable);
-    }
+    // A second connection belongs to a live upload. Reuse its server
+    // candidates instead of blocking the transfer on a second STUN lookup.
+    let target = if let Some(link) = offer.upload {
+        OfferTarget::Upload {
+            peer: link.peer.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
+            id: link.id.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
+        }
+    } else {
+        let local = tokio::task::spawn_blocking(move || local_candidates(port));
+        let (local, public) = tokio::join!(local, stun::discover());
+        let mut addresses = local.unwrap_or_default();
+        if let Some(ip) = public {
+            addresses.push((ip, port).into());
+        }
+        if addresses.is_empty() {
+            return Err(unavailable);
+        }
+        OfferTarget::New(addresses)
+    };
     let (tx, rx) = oneshot::channel();
     sender
-        .try_send(Command::Offer(offer.sdp, addresses, tx))
+        .try_send(Command::Offer(offer.sdp, target, tx))
         .map_err(|_| unavailable)?;
     let (id, sdp) = tokio::time::timeout(Duration::from_secs(3), rx)
         .await
         .map_err(|_| unavailable)?
         .map_err(|_| unavailable)?;
-    Ok(Json(serde_json::json!({"peer":id.to_string(),"sdp":sdp,"files":true})).into_response())
+    Ok(Json(
+        serde_json::json!({"peer":id.to_string(),"sdp":sdp,"files":true,"parallel_upload":true}),
+    )
+    .into_response())
 }
 
 // Authenticated, fixed-size synthetic traffic only. Never read a user's files

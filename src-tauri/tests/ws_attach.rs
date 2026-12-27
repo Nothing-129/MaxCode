@@ -302,3 +302,55 @@ fn content_delta_envelope_serializes_to_expected_shape() {
     assert_eq!(v["type"], "content_delta");
     assert_eq!(v["text"], "x");
 }
+
+#[tokio::test]
+async fn ws_gzip_is_opt_in_and_the_next_message_is_still_text() {
+    use axum_test::WsMessage;
+    use flate2::read::GzDecoder;
+
+    let (server, state, _d, _s) = build_ws_server().await;
+    let manager = &state.connection_manager;
+    manager
+        .insert_test_connection("long", AgentType::Codex, None, state.emitter.clone())
+        .await;
+    let session = manager.get_state("long").await.unwrap();
+    session.write().await.apply_event(&AcpEvent::ContentDelta {
+        text: format!("消息 {:?}", (0..50_000).collect::<Vec<_>>()),
+        parent_tool_use_id: None,
+    });
+    let mut ws = server
+        .get_websocket("/ws/events")
+        .add_header(SEC_WEBSOCKET_PROTOCOL, ws_auth_protocol(TEST_TOKEN))
+        .await
+        .into_websocket()
+        .await;
+    let _ready = next_json(&mut ws).await;
+    let mut attach = json!({
+        "action": "attach", "subscription_id": "sub", "connection_id": "long"
+    });
+    ws.send_json(&attach).await;
+    let legacy = next_json(&mut ws).await;
+    assert_eq!(legacy["type"], "snapshot");
+
+    attach["gzip_chunks"] = true.into();
+    ws.send_json(&attach).await;
+    ws.send_json(&json!({"action":"ping"})).await;
+    let mut gzip = Vec::new();
+    loop {
+        let WsMessage::Binary(bytes) =
+            tokio::time::timeout(Duration::from_secs(3), ws.receive_message())
+                .await
+                .unwrap()
+        else {
+            panic!("expected a complete group of binary messages before pong");
+        };
+        assert!((2..=65536).contains(&bytes.len()));
+        gzip.extend_from_slice(&bytes[1..]);
+        if bytes[0] == 1 {
+            break;
+        }
+    }
+    let restored: Value = serde_json::from_reader(GzDecoder::new(gzip.as_slice())).unwrap();
+    assert_eq!(restored, legacy);
+    assert_eq!(next_json(&mut ws).await["type"], "pong");
+}

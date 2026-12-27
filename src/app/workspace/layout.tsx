@@ -571,10 +571,10 @@ function MobileWorkspaceContent({ children }: { children: React.ReactNode }) {
   const { activateConversationPane } = useWorkspaceActions()
   const { isConversations, routeId } = useWorkbenchRoute()
   const hasRouteStrip = useHasWorkbenchRouteStrip()
-  const { isOpen: sidebarOpen, restored, toggle } = useSidebarContext()
+  const { isOpen: sidebarOpen, restored, setOpen } = useSidebarContext()
   const sidebarSwipe = useConversationSidebarSwipe(
     isConversations && restored && !sidebarOpen,
-    toggle
+    () => setOpen(true)
   )
 
   const showConversation =
@@ -654,7 +654,8 @@ function MobileFolderWorkspaceShell({
   const {
     isOpen: sidebarOpen,
     restored: sidebarRestored,
-    toggle: toggleSidebar,
+    setOpen: setSidebarOpen,
+    close: closeSidebar,
   } = useSidebarContext()
   const {
     isOpen: auxOpen,
@@ -662,12 +663,12 @@ function MobileFolderWorkspaceShell({
     toggle: toggleAux,
   } = useAuxPanelContext()
 
-  useHistoryBackDismiss(sidebarRestored && sidebarOpen, toggleSidebar)
+  useHistoryBackDismiss(sidebarRestored && sidebarOpen, closeSidebar)
   useHistoryBackDismiss(auxRestored && auxOpen, toggleAux)
 
   return (
-    <div className="flex flex-1 min-h-0 overflow-hidden">
-      {/* These three opt back into press-outside-to-close, against the app-wide
+    <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
+      {/* Both drawers opt back into press-outside-to-close, against the app-wide
           drawer default. They are mobile NAVIGATION: each covers most of the
           screen and the strip of page left showing is the affordance for
           getting back to it — tapping there to dismiss is the platform habit,
@@ -675,10 +676,13 @@ function MobileFolderWorkspaceShell({
           to while they are open. */}
       <Drawer
         open={sidebarRestored && sidebarOpen}
-        onOpenChange={toggleSidebar}
+        onOpenChange={setSidebarOpen}
         swipeDirection="left"
         disablePointerDismissal={false}
       >
+        {/* Register the header button with this drawer so a tap on its
+            exposed edge cannot also count as an outside dismissal. */}
+        <FolderTitleBar />
         <DrawerContent
           keepMounted
           inert={!sidebarRestored || !sidebarOpen}
@@ -700,7 +704,7 @@ function MobileFolderWorkspaceShell({
         </DrawerContent>
       </Drawer>
 
-      <main className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+      <main className="flex flex-1 min-h-0 w-full flex-col overflow-hidden">
         <MobileWorkspaceContent>{children}</MobileWorkspaceContent>
       </main>
 
@@ -1089,9 +1093,6 @@ function FolderLayoutShell({ children }: { children: React.ReactNode }) {
       <SidebarNavigationProvider>
         {isMobile ? (
           <MobileHeaderProvider>
-            {/* Mobile keeps the visible full-width bar; desktop moved its buttons
-              into fixed corner overlays (LeftEdgeChrome / RightEdgeChrome). */}
-            <FolderTitleBar />
             <MobileFolderWorkspaceShell>{children}</MobileFolderWorkspaceShell>
           </MobileHeaderProvider>
         ) : (

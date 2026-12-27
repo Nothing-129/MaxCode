@@ -39,6 +39,7 @@ vi.mock("@/lib/transport/web-connection-store", () => ({
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  vi.restoreAllMocks()
 })
 
 it("keeps the heartbeat trigger untouched; only a click inside runs a probe, closing aborts it", async () => {
@@ -102,4 +103,28 @@ it("measures both paths independently and excludes probes and writes from read t
     httpBytes: 3,
     directBytes: 0,
   })
+})
+
+it("shows completed upload rates and optional raw packet totals without starting a probe", async () => {
+  const direct = new DirectReads()
+  vi.spyOn(performance, "now").mockReturnValue(10000)
+  direct.recordFile(10 * 1048576, true, {
+    ...direct.startUpload(),
+    started: 0,
+    firstCreditMs: 23,
+    prepareMs: 47,
+    processingMs: 5,
+    parallel: "used",
+    udpSent: 9213,
+    udpReceived: 9196,
+  })
+  h.transport.mockReturnValue({ direct })
+  render(<ComposerConnectionStatus tabId="tab" />)
+  fireEvent.click(screen.getByRole("button"))
+  const summary = await screen.findByText(/8.39 Mbps · uploadParallel/)
+  fireEvent.click(summary)
+  expect(summary.closest("details")).toHaveAttribute("open")
+  expect(screen.getByText("9213 / 9196")).toBeVisible()
+  expect(screen.getByText("47 ms")).toBeVisible()
+  expect(h.probe).not.toHaveBeenCalled()
 })
