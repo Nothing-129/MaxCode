@@ -5013,8 +5013,9 @@
   "AgentToolsSettings": {
     "title": "Outils dans la conversation",
     "description": "Le retour en direct pour Codex prend effet dès l’enregistrement. Les autres outils sont mis à jour au prochain démarrage de l’agent.",
-    "codexFeedbackLabel": "Retour en direct pour Codex",
-    "codexFeedbackHint": "Pendant la réponse de Codex, appuyez sur Entrée ou sur le bouton éclair pour ajouter des consignes au tour en cours. Choisissez « Mettre en file d’attente » dans le menu pour différer l’envoi. Si vous désactivez cette option, les messages sont mis en attente par défaut.",
+    "nativeFeedbackLabel": "Retour en direct pour {agent}",
+    "nativeFeedbackHint": "Pendant la réponse de {agent}, appuyez sur Entrée ou sur le bouton éclair pour ajouter des consignes au tour en cours. Choisissez « Mettre en file d’attente » dans le menu pour différer l’envoi. Si vous désactivez cette option, les messages sont mis en attente par défaut.",
+    "textFeedbackHint": "Pendant la réponse de {agent}, appuyez sur Entrée ou sur le bouton éclair pour ajouter des consignes au tour en cours. Choisissez « Mettre en file d’attente » dans le menu pour différer l’envoi. Si vous désactivez cette option, les messages sont mis en attente par défaut. Les pièces jointes sont toujours mises en attente.",
     "feedbackLabel": "Retour en direct pour les autres agents",
     "feedbackHint": "Envoyez des consignes aux autres agents pendant leur réponse. Certains doivent consulter les retours pour lire votre message.",
     "questionLabel": "Poser une question à l'utilisateur",

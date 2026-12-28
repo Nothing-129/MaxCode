@@ -98,7 +98,8 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
         .http_transport()
         .build(router)
         .unwrap();
-    let defaults = json!({"enabled":false,"codex_enabled":true});
+    let mut defaults = json!({"enabled":false,"codex_enabled":true,"pi_enabled":true,
+        "claude_code_enabled":true,"deepseek_enabled":true,"zcode_enabled":true});
     assert_eq!(
         post(&server, "get_feedback_settings", json!({})).await,
         defaults
@@ -112,7 +113,8 @@ async fn native_codex_serves_the_existing_http_and_websocket_clients() {
             }),
         )
         .await;
-        assert_eq!(saved, json!({"enabled":false,"codex_enabled":enabled}));
+        defaults["codex_enabled"] = json!(enabled);
+        assert_eq!(saved, defaults);
     }
     let folder = post(&server, "open_folder", json!({"path":cwd})).await;
     assert!(folder["id"].is_number());

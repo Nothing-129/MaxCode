@@ -5013,8 +5013,9 @@
   "AgentToolsSettings": {
     "title": "Herramientas en la conversación",
     "description": "Los comentarios en vivo para Codex se aplican al guardar. Los cambios en otras herramientas se aplican la próxima vez que se inicie el agente.",
-    "codexFeedbackLabel": "Comentarios en vivo para Codex",
-    "codexFeedbackHint": "Mientras Codex responde, pulsa Intro o el botón del rayo para añadir instrucciones al turno actual. Para enviarlas más tarde, elige «Poner en cola» en el menú. Al desactivar esta opción, los mensajes se ponen en cola por defecto.",
+    "nativeFeedbackLabel": "Comentarios en vivo para {agent}",
+    "nativeFeedbackHint": "Mientras {agent} responde, pulsa Intro o el botón del rayo para añadir instrucciones al turno actual. Para enviarlas más tarde, elige «Poner en cola» en el menú. Al desactivar esta opción, los mensajes se ponen en cola por defecto.",
+    "textFeedbackHint": "Mientras {agent} responde, pulsa Intro o el botón del rayo para añadir instrucciones al turno actual. Para enviarlas más tarde, elige «Poner en cola» en el menú. Al desactivar esta opción, los mensajes se ponen en cola por defecto. Los adjuntos siempre se ponen en cola.",
     "feedbackLabel": "Comentarios en vivo para otros agentes",
     "feedbackHint": "Envía instrucciones a otros agentes mientras responden. Algunos deben consultar los comentarios para ver tu mensaje.",
     "questionLabel": "Preguntar al usuario",

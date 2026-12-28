@@ -417,8 +417,8 @@ pub fn acp_adapter_relation(agent_type: AgentType) -> Option<AcpAdapterRelation>
 /// the same explicit `{#acp-adapters}` anchor.
 const ACP_ADAPTER_DOCS_URL: &str = "https://github.com/Nothing-129/MaxCode/blob/main/docs/maintenance/agent-auto-updates.md#acp-adapters";
 
-/// pi-acp 0.0.34 opens sessions through get_available_thinking_levels.
-pub const PI_MIN_RUNTIME_VERSION: &str = "0.81.0";
+/// Minimum Pi RPC runtime documented by pi-acp 0.0.36.
+pub const PI_MIN_RUNTIME_VERSION: &str = "0.99.0";
 
 /// Minimum adapter version whose `_session/steering` honors the
 /// `_meta.steering.idleBehavior = "promptRequired"` opt-in — one of the three
@@ -455,6 +455,12 @@ pub fn steering_prompt_required_min_version(agent_type: AgentType) -> Option<&'s
         // reverted an unrelated ExitPlanMode change — still carries the bug and
         // is held to the pull channel by the runtime version gate.
         AgentType::ClaudeCode => Some("0.65.0"),
+        // Forwards steer to the running Pi prompt and honors promptRequired when idle.
+        AgentType::Pi => Some("0.0.36"),
+        // DeepSeek keeps the original prompt alive. ZCode additionally reports
+        // adapter-owned queue delivery and only accepts text on this channel.
+        AgentType::DeepSeek => Some("0.15.0"),
+        AgentType::Zcode => Some("0.105.0"),
         _ => None,
     }
 }
@@ -1788,8 +1794,8 @@ pub fn get_agent_meta(agent_type: AgentType) -> AcpAgentMeta {
             // through Pi RPC and reports standard usage_update. The 0.0.33
             // launch patch remains version-gated for older installed adapters.
             distribution: AgentDistribution::Npx {
-                version: "0.0.34",
-                package: "pi-acp@0.0.34",
+                version: "0.0.36",
+                package: "pi-acp@0.0.36",
                 cmd: "pi-acp",
                 args: &[],
                 env: &[("PI_ACP_ENABLE_EMBEDDED_CONTEXT", "true")],
@@ -2076,13 +2082,13 @@ pub fn get_agent_meta(agent_type: AgentType) -> AcpAgentMeta {
             // sandbox override handling and partial-enforcement wording on
             // Windows.
             distribution: AgentDistribution::Npx {
-                version: "0.9.0",
-                package: "deepseek-acp@0.9.0",
+                version: "0.15.0",
+                package: "deepseek-acp@0.15.0",
                 cmd: "deepseek-acp",
                 args: &[],
                 env: &[],
-                // package.json declares `engines.node: ">=22"`.
-                node_required: Some("22.0.0"),
+                // deepseek-acp 0.15.0 requires Node >=22.19.0.
+                node_required: Some("22.19.0"),
             },
         },
         AgentType::Qoder => AcpAgentMeta {
@@ -2458,7 +2464,7 @@ mod tests {
             "@openai/codex@0.177.1",
             Some("16.0.0"),
         );
-        assert_npx_version(AgentType::Pi, "0.0.34", "pi-acp@0.0.34", Some("22.0.0"));
+        assert_npx_version(AgentType::Pi, "0.0.36", "pi-acp@0.0.36", Some("22.0.0"));
         assert_npx_version(
             AgentType::Grok,
             "1.0.104",
@@ -2467,9 +2473,9 @@ mod tests {
         );
         assert_npx_version(
             AgentType::DeepSeek,
-            "0.9.0",
-            "deepseek-acp@0.9.0",
-            Some("22.0.0"),
+            "0.15.0",
+            "deepseek-acp@0.15.0",
+            Some("22.19.0"),
         );
         assert_npx_version(
             AgentType::Qoder,

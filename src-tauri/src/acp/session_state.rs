@@ -363,6 +363,7 @@ pub struct SessionState {
     pub antigravity_auth_method: Option<&'static str>,
     pub antigravity_gemini_home: Option<PathBuf>,
     pub pi_agent_dir: Option<PathBuf>,
+    pub pi_fast_dir: Option<PathBuf>,
     /// Launch-scoped native Codex log database. Read-only retry/compaction fallbacks.
     pub codex_retry_log_path: Option<PathBuf>,
     /// Current transient retry, retained for clients attaching mid-backoff.
@@ -766,6 +767,7 @@ impl SessionState {
             antigravity_auth_method: None,
             antigravity_gemini_home: None,
             pi_agent_dir: None,
+            pi_fast_dir: None,
             codex_retry_log_path: None,
             turn_retrying: None,
             pi_native_thinking_levels: false,

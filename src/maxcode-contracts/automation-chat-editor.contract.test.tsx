@@ -215,6 +215,43 @@ describe("Chat automation editor", () => {
     )
   })
 
+  it("edits Pi thinking only inside the model picker without pinning a conflicting mode", async () => {
+    const levels = ["medium", "high"].map((value) => ({
+      value,
+      name: `Thinking: ${value}`,
+    }))
+    getSnapshot.mockReturnValue({
+      modes: {
+        current_mode_id: "medium",
+        available_modes: levels.map(({ value, name }) => ({ id: value, name })),
+      },
+      available_commands: [],
+      config_options: [
+        configOption("model", "Model", [{ value: "astra", name: "Astra" }]),
+        configOption("thought_level", "Thinking", levels),
+      ],
+    })
+    const submit = mount({
+      ...draft,
+      agent_type: "pi",
+      config: { ...draft.config, mode_id: "high" },
+    })
+    const user = userEvent.setup()
+    expect(screen.queryByText(/^Thinking:/)).toBeNull()
+    await user.click(screen.getByRole("button", { name: /Astra.*High/ }))
+    await user.click(await screen.findByText("Medium"))
+    fireEvent.click(screen.getByRole("button", { name: en.Automations.save }))
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            mode_id: null,
+            config_values: { model: "astra", thought_level: "medium" },
+          }),
+        })
+      )
+    )
+  })
   it("shows separate agent modes alongside models and persists the selection", async () => {
     getSnapshot.mockReturnValue({
       modes: {

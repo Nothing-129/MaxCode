@@ -31,16 +31,23 @@ async function setup(getImpl: () => Promise<FeedbackSettings>) {
 }
 
 describe("useFeedbackEnabled", () => {
-  it("defaults only Codex on and switches preferences when the same tab changes agents", async () => {
+  it("defaults Codex and Pi on and switches preferences when the same tab changes agents", async () => {
     const { useFeedbackEnabled } = await setup(async () => ({ enabled: false }))
     const view = renderHook(
-      (agent: "codex" | "claude_code") => useFeedbackEnabled(agent),
+      (agent: "codex" | "pi" | "claude_code" | "grok") =>
+        useFeedbackEnabled(agent),
       {
-        initialProps: "codex" as "codex" | "claude_code",
+        initialProps: "codex" as "codex" | "pi" | "claude_code" | "grok",
       }
     )
     expect(view.result.current).toBe(true)
+    view.rerender("pi")
+    expect(view.result.current).toBe(true)
+    act(() => capturedEventHandler?.({ enabled: false, pi_enabled: false }))
+    expect(view.result.current).toBe(false)
     view.rerender("claude_code")
+    expect(view.result.current).toBe(true)
+    view.rerender("grok")
     expect(view.result.current).toBe(false)
     act(() => capturedEventHandler?.({ enabled: true, codex_enabled: false }))
     expect(view.result.current).toBe(true)

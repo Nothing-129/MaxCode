@@ -42,6 +42,28 @@ fn startup_refusals_preserve_sessions_and_authentication() {
 }
 
 #[test]
+fn pi_steering_requires_a_reviewed_running_adapter_and_explicit_capability() {
+    let advertised = json!({"steering":{"supported":true}});
+    for (version, expected) in [("0.0.34", false), ("0.0.35", false), ("0.0.36", true)] {
+        let info = agent_client_protocol::schema::v1::Implementation::new("pi-acp", version);
+        assert_eq!(
+            synthesize_native_steering(AgentType::Pi, advertised.as_object(), Some(&info)),
+            expected
+        );
+        assert!(!synthesize_native_steering(
+            AgentType::Pi,
+            None,
+            Some(&info)
+        ));
+    }
+    assert!(!synthesize_native_steering(
+        AgentType::Pi,
+        advertised.as_object(),
+        None
+    ));
+}
+
+#[test]
 fn codex_steering_uses_the_app_server_and_waits_for_approvals() {
     let advertised = json!({"steering":{"supported":true,"maxcodePromptRequired":1}});
     for version in ["2.2.2", "2.4.0", "2.5.0"] {
@@ -58,10 +80,33 @@ fn codex_steering_uses_the_app_server_and_waits_for_approvals() {
     assert!(!registry::steering_waits_out_open_permission(
         AgentType::ClaudeCode
     ));
-    assert_eq!(
-        registry::steering_prompt_required_min_version(AgentType::Zcode),
-        None
-    );
+}
+
+#[test]
+fn steering_requires_reviewed_adapters_and_only_zcode_owns_queued_guides() {
+    let meta = json!({"steering":{"supported":true}});
+    let queued = json!({"outcome":"queued"});
+    for (agent, old, current) in [
+        (AgentType::ClaudeCode, "0.64.2", "0.115.0"),
+        (AgentType::DeepSeek, "0.9.0", "0.15.0"),
+        (AgentType::Zcode, "0.104.0", "0.105.0"),
+    ] {
+        for (version, accepted) in [(old, false), (current, true)] {
+            let info = agent_client_protocol::schema::v1::Implementation::new("adapter", version);
+            assert_eq!(
+                synthesize_native_steering(agent, meta.as_object(), Some(&info)),
+                accepted
+            );
+            assert!(!synthesize_native_steering(agent, None, Some(&info)));
+        }
+        assert_eq!(
+            matches!(
+                parse_agent_steer_outcome(agent, &queued),
+                Ok(SteerOutcome::AdapterQueued)
+            ),
+            agent == AgentType::Zcode
+        );
+    }
 }
 
 #[test]

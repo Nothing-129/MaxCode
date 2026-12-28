@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * Cache both live-feedback preferences once per window. Select the flag on
+ * Cache live-feedback preferences once per window. Select the flag on
  * each render so changing agents never inherits the previous agent's switch.
  *
  * Cross-window reactive: the settings UI runs in a SEPARATE window
@@ -20,6 +20,7 @@
 
 import { useSyncExternalStore } from "react"
 
+import { steeringPolicy } from "@/lib/steering-policy"
 import { getFeedbackSettings } from "@/lib/api"
 import { onTransportReconnect, subscribe } from "@/lib/platform"
 import { FEEDBACK_SETTINGS_CHANGED_EVENT, type AgentType } from "@/lib/types"
@@ -95,7 +96,7 @@ export function useFeedbackEnabled(agent?: AgentType | null): boolean {
     () => cached,
     () => null
   )
-  return agent === "codex"
-    ? (settings?.codex_enabled ?? true)
-    : (settings?.enabled ?? false)
+  const policy = steeringPolicy(agent)
+  if (policy) return settings?.[policy.key] ?? true
+  return settings?.enabled ?? false
 }

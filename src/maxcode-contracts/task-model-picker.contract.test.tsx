@@ -15,7 +15,8 @@ vi.mock("@/hooks/use-appearance", () => ({
 
 function setup(
   options: SessionConfigOptionInfo[],
-  layout: "inline" | "stacked" = "inline"
+  layout: "inline" | "stacked" = "inline",
+  agentType?: "pi" | "codex"
 ) {
   const onChange = vi.fn()
   render(
@@ -32,6 +33,7 @@ function setup(
         error={null}
         onReload={vi.fn()}
         layout={layout}
+        agentType={agentType}
         onModeChange={vi.fn()}
         onConfigChange={onChange}
       />
@@ -58,6 +60,40 @@ const model: SessionConfigOptionInfo = {
     ],
   },
 }
+
+it.each(["pi", "codex"] as const)(
+  "keeps %s reasoning inside the model picker for tasks and task defaults",
+  async (agent) => {
+    const id = agent === "pi" ? "thought_level" : "reasoning_effort"
+    const { user, onChange } = setup(
+      [
+        model,
+        {
+          id,
+          name: "Thinking",
+          kind: {
+            type: "select",
+            current_value: "medium",
+            groups: [],
+            options: [
+              {
+                value: "medium",
+                name: agent === "pi" ? "Thinking: medium" : "Medium",
+              },
+              { value: "high", name: "High" },
+            ],
+          },
+        },
+      ],
+      "inline",
+      agent
+    )
+    expect(screen.getAllByRole("button")).toHaveLength(1)
+    await user.click(screen.getByRole("button", { name: /New.*Medium/ }))
+    await user.click(await screen.findByText("High"))
+    expect(onChange).toHaveBeenCalledWith(id, "high")
+  }
+)
 
 it("expands historical task models and saves the provider-qualified id", async () => {
   const { user, onChange } = setup([model])

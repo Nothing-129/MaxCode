@@ -1,3 +1,4 @@
+import { isModelConfigOption } from "@/lib/model-config-groups"
 import type { SessionConfigOptionInfo } from "@/lib/types"
 
 export function isReasoningConfigOption(option: SessionConfigOptionInfo) {
@@ -12,6 +13,16 @@ export function isReasoningConfigOption(option: SessionConfigOptionInfo) {
       "thinking",
     ].includes(option.id.replace(/-/g, "_"))
   )
+}
+
+// All inline composers must consume the same pair. Without a model picker,
+// the reasoning control stays available as a standalone option.
+export function composerModelOptions(options: SessionConfigOptionInfo[]) {
+  const model = options.find(
+    (option) => option.kind.type === "select" && isModelConfigOption(option)
+  )
+  const reasoning = model && options.find(isReasoningConfigOption)
+  return { model, reasoning }
 }
 
 export function isServiceTierConfigOption(option: SessionConfigOptionInfo) {

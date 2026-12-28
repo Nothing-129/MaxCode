@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest"
 
 import { source } from "./contract-source"
 
-describe("MaxCode contract: DeepSeek 0.9.0 model catalog editor", () => {
-  it("pins deepseek-acp 0.9.0 without dropping v3 history recovery", () => {
+describe("MaxCode contract: DeepSeek 0.15.0 model catalog editor", () => {
+  it("pins deepseek-acp 0.15.0 without dropping v3 history recovery", () => {
     const registry = source("src-tauri/src/acp/registry.rs")
-    expect(registry).toContain('package: "deepseek-acp@0.9.0"')
-    expect(registry).toContain('version: "0.9.0"')
+    expect(registry).toContain('package: "deepseek-acp@0.15.0"')
+    expect(registry).toContain('version: "0.15.0"')
     expect(
       source("src/maxcode-contracts/deepseek-versioned-history.contract.rs")
     ).toContain("fn v3_history_survives_an_incomplete_appended_frame()")

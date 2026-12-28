@@ -4780,6 +4780,10 @@ export interface FeedbackSettings {
   enabled: boolean
   /** Codex uses App Server directly. Older servers omit this preference. */
   codex_enabled?: boolean
+  pi_enabled?: boolean
+  claude_code_enabled?: boolean
+  deepseek_enabled?: boolean
+  zcode_enabled?: boolean
 }
 
 export async function getFeedbackSettings(): Promise<FeedbackSettings> {

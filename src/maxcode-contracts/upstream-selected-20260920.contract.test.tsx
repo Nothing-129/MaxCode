@@ -196,7 +196,7 @@ describe("selected upstream: independent Rust contracts and scope", () => {
       "claude-agent-acp@0.115.0",
       "@openai/codex@0.177.1",
       "grok@1.0.104",
-      "pi-acp@0.0.34",
+      "pi-acp@0.0.36",
       "qodercli@1.1.49",
     ])
       expect(registry).toContain(pin)

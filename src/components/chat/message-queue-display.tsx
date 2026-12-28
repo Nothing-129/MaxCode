@@ -24,6 +24,7 @@ interface MessageQueueDisplayProps {
   onAdjustDirection?: (id: string) => void
   onSteerItem?: (id: string) => Promise<void>
   steering?: boolean
+  textOnlySteering?: boolean
   editingItemId: string | null
 }
 
@@ -151,6 +152,7 @@ export function MessageQueueDisplay({
   onAdjustDirection,
   onSteerItem,
   steering = false,
+  textOnlySteering,
 }: MessageQueueDisplayProps) {
   const t = useTranslations("Folder.chat.messageQueue")
   const [pending, setPending] = useState(false)
@@ -186,26 +188,28 @@ export function MessageQueueDisplay({
         onReorder={onReorder}
         className="flex flex-col"
       >
-        {queue.map((item) => (
-          <QueueItem
-            key={item.id}
-            item={item}
-            isEditing={editingItemId === item.id}
-            onEdit={onEdit}
-            onDelete={onDelete}
-            onAdjustDirection={
-              editingItemId || item.attempt || item.flushBlocked
-                ? undefined
-                : onAdjustDirection
-            }
-            onSteerItem={
-              editingItemId || item.attempt || item.flushBlocked || !onSteerItem
-                ? undefined
-                : handleSteer
-            }
-            steering={steering || pending}
-          />
-        ))}
+        {queue.map((item) => {
+          // Unsupported guides stay queued; never substitute stop-and-send.
+          const blocked =
+            editingItemId ||
+            item.attempt ||
+            item.flushBlocked ||
+            (onSteerItem &&
+              textOnlySteering &&
+              item.draft.blocks.some((b) => b.type !== "text"))
+          return (
+            <QueueItem
+              key={item.id}
+              item={item}
+              isEditing={editingItemId === item.id}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              onAdjustDirection={blocked ? undefined : onAdjustDirection}
+              onSteerItem={blocked || !onSteerItem ? undefined : handleSteer}
+              steering={steering || pending}
+            />
+          )
+        })}
       </Reorder.Group>
     </div>
   )

@@ -204,3 +204,27 @@ async fn codex_boolean_fast_is_saved_without_changing_other_agents() {
     assert_eq!(values["fast-mode"], "on");
     assert_eq!(values["model"], "claude");
 }
+
+#[tokio::test]
+async fn pi_fast_restores_the_conversation_tier_instead_of_the_latest_default() {
+    let db = fresh_in_memory_db().await;
+    let folder = seed_folder(&db, "/tmp/pi-fast").await;
+    let id = seed_conversation(&db, folder, AgentType::Pi).await;
+    let defaults = BTreeMap::from([("service_tier".into(), "priority".into())]);
+    let (_, original) =
+        preferences_for_connect(&db.conn, AgentType::Pi, Some(id), None, defaults.clone())
+            .await
+            .unwrap();
+    assert!(!original.contains_key("service_tier"));
+    save_ready(
+        &db.conn,
+        id,
+        AgentType::Pi,
+        vec![select("service_tier", "maxcode_pi_speed", "default")],
+    )
+    .await;
+    let (_, restored) = preferences_for_connect(&db.conn, AgentType::Pi, Some(id), None, defaults)
+        .await
+        .unwrap();
+    assert_eq!(restored["service_tier"], "default");
+}

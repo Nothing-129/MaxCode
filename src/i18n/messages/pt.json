@@ -5013,8 +5013,9 @@
   "AgentToolsSettings": {
     "title": "Ferramentas na conversa",
     "description": "O feedback ao vivo para o Codex entra em vigor ao salvar. As mudanças nas outras ferramentas valem na próxima inicialização do agente.",
-    "codexFeedbackLabel": "Feedback ao vivo para o Codex",
-    "codexFeedbackHint": "Enquanto o Codex responde, pressione Enter ou clique no raio para adicionar instruções ao turno atual. Para enviar depois, escolha “Adicionar à fila” no menu. Com esta opção desativada, as mensagens vão para a fila por padrão.",
+    "nativeFeedbackLabel": "Feedback ao vivo para o {agent}",
+    "nativeFeedbackHint": "Enquanto o {agent} responde, pressione Enter ou clique no raio para adicionar instruções ao turno atual. Para enviar depois, escolha “Adicionar à fila” no menu. Com esta opção desativada, as mensagens vão para a fila por padrão.",
+    "textFeedbackHint": "Enquanto o {agent} responde, pressione Enter ou clique no raio para adicionar instruções ao turno atual. Para enviar depois, escolha “Adicionar à fila” no menu. Com esta opção desativada, as mensagens vão para a fila por padrão. Anexos sempre vão para a fila.",
     "feedbackLabel": "Feedback ao vivo para outros agentes",
     "feedbackHint": "Envie instruções a outros agentes durante a resposta. Alguns precisam consultar o feedback para ver sua mensagem.",
     "questionLabel": "Perguntar ao usuário",

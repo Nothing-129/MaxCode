@@ -1,6 +1,6 @@
 //! Live user-feedback settings persistence + the submit command surface.
 //!
-//! Codex can steer a live turn directly, so its composer defaults to immediate
+//! Reviewed native steering agents independently default to immediate
 //! delivery without enabling the opt-in MCP feedback tool for other agents.
 //!
 //! On startup `apply_persisted_feedback_config` reads this key from
@@ -25,11 +25,19 @@ use crate::web::event_bridge::{emit_event, EventEmitter, FEEDBACK_SETTINGS_CHANG
 
 pub const KEY_FEEDBACK_ENABLED: &str = "feedback.enabled";
 const KEY_CODEX_FEEDBACK_ENABLED: &str = "feedback.codex_enabled";
+const KEY_PI_FEEDBACK_ENABLED: &str = "feedback.pi_enabled";
+const KEY_CLAUDE: &str = "feedback.claude_code_enabled";
+const KEY_DEEPSEEK: &str = "feedback.deepseek_enabled";
+const KEY_ZCODE: &str = "feedback.zcode_enabled";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct FeedbackSettings {
     pub enabled: bool,
     pub codex_enabled: bool,
+    pub pi_enabled: bool,
+    pub claude_code_enabled: bool,
+    pub deepseek_enabled: bool,
+    pub zcode_enabled: bool,
 }
 
 impl Default for FeedbackSettings {
@@ -37,6 +45,10 @@ impl Default for FeedbackSettings {
         Self {
             enabled: false,
             codex_enabled: true,
+            pi_enabled: true,
+            claude_code_enabled: true,
+            deepseek_enabled: true,
+            zcode_enabled: true,
         }
     }
 }
@@ -47,6 +59,10 @@ impl Default for FeedbackSettings {
 pub struct FeedbackSettingsUpdate {
     pub enabled: Option<bool>,
     pub codex_enabled: Option<bool>,
+    pub pi_enabled: Option<bool>,
+    pub claude_code_enabled: Option<bool>,
+    pub deepseek_enabled: Option<bool>,
+    pub zcode_enabled: Option<bool>,
 }
 
 impl FeedbackSettings {
@@ -62,6 +78,10 @@ async fn read_settings(conn: &impl ConnectionTrait) -> Result<FeedbackSettings, 
     for (key, field) in [
         (KEY_FEEDBACK_ENABLED, &mut settings.enabled),
         (KEY_CODEX_FEEDBACK_ENABLED, &mut settings.codex_enabled),
+        (KEY_PI_FEEDBACK_ENABLED, &mut settings.pi_enabled),
+        (KEY_CLAUDE, &mut settings.claude_code_enabled),
+        (KEY_DEEPSEEK, &mut settings.deepseek_enabled),
+        (KEY_ZCODE, &mut settings.zcode_enabled),
     ] {
         if let Some(value) = app_metadata_service::get_value_conn(conn, key)
             .await?
@@ -106,6 +126,10 @@ pub async fn set_feedback_settings_core(
     for (key, value) in [
         (KEY_FEEDBACK_ENABLED, update.enabled),
         (KEY_CODEX_FEEDBACK_ENABLED, update.codex_enabled),
+        (KEY_PI_FEEDBACK_ENABLED, update.pi_enabled),
+        (KEY_CLAUDE, update.claude_code_enabled),
+        (KEY_DEEPSEEK, update.deepseek_enabled),
+        (KEY_ZCODE, update.zcode_enabled),
     ] {
         if let Some(value) = value {
             app_metadata_service::upsert_value(&tx, key, &value.to_string()).await?;
@@ -181,7 +205,8 @@ mod tests {
                 saved,
                 FeedbackSettings {
                     enabled,
-                    codex_enabled
+                    codex_enabled,
+                    ..FeedbackSettings::default()
                 }
             );
             assert_eq!(load_feedback_settings(&db.conn).await, saved);

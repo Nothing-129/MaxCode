@@ -6,6 +6,7 @@ import {
 } from "@/components/chat/model-fast-mode"
 
 import {
+  composerModelOptions,
   isReasoningConfigOption,
   isServiceTierConfigOption,
   secondaryComposerConfig,
@@ -79,6 +80,7 @@ import { imageFilesFromClipboardApi } from "@/lib/clipboard-images"
 import { toErrorMessage } from "@/lib/app-error"
 import { isNoActiveTurnRejection } from "@/lib/turn-busy"
 import { buildSteerPayload } from "@/lib/prompt-draft"
+import { canSteerNatively, steeringPolicy } from "@/lib/steering-policy"
 import {
   stepComposerHistory,
   type HistoryDirection,
@@ -486,15 +488,6 @@ export function MessageInput({
   }, [knownInvocations])
   const { shortcuts } = useShortcutSettings()
   const effectiveDraftStorageKey = draftStorageKey ?? null
-  // Only a confirmed Codex native channel changes the primary action. Editing
-  // a queued message always saves it in place, even during an active turn.
-  const steerByDefault =
-    isPrompting &&
-    !isEditingQueueItem &&
-    agentType === "codex" &&
-    steerChannel === "native" &&
-    !!onSteer &&
-    !!onEnqueue
   const resolvedPlaceholder = placeholder ?? t("askAnything")
   // The predicted follow-up prompt, only where sending it could follow: never
   // mid-turn (Enter then queues or steers), never into a queued message being
@@ -1073,6 +1066,16 @@ export function MessageInput({
   )
   const imageAttachments = attach.imageAttachments
   const hasAttachments = attachments.length > 0
+  const offerSteer =
+    !!onSteer &&
+    (!hasAttachments || steeringPolicy(agentType)?.attachments !== false)
+  // Queue edits must always save in place, even during an active turn.
+  const steerByDefault =
+    isPrompting &&
+    !isEditingQueueItem &&
+    offerSteer &&
+    canSteerNatively(agentType, steerChannel) &&
+    !!onEnqueue
   const hasSendableContent = !composerEmpty || hasAttachments
 
   // ── Slash command autocomplete ──
@@ -1714,7 +1717,7 @@ export function MessageInput({
 
     setRetryDraftKey(null)
 
-    // Explicit queue selection, or the default for sessions without native Codex steering.
+    // Explicit queue selection, or the default for sessions without primary native steering.
     if ((isPrompting || (disabled && queueWhileUnavailable)) && onEnqueue) {
       onEnqueue(draft, showModeSelector ? effectiveModeId : null)
       if (effectiveDraftStorageKey) {
@@ -1797,6 +1800,10 @@ export function MessageInput({
     }
     const payload = buildSteerPayload(draft)
     if (!payload) return
+    if (payload.blocks && steeringPolicy(agentType)?.attachments === false) {
+      enqueueInstead()
+      return
+    }
     steeringRef.current = true
     setSteering(true)
     try {
@@ -1818,6 +1825,7 @@ export function MessageInput({
     }
   }, [
     onSteer,
+    agentType,
     hasUploadingImage,
     tAttach,
     buildDraft,
@@ -2134,17 +2142,12 @@ export function MessageInput({
     option &&
     collapsedSettings.find((setting) => setting.key === `config:${option.id}`)
   const hiddenModels = useHiddenCodexModels(agentType === "codex")
+  const pickerOptions = composerModelOptions(availableConfigOptions)
   const modelSetting =
     agentType && isMaintainedAgent(agentType)
-      ? settingFor(
-          configFor(
-            (option) =>
-              option.kind.type === "select" && isModelConfigOption(option)
-          )
-        )
+      ? settingFor(pickerOptions.model)
       : undefined
-  const reasoningSetting =
-    modelSetting && settingFor(configFor(isReasoningConfigOption))
+  const reasoningSetting = modelSetting && settingFor(pickerOptions.reasoning)
   const speedSetting =
     modelSetting &&
     settingFor(configFor(isServiceTierConfigOption) ?? fastOption)
@@ -2308,7 +2311,7 @@ export function MessageInput({
               <ArrowUp className="size-4" strokeWidth={2.5} />
             )}
           </Button>
-          {onSteer && (
+          {offerSteer && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button

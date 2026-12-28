@@ -22,6 +22,7 @@ import {
   shouldSearchModelOptions,
 } from "@/lib/model-config-groups"
 import {
+  composerModelOptions,
   isReasoningConfigOption,
   isServiceTierConfigOption,
   secondaryComposerConfig,
@@ -43,6 +44,7 @@ import type {
   SessionConfigOptionInfo,
 } from "@/lib/types"
 import { useAgentVocabulary } from "@/hooks/use-agent-vocabulary"
+import { isPiThinkingLevel } from "@/lib/pi-thinking"
 
 interface AgentConfigSectionProps {
   /** Probe result, owned by the parent (so a single probe also feeds the `/`
@@ -80,13 +82,48 @@ function isPermissionOption(option: SessionConfigOptionInfo) {
   )
 }
 
-function modelFastOption(snapshot: AgentOptionsSnapshot) {
+// Pi also exposes thinking through legacy ACP modes. Prefer the explicit
+// selector, carrying over a legacy mode-only task when the level still exists.
+function resolveThinkingMode(
+  snapshot: AgentOptionsSnapshot,
+  agentType: AgentType | null | undefined,
+  option: SessionConfigOptionInfo | undefined,
+  modeId: string | null,
+  values: Record<string, string>
+) {
+  const modes = snapshot.modes?.available_modes
   if (
-    !snapshot.config_options.some(
-      (option) => option.kind.type === "select" && isModelConfigOption(option)
+    option &&
+    agentType === "pi" &&
+    modes?.length &&
+    modes.every(
+      (mode) => isPiThinkingLevel(mode.id) || /^Thinking:/i.test(mode.name)
     )
+  ) {
+    if (
+      modeId &&
+      values[option.id] == null &&
+      modelListGroups(option).some((group) =>
+        group.options.some((item) => item.value === modeId)
+      )
+    ) {
+      return { mirrored: true, values: { ...values, [option.id]: modeId } }
+    }
+    return { mirrored: true, values }
+  }
+  return { mirrored: false, values }
+}
+
+function taskModelOptions(snapshot: AgentOptionsSnapshot) {
+  const selectOptions = snapshot.config_options.filter(
+    (option) => option.kind.type === "select"
   )
-    return undefined
+  const { model, reasoning } = composerModelOptions(selectOptions)
+  const fast = model && modelFastOption(snapshot)
+  return { selectOptions, model, reasoning, fast }
+}
+
+function modelFastOption(snapshot: AgentOptionsSnapshot) {
   return snapshot.config_options.find((option) => {
     if (secondaryComposerConfig(option) !== "fast") return false
     if (option.kind.type === "boolean") return true
@@ -202,28 +239,33 @@ export function AgentConfigSection({
     if (inline) return null
     return <p className="text-xs text-muted-foreground">{t("configNone")}</p>
   }
-  const fastOption = inline ? modelFastOption(snapshot) : undefined
-  const configValues = resolveFastValues(agentType, fastOption, savedValues)
+  const picker = taskModelOptions(snapshot)
+  const { selectOptions } = picker
+  const reasoningOption = inline ? picker.reasoning : undefined
+  const modelOption =
+    inline && (composerPicker || reasoningOption) ? picker.model : undefined
+  const fastOption = inline ? picker.fast : undefined
+  const thinking = resolveThinkingMode(
+    snapshot,
+    agentType,
+    reasoningOption,
+    modeId,
+    savedValues
+  )
+  const configValues = resolveFastValues(agentType, fastOption, thinking.values)
   const fastEnabled =
     fastOption && isFastModeEnabled(fastOption, configValues[fastOption.id])
-  const selectOptions = snapshot.config_options.filter(
-    (option) => option.kind.type === "select"
-  )
-  const modelOption =
-    inline && composerPicker
-      ? selectOptions.find(isModelConfigOption)
-      : undefined
-  const reasoningOption = modelOption
-    ? selectOptions.find(isReasoningConfigOption)
-    : undefined
-  const speedOption = modelOption
-    ? (selectOptions.find(isServiceTierConfigOption) ?? fastOption)
-    : undefined
+  const speedOption =
+    modelOption && composerPicker
+      ? (selectOptions.find(isServiceTierConfigOption) ?? fastOption)
+      : fastOption
   const permissionOption = snapshot.config_options.find(isPermissionOption)
   const showMode =
-    hasModes && (!hasOptions || (composerPicker && !permissionOption))
+    hasModes &&
+    !thinking.mirrored &&
+    (!hasOptions || (composerPicker && !permissionOption))
   const ultra =
-    modelOption && agentType === "codex"
+    composerPicker && modelOption && agentType === "codex"
       ? snapshot.config_options.find(
           (option) => option.id === CODEX_ULTRAFAST_OPTION
         )
@@ -397,8 +439,15 @@ export function effectiveSelections(
   if (!snapshot) return { mode_id: modeId, config_values: savedValues }
 
   const config: Record<string, string> = {}
-  const fast = modelFastOption(snapshot)
-  const configValues = resolveFastValues(agentType, fast, savedValues)
+  const { fast, reasoning } = taskModelOptions(snapshot)
+  const thinking = resolveThinkingMode(
+    snapshot,
+    agentType,
+    reasoning,
+    modeId,
+    savedValues
+  )
+  const configValues = resolveFastValues(agentType, fast, thinking.values)
   if (fast?.kind.type === "boolean")
     config[fast.id] = configValues[fast.id] ?? String(fast.kind.current_value)
   for (const option of snapshot.config_options) {
@@ -424,6 +473,8 @@ export function effectiveSelections(
   for (const [id, value] of Object.entries(configValues)) {
     if (!(id in config)) config[id] = value
   }
+
+  if (thinking.mirrored) return { mode_id: null, config_values: config }
 
   // Pin a standalone mode only when the editor actually showed it.
   const hasModes = !!snapshot.modes && snapshot.modes.available_modes.length > 0

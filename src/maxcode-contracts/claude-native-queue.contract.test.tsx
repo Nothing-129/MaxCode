@@ -77,75 +77,91 @@ function setup(
 }
 
 describe("MaxCode agent-specific adjust direction", () => {
-  it("Codex appends a queued attachment without cancellation and locks actions until settled", async () => {
-    let finish!: () => void
-    const pending = new Promise<void>((resolve) => {
-      finish = resolve
-    })
-    const steer = vi.fn(() => pending)
-    const actions = setup("codex", "native", steer)
-    const buttons = screen.getAllByRole("button", { name: "Adjust direction" })
-    expect(buttons).toHaveLength(2)
-    expect(
-      screen.queryByRole("button", { name: "Append to current turn" })
-    ).toBeNull()
-    expect(buttons[0]).toHaveAttribute(
-      "title",
-      "Send into the current turn without stopping the reply"
-    )
-    fireEvent.click(buttons[0])
-    fireEvent.click(buttons[0])
-    fireEvent.click(buttons[1])
-    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0])
-    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0])
-    expect(steer).toHaveBeenCalledOnce()
-    expect(steer).toHaveBeenCalledWith("image")
-    expect(actions.onCancel).not.toHaveBeenCalled()
-    expect(actions.onQueueReorder).not.toHaveBeenCalled()
-    expect(actions.onQueueEdit).not.toHaveBeenCalled()
-    expect(actions.onQueueDelete).not.toHaveBeenCalled()
+  it.each<AgentType>(["codex", "pi", "claude_code", "deepseek"])(
+    "%s appends a queued attachment without cancellation and locks actions until settled",
+    async (agent) => {
+      let finish!: () => void
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      const steer = vi.fn(() => pending)
+      const actions = setup(agent, "native", steer)
+      const buttons = screen.getAllByRole("button", {
+        name: "Adjust direction",
+      })
+      expect(buttons).toHaveLength(2)
+      expect(
+        screen.queryByRole("button", { name: "Append to current turn" })
+      ).toBeNull()
+      expect(buttons[0]).toHaveAttribute(
+        "title",
+        "Send into the current turn without stopping the reply"
+      )
+      fireEvent.click(buttons[0])
+      fireEvent.click(buttons[0])
+      fireEvent.click(buttons[1])
+      fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0])
+      fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0])
+      expect(steer).toHaveBeenCalledOnce()
+      expect(steer).toHaveBeenCalledWith("image")
+      expect(actions.onCancel).not.toHaveBeenCalled()
+      expect(actions.onQueueReorder).not.toHaveBeenCalled()
+      expect(actions.onQueueEdit).not.toHaveBeenCalled()
+      expect(actions.onQueueDelete).not.toHaveBeenCalled()
+      await act(async () => {
+        finish()
+        await pending
+      })
+      expect(buttons[0]).not.toBeDisabled()
+    }
+  )
+
+  it("ZCode offers only the queued text for steering, never cancelling for images", async () => {
+    const actions = setup("zcode", "native")
+    const button = screen.getByRole("button", { name: "Adjust direction" })
     await act(async () => {
-      finish()
-      await pending
+      fireEvent.click(button)
     })
-    expect(buttons[0]).not.toBeDisabled()
+    expect(actions.onQueueSteer).toHaveBeenCalledWith("next")
+    expect(actions.onCancel).not.toHaveBeenCalled()
   })
 
-  it.each<AgentType>([
-    "claude_code",
-    "grok",
-    "pi",
-    "deepseek",
-    "antigravity",
-    "zcode",
-  ])("%s keeps stop-and-prioritize even with a native callback", (agent) => {
-    const actions = setup(agent, "native")
-    const buttons = screen.getAllByRole("button", { name: "Adjust direction" })
-    expect(buttons).toHaveLength(2)
-    expect(buttons[1]).toHaveAttribute(
-      "title",
-      "Stop the current reply and send this message next"
-    )
-    expect(
-      screen.queryByRole("button", { name: "Append to current turn" })
-    ).toBeNull()
-    fireEvent.click(buttons[1])
-    expect(actions.onQueueReorder).toHaveBeenCalledWith(
-      [queue[1], queue[0]],
-      true
-    )
-    expect(actions.onCancel).toHaveBeenCalledOnce()
-    expect(actions.onQueueSteer).not.toHaveBeenCalled()
-  })
+  it.each<AgentType>(["grok", "antigravity"])(
+    "%s keeps stop-and-prioritize even with a native callback",
+    (agent) => {
+      const actions = setup(agent, "native")
+      const buttons = screen.getAllByRole("button", {
+        name: "Adjust direction",
+      })
+      expect(buttons).toHaveLength(2)
+      expect(buttons[1]).toHaveAttribute(
+        "title",
+        "Stop the current reply and send this message next"
+      )
+      expect(
+        screen.queryByRole("button", { name: "Append to current turn" })
+      ).toBeNull()
+      fireEvent.click(buttons[1])
+      expect(actions.onQueueReorder).toHaveBeenCalledWith(
+        [queue[1], queue[0]],
+        true
+      )
+      expect(actions.onCancel).toHaveBeenCalledOnce()
+      expect(actions.onQueueSteer).not.toHaveBeenCalled()
+    }
+  )
 
-  it("Codex without a confirmed native channel keeps the safe fallback", () => {
-    const actions = setup("codex", "pull")
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Adjust direction" })[0]
-    )
-    expect(actions.onCancel).toHaveBeenCalledOnce()
-    expect(actions.onQueueSteer).not.toHaveBeenCalled()
-  })
+  it.each<AgentType>(["codex", "pi", "claude_code", "deepseek", "zcode"])(
+    "%s without a confirmed native channel keeps the safe fallback",
+    (agent) => {
+      const actions = setup(agent, "pull")
+      fireEvent.click(
+        screen.getAllByRole("button", { name: "Adjust direction" })[0]
+      )
+      expect(actions.onCancel).toHaveBeenCalledOnce()
+      expect(actions.onQueueSteer).not.toHaveBeenCalled()
+    }
+  )
 
   it("claims atomically before a turn-end flush, keeps attachments and releases on failure", () => {
     const { result } = renderHook(() => useMessageQueue())

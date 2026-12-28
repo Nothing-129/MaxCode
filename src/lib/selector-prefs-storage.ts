@@ -185,6 +185,7 @@ export function getSavedPrefsForConnect(
         conversationIds.add(id)
       }
     }
+    if (agentType === "pi") conversationIds.add("service_tier")
     for (const option of getCachedSelectors(agentType)?.configOptions ?? []) {
       if (
         option.category === "model" ||

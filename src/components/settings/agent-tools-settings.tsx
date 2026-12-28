@@ -50,11 +50,18 @@ import {
 } from "@/lib/api"
 import { toErrorMessage } from "@/lib/app-error"
 import { primeFeedbackEnabled } from "@/hooks/use-feedback-enabled"
+import { STEERING_AGENTS, type SteeringKey } from "@/lib/steering-policy"
+import type { FeedbackSettings } from "@/lib/api"
+
+function steeringValues(settings?: FeedbackSettings) {
+  return Object.fromEntries(
+    STEERING_AGENTS.map(({ key }) => [key, settings?.[key] ?? true])
+  ) as Record<SteeringKey, boolean>
+}
 
 /** One field per switch, flattened across the four backend groups. */
-interface AgentToolValues {
+interface AgentToolValues extends Record<SteeringKey, boolean> {
   feedback: boolean
-  codexFeedback: boolean
   question: boolean
   sessionInfo: boolean
   automations: boolean
@@ -68,7 +75,7 @@ interface AgentToolValues {
  */
 const DEFAULTS: AgentToolValues = {
   feedback: false,
-  codexFeedback: true,
+  ...steeringValues(),
   question: false,
   sessionInfo: true,
   automations: true,
@@ -78,13 +85,17 @@ const DEFAULTS: AgentToolValues = {
 // Literal message keys per row — next-intl only resolves literal keys, so the
 // table keeps the rows data-driven without losing key checking.
 const TOOL_ROWS = [
-  {
-    key: "codexFeedback",
-    id: "agent-tools-codex-feedback",
-    icon: Zap,
-    label: "codexFeedbackLabel",
-    hint: "codexFeedbackHint",
-  },
+  ...STEERING_AGENTS.map(
+    ({ key, agent, name, attachments }) =>
+      ({
+        key,
+        id: `agent-tools-${agent}-feedback`,
+        icon: Zap,
+        name,
+        label: "nativeFeedbackLabel",
+        hint: attachments ? "nativeFeedbackHint" : "textFeedbackHint",
+      }) as const
+  ),
   {
     key: "feedback",
     id: "agent-tools-feedback",
@@ -117,6 +128,7 @@ const TOOL_ROWS = [
   key: keyof AgentToolValues
   id: string
   icon: LucideIcon
+  name?: string
   label: string
   hint: string
 }>
@@ -148,8 +160,7 @@ export function AgentToolsSettingsSection() {
       const failures: string[] = []
       if (feedback.status === "fulfilled") {
         next.feedback = feedback.value.enabled
-        next.codexFeedback =
-          feedback.value.codex_enabled ?? DEFAULTS.codexFeedback
+        Object.assign(next, steeringValues(feedback.value))
       } else failures.push(toErrorMessage(feedback.reason))
       if (question.status === "fulfilled")
         next.question = question.value.enabled
@@ -174,7 +185,7 @@ export function AgentToolsSettingsSection() {
 
   const dirty =
     values.feedback !== baseline.feedback ||
-    values.codexFeedback !== baseline.codexFeedback ||
+    STEERING_AGENTS.some(({ key }) => values[key] !== baseline[key]) ||
     values.question !== baseline.question ||
     values.sessionInfo !== baseline.sessionInfo ||
     values.automations !== baseline.automations ||
@@ -185,18 +196,19 @@ export function AgentToolsSettingsSection() {
     try {
       const writes: Array<Promise<Partial<AgentToolValues>>> = []
 
-      const feedbackChanged = values.feedback !== baseline.feedback
-      const codexChanged = values.codexFeedback !== baseline.codexFeedback
-      if (feedbackChanged || codexChanged) {
+      const changes: Partial<FeedbackSettings> = {}
+      if (values.feedback !== baseline.feedback)
+        changes.enabled = values.feedback
+      for (const { key } of STEERING_AGENTS) {
+        if (values[key] !== baseline[key]) changes[key] = values[key]
+      }
+      if (Object.keys(changes).length) {
         writes.push(
-          setFeedbackSettings({
-            ...(feedbackChanged && { enabled: values.feedback }),
-            ...(codexChanged && { codex_enabled: values.codexFeedback }),
-          }).then((applied) => {
+          setFeedbackSettings(changes).then((applied) => {
             primeFeedbackEnabled(applied)
             return {
               feedback: applied.enabled,
-              codexFeedback: applied.codex_enabled ?? DEFAULTS.codexFeedback,
+              ...steeringValues(applied),
             }
           })
         )
@@ -272,8 +284,12 @@ export function AgentToolsSettingsSection() {
           <SettingRow
             key={row.key}
             icon={row.icon}
-            title={t(row.label)}
-            description={t(row.hint)}
+            title={
+              "name" in row ? t(row.label, { agent: row.name }) : t(row.label)
+            }
+            description={
+              "name" in row ? t(row.hint, { agent: row.name }) : t(row.hint)
+            }
             htmlFor={row.id}
             control={
               <Switch

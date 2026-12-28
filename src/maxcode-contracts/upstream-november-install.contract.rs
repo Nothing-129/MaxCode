@@ -9,8 +9,8 @@ fn scripts_are_allowed_for_grok_on_all_install_attempts() {
             "--allow-scripts=@xai-official/grok"
         ]
     );
-    assert!(npm_run_scripts_args("pi-acp@0.0.34").is_empty());
-    assert!(npm_package_requires_scripts("deepseek-acp@0.9.0"));
+    assert!(npm_run_scripts_args("pi-acp@0.0.36").is_empty());
+    assert!(npm_package_requires_scripts("deepseek-acp@0.15.0"));
     assert!(!npm_package_bootstraps_runtime(
         "@xai-official/grok@1.0.104"
     ));

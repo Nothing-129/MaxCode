@@ -22,6 +22,7 @@ import {
 import { MessageQueueDisplay } from "@/components/chat/message-queue-display"
 import { QueueConnectionStatus } from "@/components/chat/queue-connection-status"
 import { cn } from "@/lib/utils"
+import { canSteerNatively, steeringPolicy } from "@/lib/steering-policy"
 import type { PromptSuggestion } from "@/lib/prediction-model"
 
 interface ChatInputProps {
@@ -59,7 +60,7 @@ interface ChatInputProps {
   onQueueReorder?: (items: QueuedMessage[], prioritizeFirst?: boolean) => void
   onQueueEdit?: (id: string) => void
   onQueueDelete?: (id: string) => void
-  /** Codex with confirmed native delivery. Other agents retain cancellation. */
+  /** Reviewed agents with confirmed native delivery. Other agents retain cancellation. */
   onQueueSteer?: (id: string) => Promise<void>
   queueSaveStatus?: QueueSaveStatus
   queueSteering?: boolean
@@ -222,8 +223,9 @@ export const ChatInput = memo(function ChatInput({
             editingItemId={editingItemId ?? null}
             saveStatus={queueSaveStatus}
             steering={queueSteering}
+            textOnlySteering={steeringPolicy(agentType)?.attachments === false}
             onSteerItem={
-              isPrompting && agentType === "codex" && steerChannel === "native"
+              isPrompting && canSteerNatively(agentType, steerChannel)
                 ? onQueueSteer
                 : undefined
             }

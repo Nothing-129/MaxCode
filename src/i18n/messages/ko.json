@@ -5013,8 +5013,9 @@
   "AgentToolsSettings": {
     "title": "대화 내 도구",
     "description": "Codex 라이브 피드백은 저장 즉시 적용됩니다. 다른 도구의 변경 사항은 에이전트가 다음에 시작될 때 적용됩니다.",
-    "codexFeedbackLabel": "Codex 라이브 피드백",
-    "codexFeedbackHint": "Codex가 응답하는 동안 Enter 키나 번개 버튼으로 현재 턴에 지시를 추가합니다. 나중에 보내려면 옆 메뉴에서 ‘대기열에 추가’를 선택하세요. 끄면 기본적으로 대기열에 추가됩니다.",
+    "nativeFeedbackLabel": "{agent} 라이브 피드백",
+    "nativeFeedbackHint": "{agent}가 응답하는 동안 Enter 키나 번개 버튼으로 현재 턴에 지시를 추가합니다. 나중에 보내려면 옆 메뉴에서 ‘대기열에 추가’를 선택하세요. 끄면 기본적으로 대기열에 추가됩니다.",
+    "textFeedbackHint": "{agent}가 응답하는 동안 Enter 키나 번개 버튼으로 현재 턴에 지시를 추가합니다. 나중에 보내려면 옆 메뉴에서 ‘대기열에 추가’를 선택하세요. 끄면 기본적으로 대기열에 추가됩니다. 첨부 파일은 항상 대기열에 추가됩니다.",
     "feedbackLabel": "다른 에이전트의 라이브 피드백",
     "feedbackHint": "다른 에이전트가 응답하는 동안 지시를 추가합니다. 일부 에이전트는 피드백을 확인해야 메시지를 볼 수 있습니다.",
     "questionLabel": "사용자에게 질문",

@@ -46,7 +46,10 @@ const mockPrime = vi.mocked(primeFeedbackEnabled)
 
 const LABELS = {
   feedback: enMessages.AgentToolsSettings.feedbackLabel,
-  codexFeedback: enMessages.AgentToolsSettings.codexFeedbackLabel,
+  codexFeedback: enMessages.AgentToolsSettings.nativeFeedbackLabel.replace(
+    "{agent}",
+    "Codex"
+  ),
   question: "Ask user question",
   sessionInfo: "Get session info",
   automations: "Manage automations",
@@ -121,7 +124,7 @@ describe("AgentToolsSettingsSection", () => {
       "data-state",
       "unchecked"
     )
-    expect(screen.getAllByRole("switch")).toHaveLength(5)
+    expect(screen.getAllByRole("switch")).toHaveLength(9)
     expect(screen.queryByLabelText(LABELS.workTasks)).not.toBeInTheDocument()
     expect(screen.queryByText(LABELS.workTasks)).not.toBeInTheDocument()
   })
@@ -142,6 +145,27 @@ describe("AgentToolsSettingsSection", () => {
       })
     })
     expect(codex).not.toBeChecked()
+  })
+
+  it.each([
+    ["Pi", "pi_enabled"],
+    ["Claude Code", "claude_code_enabled"],
+    ["DeepSeek", "deepseek_enabled"],
+    ["ZCode", "zcode_enabled"],
+  ])("saves a %s opt-out without changing Codex or MCP", async (name, key) => {
+    primeBackend()
+    renderWithIntl()
+    const toggle = await screen.findByLabelText(
+      enMessages.AgentToolsSettings.nativeFeedbackLabel.replace("{agent}", name)
+    )
+    expect(toggle).toBeChecked()
+    fireEvent.click(toggle)
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() =>
+      expect(mockSetFeedback).toHaveBeenCalledWith({ [key]: false })
+    )
+    expect(screen.getByLabelText(LABELS.codexFeedback)).toBeChecked()
+    expect(screen.getByLabelText(LABELS.feedback)).not.toBeChecked()
   })
 
   it("saves only the group the user changed", async () => {

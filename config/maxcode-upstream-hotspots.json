@@ -3395,6 +3395,59 @@
       ]
     },
     {
+      "id": "chat.shared-native-steering",
+      "category": "runtime",
+      "description": "Codex, Pi, Claude Code, DeepSeek and ZCode share the native primary submit and queue policy with independent default-on preferences. Require a live reviewed channel. DeepSeek ACP 0.15.0 requires Node 22.19.0. ZCode 0.105.0 guides text only, owns queued acknowledgements and never drops or interrupts for unsupported attachments. Grok and Antigravity retain queue defaults.",
+      "origins": ["worktree-2026-12-28"],
+      "paths": [
+        "src/lib/steering-policy.ts",
+        "src/lib/api.ts",
+        "src/hooks/use-feedback-enabled.ts",
+        "src/components/settings/agent-tools-settings.tsx",
+        "src/i18n/messages/",
+        "src/components/chat/message-input.tsx",
+        "src/components/chat/chat-input.tsx",
+        "src/components/chat/message-queue-display.tsx",
+        "src/components/conversations/conversation-detail-panel.tsx",
+        "src-tauri/src/acp/registry.rs",
+        "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/acp/manager.rs",
+        "src-tauri/src/commands/feedback.rs",
+        "src/maxcode-contracts/agent-startup-steering.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/composer-focus-draft.contract.test.tsx",
+        "src/maxcode-contracts/claude-native-queue.contract.test.tsx",
+        "src/maxcode-contracts/deepseek-model-catalog.contract.test.ts"
+      ]
+    },
+    {
+      "id": "chat.pi-native-steering",
+      "category": "runtime",
+      "description": "Pi ACP 0.0.36 requires Pi 0.99.0. Enable _session/steering only with a confirmed adapter version and advertised support. Pi defaults on independently of Codex and MCP. Enter, lightning and queued adjust-direction steer without cancelling; the menu or an unavailable channel keeps queue delivery.",
+      "origins": ["worktree-2026-12-28"],
+      "paths": [
+        "src-tauri/src/acp/registry.rs",
+        "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/commands/feedback.rs",
+        "src/hooks/use-feedback-enabled.ts",
+        "src/hooks/use-session-feedback.ts",
+        "src/lib/api.ts",
+        "src/lib/pi-config.ts",
+        "src/components/settings/agent-tools-settings.tsx",
+        "src/components/chat/message-input.tsx",
+        "src/components/chat/chat-input.tsx",
+        "src/components/conversations/conversation-detail-panel.tsx",
+        "src/i18n/messages/",
+        "src/maxcode-contracts/agent-startup-steering.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/composer-focus-draft.contract.test.tsx",
+        "src/maxcode-contracts/claude-native-queue.contract.test.tsx",
+        "src/maxcode-contracts/upstream-pi-20260930.contract.test.ts"
+      ]
+    },
+    {
       "id": "chat.codex-native-steering",
       "category": "runtime",
       "description": "Codex live feedback defaults on independently of MCP feedback. With a confirmed native channel, the submit shortcut and primary button use turn/steer with expectedTurnId. The menu queues one message. During replies the empty Codex composer shows the localized agent responding hint with or without live feedback, never a stale suggestion. Queue edits, other agents, IME input and newline shortcuts retain their behavior. A closed turn routes the whole draft to the queue. Uncertain delivery leaves the draft intact without automatic retry.",
@@ -4602,7 +4655,7 @@
     {
       "id": "agents.pi-runtime-thinking-20260930",
       "category": "runtime",
-      "description": "Pi native model selectors and offline capabilities follow actual runtime/profile paths, retaining global seven-level thinking preferences, custom wire mappings, legacy .33 patches and managed launch paths.",
+      "description": "Pi native model selectors and offline capabilities follow actual runtime/profile paths, retaining global seven-level thinking preferences, custom wire mappings, legacy .33 patches and managed launch paths. MaxCode supplies session-scoped Standard/Fast/Ultrafast choices from model capabilities across Pi providers when pi-acp has no speed selector.",
       "origins": [
         "9cbd5b96",
         "2f18466e",
@@ -4611,10 +4664,16 @@
         "0c307991",
         "a946bfde",
         "04d656ab",
-        "b9d9e6b6"
+        "b9d9e6b6",
+        "worktree-2026-12-28"
       ],
       "paths": [
         "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/acp/connection/pi_fast.rs",
+        "src-tauri/src/acp/connection/pi_fast.js",
+        "src-tauri/src/acp/conversation_model_config.rs",
+        "src/lib/selector-prefs-storage.ts",
+        "src/maxcode-contracts/conversation-fast-mode.contract.rs",
         "src-tauri/src/acp/registry.rs",
         "src-tauri/src/acp/session_state.rs",
         "src-tauri/src/acp/error.rs",
@@ -4629,7 +4688,8 @@
         "src/maxcode-contracts/upstream-pi-native-thinking-20260930.contract.rs"
       ],
       "contracts": [
-        "src/maxcode-contracts/upstream-pi-20260930.contract.test.ts"
+        "src/maxcode-contracts/upstream-pi-20260930.contract.test.ts",
+        "src/maxcode-contracts/pi-fast.contract.test.ts"
       ]
     },
     {
@@ -5050,7 +5110,7 @@
     {
       "id": "chat.claude-native-queued-steering",
       "category": "runtime",
-      "description": "Queued messages offer one Adjust direction action. Codex with confirmed native steering injects into the current turn. All other maintained agents retain stop-and-prioritize even if they advertise native steering. Codex without native capability retains the safe legacy fallback. Complete draft blocks refuse pull fallback. Queue-owned claims survive panel remounts, block auto-flush and duplicate clicks, preserve attachments on failure and remove only confirmed deliveries.",
+      "description": "Eligible queued messages offer one Adjust direction action. Reviewed agents with confirmed native steering inject into the current turn. ZCode guides only text and keeps attachments queued. Unconfirmed channels and other agents retain stop-and-prioritize. Complete draft blocks refuse pull fallback. Queue-owned claims survive panel remounts, block auto-flush and duplicate clicks, preserve attachments on failure and remove only confirmed deliveries.",
       "origins": [
         "cc6e4876",
         "642b0b33",
@@ -7929,7 +7989,7 @@
     {
       "id": "settings.deepseek-model-catalog",
       "category": "product",
-      "description": "DeepSeek settings keep the existing API key/URL panel and add a harness model-list editor for deepseek-acp 0.9.0. v3 history recovery and first-token timing from assistant/chunk remain.",
+      "description": "DeepSeek settings keep the existing API key/URL panel and add a harness model-list editor for deepseek-acp 0.15.0. v3 history recovery and first-token timing from assistant/chunk remain.",
       "origins": [
         "5a20a569",
         "193046cb",
@@ -8396,6 +8456,24 @@
       ],
       "contracts": [
         "src/maxcode-contracts/composer-focus-draft.contract.test.tsx",
+        "src/maxcode-contracts/codex-composer-settings.contract.test.tsx"
+      ]
+    },
+    {
+      "id": "composer.shared-thinking-picker",
+      "category": "product",
+      "origins": ["worktree-2026-12-28"],
+      "description": "Chat, automations, tasks and task defaults group reasoning with the model. When Pi also exposes thinking through legacy modes, save only the model setting. Carry over supported mode-only selections and retain unrelated modes.",
+      "paths": [
+        "src/lib/composer-config-visibility.ts",
+        "src/components/chat/message-input.tsx",
+        "src/components/automations/agent-config-section.tsx",
+        "src/components/tasks/task-editor-dialog.tsx",
+        "src/components/tasks/task-settings-dialog.tsx"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/automation-chat-editor.contract.test.tsx",
+        "src/maxcode-contracts/task-model-picker.contract.test.tsx",
         "src/maxcode-contracts/codex-composer-settings.contract.test.tsx"
       ]
     },

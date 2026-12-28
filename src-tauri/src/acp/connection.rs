@@ -1,4 +1,5 @@
 pub(super) mod codex;
+mod pi_fast;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -612,6 +613,8 @@ pub enum GoalControlAction {
 pub enum SteerOutcome {
     /// Pushed into the RUNNING turn's input — consumed.
     Injected,
+    /// ZCode accepted the guide for its next boundary. Never resend locally.
+    AdapterQueued,
     /// The turn settled first and the adapter honored the
     /// `idleBehavior = "promptRequired"` opt-in — NOT consumed, still
     /// host-owned. The caller reroutes it through `session/prompt`.
@@ -1453,6 +1456,11 @@ pub(super) async fn build_agent(
                 {
                     return Err(AcpError::PiProjectTrustRequired(message));
                 }
+                if let Some(dir) = scratch {
+                    if let Err(error) = pi_fast::prepare(dir, &mut merged_env) {
+                        tracing::warn!("Pi Fast unavailable: {error}");
+                    }
+                }
             }
             // Keep the existing env override semantics for the native driver.
             if let Some(mode) = codex_resume_mode {
@@ -1978,6 +1986,9 @@ pub(super) async fn spawn_agent_connection(
             return Err(e);
         }
     };
+    if agent_type == AgentType::Pi {
+        session_state.write().await.pi_fast_dir = scratch.as_ref().map(|s| s.path().to_owned());
+    }
     let mut refill_after_init = None;
     if let Some((pool, ready)) = standby {
         let checkout = std::time::Instant::now();
@@ -3269,6 +3280,9 @@ async fn emit_session_config_options_values(
         ensure_codex_mode_option(&mut mapped);
     } else if agent_type == AgentType::Pi {
         let guard = state.read().await;
+        if let Some(dir) = guard.pi_fast_dir.as_deref() {
+            pi_fast::project(dir, &mut mapped);
+        }
         if !guard.pi_native_thinking_levels {
             if let Some(agent_dir) = guard.pi_agent_dir.as_deref() {
                 normalize_pi_thinking_options(&mut mapped, agent_dir);
@@ -3886,6 +3900,7 @@ fn build_grok_set_model_params(
 /// `registry::steering_prompt_required_min_version`), but the caller still
 /// handles every outcome in case the proof was wrong.
 async fn send_steer_request(
+    agent_type: AgentType,
     cx: &ConnectionTo<Agent>,
     session_id: &SessionId,
     blocks: &[PromptInputBlock],
@@ -3898,7 +3913,17 @@ async fn send_steer_request(
         .block_task()
         .await
         .map_err(|e| AcpError::protocol(format!("Steering request failed: {e}")))?;
-    parse_steer_outcome(&raw)
+    parse_agent_steer_outcome(agent_type, &raw)
+}
+
+fn parse_agent_steer_outcome(
+    agent_type: AgentType,
+    raw: &serde_json::Value,
+) -> Result<SteerOutcome, AcpError> {
+    if agent_type == AgentType::Zcode && raw["outcome"] == "queued" {
+        return Ok(SteerOutcome::AdapterQueued);
+    }
+    parse_steer_outcome(raw)
 }
 
 /// Build the `_session/steering` params. The prompt carries the caller's
@@ -8052,6 +8077,27 @@ async fn set_session_config_option(
             });
         }
     }
+    if agent_type == AgentType::Pi && config_id == pi_fast::ID {
+        let guard = state.read().await;
+        if let (Some(dir), Some(options)) = (&guard.pi_fast_dir, &guard.config_options) {
+            if pi_fast::local(options) {
+                pi_fast::set(dir, &value_id, options).map_err(|e| {
+                    agent_client_protocol::Error::internal_error().data(e.to_string())
+                })?;
+                let mut config_options = options.clone();
+                config_options.retain(|o| o.id != pi_fast::ID);
+                pi_fast::project(dir, &mut config_options);
+                drop(guard);
+                emit_with_state(
+                    state,
+                    emitter,
+                    AcpEvent::SessionConfigOptions { config_options },
+                )
+                .await;
+                return Ok(());
+            }
+        }
+    }
     // The whole selector transport carries values as opaque strings; only here,
     // at the wire, does the option's advertised kind decide how to encode it.
     let is_boolean = state
@@ -8876,6 +8922,18 @@ async fn apply_preferred_session_options(
         // with no advertised-list check (verified in the 1.7.0 bundle). So let
         // the agent decide.
         let advertised = options.iter().find(|o| o.id.to_string() == *config_id);
+        if agent_type == AgentType::Pi && config_id == pi_fast::ID && advertised.is_none() {
+            if let Some(dir) = state.read().await.pi_fast_dir.as_deref() {
+                let mut mapped = map_session_config_options(&options);
+                pi_fast::project(dir, &mut mapped);
+                if pi_fast::local(&mapped) {
+                    if let Err(error) = pi_fast::set(dir, requested_value, &mapped) {
+                        tracing::warn!("Could not restore Pi speed: {error}");
+                    }
+                }
+            }
+            continue;
+        }
         // A model switch above may have just added its Fast selector, so use
         // the current options here rather than the initial list.
         let value_id = codex_fast_value_for_option(
@@ -12357,7 +12415,7 @@ async fn run_conversation_loop(
                                     if let Some(inj) = delegation_injection {
                                         inj.questions.cancel_questions_by_parent(conn_id).await;
                                     }
-                                    let outcome = send_steer_request(&cx, &sid, &blocks).await;
+                                    let outcome = send_steer_request(agent_type, &cx, &sid, &blocks).await;
                                     // A steered message still lands in the
                                     // agent's OWN transcript as a user record,
                                     // which `group_into_turns` reads as the

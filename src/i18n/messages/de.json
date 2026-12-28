@@ -5013,8 +5013,9 @@
   "AgentToolsSettings": {
     "title": "Tools in der Unterhaltung",
     "description": "Live-Feedback für Codex gilt sofort nach dem Speichern. Änderungen an anderen Tools gelten ab dem nächsten Start des Agenten.",
-    "codexFeedbackLabel": "Live-Feedback für Codex",
-    "codexFeedbackHint": "Drücke während der Antwort die Eingabetaste oder klicke auf den Blitz, um Codex direkt weitere Anweisungen zu geben. Wähle im Menü „In Warteschlange stellen“, um später zu senden. Deaktiviert werden Nachrichten standardmäßig eingereiht.",
+    "nativeFeedbackLabel": "Live-Feedback für {agent}",
+    "nativeFeedbackHint": "Drücke während der Antwort die Eingabetaste oder klicke auf den Blitz, um {agent} direkt weitere Anweisungen zu geben. Wähle im Menü „In Warteschlange stellen“, um später zu senden. Deaktiviert werden Nachrichten standardmäßig eingereiht.",
+    "textFeedbackHint": "Drücke während der Antwort die Eingabetaste oder klicke auf den Blitz, um {agent} direkt weitere Anweisungen zu geben. Wähle im Menü „In Warteschlange stellen“, um später zu senden. Deaktiviert werden Nachrichten standardmäßig eingereiht. Anhänge kommen immer in die Warteschlange.",
     "feedbackLabel": "Live-Feedback für andere Agenten",
     "feedbackHint": "Gib anderen Agenten während der Antwort weitere Anweisungen. Manche Agenten müssen das Feedback erst abrufen.",
     "questionLabel": "Benutzer fragen",

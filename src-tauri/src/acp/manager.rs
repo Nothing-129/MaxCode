@@ -3413,6 +3413,17 @@ impl ConnectionManager {
             if !s.turn_in_flight {
                 return Err(AcpError::NoActiveTurn);
             }
+            // ZCode's guide is text-only. Keep the complete draft host-owned
+            // before hydration, question dismissal or any wire side effect.
+            if s.agent_type == AgentType::Zcode
+                && blocks.as_ref().is_some_and(|blocks| {
+                    blocks
+                        .iter()
+                        .any(|b| !matches!(b, PromptInputBlock::Text { .. }))
+                })
+            {
+                return Err(AcpError::NoActiveTurn);
+            }
             // An agent that drops an injected note when an open card's answer
             // aborts the turn (codex's `cancel`) takes it as the next prompt
             // instead — the same reroute as an ended turn. A card that opens
@@ -3526,7 +3537,7 @@ impl ConnectionManager {
                     // still host-owned. Surface the frontend's existing
                     // turn-end fallback (resubmit as a normal prompt).
                     SteerOutcome::PromptRequired => return Err(AcpError::NoActiveTurn),
-                    SteerOutcome::Injected => {}
+                    SteerOutcome::Injected | SteerOutcome::AdapterQueued => {}
                     SteerOutcome::StartedNewTurn => {
                         // The adapter ignored the opt-in and detached a turn
                         // (stale binary lying about its version?). The content
@@ -9683,6 +9694,45 @@ mod tests {
         let s = state.read().await;
         assert!(s.feedback.is_empty());
         assert!(s.native_steering_available, "the channel stays native");
+    }
+
+    #[tokio::test]
+    async fn zcode_steering_keeps_images_local_and_consumes_adapter_queued_text_once() {
+        let mgr = ConnectionManager::new();
+        let mut rx = mgr
+            .insert_test_connection_live("c1", AgentType::Zcode, None, EventEmitter::Noop)
+            .await;
+        mark_native_steering_ready(&mgr, "c1").await;
+        let image = PromptInputBlock::Image {
+            data: "aGk=".into(),
+            mime_type: "image/png".into(),
+            uri: None,
+        };
+        let attempt = mgr.submit_feedback("c1", "image".into(), Some(vec![image]));
+        assert!(matches!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), attempt)
+                .await
+                .unwrap(),
+            Err(AcpError::NoActiveTurn)
+        ));
+        assert!(rx.try_recv().is_err());
+        let fake_loop = answer_steer(rx, Ok(SteerOutcome::AdapterQueued));
+        let item = mgr
+            .submit_feedback("c1", "guide".into(), None)
+            .await
+            .unwrap();
+        assert_eq!(item.status, FeedbackStatus::Delivered);
+        fake_loop.await.unwrap();
+        assert_eq!(
+            mgr.get_state("c1")
+                .await
+                .unwrap()
+                .read()
+                .await
+                .feedback
+                .len(),
+            1
+        );
     }
 
     /// Once the card is answered, codex steers again.

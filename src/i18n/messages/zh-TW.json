@@ -5013,8 +5013,9 @@
   "AgentToolsSettings": {
     "title": "對話內工具",
     "description": "Codex 即時回饋儲存後立即生效。其他工具的變更會在代理下次啟動時生效。",
-    "codexFeedbackLabel": "Codex 即時回饋",
-    "codexFeedbackHint": "Codex 回覆時，按 Enter 或點閃電按鈕即可插話。想稍後傳送，請從旁邊的選單選擇「加入佇列」。關閉後，訊息預設會排隊。",
+    "nativeFeedbackLabel": "{agent} 即時回饋",
+    "nativeFeedbackHint": "{agent} 回覆時，按 Enter 或點閃電按鈕即可插話。想稍後傳送，請從旁邊的選單選擇「加入佇列」。關閉後，訊息預設會排隊。",
+    "textFeedbackHint": "{agent} 回覆時，按 Enter 或點閃電按鈕即可插話。想稍後傳送，請從旁邊的選單選擇「加入佇列」。關閉後，訊息預設會排隊。 附件一律排隊。",
     "feedbackLabel": "其他代理的即時回饋",
     "feedbackHint": "在其他代理回覆時補充要求。有些代理需要主動檢查回饋才會看到你的訊息。",
     "questionLabel": "向使用者提問",

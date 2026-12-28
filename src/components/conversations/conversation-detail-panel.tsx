@@ -45,6 +45,7 @@ import {
   isPaneRetained,
   setPaneWorking,
 } from "@/stores/tab-store"
+import { canSteerNatively } from "@/lib/steering-policy"
 import { computeRects, leafIds } from "@/lib/tab-group-layout"
 import { useConversationRetention } from "@/hooks/use-conversation-retention"
 import { useConversationUnreadStore } from "@/stores/conversation-unread-store"
@@ -2410,11 +2411,10 @@ const ConversationTabView = memo(function ConversationTabView({
     [effectiveConversationId]
   )
   const canSteerQueue =
-    selectedAgent === "codex" &&
+    canSteerNatively(selectedAgent, feedback.channel) &&
     !connIsForOtherAgent &&
     feedback.featureEnabled &&
     feedback.steerAvailable &&
-    feedback.channel === "native" &&
     connStatus === "prompting"
 
   const steerTurn = canSteerQueue
@@ -2436,6 +2436,12 @@ const ConversationTabView = memo(function ConversationTabView({
         if (!mountedRef.current || steerTurn !== steerTurnRef.current) return
         const payload = buildSteerPayload(item.draft)
         if (!payload || item.draft.blocks.length === 0) return
+        if (
+          !canSteerNatively(selectedAgent, feedback.channel, !!payload.blocks)
+        ) {
+          toast.info(tCmp("steerQueuedInstead"))
+          return
+        }
         // Always transmit the complete original blocks, including plain text.
         // The backend refuses blocks on the pull channel: if native capability
         // vanished since the snapshot, this stays queued instead of becoming a
@@ -2457,6 +2463,8 @@ const ConversationTabView = memo(function ConversationTabView({
     },
     [
       canSteerQueue,
+      selectedAgent,
+      feedback.channel,
       steerTurn,
       mqBeginSteering,
       mqConfirmDelivery,

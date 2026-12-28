@@ -5013,8 +5013,9 @@
   "AgentToolsSettings": {
     "title": "会话内工具",
     "description": "Codex 实时反馈保存后立即生效。其他工具的更改会在智能体下次启动时生效。",
-    "codexFeedbackLabel": "Codex 实时反馈",
-    "codexFeedbackHint": "Codex 回复时，按回车或点闪电按钮可直接插话。想稍后发送，请在旁边的菜单中选择“加入队列”。关闭后，发送的消息默认排队。",
+    "nativeFeedbackLabel": "{agent} 实时反馈",
+    "nativeFeedbackHint": "{agent} 回复时，按回车或点闪电按钮可直接插话。想稍后发送，请在旁边的菜单中选择“加入队列”。关闭后，发送的消息默认排队。",
+    "textFeedbackHint": "{agent} 回复时，按回车或点闪电按钮可直接插话。想稍后发送，请在旁边的菜单中选择“加入队列”。关闭后，发送的消息默认排队。 附件始终排队。",
     "feedbackLabel": "其他智能体实时反馈",
     "feedbackHint": "在其他智能体回复时补充要求。有些智能体需要主动检查反馈才能看到你的消息。",
     "questionLabel": "向用户提问",

@@ -5013,8 +5013,9 @@
   "AgentToolsSettings": {
     "title": "In-conversation tools",
     "description": "Codex live feedback takes effect as soon as you save. Changes to other tools apply the next time the agent starts.",
-    "codexFeedbackLabel": "Codex live feedback",
-    "codexFeedbackHint": "While Codex replies, press Enter or select the lightning bolt to add instructions to the current turn. Choose “Queue message” from the menu to send later. Turn this off to queue by default.",
+    "nativeFeedbackLabel": "{agent} live feedback",
+    "nativeFeedbackHint": "While {agent} replies, press Enter or select the lightning bolt to add instructions to the current turn. Choose “Queue message” from the menu to send later. Turn this off to queue by default.",
+    "textFeedbackHint": "While {agent} replies, press Enter or select the lightning bolt to add instructions to the current turn. Choose “Queue message” from the menu to send later. Turn this off to queue by default. Attachments are always queued.",
     "feedbackLabel": "Live feedback for other agents",
     "feedbackHint": "Send other agents instructions during a reply. Some agents need to check for feedback before they see your message.",
     "questionLabel": "Ask user question",

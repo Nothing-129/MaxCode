@@ -9,8 +9,8 @@ fn reviewed_pins_leave_unreviewed_agents_and_runtime_gates_alone() {
         (AgentType::ClaudeCode, "0.115.0", "22.0.0"),
         (AgentType::Codex, "0.177.1", "16.0.0"),
         (AgentType::Grok, "1.0.104", "20.0.0"),
-        (AgentType::Pi, "0.0.34", "22.0.0"),
-        (AgentType::DeepSeek, "0.9.0", "22.0.0"),
+        (AgentType::Pi, "0.0.36", "22.0.0"),
+        (AgentType::DeepSeek, "0.15.0", "22.19.0"),
         (AgentType::Zcode, "0.105.0", "22.0.0"),
     ] {
         let AgentDistribution::Npx {

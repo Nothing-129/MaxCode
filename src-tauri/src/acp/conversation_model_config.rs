@@ -1,4 +1,4 @@
-//! Conversation-owned model/thinking/permission choices and Codex Fast mode. Global
+//! Conversation-owned model/thinking/permission choices and Codex/Pi Fast mode. Global
 //! selector preferences seed new sessions, never an existing conversation.
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -138,7 +138,7 @@ pub async fn preferences_for_connect(
         .unwrap_or_default();
     defaults.retain(|id, _| {
         !is_model_config_id(id)
-            && !is_codex_speed_toggle_id(agent_type, id)
+            && !is_conversation_speed(agent_type, id)
             && !is_permission_config_id(id)
             && id != SESSION_MODE_KEY
             && !values.contains_key(id)
@@ -161,6 +161,11 @@ pub(super) fn is_codex_speed_toggle_id(agent_type: AgentType, id: &str) -> bool 
     agent_type == AgentType::Codex && matches!(id, "fast-mode" | "fast_mode" | "ultrafast-mode")
 }
 
+fn is_conversation_speed(agent_type: AgentType, id: &str) -> bool {
+    is_codex_speed_toggle_id(agent_type, id)
+        || (agent_type == AgentType::Pi && id == "service_tier")
+}
+
 fn model_config_values(
     agent_type: AgentType,
     options: &[SessionConfigOptionInfo],
@@ -170,7 +175,7 @@ fn model_config_values(
         .filter(|option| {
             matches!(option.category.as_deref(), Some("model" | "thought_level"))
                 || is_model_config_id(&option.id)
-                || is_codex_speed_toggle_id(agent_type, &option.id)
+                || is_conversation_speed(agent_type, &option.id)
                 || is_permission_option(option)
         })
         .filter_map(|option| match &option.kind {

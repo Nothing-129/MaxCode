@@ -39,7 +39,7 @@ describe("MaxCode Pi runtime and thinking contract", () => {
 
   it("treats runtime versions as advisory and custom profiles as Pi only", () => {
     expect(piRuntimeIsTooOld("0.80.2")).toBe(true)
-    for (const version of ["0.81.0", "0.81.1", "0.0.0", "custom", null]) {
+    for (const version of ["0.99.0", "0.99.1", "0.0.0", "custom", null]) {
       expect(piRuntimeIsTooOld(version)).toBe(false)
     }
     const env = { PI_CODING_AGENT_DIR: "/profiles/pi" }

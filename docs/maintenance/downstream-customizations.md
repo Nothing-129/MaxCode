@@ -318,6 +318,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 会话状态常驻 | 悬停和打开操作菜单时保持运行中、未读及时间提示；置顶收进独立菜单，支持键盘与触屏且不误选会话。手机双行会话的运行图标独占右侧位置，可从行菜单打开操作。 | `worktree-2026-10-11` | `conversations.persistent-sidebar-status` |
 | Codex 聊天设置 | 桌面和手机都使用新版选择器。两端均按思考等级数量自动增高，空间不足时整体滚动。左栏默认最多显示七行模型，更多模型可滚动查看。滚动条位于列表末端的留白中，避开选中行和勾选标记。面板上限为 480 像素（默认字号），手机端按屏幕宽度缩放。聊天框底栏的摘要显示当前会话的模型短名（如 6.2 Sol）和推理强度，沿用旧版选择器的灰色和中字重。权限从模型面板里的按钮打开浮层，只显示权限名、旧版 Full access 图标和选中勾，展开时不撑高外层面板，空间不足时仅滚动权限列表。点开摘要后，顶部切换智能体，左侧选择模型，右侧选推理强度。底部以紧凑间距排列无边框的速度和权限控件，桌面端底栏上下留白相等。模型、推理档位和推荐标签沿用原选择器文案；模型和推理档位的选项行无边框，选中时显示浅底和勾标。历史模型直接列出，左列滚动条默认隐藏，滚动时出现。速度保留 Standard 和 Fast 横排选择，Fast 选项带细线闪电图标，选中后底栏摘要仅用同样的闪电表示 Fast。Standard 仅在选择器内显示。Codex 提供 Ultrafast 时，聊天选择器将其放在 Fast 右边，并按适配器支持的值切换速度。Ultrafast 选项和选中后的聊天框摘要共用一个双闪电图标，左下是大闪电，右上是小闪电。单独切换 Fast 或 Ultrafast 时，收到确认后同步更新速度选项和输入框摘要。恢复旧对话时区分速度和思考等级，兼容旧版开关值。新草稿按最近选择显示速度，避免同时选中 Fast 和 Ultrafast。 | `worktree-2026-11-26`、`worktree-2026-12-10`、`worktree-2026-12-11` | `composer.unified-selector-menus` |
 | 七种智能体的聊天模型选择器 | Claude Code、Grok、Pi、DeepSeek、Google Antigravity 和 ZCode 在桌面和手机上复用 Codex 的聊天选择器。按会话提供的配置显示推理、速度和权限；只有模型时显示单栏列表。聊天面板顶栏由智能体选择器取代搜索和重复的当前模型名称。保留提供商、原始模型名和配置值，长列表支持虚拟滚动和键盘选择。仅 Codex 缩写 GPT 模型名。 | `worktree-2026-12-15` | `composer.maintained-agent-model-picker` |
+| 思考等级统一入口 | 聊天、自动任务、普通任务和任务默认设置共用分组规则。有模型选择器时，思考等级只在模型菜单里显示。Pi 不重复保存同一等级的旧模式，旧任务仅保存模式时沿用仍可用的等级。 | `worktree-2026-12-28` | `composer.shared-thinking-picker` |
 | 自动化模型和权限 | 所有自动任务的新建和编辑页复用聊天模型选择器，在选择器内按智能体支持情况显示推理强度、速度和权限。仅在没有模型选择器时单独显示权限。自动化不展示 Codex 协作模式，也不写入其聊天默认值，保留旧任务已有配置。智能体单独提供的模式可与模型同时选择。Codex 的 Fast 和 Ultrafast 互斥。仅修改权限时保留原提示词块。打开时显示任务已保存的值，未设置的选项显示智能体当前默认值。自动化和任务编辑器按当前目录识别旧版 Fast 名称和开关值，保存时与界面一致。 | `worktree-2026-11-28` | `composer.unified-selector-menus` |
 | Codex 新对话预热 | 同一项目和启动配置最多保留一个备用官方 CLI。备用进程只执行 App Server 的 `initialize`。前台会话和备用握手都成功后才可独占领用，领用后发送 `initialized` 和创建线程请求。备用进程尚未就绪时最多等 100 毫秒。无文件夹聊天跳过预热，空闲清理按现有设置执行。 | `runtime.codex-draft-standby` |
 | 连接中提交 | 欢迎页或会话中按发送，正文和附件立即出现在对话里。智能体选择栏只显示在新建会话的欢迎页。点击发送满 2 秒仍在等待时居中显示「正在连接中」和持续旋转的图标，慢连接和失败提示也在会话栏内居中，待发送气泡下方不显示操作按钮，慢连接或失败时可重连。智能体、工作目录和模型就绪后按顺序发送一次。回复期间可在输入框选择排队，预览标签自动固定 | `worktree-2026-10-10`、`worktree-2026-12-04` | `chat.connection-submit-queue` |
@@ -327,6 +328,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 9 月 30 日上游稳定性 | Claude/Codex AIR 稀疏更新、Read/审批/插件提示，Codex 搜索上下文与历史思考、压缩摘要，Grok 后台跟进；保留完整工具输入、全部 hunk 和权限门控 | `9d9ce6b0`、`2db8a81b`、`b35282c6`、`757bd8e0`、`58f0fd0e`、`9243c7df` | `runtime.upstream-recommended-20260930`、`history.claude-compaction-compatible` |
 | Codex 模型目录 | GPT-6.2 Sol、GPT-6.2 Astra 及官方优先级；安装和托管更新刷新自有目录，保留用户目录、默认、自定义和排除模型 | `155916e6`、`worktree-2026-09-30` | `agents.codex-catalog-refresh-20260930` |
 | Pi 运行时与思考 | 离线能力、实际 profile 和原生 selector；保留七档偏好、自定义映射、旧 .33 补丁及托管 CLI | `9cbd5b96` 至 `b9d9e6b6` | `agents.pi-runtime-thinking-20260930` |
+| Pi Fast | 启动时按 Codex 缓存与内置目录中的模型 ID 分别识别 Fast 和 Ultrafast，同名模型跨供应商共享能力。新会话沿用最近选择，已有会话恢复自身速度。适配器原生速度选项优先，切换到不支持所选速度的模型时恢复 Standard。关闭临时目录隔离时不注入扩展。 | `worktree-2026-12-28` | `agents.pi-runtime-thinking-20260930` |
 | HTML/visualize | 内联预览、延迟提及、会话相对资源，隔离 origin/CSP 与每文件信任，会话内预览脚本默认关闭；打开 HTML 文件默认运行脚本，可手动关闭；公开分享只读 | `20687bb4` 至 `0e5ac772` | `chat.upstream-html-preview-20260930`、`files.html-scripts-default` |
 | Recent 筛选 | 分类先于十条分页，记忆筛选并准确显示余量，保留独立分页、折叠和新建聊天 | `e36c8ed4` 至 `caca52f6` | `sidebar.recent-filters-20260930` |
 | 会话通知 | 关闭窗格后按持久会话命名，保留 MaxCode 隐私、静默重放和 owner 登录动作限制 | `09d74bce`、`d2e86448`、`2db8a81b` | `runtime.session-notifications-20260930` |
@@ -354,7 +356,7 @@ ZCode 专属模型注册表重映射已于 2026-10-20 删除，模型与思考�
 | 输入框右键 | 右键先选中指针下的词，剪切/复制可用；链接/邮箱/本地路径多一行打开，沿用现有打开器白名单 | `06a2a503`、`0ebad4aa`、`worktree-2026-09-14` | `chat.composer-token-action` |
 | 文件徽章 | 网页/远程工作区的文件名右键可下载；本机桌面仍用打开/显示/复制路径 | `f39ff3e2`、`worktree-2026-09-14` | `chat.file-badge-download` |
 | DeepSeek 聊天恢复 | 恢复已绑定的聊天时使用保存的聊天目录；目录不可用或原生会话恢复失败时提示错误，不自动新建同名会话 | `worktree-2026-12-17` | `history.deepseek-chat-resume` |
-| DeepSeek 模型目录 | 设置页保留 Key/URL 面板，并编辑 Harness 模型列表；适配器 0.9.0。v3 历史与首 token 计时保留 | `5a20a569`、`193046cb`、`worktree-2026-09-14` | `settings.deepseek-model-catalog` |
+| DeepSeek 模型目录 | 设置页保留 Key/URL 面板，并编辑 Harness 模型列表；适配器 0.15.0（Node ≥ 22.19.0）。v3 历史与首 token 计时保留 | `5a20a569`、`193046cb`、`worktree-2026-09-14` | `settings.deepseek-model-catalog` |
 | 图片 Diff | PNG/JPEG/WebP/GIF/BMP/ICO 等二进制图片在工作区、提交、推送和恢复暂存评审中显示有界的前后对比；缺失、过大与读取失败分别呈现，非预览桌面产物仍交给系统应用 | `504fc279`、`worktree-2026-09-15` | `workspace.binary-image-diffs` |
 | 命令颜色 | Agent 命令默认不强制 ANSI；用户可在通用设置显式开启完整颜色环境，保存时不覆盖默认 Shell，Agent 自定义环境仍优先 | `1d4d0074` 至 `c9e25be7`、`worktree-2026-09-15` | `settings.command-color-opt-in` |
 | Antigravity 账号 | 使用官方 CLI 登录和退出。个人账号可粘贴授权码或完整回调地址。退出前取消正在进行的换码、阻断新连接并停止存活进程 | `7861d6ed`、`de096bb4`、`c5650de28` | `agents.antigravity-sign-out` |
@@ -576,11 +578,13 @@ Electron 从 Finder 启动时恢复登录 shell 的 PATH，并兜底标准 Node 
 | --- | --- | --- |
 | Codex 限流重试可见性 | 当前 Codex prompt 内只读跟踪原生日志中本会话、本轮开始后的重试记录，弥补 app-server 等待 Retry-After 时不发事件的缺口。显示限流原因、HTTP 状态、次数与绝对截止时间倒计时；刷新可恢复，输出恢复或轮次退出清除；不因等待时间猜测重试、不重发消息、不写原生日志。来源：`worktree-2026-10-26`。 | `chat.codex-retry-status` |
 | Codex 官方 App Server | 完整轮询确认后台终端仍在运行时续期，不重复通知界面。查询失败不续期，结束后恢复正常空闲回收（来源 `worktree-2026-12-27`）。桌面和服务器均由 Rust 后端通过标准输入输出直连官方 `codex app-server`。每个连接独占进程，使用原生模型、权限、流式消息、审批、目标和分叉协议。恢复先读取原线程的提供商，核对线程与提供商后才可继续。恢复失败保留原会话。核验成功后，同一 CLI、账号、配置及提供商的完整模型列表在后端复用 10 分钟。并发加载合并为一次，过期后优先显示一小时内的旧列表并后台刷新。每个会话独立选择模型和思考等级。托管版首次连接复用安装时验证的版本，其他路径仍执行版本检查。首次加载模型列表最多等 75 毫秒，剩余分页和未返回的目标转入后台，首条消息只发送一次（来源 `worktree-2026-12-14`）。未指定权限预设时沿用 Codex 配置。思考等级首字母大写（如 Xhigh），提交给 Codex 的值保持小写。原生轮次因额度耗尽等原因失败时，持久化结束状态并移出侧栏「运行中」，会话仍可继续（来源 `worktree-2026-12-18`）。来源 `worktree-2026-12-13`。 | `runtime.codex-app-server` |
+| 统一插话策略 | `src/lib/steering-policy.ts` 统一 Codex、Pi、Claude Code、DeepSeek、ZCode 的独立开关、发送和队列动作，分别默认开启。确认原生通道后按发送快捷键或点闪电追加，菜单可排队。Claude ACP ≥ 0.65.0、DeepSeek ACP ≥ 0.15.0、ZCode ACP ≥ 0.105.0 且握手声明支持才开放。ZCode 仅追加纯文本，`queued` 由适配器接管，客户端不重发。Grok 和 Antigravity 默认排队。 | `chat.shared-native-steering` |
+| Pi 原生插话 | `pi-acp@0.0.36` 要求 Pi ≥ 0.99.0。仅当运行中的适配器 ≥ 0.0.36 且声明 Steering 时开启原生通道。`feedback.pi_enabled` 独立默认开启，回复时按发送快捷键或点闪电使用 `_session/steering`，菜单可选加入队列。关闭、通道不可用或返回 `promptRequired` 时排队；投递不明时保留草稿。 | `chat.pi-native-steering` |
 | Codex 原生插话 | `feedback.codex_enabled` 默认开启，独立于其他智能体。无论是否开启，回复时空输入框均显示「Codex 正在响应...」。回复中确认原生通道后，发送快捷键和闪电按钮使用 `turn/steer` 追加文字与附件，菜单可选择「加入队列」。回合刚结束或有权限待确认时转入队列。投递结果不明时保留草稿，不自动重发。 | `chat.codex-native-steering` |
 | 实时反馈回执 | 运行中通过原生通道送达的补充指令在刷新、重连和跨端打开时按快照原位置恢复为用户消息，手机和 PC 均不显示「已收到」回执，旧快照也不例外。输入框上方只显示未读留言，回合结束后仍可重发。状态与留言摘要靠左显示在同一行，无底色和边框。悬停摘要可查看全文。 | `composer.feedback-receipt` |
 | 排队发送 | Pi 等支持排队的会话在回复期间有可发送内容时，即使没有实时干预通道，也能点击停止按钮旁的上箭头加入队列，不打断当前回复。Codex 原生插话优先级不变。 | `composer.queued-message-card` |
 | 排队消息恢复 | 已有会话将排队消息、附件、模式和顺序保存到工作区。刷新或手机重新进入后可继续发送。多个客户端同时就绪时，同一条消息只由一个客户端投递。发送结果待确认时保留原文，供核对和编辑。重新进入会话仍向服务端核对，空队列没变化时跳过重复写入。异常响应按递增间隔重试。 | `conversation.queued-task-retention` |
-| 队列追加 | 每条排队消息提供一个「调整方向」按钮。Codex 已确认原生通道时直接追加到当前轮次。其他六种智能体均沿用停止后优先发送，Codex 未确认原生通道时也保留原逻辑。投递期间锁定队列操作。完整附件和队列持有的在途状态禁止降级为待读备注、重复发送或面板卸载丢失。 | `chat.claude-native-queued-steering` |
+| 队列追加 | 统一策略中的五种智能体启用并确认原生通道时，「调整方向」直接追加到当前轮次。ZCode 带附件的消息只保留排队、编辑和删除，不提供插话或中断操作。其余智能体或未启用原生通道时沿用停止后优先发送。投递期间锁定队列操作。完整附件和队列持有的在途状态禁止降级为待读备注、重复发送或面板卸载丢失。 | `chat.claude-native-queued-steering` |
 | 输入历史 | 文档整体首尾的 ↑/↓ 召回当前会话提示词；保留草稿徽标、附件、IME、菜单及队列编辑。 | `chat.sent-prompt-history` |
 | 流式更新 | 按连接独立自适应刷新，断连丢弃旧增量、迁移前完成刷新；保留唤醒恢复、归属、实际到达时间及费用统计。 | `runtime.connection-streaming-cadence` |
 | 运行时 | 私有短临时目录与 socket 路径限额、精确识别自带提问工具的一次授权、Grok 1.0.34。 | `runtime.upstream-socket-ask-20260919` |
