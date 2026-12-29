@@ -263,19 +263,26 @@ export function ConversationLab({
     })
   }
   const history = useSettledHistory()
+  // Only a settled selection can add a row to the paged list. Moving from
+  // an ordinary conversation to a draft must not refilter and sort history.
+  const selectedSettled = useMemo(() => {
+    if (!history.enabled || selected == null) return
+    const row = workspaceRows.find((item) => item.id === selected)
+    if (row) return isConversationSettled(row) ? row : undefined
+    return selectedSummary?.lab_settled_at ? selectedSummary : undefined
+  }, [history.enabled, workspaceRows, selected, selectedSummary])
   const conversations = useMemo(() => {
     if (!history.enabled) return workspaceRows
     // Live events can include settled rows. Keep the current tab visible
     // while collapsed, without duplicating it when its page arrives.
     const all = new Map(history.items.map((c) => [c.id, c]))
-    if (selectedSummary?.lab_settled_at && !all.has(selectedSummary.id))
-      all.set(selectedSummary.id, selectedSummary)
+    if (selectedSettled && !all.has(selectedSettled.id))
+      all.set(selectedSettled.id, selectedSettled)
     for (const row of workspaceRows) {
-      if (!isConversationSettled(row) || row.id === selected || all.has(row.id))
-        all.set(row.id, row)
+      if (!isConversationSettled(row) || all.has(row.id)) all.set(row.id, row)
     }
     return Array.from(all.values())
-  }, [history.enabled, history.items, workspaceRows, selected, selectedSummary])
+  }, [history.enabled, history.items, workspaceRows, selectedSettled])
   const now = useNow({ updateInterval: 5000 }).getTime()
   const { marks, signals, seenFailures, change } = useLabState()
   const { date, endDate, startTime, endTime } = useSidebarNavigation() ?? {}

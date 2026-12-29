@@ -258,6 +258,29 @@ describe("TabProvider tab state transitions", () => {
     onTransportReconnectMock.mockReturnValue(() => {})
   })
 
+  it("does not rescan history on draft open and reindexes updated summaries", () => {
+    const rows = defaultConversationsMock.map((row) => ({ ...row }))
+    const readFolder = vi.fn(() => defaultConversationsMock[2].folder_id)
+    Object.defineProperty(rows[2], "folder_id", { get: readFolder })
+    useAppWorkspaceStore.setState({ conversations: rows })
+    renderTabs()
+    openConversationTab(1, 1, "First")
+    readFolder.mockClear()
+    act(() => {
+      latestContext?.openNewConversationTab(1, "/repo")
+    })
+    expect(readFolder).not.toHaveBeenCalled()
+    act(() => {
+      useAppWorkspaceStore.setState({
+        conversations: [{ ...rows[0], title: "Renamed" }, ...rows.slice(1)],
+      })
+    })
+    openConversationTab(1, 1, "First")
+    expect(
+      latestContext?.tabs.find((tab) => tab.conversationId === 1)?.title
+    ).toBe("Renamed")
+  })
+
   it("creates and activates a replacement draft when closing the last tab with folders available", () => {
     renderTabs()
 

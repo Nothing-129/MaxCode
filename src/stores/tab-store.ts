@@ -392,6 +392,26 @@ function makeConversationTabId(
   return `conv-${folderId}-${agentType}-${conversationId}`
 }
 
+// Opening a draft, binding its runtime id and reconciling child tabs all
+// consult the same immutable workspace snapshot. Index it once, and only
+// when there is a persisted tab to look up.
+const conversationIndexes = new WeakMap<
+  DbConversationSummary[],
+  Map<string, DbConversationSummary>
+>()
+
+function conversationIndex(conversations: DbConversationSummary[]) {
+  let index = conversationIndexes.get(conversations)
+  if (!index) {
+    index = new Map<string, DbConversationSummary>()
+    for (const c of conversations) {
+      index.set(makeConversationTabId(c.folder_id, c.agent_type, c.id), c)
+    }
+    conversationIndexes.set(conversations, index)
+  }
+  return index
+}
+
 function makeNewConversationTabId(): string {
   return `new-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
@@ -1151,16 +1171,16 @@ function recomputeTabs() {
   if (conversations.length === 0 && childSummaries.size === 0) {
     next = rawTabs
   } else {
-    const conversationMap = new Map<string, (typeof conversations)[number]>()
-    for (const c of conversations) {
-      conversationMap.set(`${c.folder_id}-${c.agent_type}-${c.id}`, c)
-    }
     const prevById = prev.length ? new Map(prev.map((d) => [d.id, d])) : null
     next = rawTabs.map((tab) => {
       if (tab.conversationId != null) {
         const conv =
-          conversationMap.get(
-            `${tab.folderId}-${tab.agentType}-${tab.conversationId}`
+          conversationIndex(conversations).get(
+            makeConversationTabId(
+              tab.folderId,
+              tab.agentType,
+              tab.conversationId
+            )
           ) ?? childSummaries.get(tab.conversationId)
         if (conv) {
           const newTitle =
@@ -2393,16 +2413,16 @@ export const useTabStore = create<TabStoreState>()((set, get) => ({
     const { conversations, conversationsLoading } =
       useAppWorkspaceStore.getState()
     if (conversationsLoading) return
-    const conversationKeys = new Set<string>()
-    for (const c of conversations) {
-      conversationKeys.add(`${c.folder_id}-${c.agent_type}-${c.id}`)
-    }
     const rawTabs = get().rawTabs
     const openChildIds = new Set<number>()
     for (const tab of rawTabs) {
       const id = tab.conversationId
       if (id == null) continue
-      if (conversationKeys.has(`${tab.folderId}-${tab.agentType}-${id}`)) {
+      if (
+        conversationIndex(conversations).has(
+          makeConversationTabId(tab.folderId, tab.agentType, id)
+        )
+      ) {
         continue
       }
       openChildIds.add(id)

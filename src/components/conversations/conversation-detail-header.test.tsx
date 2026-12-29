@@ -15,6 +15,7 @@ import { MobileHeaderProvider } from "@/components/layout/mobile-header-slot"
 // mid-dialog tab switch), then confirm — and assert A is mutated, never B.
 const h = vi.hoisted(() => ({
   updateConversationTitle: vi.fn(async () => {}),
+  refreshConversationTitle: vi.fn(async (_id: number) => "New topic"),
   deleteConversation: vi.fn(async () => {}),
   updateConversationPinned: vi.fn(async () => {}),
   createConversationShare: vi.fn(async () => ({
@@ -83,6 +84,7 @@ vi.mock("@/lib/todo-compose-events", () => ({
 
 vi.mock("@/lib/api", () => ({
   updateConversationTitle: h.updateConversationTitle,
+  refreshConversationTitle: h.refreshConversationTitle,
   deleteConversation: h.deleteConversation,
   updateConversationPinned: h.updateConversationPinned,
   createConversationShare: h.createConversationShare,
@@ -395,6 +397,43 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
     expect(h.updateConversationTitle).toHaveBeenCalledWith(2, "Mobile rename")
   })
 
+  it("regenerates the active title once and disables the pending menu action", async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    let finish!: (title: string) => void
+    h.refreshConversationTitle.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve
+        })
+    )
+    const view = render(
+      withIntl(
+        <MobileHeaderProvider>
+          <MobileTitleBar />
+          <ConversationDetailHeader {...A} />
+        </MobileHeaderProvider>
+      )
+    )
+    const open = () =>
+      user.click(view.getByRole("button", { name: "Workspace tools" }))
+    await open()
+    const rename = view.getByRole("menuitem", { name: "Rename" })
+    const regenerate = view.getByRole("menuitem", { name: "Regenerate title" })
+    expect(rename.nextElementSibling).toBe(regenerate)
+    await user.click(regenerate)
+    await open()
+    expect(view.getByRole("menuitem", { name: "Generating…" })).toHaveAttribute(
+      "data-disabled"
+    )
+    expect(h.refreshConversationTitle).toHaveBeenCalledExactlyOnceWith(
+      A.conversationId
+    )
+    await act(async () => finish("New topic"))
+    expect(
+      view.getByRole("menuitem", { name: "Regenerate title" })
+    ).not.toHaveAttribute("data-disabled")
+  })
+
   it("disables persisted conversation actions for mobile drafts and clears them on unmount", async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 })
     const layout = (mounted: boolean) =>
@@ -412,7 +451,13 @@ describe("ConversationDetailHeader dialog target snapshot", () => {
       )
     const view = render(layout(true))
     await user.click(view.getByRole("button", { name: "Workspace tools" }))
-    for (const name of ["Rename", "Pin", "Share conversation", "Delete"]) {
+    for (const name of [
+      "Rename",
+      "Regenerate title",
+      "Pin",
+      "Share conversation",
+      "Delete",
+    ]) {
       expect(view.getByRole("menuitem", { name })).toHaveAttribute(
         "data-disabled"
       )

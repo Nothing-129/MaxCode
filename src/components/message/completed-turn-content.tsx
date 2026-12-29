@@ -97,6 +97,7 @@ const manualFold = new WeakMap<
  * with a theme-aware dark fallback. Keep it independent of global UI colors.
  */
 const HEADER_CLASS = TURN_HEADING_CLASS
+const EMPTY_PROGRESS: AdaptedContentPart[] = []
 
 export const CompletedTurnContent = memo(function CompletedTurnContent({
   parts,
@@ -344,12 +345,12 @@ export const CompletedTurnContent = memo(function CompletedTurnContent({
         >
           <div>
             <div className="pt-3">
-              {hasActivity && (
-                <ProgressSections
-                  parts={split.progress}
-                  isStreaming={isStreaming}
-                />
-              )}
+              {/* Mount while waiting so the first real tool is an insertion,
+                  not mistaken for activity restored with a recycled row. */}
+              <ProgressSections
+                parts={hasActivity ? split.progress : EMPTY_PROGRESS}
+                isStreaming={isStreaming}
+              />
             </div>
           </div>
         </CollapsibleContent>

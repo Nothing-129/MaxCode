@@ -1561,11 +1561,13 @@
       "id": "chat.activity-reveal",
       "category": "product",
       "origins": [
-        "worktree-2026-10-28"
+        "worktree-2026-10-28",
+        "worktree-2026-12-29"
       ],
-      "description": "New live tool summary intervals expand their occupied height over 320ms without fading text. Count updates and historical summaries do not replay; interaction cancels the entrance.",
+      "description": "Only new live tool summary intervals, including the first one after waiting, expand their occupied height over 320ms without fading text. Existing summaries mount at full height even in a still-running turn, so recycling rows above the viewport cannot repeatedly move the bottom scroll anchor. Count updates and historical summaries do not replay; interaction cancels the entrance.",
       "paths": [
         "src/components/message/activity-reveal.tsx",
+        "src/components/message/completed-turn-content.tsx",
         "src/components/message/content-parts-renderer.tsx"
       ],
       "contracts": [
@@ -3735,13 +3737,17 @@
     {
       "id": "chat.draft-selector-cache",
       "category": "product",
-      "description": "New drafts keep their cached model and thinking choices through session id assignment and provisional empty selectors. A ready new draft refreshes the catalog, while a historical snapshot only fills gaps. Ignore incomplete cached options or groups without losing valid catalogs for other agents. Confirmed draft agents can start before the registry scan finishes. Fresh unbound drafts reuse a successful live installation check. A folderless draft starts the CLI only after its working directory exists. Message delivery waits for live session readiness.",
+      "description": "Show the welcome composer before automatic directory preparation and agent connection. Opening a draft from a regular conversation reuses the unchanged sidebar list and tab lookup index. History and already submitted prompts do not wait for a paint. New drafts keep their cached model and thinking choices through session id assignment and provisional empty selectors. A ready new draft refreshes the catalog, while a historical snapshot only fills gaps. Ignore incomplete cached options or groups without losing valid catalogs for other agents. Confirmed draft agents can start before the registry scan finishes. Fresh unbound drafts reuse a successful live installation check. A folderless draft starts the CLI only after its working directory exists. Message delivery waits for live session readiness.",
       "origins": [
         "worktree-2026-11-24",
-        "worktree-2026-12-04"
+        "worktree-2026-12-04",
+        "worktree-2026-12-29"
       ],
       "paths": [
         "src/components/conversations/conversation-detail-panel.tsx",
+        "src/components/conversations/conversation-lab.tsx",
+        "src/stores/tab-store.ts",
+        "src/hooks/use-draft-startup-ready.ts",
         "src/contexts/acp-connections-context.tsx",
         "src/hooks/use-acp-agents.ts",
         "src/hooks/use-connection-lifecycle.ts",
@@ -3751,7 +3757,8 @@
         "src/lib/selectors-cache-storage.ts"
       ],
       "contracts": [
-        "src/maxcode-contracts/draft-selector-cache.contract.test.tsx"
+        "src/maxcode-contracts/draft-selector-cache.contract.test.tsx",
+        "src/maxcode-contracts/conversation-lab.contract.test.tsx"
       ]
     },
     {
@@ -6969,14 +6976,16 @@
     {
       "id": "conversations.manual-title-refresh",
       "category": "product",
-      "description": "Conversation, sidebar and tab menus do not expose manual title refresh, and the frontend has no refresh-title request helper. Automatic title generation and manual renaming remain available.",
+      "description": "Conversation menus offer Regenerate title directly below Rename. Each explicit refresh uses up to five recent visible exchanges and one configured title-model request; failure or concurrent rename preserves the saved name.",
       "origins": [
         "worktree-2026-09-07",
         "worktree-2026-09-10"
       ],
       "paths": [
-        "src/components/conversations/sidebar-conversation-card.tsx",
-        "src/components/conversations/conversation-detail-header.tsx",
+        "src/components/conversations/conversation-actions-menu.tsx",
+        "src/hooks/use-refresh-conversation-title.ts",
+        "src-tauri/src/session_title.rs",
+        "src-tauri/src/session_title_tests.rs",
         "src/lib/api.ts",
         "src/i18n/messages/"
       ],

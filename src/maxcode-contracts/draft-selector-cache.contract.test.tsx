@@ -7,6 +7,8 @@ import {
 } from "@/contexts/acp-connections-context"
 import { useConnection } from "@/hooks/use-connection"
 import { useConnectionLifecycle } from "@/hooks/use-connection-lifecycle"
+import { useDraftStartupReady } from "@/hooks/use-draft-startup-ready"
+import { source } from "./contract-source"
 import { useConversationSelectorPreview } from "@/hooks/use-conversation-selector-preview"
 import {
   resetAcpAgentsStore,
@@ -260,6 +262,71 @@ it("shows the previous snapshot's model and thinking level while a new draft con
     )
   )
   expect(getCachedSelectors("codex")?.configOptions).toEqual([])
+})
+
+it("paints the draft before autofocus or activation can start the CLI", async () => {
+  vi.useFakeTimers()
+  transport.status.mockResolvedValue(installed)
+  transport.connect.mockResolvedValueOnce("painted-draft")
+  try {
+    const app = renderHook(
+      ({ cwd }) => {
+        const ready = useDraftStartupReady(true)
+        return useConnectionLifecycle({
+          contextKey: "welcome",
+          agentType: "codex",
+          workingDir: cwd,
+          isActive: ready,
+        })
+      },
+      { wrapper: Wrapper, initialProps: { cwd: "/old" } }
+    )
+    act(() => app.result.current.handleFocus())
+    act(() => {
+      vi.advanceTimersToNextFrame()
+    })
+    expect(transport.status).not.toHaveBeenCalled()
+    expect(transport.connect).not.toHaveBeenCalled()
+    app.rerender({ cwd: "/current" })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(transport.connect).toHaveBeenCalledOnce()
+    expect(transport.connect.mock.calls[0]).toContain("/current")
+    app.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("cancels an abandoned draft and never delays history or submitted work", () => {
+  vi.useFakeTimers()
+  try {
+    const draft = renderHook(() => useDraftStartupReady(true))
+    expect(draft.result.current).toBe(false)
+    act(() => {
+      vi.advanceTimersToNextFrame()
+    })
+    draft.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+    const history = renderHook(() => useDraftStartupReady(false))
+    expect(history.result.current).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+  const panel = source(
+    "src/components/conversations/conversation-detail-panel.tsx"
+  )
+  expect(panel).toMatch(
+    /useDraftStartupReady\(\s*!hasPersistedConversation && !hasSentMessage/
+  )
+  expect(panel).toContain(
+    "isActive: isActive && startupReady && canAutoConnect"
+  )
+  expect(panel).toContain(
+    "if (!startupReady || !isActive || !isChatDraft || workingDir) return"
+  )
 })
 
 it("starts only the confirmed draft while the registry is pending, then reuses the live installation check", async () => {

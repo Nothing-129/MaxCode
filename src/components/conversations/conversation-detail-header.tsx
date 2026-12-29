@@ -277,6 +277,7 @@ export const ConversationDetailHeader = memo(function ConversationDetailHeader({
   const conversationMenuItems = (
     <ConversationActionsMenu
       conversation={conversation}
+      conversationId={conversationId}
       folderId={folderId}
       tabId={tabId}
       pinned={isPinned}

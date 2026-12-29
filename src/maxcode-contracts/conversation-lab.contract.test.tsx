@@ -1963,6 +1963,62 @@ it("keeps displaying seconds after the run reaches a minute or an hour", async (
   }
 })
 
+it("opens a draft without filtering ordinary rows again but still reveals a selected settled row", async () => {
+  const workspace = useAppWorkspaceStore.getState()
+  const pages = vi
+    .spyOn(api, "listSettledPage")
+    .mockResolvedValue({ total: 1, items: [] })
+  const row = {
+    id: 8100,
+    title: "Current chat",
+    kind: "chat",
+    agent_type: "codex",
+    status: "pending_review",
+    lab_settled_at: 0,
+    created_at: "2026-11-01",
+    updated_at: "2026-11-01",
+  } as DbConversationSummary
+  const archived = {
+    ...row,
+    id: 8101,
+    title: "Archived chat",
+    lab_settled_at: 42,
+  }
+  const filter = vi.fn(() => false)
+  Object.defineProperty(row, "hide_from_conversation_list", { get: filter })
+  live.selected = row.id
+  useAppWorkspaceStore.setState({
+    conversations: [row, archived],
+    conversationsLoading: false,
+    deferSettled: true,
+  })
+  const view = () => (
+    <NextIntlClientProvider locale="en" messages={en}>
+      <ConversationLab />
+    </NextIntlClientProvider>
+  )
+  try {
+    const lab = render(view())
+    await screen.findByText("Settled", { selector: "summary" })
+    expect(filter).toHaveBeenCalled()
+    filter.mockClear()
+    live.selected = null
+    lab.rerender(view())
+    expect(filter).not.toHaveBeenCalled()
+    expect(screen.queryByText(archived.title)).toBeNull()
+    live.selected = archived.id
+    lab.rerender(view())
+    expect(screen.getByText(archived.title)).toBeInTheDocument()
+    live.selected = null
+    lab.rerender(view())
+    expect(screen.queryByText(archived.title)).toBeNull()
+  } finally {
+    live.selected = null
+    pages.mockRestore()
+    act(() => useAppWorkspaceStore.setState(workspace))
+  }
+})
+
 it("loads only the settled count until expanded, then 10 and 25 without loading the full history", async () => {
   const workspace = useAppWorkspaceStore.getState()
   const key = "maxcode:lab-shelf:finished"

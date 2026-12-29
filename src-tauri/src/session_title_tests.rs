@@ -303,30 +303,21 @@ async fn structured_fallback_covers_empty_text_images_and_model_failures() {
         vec![image_only_turn()],
         vec![turn(TurnRole::User, "文字消息")],
     ] {
-        assert_eq!(
-            generate_manual_title(&db.conn, &summary, &turns)
-                .await
-                .unwrap(),
-            "未命名"
-        );
+        assert!(generate_manual_title(&db.conn, &summary, &turns)
+            .await
+            .is_err());
     }
     let server = mock(vec![reply("")], Duration::ZERO).await;
     settings(&db.conn, &server.url).await;
     let turns = [turn(TurnRole::User, "无法判断")];
-    assert_eq!(
-        generate_manual_title(&db.conn, &summary, &turns)
-            .await
-            .unwrap(),
-        "未命名"
-    );
-    assert_eq!(server.requests.lock().unwrap().len(), 3);
+    assert!(generate_manual_title(&db.conn, &summary, &turns)
+        .await
+        .is_err());
+    assert_eq!(server.requests.lock().unwrap().len(), 1);
     summary.title = Some("0909｜修复｜已有主题".into());
-    assert_eq!(
-        generate_manual_title(&db.conn, &summary, &[])
-            .await
-            .unwrap(),
-        "已有主题"
-    );
+    assert!(generate_manual_title(&db.conn, &summary, &[])
+        .await
+        .is_err());
     assert_eq!(
         normalize_structured_title("0909｜其他｜未命名").as_deref(),
         Some("未命名")
@@ -371,6 +362,20 @@ fn image_only_title_uses_first_reply_without_crossing_user_turns() {
             .unwrap()
             .trim(),
         "图片说明"
+    );
+}
+
+#[test]
+fn manual_refresh_uses_last_five_visible_exchanges() {
+    let turns =
+        ["obsolete", "a", "b", "c", "fix login", "continue"].map(|text| turn(TurnRole::User, text));
+    let mut turns = turns.to_vec();
+    turns.push(turn(TurnRole::System, "hidden instruction"));
+    turns.push(image_only_turn());
+    let seed = recent_title_seed(&turns).unwrap();
+    assert_eq!(
+        seed,
+        "User: a\nUser: b\nUser: c\nUser: fix login\nUser: continue"
     );
 }
 
@@ -597,12 +602,9 @@ async fn manual_refresh_replaces_locked_title_without_unlocking_or_changing_sett
     );
 
     let current = conversation_service::get_by_id(&db.conn, id).await.unwrap();
-    assert_eq!(
-        generate_manual_title(&db.conn, &current, &[])
-            .await
-            .unwrap(),
-        "请求期间重新命名"
-    );
+    assert!(generate_manual_title(&db.conn, &current, &[])
+        .await
+        .is_err());
     let failed = mock(
         vec![(
             StatusCode::UNAUTHORIZED,
@@ -612,12 +614,9 @@ async fn manual_refresh_replaces_locked_title_without_unlocking_or_changing_sett
     )
     .await;
     settings(&db.conn, &failed.url).await;
-    assert_eq!(
-        generate_manual_title(&db.conn, &current, &turns)
-            .await
-            .unwrap(),
-        "请求期间重新命名"
-    );
+    assert!(generate_manual_title(&db.conn, &current, &turns)
+        .await
+        .is_err());
     let after = conversation_service::get_by_id(&db.conn, id).await.unwrap();
     assert_eq!(after.title, current.title);
     assert!(after.title_locked);

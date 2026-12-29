@@ -3426,6 +3426,10 @@ export const ContentPartsRenderer = memo(function ContentPartsRenderer({
   isStreaming = false,
 }: ContentPartsRendererProps) {
   const [readerOpened, setReaderOpened] = useState(false)
+  // A still-running turn can remount in virtua's buffer above the viewport.
+  // Replaying its height animation moves the scroll anchor, which can recycle
+  // the same turn again. Only intervals appended after this mount are new.
+  const [initialPartCount] = useState(rawParts.length)
   const parts = useMemo(() => annotateToolRecovery(rawParts), [rawParts])
   const renderPart = (
     part: AdaptedContentPart,
@@ -3583,7 +3587,10 @@ export const ContentPartsRenderer = memo(function ContentPartsRenderer({
         end += 1
       }
       content.push(
-        <ActivityReveal key={`interval-${index}`} live={isStreaming}>
+        <ActivityReveal
+          key={`interval-${index}`}
+          live={isStreaming && index >= initialPartCount}
+        >
           <CompletedActivitySummary
             showCounts
             parts={parts.slice(index, end)}

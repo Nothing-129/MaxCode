@@ -4,6 +4,7 @@ import { updateConversationPinned } from "@/lib/api"
 import { toErrorMessage } from "@/lib/app-error"
 import { toast } from "sonner"
 import { formatConversationTitle } from "@/lib/conversation-title"
+import { useRefreshConversationTitle } from "@/hooks/use-refresh-conversation-title"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useNow, useTranslations } from "next-intl"
 import {
@@ -14,6 +15,7 @@ import {
   Link2,
   ListTodo,
   Pencil,
+  RefreshCw,
   Pin,
   PinOff,
   Search,
@@ -38,6 +40,7 @@ type Action = () => void
 interface Props {
   context?: boolean
   conversation?: DbConversationSummary
+  conversationId?: number | null
   folderId: number
   tabId?: string
   pinned: boolean
@@ -55,6 +58,7 @@ interface Props {
 export function ConversationActionsMenu({
   context = false,
   conversation: c,
+  conversationId = c?.id ?? null,
   folderId,
   tabId,
   pinned,
@@ -82,6 +86,8 @@ export function ConversationActionsMenu({
       tabId ? t.id === tabId : c && t.conversationId === c.id
     )
   )
+  const { refreshTitle, refreshing, refreshTitleLabel } =
+    useRefreshConversationTitle(conversationId)
   const mark = c && lab?.marks.get(labKey(c))
   const signal = c && lab?.signals.get(c.id)
   const now = useNow({ updateInterval: 5000 }).getTime()
@@ -164,6 +170,11 @@ export function ConversationActionsMenu({
         </>
       )}
       {item(t("rename"), <Pencil />, rename)}
+      {item(
+        refreshTitleLabel,
+        <RefreshCw />,
+        conversationId != null && !refreshing ? refreshTitle : undefined
+      )}
       {item(
         t(pinned ? "unpin" : "pin"),
         pinned ? <PinOff /> : <Pin />,

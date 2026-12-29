@@ -34,6 +34,7 @@ import {
 } from "@/contexts/acp-connections-context"
 import { useConversationSelectorPreview } from "@/hooks/use-conversation-selector-preview"
 import { useDraftAgentStatus } from "@/hooks/use-acp-agents"
+import { useDraftStartupReady } from "@/hooks/use-draft-startup-ready"
 import { useActiveFolder } from "@/contexts/active-folder-context"
 import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { useTabActions, useTabStore } from "@/contexts/tab-context"
@@ -404,11 +405,13 @@ const ConversationTabView = memo(function ConversationTabView({
 
   const hasPersistedConversation = dbConversationId != null
 
-  // A folderless chat draft before its first send (chat tab, not yet persisted).
-  // Used to trigger the eager scratch-dir prepare below, which gives the draft a
-  // real workingDir so the ACP connection can spawn BEFORE the first send — the
-  // composer is gated on `connected` like any normal conversation (no offline
-  // compose). Once bound it has a persisted row + workingDir and this is false.
+  // Keep the real composer, cached selectors and local queue available on the
+  // first render. History and already submitted prompts never wait for a frame.
+  const startupReady = useDraftStartupReady(
+    !hasPersistedConversation && !hasSentMessage
+  )
+
+  // Folderless chat drafts need a scratch directory before ACP can start.
   const isChatDraft = useMemo(
     () => ownTab?.isChat === true && !hasPersistedConversation,
     [ownTab, hasPersistedConversation]
@@ -481,16 +484,15 @@ const ConversationTabView = memo(function ConversationTabView({
     selectedAgentRef.current = selectedAgent
   }, [selectedAgent])
 
-  // Eagerly create the chat-mode scratch dir the moment this becomes an unbound
-  // chat draft, so the ACP connection can spawn at a real cwd BEFORE the first
-  // send — picking "no-folder mode" no longer leaves the agent unconnected.
+  // Prepare the scratch dir after the welcome screen paints, without waiting
+  // for the first send.
   // Filesystem-only (writes no DB rows), so the lazy-conversation invariant
   // holds; the first send reuses this dir via createChatConversation(existingDir),
   // keeping the connection's cwd put across the bind. Single-flight and
   // self-disarming: once workingDir lands the guard flips false. openChatModeTab
   // clears workingDir on re-entry, so a fresh dir is prepared each time.
   useEffect(() => {
-    if (!isActive || !isChatDraft || workingDir) return
+    if (!startupReady || !isActive || !isChatDraft || workingDir) return
     if (prepareChatDirPendingRef.current) return
     prepareChatDirPendingRef.current = true
     void (async () => {
@@ -514,6 +516,7 @@ const ConversationTabView = memo(function ConversationTabView({
       }
     })()
   }, [
+    startupReady,
     isActive,
     isChatDraft,
     workingDir,
@@ -649,7 +652,7 @@ const ConversationTabView = memo(function ConversationTabView({
   } = useConnectionLifecycle({
     contextKey: tabId,
     agentType: selectedAgent,
-    isActive: isActive && canAutoConnect,
+    isActive: isActive && startupReady && canAutoConnect,
     anticipateConnect:
       isActive &&
       awaitingHistoricalSessionId &&

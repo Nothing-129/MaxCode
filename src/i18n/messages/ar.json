@@ -2241,6 +2241,10 @@
       "copiedField": "تم نسخ {field}"
     },
     "conversationCard": {
+      "refreshTitle": "إعادة إنشاء العنوان",
+      "refreshingTitle": "جارٍ الإنشاء…",
+      "refreshTitleSuccess": "تم تحديث العنوان",
+      "refreshTitleFailed": "لم يتم تحديث العنوان: {message}",
       "moreActions": "المزيد من الإجراءات",
       "closePane": "إغلاق الجزء",
       "restorePaneDraft": "استعادة آخر مسودة غير مرسلة",

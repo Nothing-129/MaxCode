@@ -2241,6 +2241,10 @@
       "copiedField": "已複製{field}"
     },
     "conversationCard": {
+      "refreshTitle": "重新產生標題",
+      "refreshingTitle": "產生中…",
+      "refreshTitleSuccess": "標題已更新",
+      "refreshTitleFailed": "標題未更新：{message}",
       "moreActions": "更多操作",
       "closePane": "關閉分區",
       "restorePaneDraft": "還原上次未傳送的草稿",

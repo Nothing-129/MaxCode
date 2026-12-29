@@ -2241,6 +2241,10 @@
       "copiedField": "{field} 복사됨"
     },
     "conversationCard": {
+      "refreshTitle": "제목 다시 생성",
+      "refreshingTitle": "생성 중…",
+      "refreshTitleSuccess": "제목이 업데이트되었습니다",
+      "refreshTitleFailed": "제목을 업데이트하지 못했습니다: {message}",
       "moreActions": "추가 작업",
       "closePane": "분할 영역 닫기",
       "restorePaneDraft": "마지막 미전송 초안 복원",

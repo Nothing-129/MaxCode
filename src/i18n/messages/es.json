@@ -2241,6 +2241,10 @@
       "copiedField": "{field} copiado"
     },
     "conversationCard": {
+      "refreshTitle": "Regenerar título",
+      "refreshingTitle": "Generando…",
+      "refreshTitleSuccess": "Título actualizado",
+      "refreshTitleFailed": "No se actualizó el título: {message}",
       "moreActions": "Más acciones",
       "closePane": "Cerrar panel",
       "restorePaneDraft": "Restaurar el último borrador sin enviar",

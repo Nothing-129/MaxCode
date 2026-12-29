@@ -2241,6 +2241,10 @@
       "copiedField": "{field}をコピーしました"
     },
     "conversationCard": {
+      "refreshTitle": "タイトルを再生成",
+      "refreshingTitle": "生成中…",
+      "refreshTitleSuccess": "タイトルを更新しました",
+      "refreshTitleFailed": "タイトルを更新できませんでした：{message}",
       "moreActions": "その他の操作",
       "closePane": "ペインを閉じる",
       "restorePaneDraft": "最後の未送信の下書きを復元",
