@@ -1,5 +1,7 @@
 import { ActivityReveal } from "./activity-reveal"
-import { memo, useMemo, useState, type ReactNode } from "react"
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react"
+import { getHistoryToolOutput } from "@/lib/api"
+import type { HistoryOutputRef } from "@/lib/types"
 import type { AdaptedContentPart } from "@/lib/adapters/ai-elements-adapter"
 import {
   classifyToolKind,
@@ -2346,6 +2348,59 @@ function MarkdownText({
   )
 }
 
+function DeferredTerminal({
+  reference,
+  command,
+}: {
+  reference: HistoryOutputRef
+  command: string | null
+}) {
+  const t = useTranslations("Folder.common")
+  const [attempt, setAttempt] = useState(0)
+  const [output, setOutput] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    getHistoryToolOutput(reference).then(
+      (text) => {
+        if (!active) return
+        const value = commandOutputFromJsonString(text) ?? text
+        setOutput(
+          stripMarkdownCodeFence(parseCliExecutionEnvelope(value).output)
+        )
+      },
+      () => {
+        if (active) setFailed(true)
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [reference, attempt])
+  if (failed) {
+    return (
+      <button
+        type="button"
+        className="text-xs underline"
+        onClick={() => {
+          setFailed(false)
+          setAttempt((value) => value + 1)
+        }}
+      >
+        {t("refresh")}
+      </button>
+    )
+  }
+  if (output === null) return <span role="status">{t("loading")}</span>
+  return (
+    <Terminal
+      output={buildCommandTerminalOutput(command, output, false)}
+      isStreaming={false}
+      className="max-h-80"
+    />
+  )
+}
+
 const ToolCallPart = memo(function ToolCallPart({
   part,
 }: {
@@ -2607,14 +2662,21 @@ const ToolCallPart = memo(function ToolCallPart({
     () => getToolIcon(normalizedToolName, part.input),
     [normalizedToolName, part.input]
   )
+  // A completed card may contain megabytes of output. Keep the header and
+  // status available, but only decode the terminal/search body on disclosure.
+  // Live output implies a running command, so it needs no second open rule.
+  const open =
+    manualOpen ??
+    ((isRunning && isCommandTool) || presentationState === "output-error")
   const displayCommand = useMemo(() => {
-    if (!isCommandTool || isShellSessionTool) return null
+    if (!open || !isCommandTool || isShellSessionTool) return null
     return (
       extractDisplayCommandFromToolInput(part.input) ??
       extractDisplayCommandFromToolInput(part.output) ??
       extractDisplayCommandFromToolInput(part.errorText)
     )
   }, [
+    open,
     isCommandTool,
     isShellSessionTool,
     part.input,
@@ -2622,7 +2684,7 @@ const ToolCallPart = memo(function ToolCallPart({
     part.errorText,
   ])
   const commandOutput = useMemo(() => {
-    if (!isCommandLikeTool) return null
+    if (!open || !isCommandLikeTool) return null
     const source =
       typeof part.output === "string"
         ? part.output
@@ -2633,7 +2695,7 @@ const ToolCallPart = memo(function ToolCallPart({
     const normalized = commandOutputFromJsonString(source) ?? source
     const envelope = parseCliExecutionEnvelope(normalized)
     return stripMarkdownCodeFence(envelope.output)
-  }, [isCommandLikeTool, part.output, part.errorText])
+  }, [open, isCommandLikeTool, part.output, part.errorText])
   const hasLiveOutput =
     isRunning && isCommandTool && typeof commandOutput === "string"
   const liveOutput = useMemo(() => {
@@ -2667,7 +2729,7 @@ const ToolCallPart = memo(function ToolCallPart({
   // and a lone `{"exit_code":0}` all used to come out truncated or empty
   // ("no matches").
   const searchOutput = useMemo(() => {
-    if (!isSearchTool) return null
+    if (!open || !isSearchTool) return null
 
     // rg/grep "no matches" (exit 1, no output) can arrive as a FAILED call
     // and land on the error channel. `adaptMessageTurn` normally takes that
@@ -2690,13 +2752,21 @@ const ToolCallPart = memo(function ToolCallPart({
 
     if (typeof part.output !== "string") return null
     return parseCodexCommandEnvelope(part.output)?.output ?? part.output
-  }, [isSearchTool, part.toolName, part.input, part.output, part.errorText])
+  }, [
+    open,
+    isSearchTool,
+    part.toolName,
+    part.input,
+    part.output,
+    part.errorText,
+  ])
   const searchQuery = useMemo(() => {
-    if (!isSearchTool || !part.input) return null
+    if (!open || !isSearchTool || !part.input) return null
     const pattern = tryParseJson(part.input)?.pattern
     return typeof pattern === "string" && pattern.length > 0 ? pattern : null
-  }, [isSearchTool, part.input])
+  }, [open, isSearchTool, part.input])
   const shouldRenderCommandTerminal =
+    open &&
     isCommandTool &&
     (isRunning ||
       (typeof commandOutput === "string" && commandOutput.length > 0) ||
@@ -2967,11 +3037,6 @@ const ToolCallPart = memo(function ToolCallPart({
     )
   }
 
-  const open =
-    manualOpen ??
-    ((isRunning && (isCommandTool || hasLiveOutput)) ||
-      presentationState === "output-error")
-
   return (
     <Tool open={open} onOpenChange={setManualOpen}>
       <ToolHeader
@@ -3017,7 +3082,13 @@ const ToolCallPart = memo(function ToolCallPart({
           </div>
         ) : (
           <>
-            {shouldRenderCommandTerminal ? (
+            {open && part.deferredOutput ? (
+              <DeferredTerminal
+                key={part.deferredOutput.digest}
+                reference={part.deferredOutput}
+                command={displayCommand}
+              />
+            ) : shouldRenderCommandTerminal ? (
               <div>
                 <Terminal
                   output={terminalOutput}

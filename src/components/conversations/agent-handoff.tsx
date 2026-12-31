@@ -45,6 +45,8 @@ export { recentContext } from "./handoff-context"
 const aiPreference = "maxcode.handoff.ai"
 
 type Move = {
+  folderId?: number | null
+  workingDir?: string | null
   source: number
   target: number
   agent: AgentType
@@ -90,13 +92,16 @@ export function useAgentHandoff(
       if (request.current && request.current === move.requestId)
         clearMessageInputDraftV2(from)
       else if (!loadMessageInputDraftV2(to)) moveMessageInputDraft(from, to)
-      tabs.bindConversationTab(
+      const binding = [
         tabId,
         move.target,
         move.agent,
         tab.title,
-        move.target
-      )
+        move.target,
+      ] as const
+      if (move.folderId != null && move.workingDir)
+        tabs.bindConversationTab(...binding, move.folderId, move.workingDir)
+      else tabs.bindConversationTab(...binding)
       void useAppWorkspaceStore.getState().refreshConversations()
     },
     [source, tabId]
@@ -127,13 +132,20 @@ export function useAgentHandoff(
       void unsub.then((fn) => fn()).catch(() => {})
     }
   }, [source, follow, invalidate])
-  const choose = async (agent: AgentType, enableAI?: boolean) => {
+  const choose = async (
+    agent: AgentType,
+    enableAI?: boolean,
+    folderId?: number
+  ) => {
     if (!source || request.current) return
-    if (agent === original) {
+    if (agent === original && folderId == null) {
       cancel()
       return
     }
-    const prior = preview?.agent === agent ? preview : null
+    const prior =
+      preview?.agent === agent && preview.folder?.id === folderId
+        ? preview
+        : null
     let ai = enableAI ?? false
     try {
       if (enableAI !== undefined)
@@ -150,9 +162,12 @@ export function useAgentHandoff(
       const data = await getTransport().call<HistoryPreview>("chat_handoff", {
         source,
         agent,
+        folderId,
         ai,
       })
       if (token === generation.current) {
+        if (data.folder?.id !== folderId) throw new Error(t("stale"))
+        if (data.folder && !prior) setOpen(true)
         // Refresh only the selected range. A manually written excerpt must
         // never be replaced by the full transcript without an explicit choice.
         setPreview(
@@ -187,6 +202,7 @@ export function useAgentHandoff(
         {
           source,
           agent,
+          folderId: preview.folder?.id,
           submit: {
             requestId,
             connectionId,
@@ -199,7 +215,14 @@ export function useAgentHandoff(
           },
         }
       )
-      follow({ source, target, agent, requestId })
+      follow({
+        source,
+        target,
+        agent,
+        requestId,
+        folderId: preview.folder?.id,
+        workingDir: preview.folder?.path,
+      })
     } catch (error) {
       // Reconcile a lost response without submitting the prompt a second time.
       const move = await getTransport()
@@ -234,14 +257,16 @@ export function useAgentHandoff(
             sending={sending}
             refreshing={!!loading}
             onCancel={cancel}
-            onRefresh={() => void choose(target)}
+            onRefresh={() => void choose(target, undefined, preview.folder?.id)}
           >
             <HandoffContextEditor
               key={preview.revision}
               source={source}
               preview={preview}
               busy={!!loading || sending}
-              onAIChange={(enabled) => void choose(target, enabled)}
+              onAIChange={(enabled) =>
+                void choose(target, enabled, preview.folder?.id)
+              }
               onChange={setPreview}
             />
           </HandoffPanel>
@@ -250,7 +275,11 @@ export function useAgentHandoff(
             role="status"
             className="flex min-w-0 items-center gap-2 px-1 text-sm"
           >
-            <AgentRoute original={original} target={target} />
+            {original === target ? (
+              t("switchFolder")
+            ) : (
+              <AgentRoute original={original} target={target} />
+            )}
             <Loader2 className="size-4 shrink-0 animate-spin" />
           </div>
         )}
@@ -318,10 +347,21 @@ function HandoffPanel({
   const t = useTranslations("Folder.chat.handoff")
   const mobile = useIsMobile()
   const target = getAgentLabel(preview.agent)
-  const routeName = `${getAgentLabel(original)} → ${target}`
-  const route = <AgentRoute original={original} target={preview.agent} />
+  const path = preview.folder?.path
+  const routeName = path
+    ? `${t("switchFolder")}: ${path}`
+    : `${getAgentLabel(original)} → ${target}`
+  const route = path ? (
+    <span className="truncate" dir="ltr" title={path}>
+      {t("switchFolder")} → {path.split(/[\\/]/).filter(Boolean).pop() ?? path}
+    </span>
+  ) : (
+    <AgentRoute original={original} target={preview.agent} />
+  )
   const label = preview.stale ? t("refresh") : contextLabel(preview, t)
-  const hint = t(preview.target ? "resume" : "onSend", { agent: target })
+  const hint = path
+    ? t("folderHint", { path })
+    : t(preview.target ? "resume" : "onSend", { agent: target })
   const trigger = (
     <button
       type="button"
@@ -353,7 +393,7 @@ function HandoffPanel({
           ) : (
             <h2 className="flex text-base">{route}</h2>
           )}
-          <p className="text-sm text-muted-foreground">{hint}</p>
+          <p className="text-sm break-all text-muted-foreground">{hint}</p>
         </div>
         {preview.stale && (
           <div

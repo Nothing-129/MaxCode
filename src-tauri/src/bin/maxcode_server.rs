@@ -215,6 +215,10 @@ async fn async_main(
         }
     };
 
+    if let Err(error) = maxcode_lib::db::service::turn_outcome::reconcile(&db.conn).await {
+        tracing::warn!("[SERVER] Failed to reconcile previous turn outcomes: {error}");
+    }
+
     // Sweep stale ACP binary cache trash (rename-aside fallback artifacts).
     // Detached OS thread: cannot block startup, panics are caught and dropped,
     // errors are silenced, no subprocesses spawned.
@@ -309,6 +313,8 @@ async fn async_main(
     );
     let state = Arc::new(AppState {
         db,
+        message_index: Default::default(),
+        started_at: chrono::Utc::now(),
         connection_manager,
         event_broadcaster: broadcaster,
         acp_event_bus: acp_event_bus.clone(),
@@ -333,6 +339,10 @@ async fn async_main(
     state
         .connection_manager
         .install_chat_channel(state.chat_channel_manager.clone_ref());
+
+    tokio::spawn(maxcode_lib::commands::message_index::MessageIndex::worker(
+        Arc::downgrade(&state),
+    ));
 
     // Logging phase 3: wire the emitter so the Logs viewer's live tail
     // (`logs://appended`) reaches WS clients.

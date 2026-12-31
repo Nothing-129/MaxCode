@@ -7407,6 +7407,50 @@ export function AcpAgentSettings() {
                     />
                     <div className="pointer-events-none absolute inset-0 rounded-md bg-background/10 backdrop-blur-[3px] transition-opacity duration-200 group-focus-within:opacity-0" />
                   </div>
+                  {(selectedAgent.agent_type === "pi" ||
+                    selectedAgent.agent_type === "claude_code") && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+                      <div className="min-w-40 flex-1 space-y-1">
+                        <div className="text-xs font-medium">
+                          {t("cliDriver")}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {t("cliHint")}
+                        </p>
+                      </div>
+                      <Select
+                        value={
+                          parseEnvText(selectedDraft.envText)
+                            .MAXCODE_CLI_DRIVER || "acp"
+                        }
+                        onValueChange={(value) => {
+                          if (!value) return
+                          updateSelectedDraft((current) => ({
+                            ...current,
+                            envText: patchEnvText(current.envText, {
+                              MAXCODE_CLI_DRIVER: value,
+                            }),
+                          }))
+                        }}
+                      >
+                        <SelectTrigger
+                          aria-label={t("cliDriver")}
+                          className="w-fit"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="acp">ACP</SelectItem>
+                          <SelectItem value="native_text">
+                            {t("cliText")}
+                          </SelectItem>
+                          <SelectItem value="native">
+                            {t("cliTools")}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                   {/*
                     Backed by the same `envText` draft as the textarea above,
                     not self-persisting: saving on toggle would also commit

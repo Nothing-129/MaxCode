@@ -20,6 +20,7 @@ type SmartContext = {
   beforeTurn: number | null
 }
 export type HistoryPreview = {
+  folder?: { id: number; path: string } | null
   target: number | null
   sessionId: string | null
   revision: string
@@ -152,6 +153,7 @@ export function HandoffContextEditor({
       }>("chat_handoff", {
         source,
         agent: preview.agent,
+        folderId: preview.folder?.id,
         beforeTurn,
       })
       if (result.revision !== preview.revision || !result.page) {

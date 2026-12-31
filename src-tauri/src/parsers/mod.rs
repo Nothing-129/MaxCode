@@ -18,6 +18,7 @@ pub mod kimi_code;
 pub mod openclaw;
 pub mod opencode;
 pub mod pi;
+mod record_cache;
 pub mod qoder;
 mod summary_cache;
 
@@ -1250,7 +1251,7 @@ fn group_tool_messages(messages: Vec<crate::models::UnifiedMessage>) -> Vec<Mess
             duration_ms: if assistant { msg.duration_ms } else { None },
             model: if assistant { msg.model } else { None },
             completed_at: msg.completed_at,
-            agent_message_id: None,
+            agent_message_id: msg.agent_message_id,
         });
     }
     turns

@@ -36,6 +36,7 @@ import { DelegationSettingsSection } from "@/components/settings/delegation-sett
 import { AgentToolsSettingsSection } from "@/components/settings/agent-tools-settings"
 
 import { LoginItemSettingsSection } from "./login-item-settings"
+import { MessageIndexSettings } from "./message-index-settings"
 
 const TERMINAL_SHELL_OPTION_SYSTEM = "system"
 const TERMINAL_SHELL_OPTION_CUSTOM = "custom"
@@ -261,6 +262,7 @@ export function GeneralSettings() {
         <SettingsSection title={t("environmentGroup")}>
           <div data-settings-option-group="">
             <LoginItemSettingsSection />
+            <MessageIndexSettings />
             {/* The section is the picker: heading, purpose and control on one line,
             with what the shell currently resolves to under them. A card holding
             a single row would only say the heading back one line lower. */}

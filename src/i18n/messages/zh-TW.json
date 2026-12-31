@@ -810,6 +810,10 @@
       "latest": "最新版（未經審查）",
       "latestWarning": "最新版本未經審查，可能破壞該 Agent 在 MaxCode 中的使用，偶爾甚至是已知損壞的版本。實際安裝的版本以版本狀態為準。"
     },
+    "cliDriver": "連線方式",
+    "cliHint": "原生 CLI 為實驗功能。儲存後重新連線生效。工具可修改檔案並執行命令，請僅在可信專案中使用。",
+    "cliText": "原生 CLI · 僅對話",
+    "cliTools": "原生 CLI · 工具審批",
     "hostTools": {
       "label": "由 Agent 自行處理檔案與指令",
       "description": "MaxCode 不再代為提供檔案存取與終端指令，改由 Agent 在自己的行程中執行——只有這樣它自帶的沙箱與權限規則才會生效。同時會關閉向其他 Agent 委派，否則同樣的操作又會繞回 MaxCode 執行。MaxCode 本身不提供沙箱，因此請僅在 Agent 已設定沙箱時開啟。"
@@ -1756,6 +1760,11 @@
   },
   "GeneralSettings": {
     "environmentGroup": "工作環境",
+    "indexTitle": "儲存訊息索引",
+    "indexHint": "在執行 MaxCode 服務的裝置上儲存訊息內容並於背景更新。關閉後會刪除磁碟索引，仍可隨時搜尋。",
+    "indexUsage": "{count} 個會話 · {size} MB",
+    "indexRebuild": "重建索引",
+    "indexRetry": "重新檢查",
     "notificationGroup": "通知與音效",
     "loginItem": {
       "title": "開機啟動",
@@ -2320,6 +2329,10 @@
       "searchScope": "搜尋範圍",
       "allFolders": "所有資料夾",
       "tabConversations": "會話",
+      "tabMessages": "訊息",
+      "messagePlaceholder": "搜尋使用者訊息和智慧體回覆…",
+      "searchOlder": "繼續搜尋更早的會話",
+      "messageError": "訊息搜尋未完成，請重試。",
       "tabFiles": "檔案",
       "placeholder": "搜尋會話...",
       "filePlaceholder": "搜尋檔案或目錄...",
@@ -3502,6 +3515,9 @@
         }
       },
       "handoff": {
+        "switchFolder": "切換資料夾",
+        "folderChanged": "已切換工作資料夾",
+        "folderHint": "傳送下一則訊息時切換至 {path}。保留對話記錄，不移動或復原原資料夾中的變更。",
         "readable": "可回查先前紀錄",
         "ai": "AI 摘要",
         "fallback": "AI 無法使用，已採用原文",
@@ -4167,6 +4183,9 @@
         },
         "recovered": "已恢復",
         "retryUnavailable": "沒有可重發的訊息。",
+        "restartNotice": "上次重新啟動時工作可能尚未完成。繼續會讓智慧體先檢查進度。",
+        "restartContinue": "繼續工作",
+        "restartPrompt": "請先確認上次工作的實際進度，再繼續未完成的部分。不要重複已完成的操作；狀態不明時請先詢問我。",
         "toggleDetails": "展開/收合詳情",
         "dismiss": "忽略",
         "moreIncidents": "另 {count} 條"

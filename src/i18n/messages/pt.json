@@ -810,6 +810,10 @@
       "latest": "Mais recente (não revisada)",
       "latestWarning": "As versões mais novas não são revisadas e podem quebrar este agente no MaxCode; às vezes uma versão é até sabidamente defeituosa. O status da versão mostra o que foi realmente instalado."
     },
+    "cliDriver": "Método de conexão",
+    "cliHint": "A CLI nativa é experimental. Salve e reconecte. As ferramentas podem alterar arquivos e executar comandos. Use apenas em projetos confiáveis.",
+    "cliText": "CLI nativa · Somente chat",
+    "cliTools": "CLI nativa · Aprovar ferramentas",
     "hostTools": {
       "label": "Deixar o agente cuidar de arquivos e comandos",
       "description": "O MaxCode deixa de atender o acesso a arquivos e os comandos de terminal, de modo que o agente os executa no próprio processo — onde o sandbox e as regras de permissão dele realmente se aplicam. A delegação a outros agentes também é desativada, pois levaria o mesmo trabalho de volta ao MaxCode. O MaxCode não adiciona sandbox algum, então ative isto apenas se o agente tiver um configurado."
@@ -1756,6 +1760,11 @@
   },
   "GeneralSettings": {
     "environmentGroup": "Ambiente de trabalho",
+    "indexTitle": "Índice persistente de mensagens",
+    "indexHint": "Salva as mensagens no dispositivo que executa o MaxCode e atualiza o índice em segundo plano. Desativar exclui o índice do disco, mas a pesquisa continua disponível.",
+    "indexUsage": "{count} conversas · {size} MB",
+    "indexRebuild": "Reconstruir",
+    "indexRetry": "Verificar novamente",
     "notificationGroup": "Notificações e som",
     "loginItem": {
       "title": "Iniciar ao entrar",
@@ -2320,6 +2329,10 @@
       "searchScope": "Escopo da pesquisa",
       "allFolders": "Todas as pastas",
       "tabConversations": "Conversas",
+      "tabMessages": "Mensagens",
+      "messagePlaceholder": "Pesquisar mensagens e respostas do agente…",
+      "searchOlder": "Pesquisar conversas anteriores",
+      "messageError": "Pesquisa interrompida. Tente novamente.",
       "tabFiles": "Arquivos",
       "placeholder": "Buscar conversas...",
       "filePlaceholder": "Buscar arquivos ou diretórios...",
@@ -3502,6 +3515,9 @@
         }
       },
       "handoff": {
+        "switchFolder": "Trocar de pasta",
+        "folderChanged": "Pasta de trabalho alterada",
+        "folderHint": "A próxima mensagem usará {path}. O histórico será mantido. As alterações na pasta original não serão movidas nem desfeitas.",
         "readable": "Histórico anterior disponível",
         "ai": "Resumo por IA",
         "fallback": "IA indisponível · trechos",
@@ -4167,6 +4183,9 @@
         },
         "recovered": "Recuperado",
         "retryUnavailable": "Nenhuma mensagem anterior para reenviar.",
+        "restartNotice": "A reinicialização pode ter interrompido a tarefa. Ao continuar, o agente verificará o progresso primeiro.",
+        "restartContinue": "Continuar tarefa",
+        "restartPrompt": "Verifique o progresso real da tarefa anterior e continue apenas o que falta. Não repita ações concluídas. Em caso de dúvida, pergunte-me antes.",
         "toggleDetails": "Alternar detalhes",
         "dismiss": "Dispensar",
         "moreIncidents": "+{count} mais"

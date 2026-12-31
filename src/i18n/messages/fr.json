@@ -810,6 +810,10 @@
       "latest": "Dernière (non examinée)",
       "latestWarning": "Les versions les plus récentes ne sont pas examinées et peuvent casser cet agent dans MaxCode ; il arrive même qu'une version soit connue pour être défectueuse. Le statut de version affiche ce qui est réellement installé."
     },
+    "cliDriver": "Mode de connexion",
+    "cliHint": "La CLI native est expérimentale. Enregistrez et reconnectez-vous. Les outils peuvent modifier des fichiers et exécuter des commandes. Utilisez-les uniquement dans des projets de confiance.",
+    "cliText": "CLI native · Discussion seule",
+    "cliTools": "CLI native · Approbation des outils",
     "hostTools": {
       "label": "Laisser l'agent gérer les fichiers et les commandes",
       "description": "MaxCode cesse d'assurer l'accès aux fichiers et les commandes de terminal : l'agent les exécute dans son propre processus, là où son bac à sable et ses règles d'autorisation s'appliquent réellement. La délégation à d'autres agents est également désactivée, car elle ferait repasser le même travail par MaxCode. MaxCode n'ajoute aucun bac à sable, n'activez donc ceci que si l'agent en a un configuré."
@@ -1756,6 +1760,11 @@
   },
   "GeneralSettings": {
     "environmentGroup": "Environnement",
+    "indexTitle": "Index persistant des messages",
+    "indexHint": "Conserve les messages sur l’appareil exécutant MaxCode et les indexe en arrière-plan. La désactivation supprime l’index du disque sans empêcher la recherche à la demande.",
+    "indexUsage": "{count} conversations · {size} Mo",
+    "indexRebuild": "Reconstruire",
+    "indexRetry": "Revérifier",
     "notificationGroup": "Notifications et sons",
     "loginItem": {
       "title": "Lancer à la connexion",
@@ -2320,6 +2329,10 @@
       "searchScope": "Portée de recherche",
       "allFolders": "Tous les dossiers",
       "tabConversations": "Conversations",
+      "tabMessages": "Messages",
+      "messagePlaceholder": "Rechercher dans les messages et les réponses…",
+      "searchOlder": "Rechercher dans les conversations plus anciennes",
+      "messageError": "Recherche interrompue. Réessayez.",
       "tabFiles": "Fichiers",
       "placeholder": "Rechercher des conversations...",
       "filePlaceholder": "Rechercher des fichiers ou répertoires...",
@@ -3502,6 +3515,9 @@
         }
       },
       "handoff": {
+        "switchFolder": "Changer de dossier",
+        "folderChanged": "Dossier de travail modifié",
+        "folderHint": "Le prochain message utilisera {path}. L’historique sera conservé. Les modifications du dossier initial ne seront ni déplacées ni annulées.",
         "readable": "Historique antérieur accessible",
         "ai": "Résumé IA",
         "fallback": "IA indisponible · extraits",
@@ -4167,6 +4183,9 @@
         },
         "recovered": "Rétabli",
         "retryUnavailable": "Aucun message précédent à renvoyer.",
+        "restartNotice": "Le redémarrage a pu interrompre la tâche. L’agent vérifiera d’abord son avancement.",
+        "restartContinue": "Continuer",
+        "restartPrompt": "Vérifie l’avancement réel avant de reprendre le travail restant. Ne répète aucune action terminée. En cas de doute, demande-moi d’abord.",
         "toggleDetails": "Afficher/masquer les détails",
         "dismiss": "Ignorer",
         "moreIncidents": "+{count} autre(s)"

@@ -1,5 +1,6 @@
 import type {
   MessageTurn,
+  HistoryOutputRef,
   ContentBlock,
   MessageRole,
   TurnUsage,
@@ -50,6 +51,7 @@ export type AdaptedToolCallPart = {
   toolName: string
   /** Presentation-only link to a confirmed successful retry in this turn. */
   recoveredBy?: string
+  deferredOutput?: HistoryOutputRef
   displayTitle?: string | null
   input: string | null
   state: ToolCallState
@@ -2199,6 +2201,7 @@ export function adaptMessageTurn(
               ? matchedResult.output_preview || undefined
               : undefined,
           agentStats: matchedResult.agent_stats ?? undefined,
+          deferredOutput: matchedResult.deferredOutput,
           meta: block.meta ?? null,
           agentTranscript: matchedResult.agent_transcript ?? undefined,
         })

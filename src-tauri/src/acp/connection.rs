@@ -1,4 +1,8 @@
 pub(super) mod codex;
+mod native_chat;
+mod native_fork;
+mod native_options;
+mod native_tools;
 mod pi_fast;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -1961,21 +1965,40 @@ pub(super) async fn spawn_agent_connection(
     // `None` (isolation off, or the directory could not be created) means the
     // child inherits the ambient temp dir exactly as it did before.
     let scratch = crate::acp::scratch_dir::create();
-    let mut agent = match build_agent(
+    let native = native_chat::prepare(
         agent_type,
         &runtime_env,
         &launch_cwd,
-        &stderr_tail,
+        session_id.as_deref(),
         scratch.as_ref().map(|s| s.path()),
-        wants_prompt_suggestions,
-        super::conversation_model_config::codex_resume_permission_mode(
-            agent_type,
-            session_id.is_some(),
-            &preferred_config_values,
-        ),
+        Arc::clone(&child_pid),
     )
-    .await
-    {
+    .await;
+    let mut native_session = None;
+    let launch = match native {
+        Ok(Some(launch)) => {
+            native_session = Some(launch.session);
+            Ok(launch.agent)
+        }
+        Err(err) => Err(err),
+        Ok(None) => {
+            build_agent(
+                agent_type,
+                &runtime_env,
+                &launch_cwd,
+                &stderr_tail,
+                scratch.as_ref().map(|s| s.path()),
+                wants_prompt_suggestions,
+                super::conversation_model_config::codex_resume_permission_mode(
+                    agent_type,
+                    session_id.is_some(),
+                    &preferred_config_values,
+                ),
+            )
+            .await
+        }
+    };
+    let mut agent = match launch {
         Ok(agent) => agent,
         Err(e) => {
             // No process was spawned, so nothing will ever fire `on_exit` for
@@ -2009,10 +2032,15 @@ pub(super) async fn spawn_agent_connection(
             agent.standby.is_some()
         );
     }
+    let initial_pid = Arc::new(std::sync::atomic::AtomicU32::new(0));
     let agent = agent
         .on_spawn({
             let child_pid = Arc::clone(&child_pid);
-            move |pid| child_pid.store(pid, std::sync::atomic::Ordering::SeqCst)
+            let initial_pid = Arc::clone(&initial_pid);
+            move |pid| {
+                initial_pid.store(pid, std::sync::atomic::Ordering::SeqCst);
+                child_pid.store(pid, std::sync::atomic::Ordering::SeqCst);
+            }
         })
         // Paired with `on_spawn`: publish 0 again once the process has been
         // reaped, so the shutdown backstop can never `kill_tree` a pid the OS
@@ -2037,7 +2065,9 @@ pub(super) async fn spawn_agent_connection(
             // `on_exit` is `Fn`, so the one-shot move needs interior mutability.
             let scratch = std::sync::Mutex::new(scratch);
             move || {
-                child_pid.store(0, std::sync::atomic::Ordering::SeqCst);
+                // A verified native fork may already own the connection.
+                use std::sync::atomic::Ordering::SeqCst;
+                let _ = child_pid.compare_exchange(initial_pid.load(SeqCst), 0, SeqCst, SeqCst);
                 if let Ok(mut held) = scratch.lock() {
                     if let Some(scratch) = held.take() {
                         scratch.release();
@@ -2144,7 +2174,26 @@ pub(super) async fn spawn_agent_connection(
             let _cleanup = cleanup_guard;
             connection_rt.block_on(async move {
                 let delegation_for_cleanup = delegation_injection.clone();
-                let result = if agent_type == AgentType::Codex {
+                let result = if let Some(mut session) = native_session {
+                    match session.configure_companion(
+                        delegation_injection.as_ref(),
+                        &conn_id,
+                        &launch_cwd,
+                        host_tools,
+                        &state_clone,
+                    ).await {
+                        Ok(()) => native_chat::run(
+                            agent,
+                            agent_type,
+                            session,
+                            cmd_rx,
+                            handshake,
+                            emitter_clone.clone(),
+                            Arc::clone(&state_clone),
+                        ).await,
+                        Err(error) => Err(error),
+                    }
+                } else if agent_type == AgentType::Codex {
                     codex::run(
                         agent,
                         refill_after_init,

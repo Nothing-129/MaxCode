@@ -81,6 +81,7 @@ import { AgentDiagnosticsDialog } from "@/components/settings/agent-diagnostics-
 import { useFeedbackEnabled } from "@/hooks/use-feedback-enabled"
 import { useSessionFeedback } from "@/hooks/use-session-feedback"
 import { recoverFirstPrompt } from "@/lib/first-prompt-recovery"
+import { RestartRecovery } from "./restart-recovery"
 import { useAgentHandoff } from "./agent-handoff"
 import { AgentSelector } from "@/components/chat/agent-selector"
 import { ChatInput } from "@/components/chat/chat-input"
@@ -636,7 +637,8 @@ const ConversationTabView = memo(function ConversationTabView({
   // parent) rather than the active folder's path — otherwise switching tabs
   // briefly exposes the previous folder's path to the ACP auto-connect
   // effect, and the connection sticks with the wrong cwd.
-  const workingDirForConnection = workingDir ?? folder?.path
+  const workingDirForConnection =
+    relay?.folder?.path ?? workingDir ?? folder?.path
 
   const {
     conn,
@@ -1898,7 +1900,8 @@ const ConversationTabView = memo(function ConversationTabView({
   // that row regularly, and this handler has to stay referentially stable (it is
   // a MessageListView prop).
   const askFolderId = folder?.id ?? null
-  const canAskSelection = askFolderId != null && workingDirForConnection != null
+  const canAskSelection =
+    !preparingHandoff && askFolderId != null && workingDirForConnection != null
   const handleAskSelection = useCallback(
     (selected: string, question: string) => {
       if (askFolderId == null || workingDirForConnection == null) return
@@ -2241,7 +2244,8 @@ const ConversationTabView = memo(function ConversationTabView({
     !conn.isViewer &&
     conn.supportsFork &&
     (connStatus === "connected" || connStatus === "prompting") &&
-    (selectedAgent === "codex" ||
+    (selectedAgent === "pi" ||
+      selectedAgent === "codex" ||
       selectedAgent === "claude_code" ||
       selectedAgent === "deepseek")
   const handleForkFromTurn = useCallback(
@@ -2312,7 +2316,7 @@ const ConversationTabView = memo(function ConversationTabView({
       >
         <MessageListView
           conversationId={effectiveConversationId}
-          imageRoot={workingDirForConnection ?? null}
+          imageRoot={workingDir ?? folder?.path ?? null}
           agentType={selectedAgent}
           connStatus={connStatus}
           showReplySuggestionSlot={composerAvailable}
@@ -2513,10 +2517,49 @@ const ConversationTabView = memo(function ConversationTabView({
   return (
     <ConversationShell
       agentSwitcher={agentSwitcher}
+      folderPickerOverride={
+        dbConversationId != null &&
+        folder?.kind === "regular" &&
+        (!detail || detail.summary.kind === "regular")
+          ? {
+              folderId: relay?.folder?.id ?? folder.id,
+              editable: !switchBlocked && !preparingHandoff,
+              previewOnly: true,
+              onSelectFolder: (id) => {
+                if (!switchBlocked && !preparingHandoff && id !== folder.id)
+                  void handoff.choose(originalAgent, undefined, id)
+              },
+            }
+          : undefined
+      }
       handoffBanner={handoff.banner}
       topBanner={
         <>
           <SessionConfigStaleBanner contextKey={tabId} />
+          {detail?.interrupted_at_restart &&
+            detail.summary.id === dbConversationId && (
+              <RestartRecovery
+                key={`${dbConversationId}:${detail.summary.updated_at}`}
+                detail={detail}
+                blocked={
+                  switchBlocked ||
+                  !connectionReady ||
+                  connStatus !== "connected" ||
+                  !conn.connectionId ||
+                  conn.isViewer ||
+                  connIsForOtherAgent ||
+                  !!relay ||
+                  !!preparingHandoff ||
+                  !!handoff.loading
+                }
+                onContinue={(text) =>
+                  mqEnqueue(
+                    { blocks: [{ type: "text", text }], displayText: text },
+                    selectedModeId
+                  )
+                }
+              />
+            )}
           <PiProjectTrustBanner
             contextKey={tabId}
             agentType={selectedAgent}

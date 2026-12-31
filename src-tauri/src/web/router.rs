@@ -195,8 +195,20 @@ pub fn build_router(
             post(handlers::conversations::get_folder_conversation),
         )
         .route(
+            "/get_history_tool_output",
+            post(handlers::conversations::get_history_tool_output),
+        )
+        .route(
             "/get_folder_conversation_turns",
             post(handlers::conversations::get_folder_conversation_turns),
+        )
+        .route(
+            "/conversation_index",
+            post(handlers::conversations::conversation_index),
+        )
+        .route(
+            "/search_conversation_messages",
+            post(handlers::conversations::search_conversation_messages),
         )
         .route(
             "/search_conversation_text",

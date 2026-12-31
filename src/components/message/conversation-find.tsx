@@ -45,6 +45,7 @@ export function findConversationMessages(
 }
 
 export function ConversationFind({
+  jumpHighlight,
   conversationId,
   items,
   active: isActive,
@@ -54,6 +55,7 @@ export function ConversationFind({
   loadingHistory,
   onLoadHistory,
 }: {
+  jumpHighlight?: { row: number | undefined; query: string }
   conversationId: number
   items: ThreadRenderItem[]
   active: boolean
@@ -164,9 +166,17 @@ export function ConversationFind({
     scrollApiRef.current?.scrollToIndex(selectedRow, { align: "start" })
   }, [active, open, selectedId, selectedRow, scrollApiRef])
 
+  const highlightRow = open ? selectedRow : jumpHighlight?.row
+  const highlightQuery = open ? query : jumpHighlight?.query
   useEffect(() => {
     const container = containerRef?.current
-    if (!active || !open || selectedRow === undefined || !container) return
+    if (
+      !isActive ||
+      !highlightQuery ||
+      highlightRow === undefined ||
+      !container
+    )
+      return
     if (
       typeof CSS === "undefined" ||
       !CSS.highlights ||
@@ -175,7 +185,7 @@ export function ConversationFind({
       return
     const update = () => {
       const row = container.querySelector(
-        `[data-thread-index="${selectedRow}"]`
+        `[data-thread-index="${highlightRow}"]`
       )
       const ranges: Range[] = []
       if (row) {
@@ -183,19 +193,12 @@ export function ConversationFind({
         let node: Node | null
         while ((node = walker.nextNode())) {
           if (node.parentElement?.closest("button,script,style")) continue
-          const text = node.textContent?.toLocaleLowerCase() ?? ""
-          const needle = query.toLocaleLowerCase()
-          for (
-            let offset = text.indexOf(needle);
-            needle && offset >= 0;
-            offset = text.indexOf(needle, offset + needle.length)
-          ) {
+          const text = node.textContent ?? ""
+          const literal = highlightQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+          for (const match of text.matchAll(new RegExp(literal, "giu"))) {
             const range = document.createRange()
-            range.setStart(node, offset)
-            range.setEnd(
-              node,
-              Math.min(offset + query.length, node.textContent?.length ?? 0)
-            )
+            range.setStart(node, match.index)
+            range.setEnd(node, match.index + match[0].length)
             ranges.push(range)
           }
         }
@@ -213,7 +216,7 @@ export function ConversationFind({
       observer.disconnect()
       CSS.highlights.delete(highlightName)
     }
-  }, [active, open, selectedRow, query, containerRef, highlightName])
+  }, [isActive, highlightRow, highlightQuery, containerRef, highlightName])
 
   const move = (direction: number) => {
     if (!matches.length) return
@@ -221,7 +224,10 @@ export function ConversationFind({
       matches[(selectedIndex + direction + matches.length) % matches.length].key
     )
   }
-  if (!active || !open) return null
+  const style = (
+    <style>{`::highlight(${highlightName}) { background-color: #fde68a; color: #111827; }`}</style>
+  )
+  if (!active || !open) return isActive && jumpHighlight ? style : null
   const buttonClass =
     "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-interaction-hover disabled:opacity-40"
   return (
@@ -229,7 +235,7 @@ export function ConversationFind({
       data-conversation-find=""
       className="absolute right-3 top-2 z-30 max-w-[calc(100%-1.5rem)]"
     >
-      <style>{`::highlight(${highlightName}) { background-color: #fde68a; color: #111827; }`}</style>
+      {style}
       <div
         role="search"
         aria-label={t("title")}

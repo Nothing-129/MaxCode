@@ -242,11 +242,11 @@ interface ConversationFolderBranchPickerProps {
 export interface ConversationFolderPickerOverride {
   /** The conversation's folder; `null` means chat mode (no folder yet). */
   folderId: number | null
-  /** Whether the folder can still be changed — false once the conversation is
-   *  bound, matching a tab's "only a new conversation may move". */
+  /** Bound conversations use a preview instead of retargeting a draft. */
+  previewOnly?: boolean
   editable: boolean
   onSelectFolder: (folderId: number, path: string) => void
-  onSelectChatMode: () => void
+  onSelectChatMode?: () => void
 }
 
 export const ConversationFolderBranchPicker = memo(
@@ -334,7 +334,8 @@ export const ConversationFolderBranchPicker = memo(
               // The surface owns what "switch folder" means for it — a canvas
               // card retargets its own draft rather than opening a tab.
               override.onSelectFolder(target.id, target.path)
-              toast.success(t("toasts.folderChanged", { name: target.name }))
+              if (!override.previewOnly)
+                toast.success(t("toasts.folderChanged", { name: target.name }))
               return
             }
             try {
@@ -362,23 +363,23 @@ export const ConversationFolderBranchPicker = memo(
           labelChatMode={t("chatModeLabel")}
           labelChatModeDescription={t("chatModeDescription")}
           isChatMode={isChatMode}
-          onSelectChatMode={() => {
-            if (override) {
-              override.onSelectChatMode()
-              toast.success(t("toasts.switchedToChatMode"))
-              return
-            }
-            try {
-              openChatModeTab({ draftTabId: ownTab!.id })
-              toast.success(t("toasts.switchedToChatMode"))
-            } catch (err) {
-              console.error(
-                "[ConversationFolderBranchPicker] switch to chat mode failed:",
-                err
-              )
-              toast.error(t("toasts.openFolderFailed"))
-            }
-          }}
+          onSelectChatMode={
+            override && !override.onSelectChatMode
+              ? undefined
+              : () => {
+                  try {
+                    if (override) override.onSelectChatMode?.()
+                    else openChatModeTab({ draftTabId: ownTab!.id })
+                    toast.success(t("toasts.switchedToChatMode"))
+                  } catch (err) {
+                    console.error(
+                      "[ConversationFolderBranchPicker] switch to chat mode failed:",
+                      err
+                    )
+                    toast.error(t("toasts.openFolderFailed"))
+                  }
+                }
+          }
         />
 
         {/* Branch selector — the rich BranchDropdown (pull / commit / push /
@@ -445,8 +446,8 @@ interface FolderPickerProps {
   labelChatModeDescription: string
   /** Whether the draft is currently in chat mode (shows the check mark). */
   isChatMode: boolean
-  /** Select folderless chat mode. */
-  onSelectChatMode: () => void
+  /** Only drafts can become folderless chats. */
+  onSelectChatMode?: () => void
   /** Trigger appearance. `"chip"` (default) = folder icon + name + chevron, the
    *  compact below-input row (mobile). `"header"` = bare text sized to the
    *  conversation title, alias-aware, themed while editable — the desktop
@@ -563,18 +564,22 @@ export const FolderPicker = memo(function FolderPicker({
           setOpen(false)
           void onSelect(id)
         }}
-        actions={[
-          {
-            label: labelChatMode,
-            description: labelChatModeDescription,
-            chat: true,
-            selected: isChatMode,
-            onSelect: () => {
-              setOpen(false)
-              onSelectChatMode()
-            },
-          },
-        ]}
+        actions={
+          onSelectChatMode
+            ? [
+                {
+                  label: labelChatMode,
+                  description: labelChatModeDescription,
+                  chat: true,
+                  selected: isChatMode,
+                  onSelect: () => {
+                    setOpen(false)
+                    onSelectChatMode()
+                  },
+                },
+              ]
+            : undefined
+        }
       />
     </Popover>
   )

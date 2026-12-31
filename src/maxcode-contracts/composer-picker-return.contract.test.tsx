@@ -222,14 +222,13 @@ describe("returning from the system file picker", () => {
   })
 })
 
-it("saves pasted Electron PNG bytes without HTTP or encoding during thumbnail render", async () => {
+it("lets the Electron tray paint before reading pasted PNG bytes and defers encoding until send", async () => {
   const saveClipboardPng = vi.fn(async () => "/uploads/chat/image.png")
   vi.stubGlobal("maxcodeElectron", { saveClipboardPng })
   const file = new File(["png"], "image.png", { type: "image/png" })
   const bytes = new Uint8Array([112, 110, 103])
-  Object.defineProperty(file, "arrayBuffer", {
-    value: async () => bytes.buffer,
-  })
+  const read = vi.fn(async () => bytes.buffer)
+  Object.defineProperty(file, "arrayBuffer", { value: read })
   const encode = vi.fn(() => "cG5n")
   const original = Object.getOwnPropertyDescriptor(
     Uint8Array.prototype,
@@ -255,11 +254,16 @@ it("saves pasted Electron PNG bytes without HTTP or encoding during thumbnail re
         ),
       }
     )
-    await act(async () => {
+    act(() => {
       result.current.handlePasteFiles({
         clipboardData: { files: [file] },
       } as unknown as ClipboardEvent)
     })
+    expect(result.current.imageAttachments[0].previewFile).toBe(file)
+    expect(result.current.hasUploadingImage).toBe(true)
+    expect(read).not.toHaveBeenCalled()
+    await waitFor(() => expect(result.current.hasUploadingImage).toBe(false))
+    expect(read).toHaveBeenCalledOnce()
     expect(saveClipboardPng).toHaveBeenCalledExactlyOnceWith(bytes, "chat")
     expect(uploadAttachment).not.toHaveBeenCalled()
     expect(blobToBase64).not.toHaveBeenCalled()

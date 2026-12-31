@@ -7,6 +7,7 @@ use sea_orm::{
     EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 
+use super::turn_outcome::{self, Cause};
 use crate::db::entities::conversation::ConversationKind;
 use crate::db::entities::{automation_run, conversation, folder, personal_assistant};
 use crate::db::error::DbError;
@@ -187,11 +188,15 @@ async fn write_status(
         Ok(())
     };
     let manual = source == StatusSource::Manual;
+    let cause = if manual { Cause::Manual } else { Cause::Runtime };
     let completed_turn = !manual && status == ConversationStatus::PendingReview;
     let manual_finish = manual && status == ConversationStatus::Completed;
     if !completed_turn && !manual_finish {
-        // Starting a prompt only needs one atomic write, even for a resumed row.
-        return ensure_found(update().exec(conn).await?.rows_affected);
+        let tx = conn.begin().await?;
+        ensure_found(update().exec(&tx).await?.rows_affected)?;
+        turn_outcome::record(&tx, conversation_id, &status, cause).await?;
+        tx.commit().await?;
+        return Ok(());
     }
 
     // Test the previous state in the first UPDATE. A SELECT first would
@@ -234,6 +239,7 @@ async fn write_status(
     } else if completed_turn {
         crate::commands::conversation_read::record_completion(&tx, conversation_id).await?;
     }
+    turn_outcome::record(&tx, conversation_id, &status, cause).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -249,14 +255,33 @@ pub async fn update_status_if(
     expected: conversation::ConversationStatus,
     new_status: conversation::ConversationStatus,
 ) -> Result<bool, DbError> {
-    use sea_orm::sea_query::Expr;
+    transition_if(conn, conversation_id, expected, new_status, Cause::Disconnected).await
+}
+
+pub(crate) async fn stop_running_turn(conn: &DatabaseConnection, id: i32) -> Result<bool, DbError> {
+    use conversation::ConversationStatus::{Cancelled, InProgress};
+    transition_if(conn, id, InProgress, Cancelled, Cause::Stopped).await
+}
+
+async fn transition_if(
+    conn: &DatabaseConnection,
+    conversation_id: i32,
+    expected: conversation::ConversationStatus,
+    new_status: conversation::ConversationStatus,
+    cause: Cause,
+) -> Result<bool, DbError> {
+    let tx = conn.begin().await?;
     let result = conversation::Entity::update_many()
-        .col_expr(conversation::Column::Status, Expr::value(new_status))
+        .col_expr(conversation::Column::Status, Expr::value(new_status.clone()))
         .col_expr(conversation::Column::UpdatedAt, Expr::value(Utc::now()))
         .filter(conversation::Column::Id.eq(conversation_id))
         .filter(conversation::Column::Status.eq(expected))
-        .exec(conn)
+        .exec(&tx)
         .await?;
+    if result.rows_affected > 0 {
+        turn_outcome::record(&tx, conversation_id, &new_status, cause).await?;
+    }
+    tx.commit().await?;
     Ok(result.rows_affected > 0)
 }
 
@@ -1449,7 +1474,7 @@ async fn fill_summary_metadata(
     // Each agent keeps a real, independently resumable session. Only the
     // current member represents the thread in the sidebar.
     let mut participants: HashMap<i32, Vec<AgentType>> = HashMap::new();
-    let query = "SELECT m.conversation_id, m.active, member.agent
+    let query = "SELECT DISTINCT m.conversation_id, m.active, member.agent
                  FROM chat_member m JOIN chat_member member ON m.root=member.root
                  WHERE (m.active=1 OR m.conversation_id=member.conversation_id)";
     let query = if let [one] = summaries {

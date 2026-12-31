@@ -58,6 +58,7 @@ import type {
   ConversationOutline,
   ConversationTurnsPage,
   DbConversationDetail,
+  HistoryOutputRef,
   FolderInfo,
   AgentStats,
   SidebarData,
@@ -2236,15 +2237,88 @@ export async function importSelectedSessions(
  * No window → legacy full response (also what an old server returns for any
  * request; the windowed fields are then absent).
  */
+const historyBlocks = new WeakMap<DbConversationDetail["turns"], string[]>()
+
+type HistoryWire = DbConversationDetail & {
+  history_blocks?: string[]
+  reused_turns?: number
+  deferred_outputs?: HistoryOutputRef[]
+}
+
+export function getHistoryToolOutput(reference: HistoryOutputRef) {
+  return getTransport().call<string>("get_history_tool_output", {
+    ...reference,
+  })
+}
+
 export async function getFolderConversation(
   conversationId: number,
-  window?: { tailTurns?: number; fromIndex?: number }
+  window?: {
+    tailTurns?: number
+    fromIndex?: number
+    reuse?: DbConversationDetail
+  }
 ): Promise<DbConversationDetail> {
-  return getTransport().call("get_folder_conversation", {
-    conversationId,
-    ...(window?.tailTurns != null ? { tailTurns: window.tailTurns } : {}),
-    ...(window?.fromIndex != null ? { fromIndex: window.fromIndex } : {}),
-  })
+  // A reducer that rewrites or prepends turns creates a new array. Never
+  // claim an earlier fingerprint for that new window, even at the same offset.
+  const previous = window?.reuse
+  const base =
+    previous?.summary.id === conversationId &&
+    previous.turns_offset === window?.fromIndex
+      ? previous.turns
+      : undefined
+  const known = base && historyBlocks.get(base)
+  const { history_blocks, reused_turns, deferred_outputs, ...detail } =
+    await getTransport().call<HistoryWire>("get_folder_conversation", {
+      conversationId,
+      ...(window?.tailTurns != null ? { tailTurns: window.tailTurns } : {}),
+      ...(window?.fromIndex != null ? { fromIndex: window.fromIndex } : {}),
+      ...(window?.tailTurns != null || window?.reuse
+        ? { historyBlocks: known ?? [], deferToolOutputs: true }
+        : {}),
+    })
+  if (deferred_outputs?.length) {
+    const turns = new Map(detail.turns.map((turn) => [turn.id, turn]))
+    for (const reference of deferred_outputs) {
+      const block = turns.get(reference.turnId)?.blocks[reference.blockIndex]
+      if (
+        reference.conversationId !== conversationId ||
+        block?.type !== "tool_result" ||
+        block.tool_use_id !== reference.toolId
+      ) {
+        throw new Error("Mismatched history output reference")
+      }
+      block.deferredOutput = reference
+    }
+  }
+  if (reused_turns != null) {
+    if (
+      !base ||
+      !known ||
+      !history_blocks ||
+      !Number.isSafeInteger(reused_turns) ||
+      reused_turns <= 0 ||
+      reused_turns % 32 !== 0 ||
+      reused_turns > base.length ||
+      reused_turns / 32 > known.length ||
+      detail.summary.id !== conversationId ||
+      detail.turns_offset !== window?.fromIndex ||
+      detail.turns_total !==
+        (detail.turns_offset ?? 0) + reused_turns + detail.turns.length ||
+      !known
+        .slice(0, reused_turns / 32)
+        .every((hash, i) => hash === history_blocks[i])
+    ) {
+      // Do not expose a partial transcript to any caller.
+      if (!window?.reuse) throw new Error("Unexpected partial history")
+      return getFolderConversation(conversationId, {
+        fromIndex: window.fromIndex,
+      })
+    }
+    detail.turns = base.slice(0, reused_turns).concat(detail.turns)
+  }
+  if (history_blocks?.length) historyBlocks.set(detail.turns, history_blocks)
+  return detail
 }
 
 /** Fetch one page of older history ending just before `beforeIndex`. */
@@ -2258,6 +2332,33 @@ export async function getFolderConversationTurns(
     beforeIndex,
     limit,
   })
+}
+
+export interface ConversationMessageHit {
+  conversationId: number
+  turnId: string
+  turnIndex: number
+  blockIndex: number
+  snippet: string
+}
+
+/** Yield recent matches first. Closing a search stops further history reads. */
+export async function* searchConversationMessages(
+  conversationIds: readonly number[],
+  query: string,
+  signal: AbortSignal
+): AsyncGenerator<ConversationMessageHit[]> {
+  const text = query.trim()
+  if (!text || text.includes("\0") || Array.from(text).length > 200) return
+  const ids = [...new Set(conversationIds)]
+  for (let i = 0; i < ids.length && !signal.aborted; i += 8) {
+    const hits = await getTransport().call<ConversationMessageHit[]>(
+      "search_conversation_messages",
+      { conversationIds: ids.slice(i, i + 8), query: text }
+    )
+    if (signal.aborted) return
+    if (hits.length) yield hits
+  }
 }
 
 export interface ConversationShareInfo {

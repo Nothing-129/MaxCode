@@ -144,12 +144,26 @@ pub struct GetFolderConversationParams {
     pub tail_turns: Option<usize>,
     #[serde(default)]
     pub from_index: Option<usize>,
+    #[serde(default)]
+    pub history_blocks: Option<Vec<String>>,
+    #[serde(default)]
+    pub defer_tool_outputs: bool,
+}
+
+pub async fn get_history_tool_output(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(reference): Json<super::history_delta::OutputRef>,
+) -> Result<Json<String>, AppCommandError> {
+    let turns = crate::commands::chat_history::searchable_turns(&state.db.conn, reference.conversation_id).await?;
+    tokio::task::spawn_blocking(move || reference.resolve(turns))
+        .await.map_err(|err| AppCommandError::task_execution_failed(err.to_string()))?
+        .map(Json).ok_or_else(|| AppCommandError::invalid_input("Tool output changed or is no longer available"))
 }
 
 pub async fn get_folder_conversation(
     Extension(state): Extension<Arc<AppState>>,
     Json(params): Json<GetFolderConversationParams>,
-) -> Result<Json<DbConversationDetail>, AppCommandError> {
+) -> Result<Json<super::history_delta::HistoryResponse>, AppCommandError> {
     let db = &state.db;
     let window = conv_commands::resolve_turn_window_req(params.tail_turns, params.from_index)?;
     let result = conv_commands::get_folder_conversation_with_live_core(
@@ -161,7 +175,14 @@ pub async fn get_folder_conversation(
         window,
     )
     .await?;
-    Ok(Json(result))
+    let started_at = state.started_at;
+    let outcome = crate::db::service::turn_outcome::get(&db.conn, params.conversation_id).await?;
+    let response = tokio::task::spawn_blocking(move || {
+        super::history_delta::HistoryResponse::new(result, params.history_blocks, started_at, outcome, params.defer_tool_outputs)
+    })
+    .await
+    .map_err(|err| AppCommandError::task_execution_failed(err.to_string()))?;
+    Ok(Json(response))
 }
 
 #[derive(Deserialize)]
@@ -215,6 +236,33 @@ pub async fn get_folder_conversation_outline(
 pub struct SearchConversationTextParams {
     conversation_ids: Vec<i32>,
     query: String,
+}
+
+#[derive(Deserialize)]
+pub struct IndexRequest {
+    action: crate::commands::message_index::IndexAction,
+}
+
+pub async fn conversation_index(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(params): Json<IndexRequest>,
+) -> Result<Json<crate::commands::message_index::IndexStatus>, AppCommandError> {
+    state
+        .message_index
+        .configure(&state.data_dir, params.action)
+        .await
+        .map(Json)
+}
+
+pub async fn search_conversation_messages(
+    Extension(state): Extension<Arc<AppState>>,
+    Json(params): Json<SearchConversationTextParams>,
+) -> Result<Json<Vec<crate::commands::message_index::MessageHit>>, AppCommandError> {
+    state
+        .message_index
+        .search(&state, params.conversation_ids, &params.query)
+        .await
+        .map(Json)
 }
 
 pub async fn search_conversation_text(

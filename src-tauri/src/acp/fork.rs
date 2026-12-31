@@ -174,6 +174,11 @@ pub fn resolve_fork_point(
                 message_occurrence: occurrence.and_then(|n| u32::try_from(n).ok()),
             })
         }
+        AgentType::Pi => Some(ForkPoint {
+            message_id: turn.agent_message_id.clone().filter(|id| !id.is_empty())?,
+            message_fingerprint: None,
+            message_occurrence: None,
+        }),
         // Every other agent either has no `session/fork` or no fork point in
         // it; do not advertise reply-level forks for those agents.
         _ => None,

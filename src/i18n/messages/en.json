@@ -810,6 +810,10 @@
       "latest": "Latest (unreviewed)",
       "latestWarning": "Newest releases are unreviewed and can break this agent in MaxCode, and occasionally a release is known broken. Version Status shows what is actually installed."
     },
+    "cliDriver": "Connection method",
+    "cliHint": "Native CLI is experimental. Save and reconnect to apply. Tools can change files and run commands. Use only in trusted projects.",
+    "cliText": "Native CLI · Chat only",
+    "cliTools": "Native CLI · Tool approvals",
     "hostTools": {
       "label": "Let the agent handle files and commands",
       "description": "MaxCode stops serving file access and terminal commands, so the agent runs them in its own process — where its own sandbox and permission rules apply. Delegating to other agents is also turned off, since that would route the same work back through MaxCode. MaxCode adds no sandbox itself, so turn this on only if the agent has one configured."
@@ -1756,6 +1760,11 @@
   },
   "GeneralSettings": {
     "environmentGroup": "Environment",
+    "indexTitle": "Persistent message index",
+    "indexHint": "Store message text on the device running MaxCode and update it in the background. Turning this off deletes the disk index. On-demand search still works.",
+    "indexUsage": "{count} chats · {size} MB",
+    "indexRebuild": "Rebuild index",
+    "indexRetry": "Check again",
     "notificationGroup": "Notifications & sound",
     "loginItem": {
       "title": "Launch at login",
@@ -2320,6 +2329,10 @@
       "searchScope": "Search scope",
       "allFolders": "All folders",
       "tabConversations": "Conversations",
+      "tabMessages": "Messages",
+      "messagePlaceholder": "Search messages and agent replies…",
+      "searchOlder": "Search older conversations",
+      "messageError": "Message search was interrupted. Try again.",
       "tabFiles": "Files",
       "placeholder": "Search conversations...",
       "filePlaceholder": "Search files or directories...",
@@ -3502,6 +3515,9 @@
         }
       },
       "handoff": {
+        "switchFolder": "Switch folder",
+        "folderChanged": "Working folder changed",
+        "folderHint": "Your next message switches to {path}. Chat history stays here. Changes in the original folder won’t be moved or undone.",
         "readable": "Earlier history accessible",
         "ai": "AI summary",
         "fallback": "AI unavailable · excerpts",
@@ -4167,6 +4183,9 @@
         },
         "recovered": "Recovered",
         "retryUnavailable": "No previous message to resend.",
+        "restartNotice": "The restart may have interrupted this task. Continue asks the agent to check progress first.",
+        "restartContinue": "Continue task",
+        "restartPrompt": "Check the actual progress of the previous task before continuing any unfinished work. Do not repeat completed actions. Ask me first if the outcome is unclear.",
         "toggleDetails": "Toggle details",
         "dismiss": "Dismiss",
         "moreIncidents": "+{count} more"

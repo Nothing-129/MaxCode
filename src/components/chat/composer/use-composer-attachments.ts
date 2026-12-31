@@ -618,6 +618,9 @@ export function useComposerAttachments({
       const quotaRejected: string[] = []
       const CONCURRENCY = 3
       let parsed = pending
+      // Capture the File during paste, but let the tray paint before reading
+      // bytes and copying them across the Electron bridge.
+      if (desktop && pasted) await waitForAttachmentPaint()
       if (!desktop) {
         const unreadable = new Set<string>()
         for (let i = 0; i < pending.length; i += CONCURRENCY) {

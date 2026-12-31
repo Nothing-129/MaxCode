@@ -20,7 +20,7 @@ const folders = [
 vi.mock("@/hooks/use-acp-agents", () => ({
   useAcpAgents: () => ({ agents: [] }),
 }))
-function setup() {
+function setup(bound = false) {
   const onSelect = vi.fn()
   const onSelectChatMode = vi.fn()
   render(
@@ -36,12 +36,21 @@ function setup() {
       labelChatMode="聊天模式"
       labelChatModeDescription="不关联任何工作区"
       isChatMode={false}
-      onSelectChatMode={onSelectChatMode}
+      onSelectChatMode={bound ? undefined : onSelectChatMode}
     />
   )
   return { user: userEvent.setup(), onSelect, onSelectChatMode }
 }
 describe("folder selector structure", () => {
+  it("lets a bound chat select another project without offering folderless mode", async () => {
+    const { user, onSelect } = setup(true)
+    await user.tab()
+    await user.keyboard("{Enter}")
+    expect(screen.queryByText("聊天模式")).toBeNull()
+    await user.type(screen.getByRole("combobox"), "/two/repo{Enter}")
+    expect(onSelect).toHaveBeenCalledWith(2)
+    expect(screen.queryByRole("listbox")).toBeNull()
+  })
   it("places chat mode above search and search above the scrollable folder list", async () => {
     const { user } = setup()
     await user.click(screen.getByRole("button"))

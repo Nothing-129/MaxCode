@@ -139,6 +139,14 @@ export interface ImageData {
   uri?: string | null
 }
 
+export interface HistoryOutputRef {
+  conversationId: number
+  turnId: string
+  blockIndex: number
+  toolId: string
+  digest: string
+}
+
 export type ContentBlock =
   | { type: "text"; text: string }
   | {
@@ -198,6 +206,7 @@ export type ContentBlock =
       type: "tool_result"
       tool_use_id: string | null
       output_preview: string | null
+      deferredOutput?: HistoryOutputRef
       is_error: boolean
       agent_stats?: AgentExecutionStats | null
       /**
@@ -799,6 +808,14 @@ export interface ConversationBillingUsage {
 }
 
 export interface DbConversationDetail {
+  interrupted_at_restart?: boolean
+  turn_outcome?:
+    | "running"
+    | "completed"
+    | "failed"
+    | "stopped"
+    | "disconnected"
+    | "interrupted"
   billing_usage?: ConversationBillingUsage[] | null
   summary: DbConversationSummary
   turns: MessageTurn[]

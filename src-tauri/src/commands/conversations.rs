@@ -1316,6 +1316,20 @@ pub async fn get_folder_conversation_core(
     conn: &sea_orm::DatabaseConnection,
     conversation_id: i32,
 ) -> Result<(DbConversationDetail, Option<String>), AppCommandError> {
+    load_folder_snapshot(conn, conversation_id, HistoryRead::Open).await
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum HistoryRead {
+    Open,
+    Search,
+}
+
+pub(super) async fn load_folder_snapshot(
+    conn: &sea_orm::DatabaseConnection,
+    conversation_id: i32,
+    mode: HistoryRead,
+) -> Result<(DbConversationDetail, Option<String>), AppCommandError> {
     let summary = conversation_service::get_by_id(conn, conversation_id)
         .await
         .map_err(AppCommandError::from)?;
@@ -1449,7 +1463,7 @@ pub async fn get_folder_conversation_core(
         // Keep this chat's app-managed assistant title as its display label.
         parsed_title = None;
     }
-    if let Some(new_ext_id) = resolved_ext_id {
+    if let Some(new_ext_id) = resolved_ext_id.filter(|_| mode == HistoryRead::Open) {
         if matches!(summary.agent_type, AgentType::ClaudeCode) {
             let continues: Vec<String> = summary.external_id.iter().cloned().collect();
             // Refused when another row already holds the successor — the

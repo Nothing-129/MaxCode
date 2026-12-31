@@ -22,12 +22,44 @@ fn input(id: &str, revision: &str) -> Submission {
 fn to_pi(summary: &DbConversationSummary) -> Switch<'_> {
     Switch {
         summary,
+        folder: None,
         agent: AgentType::Pi,
         source_end: 4,
         target_start: 0,
         target: None,
         digest: "one".into(),
     }
+}
+
+#[tokio::test]
+async fn folder_switch_keeps_native_members_separate_and_validates_the_destination() {
+    let db = fresh_in_memory_db().await;
+    let conn = &db.conn;
+    let a = seed_folder(&db, "/first").await;
+    let b = seed_folder(&db, "/second").await;
+    let dest = crate::db::service::folder_service::get_open_folder_by_id(conn, b)
+        .await.unwrap().unwrap();
+    let source = seed_conversation(&db, a, AgentType::Codex).await;
+    let original = conversation_service::get_by_id(conn, source).await.unwrap();
+    let version = revision(conn, source, &original, 4, 0).await.unwrap();
+    let switch = || Switch {
+        folder: Some(&dest),
+        agent: AgentType::Codex,
+        ..to_pi(&original)
+    };
+    assert!(commit(conn, switch(), input("wrong-folder", &version)).await.is_err());
+    let version = folder_revision(version, Some(&dest)).unwrap();
+    let target = commit(conn, switch(), input("move", &version)).await.unwrap();
+    let old = conversation_service::get_by_id(conn, source).await.unwrap();
+    assert!(old.hide_from_conversation_list);
+    assert_eq!(old.folder_id, a);
+    let (mut current, _) = get_folder_conversation_core(conn, target).await.unwrap();
+    assert_eq!(current.summary.folder_id, b);
+    assert_eq!(current.summary.agent_type, AgentType::Codex);
+    assert!(!current.summary.hide_from_conversation_list);
+    assert_eq!(lookup(conn, target, AgentType::Codex, a).await.unwrap(), (source, Some(source)));
+    merge_history(conn, &mut current, None).await.unwrap();
+    assert!(commit(conn, switch(), input("busy", &version)).await.is_err());
 }
 
 #[tokio::test]
@@ -57,11 +89,27 @@ async fn move_and_first_prompt_are_atomic_and_round_trip_reuses_the_original() {
     let pi = conversation_service::get_by_id(conn, target).await.unwrap();
     assert!(!pi.hide_from_conversation_list);
     assert_eq!(pi.handoff_agents.len(), 2);
+    // Search must not expose archived members independently or advance the
+    // destination binding before its first prompt establishes a native ID.
+    for id in [source, target] {
+        assert!(crate::commands::chat_history::searchable_turns(conn, id)
+            .await
+            .unwrap()
+            .is_empty());
+    }
+    assert_eq!(
+        conversation_service::get_by_id(conn, target)
+            .await
+            .unwrap()
+            .external_id,
+        pi.external_id
+    );
     let steps = segments(conn, target).await.unwrap();
     assert_eq!(steps.len(), 1);
     let next = revision(conn, source, &pi, 2, 4).await.unwrap();
     let switch = || Switch {
         summary: &pi,
+        folder: None,
         agent: AgentType::Codex,
         source_end: 2,
         target_start: 4,
@@ -324,6 +372,15 @@ fn smart_handoff_does_not_cut_off_short_threads_at_ten_rounds_or_lose_long_messa
 
 #[tokio::test]
 async fn granted_page_is_bound_to_the_receiver_source_range_and_current_settings() {
+    check_granted_history(false).await;
+}
+
+#[tokio::test]
+async fn folder_switch_preserves_the_visible_transcript_and_scoped_history_access() {
+    check_granted_history(true).await;
+}
+
+async fn check_granted_history(switch_folder: bool) {
     use crate::{
         acp::session_info::SessionInfoAccess,
         commands::session_info::DbSessionInfoLookup,
@@ -369,18 +426,30 @@ async fn granted_page_is_bound_to_the_receiver_source_range_and_current_settings
         .unwrap();
     let original = conversation_service::get_by_id(conn, source).await.unwrap();
     let initial = revision(conn, source, &original, 4, 0).await.unwrap();
+    let dest = if switch_folder {
+        let id = seed_folder(&db, project.to_str().unwrap()).await;
+        crate::db::service::folder_service::get_open_folder_by_id(conn, id).await.unwrap()
+    } else {
+        None
+    };
+    let initial = folder_revision(initial, dest.as_ref()).unwrap();
     let mut prompt = input("grant", &initial);
     prompt.history_before = Some(5);
     let receiver = commit(
         conn,
         Switch {
-            agent: AgentType::Codex,
+            folder: dest.as_ref(),
+            agent: if switch_folder { AgentType::ClaudeCode } else { AgentType::Codex },
             ..to_pi(&original)
         },
         prompt,
     )
     .await
     .unwrap();
+    let (mut visible, _) = get_folder_conversation_core(conn, receiver).await.unwrap();
+    merge_history(conn, &mut visible, None).await.unwrap();
+    assert_eq!(visible.turns.len(), 4);
+    assert!(visible.turns.last().unwrap().id.starts_with("handoff:"));
     let reader = DbSessionInfoLookup::new(Arc::clone(&db));
     let read = |caller, from, before| reader.resolve_handoff(caller, from, before, 2);
     let page = read(receiver, source, 5).await.messages.unwrap();

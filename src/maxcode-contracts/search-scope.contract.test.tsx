@@ -10,6 +10,7 @@ import {
 } from "@/contexts/search-dialog-context"
 import { listAllConversations, listConversationAgents } from "@/lib/api"
 import enMessages from "@/i18n/messages/en.json"
+import { requestSearchJump, useSearchJump } from "@/lib/message-search-jump"
 
 // The active folder and its conversations, per test: the agent filter chips
 // only render once the folder holds more than one agent type.
@@ -25,6 +26,17 @@ vi.mock("@/components/agent-icon", () => ({ AgentIcon: () => null }))
 
 vi.mock("@/lib/api", () => ({
   listAllConversations: vi.fn(async () => []),
+  searchConversationMessages: async function* (ids: number[], query: string) {
+    yield [
+      {
+        conversationId: ids[0],
+        turnIndex: 15,
+        turnId: "answer",
+        blockIndex: 1,
+        snippet: `Answer: ${query}`,
+      },
+    ]
+  },
   listConversationAgents: vi.fn(async () => ["grok", "codex"]),
 }))
 
@@ -87,6 +99,37 @@ function renderDialog() {
 }
 
 describe("conversation search scope contract", () => {
+  it("searches message bodies independently of titles and forwards the original anchor", async () => {
+    const user = userEvent.setup()
+    vi.mocked(listAllConversations).mockResolvedValueOnce([
+      {
+        id: 42,
+        folder_id: 2,
+        title: "Unrelated title",
+        agent_type: "codex",
+      } as Awaited<ReturnType<typeof listAllConversations>>[number],
+    ])
+    renderDialog()
+    await user.click(screen.getByRole("button", { name: "Messages" }))
+    await user.type(
+      screen.getByPlaceholderText(enMessages.Folder.search.messagePlaceholder),
+      "数据库"
+    )
+    await user.click(await screen.findByText("Answer: 数据库"))
+    expect(listAllConversations).toHaveBeenCalledWith({
+      folder_ids: null,
+      agent_type: null,
+      search: null,
+    })
+    expect(useSearchJump.getState()).toEqual({
+      query: "数据库",
+      conversationId: 42,
+      turnId: "answer",
+      turnIndex: 15,
+    })
+    requestSearchJump(null)
+  })
+
   it("starts a fresh global search each time the sidebar icon opens it", async () => {
     const user = userEvent.setup()
     function Harness() {

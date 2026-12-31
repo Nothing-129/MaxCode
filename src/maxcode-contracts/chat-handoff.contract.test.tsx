@@ -113,6 +113,43 @@ it.each([true, false])(
   }
 )
 
+it("previews a folder without moving, then binds the same agent and new cwd on send", async () => {
+  const folder = { id: 8, path: "/correct" }
+  call.mockImplementation(async (name, { submit }) => {
+    if (name === "chat_handoff_status") return null
+    if (submit) return { target: 2 }
+    return { folder, messages: history, revision: "folder", target: null }
+  })
+  const { result } = renderHook(() => useAgentHandoff("tab", 1, "codex"), {
+    wrapper,
+  })
+  await act(() => result.current.choose("codex", undefined, 8))
+  expect(result.current.preview?.folder).toEqual(folder)
+  act(() => result.current.cancel())
+  expect(result.current.preview).toBeNull()
+  expect(bind).not.toHaveBeenCalled()
+  await act(() => result.current.choose("codex", undefined, 8))
+  await act(() => result.current.send("correct-connection", draft))
+  expect(call).toHaveBeenLastCalledWith("chat_handoff", {
+    agent: "codex",
+    source: 1,
+    folderId: 8,
+    submit: expect.objectContaining({
+      connectionId: "correct-connection",
+      context: recentContext(history, 10),
+    }),
+  })
+  expect(bind).toHaveBeenCalledWith(
+    "tab",
+    2,
+    "codex",
+    "Review",
+    2,
+    8,
+    "/correct"
+  )
+})
+
 it("shares only selected recent questions and answers", () => {
   expect(recentContext(history, 0)).toBe("")
   expect(recentContext(history, 5)).toMatch(/^user: Q7\n/)

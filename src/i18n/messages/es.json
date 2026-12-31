@@ -810,6 +810,10 @@
       "latest": "Última (sin revisar)",
       "latestWarning": "Las versiones más recientes no están revisadas y pueden romper este agente en MaxCode; en ocasiones incluso se sabe que una versión está rota. El estado de versión muestra lo que quedó instalado realmente."
     },
+    "cliDriver": "Método de conexión",
+    "cliHint": "La CLI nativa es experimental. Guarda y vuelve a conectar. Las herramientas pueden modificar archivos y ejecutar comandos. Úsalas solo en proyectos de confianza.",
+    "cliText": "CLI nativa · Solo chat",
+    "cliTools": "CLI nativa · Aprobar herramientas",
     "hostTools": {
       "label": "Dejar que el agente gestione archivos y comandos",
       "description": "MaxCode deja de atender el acceso a archivos y los comandos de terminal, de modo que el agente los ejecuta en su propio proceso, donde sí se aplican su sandbox y sus reglas de permisos. También se desactiva la delegación a otros agentes, ya que devolvería ese mismo trabajo a MaxCode. MaxCode no añade ningún sandbox propio, así que actívalo solo si el agente tiene uno configurado."
@@ -1756,6 +1760,11 @@
   },
   "GeneralSettings": {
     "environmentGroup": "Entorno de trabajo",
+    "indexTitle": "Índice persistente de mensajes",
+    "indexHint": "Guarda los mensajes en el dispositivo que ejecuta MaxCode y los indexa en segundo plano. Al desactivarlo se borra el índice del disco, pero se puede seguir buscando.",
+    "indexUsage": "{count} chats · {size} MB",
+    "indexRebuild": "Reconstruir",
+    "indexRetry": "Volver a comprobar",
     "notificationGroup": "Notificaciones y sonido",
     "loginItem": {
       "title": "Iniciar al iniciar sesión",
@@ -2320,6 +2329,10 @@
       "searchScope": "Ámbito de búsqueda",
       "allFolders": "Todas las carpetas",
       "tabConversations": "Conversaciones",
+      "tabMessages": "Mensajes",
+      "messagePlaceholder": "Buscar mensajes y respuestas del agente…",
+      "searchOlder": "Buscar en conversaciones anteriores",
+      "messageError": "Búsqueda interrumpida. Inténtalo de nuevo.",
       "tabFiles": "Archivos",
       "placeholder": "Buscar conversaciones...",
       "filePlaceholder": "Buscar archivos o directorios...",
@@ -3502,6 +3515,9 @@
         }
       },
       "handoff": {
+        "switchFolder": "Cambiar de carpeta",
+        "folderChanged": "Carpeta de trabajo cambiada",
+        "folderHint": "El próximo mensaje cambiará a {path}. Se conserva el historial. Los cambios de la carpeta original no se moverán ni se desharán.",
         "readable": "Historial anterior disponible",
         "ai": "Resumen IA",
         "fallback": "IA no disponible · extractos",
@@ -4167,6 +4183,9 @@
         },
         "recovered": "Recuperado",
         "retryUnavailable": "No hay ningún mensaje anterior para reenviar.",
+        "restartNotice": "El reinicio pudo interrumpir la tarea. Al continuar, el agente comprobará primero el progreso.",
+        "restartContinue": "Continuar tarea",
+        "restartPrompt": "Comprueba el progreso real de la tarea anterior y continúa solo lo pendiente. No repitas acciones completadas. Si hay dudas, pregúntame primero.",
         "toggleDetails": "Mostrar u ocultar detalles",
         "dismiss": "Descartar",
         "moreIncidents": "+{count} más"

@@ -810,6 +810,10 @@
       "latest": "Neueste (ungeprüft)",
       "latestWarning": "Die neuesten Versionen sind ungeprüft und können diesen Agenten in MaxCode beschädigen; gelegentlich ist eine Version sogar bekanntermaßen defekt. Der Versionsstatus zeigt, was tatsächlich installiert ist."
     },
+    "cliDriver": "Verbindungsart",
+    "cliHint": "Die native CLI ist experimentell. Speichern und neu verbinden. Werkzeuge können Dateien ändern und Befehle ausführen. Nur in vertrauenswürdigen Projekten nutzen.",
+    "cliText": "Native CLI · Nur Chat",
+    "cliTools": "Native CLI · Werkzeugfreigaben",
     "hostTools": {
       "label": "Dateien und Befehle vom Agenten selbst ausführen lassen",
       "description": "MaxCode übernimmt Dateizugriffe und Terminalbefehle nicht mehr, sodass der Agent sie im eigenen Prozess ausführt – nur dort greifen seine eigene Sandbox und seine Berechtigungsregeln. Auch das Delegieren an andere Agenten wird deaktiviert, da dieselbe Arbeit sonst wieder über MaxCode liefe. MaxCode fügt selbst keine Sandbox hinzu; aktivieren Sie dies also nur, wenn im Agenten eine konfiguriert ist."
@@ -1756,6 +1760,11 @@
   },
   "GeneralSettings": {
     "environmentGroup": "Arbeitsumgebung",
+    "indexTitle": "Dauerhafter Nachrichtenindex",
+    "indexHint": "Speichert Nachrichtentexte auf dem MaxCode-Server und aktualisiert sie im Hintergrund. Beim Ausschalten wird der Index gelöscht; die Suche bleibt verfügbar.",
+    "indexUsage": "{count} Chats · {size} MB",
+    "indexRebuild": "Neu erstellen",
+    "indexRetry": "Erneut prüfen",
     "notificationGroup": "Benachrichtigungen und Töne",
     "loginItem": {
       "title": "Beim Anmelden starten",
@@ -2320,6 +2329,10 @@
       "searchScope": "Suchbereich",
       "allFolders": "Alle Ordner",
       "tabConversations": "Konversationen",
+      "tabMessages": "Nachrichten",
+      "messagePlaceholder": "Nachrichten und Antworten durchsuchen…",
+      "searchOlder": "Ältere Konversationen durchsuchen",
+      "messageError": "Suche unterbrochen. Bitte erneut versuchen.",
       "tabFiles": "Dateien",
       "placeholder": "Konversationen suchen...",
       "filePlaceholder": "Dateien oder Verzeichnisse suchen...",
@@ -3502,6 +3515,9 @@
         }
       },
       "handoff": {
+        "switchFolder": "Ordner wechseln",
+        "folderChanged": "Arbeitsordner gewechselt",
+        "folderHint": "Mit der nächsten Nachricht wechselst du zu {path}. Der Verlauf bleibt erhalten. Änderungen im alten Ordner werden weder verschoben noch rückgängig gemacht.",
         "readable": "Frühere Auszüge verfügbar",
         "ai": "KI-Zusammenfassung",
         "fallback": "KI nicht verfügbar · Auszüge",
@@ -4167,6 +4183,9 @@
         },
         "recovered": "Wiederhergestellt",
         "retryUnavailable": "Keine vorherige Nachricht zum erneuten Senden.",
+        "restartNotice": "Der Neustart hat die Aufgabe möglicherweise unterbrochen. Beim Fortsetzen prüft der Agent zuerst den Fortschritt.",
+        "restartContinue": "Fortsetzen",
+        "restartPrompt": "Prüfe zuerst den tatsächlichen Fortschritt und setze nur offene Arbeiten fort. Wiederhole keine erledigten Schritte. Frage mich bei Unklarheiten zuerst.",
         "toggleDetails": "Details umschalten",
         "dismiss": "Schließen",
         "moreIncidents": "+{count} weitere"

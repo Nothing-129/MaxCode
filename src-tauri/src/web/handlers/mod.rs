@@ -10,6 +10,7 @@ pub mod chat_delivery;
 pub mod chat_handoff;
 pub mod conversation_share;
 pub mod conversations;
+pub mod history_delta;
 pub mod custom_skills;
 pub mod delegation;
 mod error;

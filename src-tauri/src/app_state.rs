@@ -14,6 +14,8 @@ use crate::workspace_transfer::WorkspaceTransferManager;
 
 pub struct AppState {
     pub db: AppDatabase,
+    pub message_index: crate::commands::message_index::MessageIndex,
+    pub started_at: chrono::DateTime<chrono::Utc>,
     pub connection_manager: ConnectionManager,
     pub event_broadcaster: Arc<WebEventBroadcaster>,
     /// Process-wide bus for typed `Arc<EventEnvelope>` delivery to
@@ -224,6 +226,8 @@ impl AppState {
 
         Self {
             db,
+            message_index: Default::default(),
+            started_at: chrono::Utc::now(),
             connection_manager,
             event_broadcaster: broadcaster,
             acp_event_bus,

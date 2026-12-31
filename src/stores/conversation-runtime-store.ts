@@ -4465,7 +4465,10 @@ export const useConversationRuntimeStore = create<ConversationRuntimeStore>()((
       return getFolderConversation(fetchId, { tailTurns: TAIL_TURNS_DEFAULT })
     }
     const offset = currentDetail.turns_offset
-    const detail = await getFolderConversation(fetchId, { fromIndex: offset })
+    const detail = await getFolderConversation(fetchId, {
+      fromIndex: offset,
+      ...(currentDetail.turns.length >= 32 ? { reuse: currentDetail } : {}),
+    })
     if (!isWindowedDetail(detail)) return detail
     const consistent =
       detail.turns_offset === offset &&

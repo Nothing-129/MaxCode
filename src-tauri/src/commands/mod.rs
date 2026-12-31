@@ -20,6 +20,7 @@ pub mod deepseek_settings;
 pub mod delegation;
 pub mod experts;
 pub mod feedback;
+pub mod message_index;
 
 pub mod folder_commands;
 pub mod folder_links;

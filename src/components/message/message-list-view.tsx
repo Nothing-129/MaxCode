@@ -8,6 +8,7 @@ import {
 } from "./conversation-message-rail"
 import { useConversationOutline } from "@/hooks/use-conversation-outline"
 import { useMessageNavJump } from "./use-message-nav-jump"
+import { requestSearchJump, useSearchJump } from "@/lib/message-search-jump"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createStore } from "zustand"
 import {
@@ -1071,10 +1072,12 @@ function HandoffDivider({ id }: { id: string }) {
     <div
       className="my-3 flex items-center gap-3 text-xs text-muted-foreground"
       role="separator"
-      aria-label={t("switched")}
+      aria-label={t(from === to ? "folderChanged" : "switched")}
     >
       <span className="h-px flex-1 bg-border" />
-      {getAgentLabel(from as AgentType)} → {getAgentLabel(to as AgentType)}
+      {from === to
+        ? t("folderChanged")
+        : `${getAgentLabel(from as AgentType)} → ${getAgentLabel(to as AgentType)}`}
       <span className="h-px flex-1 bg-border" />
     </div>
   )
@@ -1761,14 +1764,15 @@ export function MessageListView({
   const [visibleThreadIndex] = useState(() => createStore<number>(() => 0))
   const threadIndexByTurnId = useMemo(() => {
     const indices = new Map<string, number>()
-    if (!showMessageNav || !visible) return indices
+    if (!visible) return indices
     for (const [index, item] of navigationItems.entries()) {
-      if (item.kind === "turn" && item.group.role === "user") {
-        indices.set(item.group.id, index)
-      }
+      if (item.kind !== "turn") continue
+      indices.set(item.group.id, index)
+      // One rendered answer may span several independently searchable turns.
+      for (const turn of item.sourceTurns) indices.set(turn.id, index)
     }
     return indices
-  }, [showMessageNav, visible, navigationItems])
+  }, [visible, navigationItems])
   const windowedDetail = isWindowedDetail(detail) ? detail : null
   // The count doubles as the server's outline capability flag. Older
   // servers keep the existing rail over the loaded window, with no fetch.
@@ -1808,6 +1812,46 @@ export function MessageListView({
     loadOlderTurnsThrough,
     held: !visible,
   })
+  const searchConversationId = session?.dbConversationId ?? conversationId
+  const [highlight, setHighlight] =
+    useState<ReturnType<typeof useSearchJump.getState>>(null)
+  useEffect(() => {
+    if (!highlight) return
+    const timer = setTimeout(() => setHighlight(null), 12000)
+    return () => clearTimeout(timer)
+  }, [highlight])
+  const searchTarget = useSearchJump((target) =>
+    target?.conversationId === searchConversationId ? target : null
+  )
+  useEffect(() => {
+    if (
+      !searchTarget ||
+      !visible ||
+      !detail ||
+      detail.summary.id !== searchConversationId
+    )
+      return
+    const frame = requestAnimationFrame(() => {
+      if (useSearchJump.getState() !== searchTarget || !scrollApiRef.current)
+        return
+      requestSearchJump(null)
+      setHighlight(searchTarget)
+      selectNavEntry({
+        turnId: searchTarget.turnId,
+        turnIndex: searchTarget.turnIndex,
+        threadIndex: threadIndexByTurnId.get(searchTarget.turnId) ?? null,
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [
+    searchTarget,
+    visible,
+    detail,
+    searchConversationId,
+    threadIndexByTurnId,
+    selectNavEntry,
+    scrollApiRef,
+  ])
   const selectRailEntry = useCallback(
     (entry: MessageRailEntry) =>
       selectNavEntry({
@@ -1897,6 +1941,14 @@ export function MessageListView({
       >
         {showMessageNav && (
           <ConversationFind
+            jumpHighlight={
+              highlight && highlight.conversationId === searchConversationId
+                ? {
+                    row: threadIndexByTurnId.get(highlight.turnId),
+                    query: highlight.query,
+                  }
+                : undefined
+            }
             conversationId={conversationId}
             key={conversationId}
             items={threadItems}

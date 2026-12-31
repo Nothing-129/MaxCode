@@ -2014,6 +2014,10 @@ impl ClaudeRecordAccumulator {
     }
 
     pub(crate) fn feed_value(&mut self, value: serde_json::Value) {
+        self.feed_record(std::borrow::Cow::Owned(value));
+    }
+
+    fn feed_record(&mut self, value: std::borrow::Cow<'_, serde_json::Value>) {
         let Self {
             session_path: path,
             messages,
@@ -2881,13 +2885,16 @@ impl ClaudeParser {
         let transcript_watermark = bytes.len() as u64;
 
         let mut acc = ClaudeRecordAccumulator::new(path.clone());
-        for chunk in bytes.split(|b| *b == b'\n') {
-            // Mirror `BufReader::lines()`: a line that isn't valid UTF-8 is
-            // skipped (the old loop's per-line `Err(_) => continue`).
-            let Ok(line) = std::str::from_utf8(chunk) else {
-                continue;
-            };
-            acc.feed_line(line);
+        if transcript_watermark < 128 * 1024 {
+            for chunk in bytes.split(|b| *b == b'\n') {
+                if let Ok(line) = std::str::from_utf8(chunk) {
+                    acc.feed_line(line);
+                }
+            }
+        } else {
+            super::record_cache::Records::replay_claude(path, &bytes, |record| {
+                acc.feed_record(std::borrow::Cow::Borrowed(record));
+            });
         }
         acc.finalize_background_lifecycle();
         let turn_starts = acc.chronological_turn_starts();

@@ -2,7 +2,10 @@
 use crate::{
     acp::session_info::SessionMessages,
     app_error::AppCommandError,
-    commands::{chat_context::history_page, conversations::get_folder_conversation_core},
+    commands::{
+        chat_context::history_page,
+        conversations::{get_folder_conversation_core, load_folder_snapshot, HistoryRead},
+    },
     db::{error::DbError, service::conversation_service},
     models::{ContentBlock, DbConversationDetail, MessageTurn, TurnRole},
 };
@@ -12,6 +15,8 @@ use std::collections::HashMap;
 
 pub(crate) struct Segment {
     from_agent: String,
+    source_folder: i32,
+    target_folder: i32,
     to_agent: String,
     source: i32,
     end: usize,
@@ -25,7 +30,8 @@ pub(crate) struct Segment {
 pub(crate) async fn segments(db: &DatabaseConnection, id: i32) -> Result<Vec<Segment>, DbError> {
     db.query_all_raw(Statement::from_sql_and_values(
         DbBackend::Sqlite,
-        "SELECT h.*,s.agent AS from_agent,t.agent AS to_agent
+        "SELECT h.*,s.agent AS from_agent,t.agent AS to_agent,
+                    s.folder_id AS source_folder,t.folder_id AS target_folder
                     FROM chat_member m JOIN chat_handoff h ON h.root=m.root
                     JOIN chat_member s ON s.conversation_id=h.source
                     JOIN chat_member t ON t.conversation_id=h.target
@@ -36,6 +42,8 @@ pub(crate) async fn segments(db: &DatabaseConnection, id: i32) -> Result<Vec<Seg
     .into_iter()
     .map(|row| {
         Ok(Segment {
+            source_folder: row.try_get("", "source_folder")?,
+            target_folder: row.try_get("", "target_folder")?,
             from_agent: row.try_get("", "from_agent")?,
             to_agent: row.try_get("", "to_agent")?,
             source: row.try_get("", "source")?,
@@ -127,6 +135,7 @@ async fn assemble(
     detail: &mut DbConversationDetail,
     steps: &mut [Segment],
     since: Option<i32>,
+    mode: HistoryRead,
 ) -> Result<(), AppCommandError> {
     let current = detail.summary.id;
     if steps.is_empty() {
@@ -141,8 +150,8 @@ async fn assemble(
         .map_or(0, |i| i + 1);
     for step in steps.iter().skip(skip).filter(|s| s.source != current) {
         if let std::collections::hash_map::Entry::Vacant(entry) = histories.entry(step.source) {
-            let (history, _) = get_folder_conversation_core(db, step.source).await?;
-            if history.summary.folder_id != detail.summary.folder_id {
+            let (history, _) = load_folder_snapshot(db, step.source, mode).await?;
+            if history.summary.folder_id != step.source_folder {
                 return Err(AppCommandError::invalid_input("Handoff workspace changed"));
             }
             entry.insert(history.turns);
@@ -179,7 +188,7 @@ async fn assemble(
         start = step.start;
     }
     if let Some(last) = steps.last() {
-        if last.target != current {
+        if last.target != current || last.target_folder != detail.summary.folder_id {
             return Err(AppCommandError::invalid_input("Handoff session changed"));
         }
         let mut tail = std::mem::take(&mut detail.turns)
@@ -204,7 +213,22 @@ pub(crate) async fn merge_history(
         return Ok(());
     }
     let mut steps = segments(db, detail.summary.id).await?;
-    assemble(db, detail, &mut steps, since).await
+    assemble(db, detail, &mut steps, since, HistoryRead::Open).await
+}
+
+/// Use the same segment boundaries and synthetic turn IDs as the rendered
+/// thread, but do not normalize or rebind any participating native session.
+pub(crate) async fn searchable_turns(
+    db: &DatabaseConnection,
+    id: i32,
+) -> Result<Vec<MessageTurn>, AppCommandError> {
+    let (mut detail, _) = load_folder_snapshot(db, id, HistoryRead::Search).await?;
+    if detail.summary.hide_from_conversation_list {
+        return Ok(Vec::new());
+    }
+    let mut steps = segments(db, id).await?;
+    assemble(db, &mut detail, &mut steps, None, HistoryRead::Search).await?;
+    Ok(detail.turns)
 }
 
 /// Resolve the *last accepted* handoff for this caller, not an arbitrary
@@ -225,11 +249,13 @@ pub(crate) async fn handoff_page(
     }
     let target = conversation_service::get_by_id(db, caller).await.ok()?;
     let (mut detail, _) = get_folder_conversation_core(db, source).await.ok()?;
-    if target.folder_id != detail.summary.folder_id || detail.turns.len() < last.end {
+    if target.folder_id != last.target_folder || detail.summary.folder_id != last.source_folder
+        || detail.turns.len() < last.end
+    {
         return None;
     }
     detail.turns.truncate(last.end);
-    assemble(db, &mut detail, earlier, Some(caller))
+    assemble(db, &mut detail, earlier, Some(caller), HistoryRead::Open)
         .await
         .ok()?;
     let page = history_page(&detail.turns, before, limit)?;

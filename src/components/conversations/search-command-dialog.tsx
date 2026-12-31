@@ -13,7 +13,13 @@ import { useAppWorkspaceStore } from "@/stores/app-workspace-store"
 import { useTabActions } from "@/contexts/tab-context"
 import { useWorkbenchRoute } from "@/contexts/workbench-route-context"
 import { useWorkspaceActions } from "@/contexts/workspace-context"
-import { listAllConversations, listConversationAgents } from "@/lib/api"
+import {
+  listAllConversations,
+  listConversationAgents,
+  searchConversationMessages,
+  type ConversationMessageHit,
+} from "@/lib/api"
+import { requestSearchJump } from "@/lib/message-search-jump"
 import type {
   AgentType,
   ConversationStatus,
@@ -37,7 +43,7 @@ import { FolderSelect } from "@/components/shared/folder-select"
 import { cn } from "@/lib/utils"
 import { formatConversationTitle } from "@/lib/conversation-title"
 
-type SearchTab = "conversations" | "files"
+type SearchTab = "conversations" | "messages" | "files"
 
 interface SearchCommandDialogProps {
   open: boolean
@@ -82,6 +88,13 @@ export function SearchCommandDialog({
   const [agentFilter, setAgentFilter] = useState<AgentType | null>(null)
   const [results, setResults] = useState<DbConversationSummary[]>([])
   const [searching, setSearching] = useState(false)
+  const [hits, setHits] = useState<ConversationMessageHit[]>([])
+  const [failed, setFailed] = useState(false)
+  const [more, setMore] = useState<(() => void) | null>(null)
+  const summaries = useMemo(
+    () => new Map(results.map((c) => [c.id, c])),
+    [results]
+  )
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   const folderPath = folder?.path ?? ""
@@ -117,27 +130,64 @@ export function SearchCommandDialog({
 
   // Cancel obsolete searches when the scope, query, tab or dialog changes.
   useEffect(() => {
-    if (!open || activeTab !== "conversations") return
+    if (!open || activeTab === "files") return
+    const controller = new AbortController()
+    const messages = activeTab === "messages"
+    const enabled = Boolean(query.trim() || (!messages && agentFilter))
     let canceled = false
     setResults([])
-    setSearching(Boolean(query.trim() || agentFilter))
+    setHits([])
+    setFailed(false)
+    setMore(null)
+    setSearching(enabled)
     debounceRef.current = setTimeout(async () => {
-      if (!query.trim() && !agentFilter) return
+      if (!enabled) return
       try {
         const data = await listAllConversations({
           folder_ids: selectedFolderId == null ? null : [selectedFolderId],
-          search: query.trim() || null,
+          search: messages ? null : query.trim() || null,
           agent_type: agentFilter,
         })
-        if (!canceled) setResults(data)
+        if (canceled) return
+        setResults(data)
+        if (messages) {
+          const ids = data
+            .filter((c) => !c.hide_from_conversation_list && !c.parent_id)
+            .map((c) => c.id)
+          let offset = 0
+          const next = async () => {
+            if (canceled) return
+            setMore(null)
+            setSearching(true)
+            try {
+              const page = ids.slice(offset, offset + 64)
+              for await (const batch of searchConversationMessages(
+                page,
+                query,
+                controller.signal
+              )) {
+                if (canceled) return
+                setHits((previous) => [...previous, ...batch])
+              }
+              offset += page.length
+              if (!canceled && offset < ids.length) setMore(() => next)
+            } catch {
+              if (!canceled) setFailed(true)
+            } finally {
+              if (!canceled) setSearching(false)
+            }
+          }
+          await next()
+        }
       } catch {
-        if (!canceled) setResults([])
+        if (!canceled) setFailed(true)
       } finally {
         if (!canceled) setSearching(false)
       }
     }, 300)
     return () => {
       canceled = true
+      controller.abort()
       clearTimeout(debounceRef.current)
     }
   }, [open, query, agentFilter, selectedFolderId, activeTab])
@@ -154,7 +204,7 @@ export function SearchCommandDialog({
   }, [open])
 
   const handleSelectConversation = useCallback(
-    (conv: DbConversationSummary) => {
+    (conv: DbConversationSummary, hit?: ConversationMessageHit) => {
       // Leave any workbench route (e.g. Automations) so the picked conversation
       // isn't stranded behind the route overlay — covers re-selecting the
       // already-active tab, which doesn't change activeTabId.
@@ -169,9 +219,10 @@ export function SearchCommandDialog({
         toast.info(t("folderZoneOccupied"))
         return
       }
+      requestSearchJump(hit ?? null, query)
       onOpenChange(false)
     },
-    [openTab, onOpenChange, openConversations, t]
+    [openTab, onOpenChange, openConversations, t, query]
   )
 
   const handleSelectFile = useCallback(
@@ -192,7 +243,11 @@ export function SearchCommandDialog({
   )
 
   const placeholder =
-    activeTab === "conversations" ? t("placeholder") : t("filePlaceholder")
+    activeTab === "files"
+      ? t("filePlaceholder")
+      : activeTab === "messages"
+        ? t("messagePlaceholder")
+        : t("placeholder")
 
   return (
     <CommandDialog
@@ -216,7 +271,7 @@ export function SearchCommandDialog({
       }}
     >
       {/* Folder context header */}
-      {activeTab === "conversations" && (
+      {activeTab !== "files" && (
         <div className="flex min-w-0 items-center gap-2 border-b py-2.5 pl-4 pr-16">
           <label
             htmlFor="conversation-search-scope"
@@ -256,6 +311,7 @@ export function SearchCommandDialog({
       <div className="flex items-center gap-0 border-b px-3">
         <button
           onMouseDown={(e) => e.preventDefault()}
+          aria-pressed={activeTab === "conversations"}
           onClick={() => switchTab("conversations")}
           className={cn(
             "relative h-9 px-3 text-sm font-medium transition-colors",
@@ -271,6 +327,22 @@ export function SearchCommandDialog({
         </button>
         <button
           onMouseDown={(e) => e.preventDefault()}
+          aria-pressed={activeTab === "messages"}
+          onClick={() => switchTab("messages")}
+          className={cn(
+            "relative h-9 px-3 text-sm font-medium",
+            activeTab !== "messages" &&
+              "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          {t("tabMessages")}
+          {activeTab === "messages" && (
+            <span className="absolute bottom-0 left-3 right-3 h-0.5 bg-foreground rounded-full" />
+          )}
+        </button>
+        <button
+          onMouseDown={(e) => e.preventDefault()}
+          aria-pressed={activeTab === "files"}
           onClick={() => switchTab("files")}
           className={cn(
             "relative h-9 px-3 text-sm font-medium transition-colors",
@@ -299,7 +371,7 @@ export function SearchCommandDialog({
           `overflow-hidden`, so the tail chips were clipped away and simply
           could not be clicked. Wrapping keeps every filter reachable and lets
           the block grow by a row instead of hiding options. */}
-      {activeTab === "conversations" && availableAgents.length > 1 && (
+      {activeTab !== "files" && availableAgents.length > 1 && (
         <div className="flex flex-wrap items-center gap-1 px-3 py-2 border-b">
           <button
             onMouseDown={(e) => e.preventDefault()}
@@ -375,6 +447,54 @@ export function SearchCommandDialog({
                 ))}
               </CommandGroup>
             )}
+          </>
+        )}
+
+        {activeTab === "messages" && (
+          <>
+            <CommandGroup>
+              {hits.map((hit) => {
+                const conv = summaries.get(hit.conversationId)
+                if (!conv) return null
+                const key = `${hit.conversationId}:${hit.turnIndex}:${hit.blockIndex}`
+                return (
+                  <CommandItem
+                    key={key}
+                    value={key}
+                    onSelect={() => handleSelectConversation(conv, hit)}
+                    className="flex-col items-start gap-1"
+                  >
+                    <span className="w-full truncate text-xs text-muted-foreground">
+                      {formatConversationTitle(conv.title) ||
+                        t("untitledConversation")}{" "}
+                      · {getAgentLabel(conv.agent_type)}
+                    </span>
+                    <span className="line-clamp-2 w-full break-words">
+                      {hit.snippet}
+                    </span>
+                  </CommandItem>
+                )
+              })}
+              {more && (
+                <CommandItem value="search-more" onSelect={more}>
+                  {t("searchOlder")}
+                </CommandItem>
+              )}
+            </CommandGroup>
+            <div
+              role="status"
+              className="px-3 py-2 text-center text-sm text-muted-foreground"
+            >
+              {failed
+                ? t("messageError")
+                : searching
+                  ? t("searching")
+                  : !query.trim()
+                    ? t("typeToSearch")
+                    : !hits.length && !more
+                      ? t("noResults")
+                      : null}
+            </div>
           </>
         )}
 

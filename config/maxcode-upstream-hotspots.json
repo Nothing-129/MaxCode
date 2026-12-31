@@ -5,9 +5,11 @@
       "id": "chat.agent-handoff",
       "category": "product",
       "origins": ["worktree-2026-12-26", "worktree-2026-12-27"],
-      "description": "Switch enabled agents in the model picker and resume each native session. Review the handoff from a single button above the message input in a desktop popover or mobile drawer. Closing preserves edits until explicit cancellation. Opt in per device to redacted summaries via the enabled reply prediction model, with cached results and visible local fallback. Preview an editable selection of the first request, decisions, recent dialogue and operation results. Only the active recipient of an authorized handoff can page through earlier excerpts.",
+      "description": "Switch a persisted conversation to another open project from the composer, binding on the next send. Keep native sessions scoped to agent and folder. Switch enabled agents in the model picker and resume each native session. Review the handoff from a single button above the message input in a desktop popover or mobile drawer. Closing preserves edits until explicit cancellation. Opt in per device to redacted summaries via the enabled reply prediction model, with cached results and visible local fallback. Preview an editable selection of the first request, decisions, recent dialogue and operation results. Only the active recipient of an authorized handoff can page through earlier excerpts.",
       "paths": [
         "src/components/chat/agent-selector.tsx",
+        "src/components/chat/conversation-context-bar.tsx",
+        "src-tauri/src/db/migration/m20261231_000001_handoff_folder.rs",
         "src/components/chat/chat-input.tsx",
         "src/components/chat/codex-composer-settings.tsx",
         "src/components/chat/conversation-shell.tsx",
@@ -171,6 +173,107 @@
       ],
       "contracts": [
         "src/maxcode-contracts/desktop-scope.contract.test.ts"
+      ]
+    },
+    {
+      "id": "chat.native-cli-experiment",
+      "category": "product",
+      "origins": ["worktree-2026-12-30"],
+      "description": "Pi RPC and Claude stream-json are opt-in with separate chat-only and tool approval modes. Pi verifies session and approval gate before prompting. Tools mode can host the policy-filtered MaxCode stdio companion. Both CLIs support steering and non-destructive forking; streamed Claude text is not repeated by final snapshots.",
+      "paths": [
+        "src-tauri/src/acp/connection.rs",
+        "src-tauri/src/acp/connection/native_chat.rs",
+        "src-tauri/src/acp/connection/native_fork.rs",
+        "src-tauri/src/acp/fork.rs",
+        "src-tauri/src/parsers/mod.rs",
+        "src/components/conversations/conversation-detail-panel.tsx",
+        "src-tauri/src/acp/connection/native_options.rs",
+        "src-tauri/src/acp/connection/native_tools.rs",
+        "src-tauri/src/acp/connection/pi_approval.js",
+        "src-tauri/src/acp/connection/pi_companion.js",
+        "scripts/smoke-native-pi.py",
+        "scripts/smoke-native-claude.py",
+        "src/components/settings/acp-agent-settings.tsx",
+        "src-tauri/src/parsers/pi.rs",
+        "src/maxcode-contracts/native-chat.contract.rs"
+      ],
+      "contracts": ["src/maxcode-contracts/native-chat.contract.test.ts"]
+    },
+    {
+      "id": "chat.history-delta",
+      "category": "product",
+      "origins": ["worktree-2026-12-30"],
+      "description": "History refreshes can reuse only fully matching 32-turn blocks from the same immutable loaded window. A changed block invalidates the rest of the prefix. Pi and Claude reuse verified decoded JSONL records, never a stale active branch. Windowed history can defer large shell results and verify their coordinates and full digest before display.",
+      "paths": [
+        "src/lib/api.ts",
+        "src/stores/conversation-runtime-store.ts",
+        "src-tauri/src/web/handlers/conversations.rs",
+        "src-tauri/src/web/handlers/history_delta.rs",
+        "src-tauri/src/parsers/pi.rs",
+        "src-tauri/src/parsers/mod.rs",
+        "src-tauri/src/parsers/claude.rs",
+        "src-tauri/src/parsers/record_cache.rs",
+        "src-tauri/src/web/router.rs",
+        "src/lib/adapters/ai-elements-adapter.ts",
+        "src/lib/types.ts",
+        "src/components/message/content-parts-renderer.tsx",
+        "src/maxcode-contracts/pi-record-cache.contract.rs",
+        "src/maxcode-contracts/history-delta.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/history-delta.contract.test.ts",
+        "src/maxcode-contracts/deferred-terminal.contract.test.tsx"
+      ]
+    },
+    {
+      "id": "chat.restart-recovery",
+      "category": "product",
+      "origins": ["worktree-2026-12-30"],
+      "description": "Persist runtime outcome atomically with status, distinguish user stop and disconnect, reconcile interrupted runs at boot. Only the connected owner may manually continue; no automatic prompt replay.",
+      "paths": [
+        "src-tauri/src/app_state.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
+        "src-tauri/src/web/handlers/history_delta.rs",
+        "src/lib/types.ts",
+        "src-tauri/src/acp/manager.rs",
+        "src-tauri/src/db/migration/mod.rs",
+        "src-tauri/src/db/migration/m20261230_000001_turn_outcome.rs",
+        "src-tauri/src/db/service/mod.rs",
+        "src-tauri/src/db/service/conversation_service.rs",
+        "src-tauri/src/db/service/turn_outcome.rs",
+        "src-tauri/src/web/handlers/conversations.rs",
+        "src/maxcode-contracts/turn-outcome.contract.rs",
+        "src/components/conversations/restart-recovery.tsx",
+        "src/components/conversations/conversation-detail-panel.tsx"
+      ],
+      "contracts": ["src/maxcode-contracts/restart-recovery.contract.test.tsx"]
+    },
+    {
+      "id": "chat.message-index",
+      "category": "product",
+      "origins": ["worktree-2026-12-30"],
+      "description": "Read-only message search batches eight sessions and returns original turn and block anchors. Memory by default; optional disposable persistent FTS5 index with background refresh, rebuild, removal and transient jump highlights.",
+      "paths": [
+        "src/lib/api.ts",
+        "src-tauri/src/commands/message_index.rs",
+        "src-tauri/src/commands/chat_history.rs",
+        "src-tauri/src/commands/conversations.rs",
+        "src/maxcode-contracts/chat-handoff.contract.rs",
+        "src/components/conversations/search-command-dialog.tsx",
+        "src/components/message/message-list-view.tsx",
+        "src/lib/message-search-jump.ts",
+        "src/components/message/conversation-find.tsx",
+        "src/components/settings/general-settings.tsx",
+        "src/components/settings/message-index-settings.tsx",
+        "src-tauri/src/app_state.rs",
+        "src-tauri/src/bin/maxcode_server.rs",
+        "src-tauri/src/web/handlers/conversations.rs",
+        "src-tauri/src/web/router.rs",
+        "src/maxcode-contracts/message-index.contract.rs"
+      ],
+      "contracts": [
+        "src/maxcode-contracts/message-index.contract.test.ts",
+        "src/maxcode-contracts/search-scope.contract.test.tsx"
       ]
     },
     {
@@ -1798,7 +1901,7 @@
       "origins": [
         "worktree-2026-10-27"
       ],
-      "description": "Composer images and file atoms share one wrapping tray above text, with matching fixed-height cards, preview/icon, truncated name and type, common remove controls and selection feedback. Local file uploads show the file name and an Uploading label immediately in the tray until a server path is available, then become ordinary removable file cards; failures clear the pending card. Selected images show their name and remove control before local file reads begin. If the picker delivers files while the chat is hidden, the first paint timeout starts when the chat is visible. Electron previews the original file via a temporary object URL. Pasted PNGs use trusted IPC to save the exact paste bytes under the local upload root, with deferred base64 for draft and image actions. Quota-managed uploads, other formats and older bridges retain concurrent HTTP upload and draft preparation. Sending waits for successful storage. On web, thumbnail preparation yields between bounded batches and preserves the space reserved for each image. Selected cards get a rendering opportunity before upload, with a timeout for suspended views. The tray stays mounted through removal of either kind and preserves the final exit while collapsing when no attachments remain. Inline file views and only their insertion gaps are visually hidden; the editor document, prompt order, clipboard and history remain the source of truth. Removal uses current document positions, supports undo, and exiting controls are inert. Select-all also highlights external image thumbnails; Backspace/Delete removes those images together with the selected document in chat and task composers, including image-only inputs and mobile beforeinput deletion while respecting IME and disabled state.",
+      "description": "Composer images and file atoms share one wrapping tray above text, with matching fixed-height cards, preview/icon, truncated name and type, common remove controls and selection feedback. Local file uploads show the file name and an Uploading label immediately in the tray until a server path is available, then become ordinary removable file cards; failures clear the pending card. Selected images show their name and remove control before local file reads begin. If the picker delivers files while the chat is hidden, the first paint timeout starts when the chat is visible. Electron previews the original file via a temporary object URL and yields for a tray paint before reading pasted image bytes. Pasted PNGs use trusted IPC to save the exact paste bytes under the local upload root, with deferred base64 for draft and image actions. Quota-managed uploads, other formats and older bridges retain concurrent HTTP upload and draft preparation. Sending waits for successful storage. On web, thumbnail preparation yields between bounded batches and preserves the space reserved for each image. Selected cards get a rendering opportunity before upload, with a timeout for suspended views. The tray stays mounted through removal of either kind and preserves the final exit while collapsing when no attachments remain. Inline file views and only their insertion gaps are visually hidden; the editor document, prompt order, clipboard and history remain the source of truth. Removal uses current document positions, supports undo, and exiting controls are inert. Select-all also highlights external image thumbnails; Backspace/Delete removes those images together with the selected document in chat and task composers, including image-only inputs and mobile beforeinput deletion while respecting IME and disabled state.",
       "paths": [
         "electron/clipboard-image.cjs",
         "electron/main.cjs",
@@ -6976,7 +7079,7 @@
     {
       "id": "conversations.manual-title-refresh",
       "category": "product",
-      "description": "Conversation menus offer Regenerate title directly below Rename. Each explicit refresh uses up to five recent visible exchanges and one configured title-model request; failure or concurrent rename preserves the saved name.",
+      "description": "Conversation menus offer Regenerate title directly below Rename. Each explicit refresh uses the automatic sidebar prompt and one configured title-model request to name only the latest task (target 6–12 Chinese characters), using up to five visible exchanges for context; failure or concurrent rename preserves the saved name.",
       "origins": [
         "worktree-2026-09-07",
         "worktree-2026-09-10"

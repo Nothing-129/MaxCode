@@ -6,7 +6,7 @@ This file provides guidance to Code Agent when working with code in this reposit
 
 - 打开网页、本地 HTML 预览、截图或进行交互式浏览器测试时，默认使用 Ego 浏览器。先读取 `ego-browser` 技能并运行 `ego-browser skill`，按指引操作。给用户查看的预览页须保留在 Ego 中。除非用户明确指定其他浏览器，否则不直接启动 Chrome 等其他浏览器；Ego 不可用时先告知用户，征得同意后再切换。
 - 以当前工作目录所属的仓库为本次任务范围。如果在该仓库内找不到任务相关的内容，先告知用户并请用户确认目标目录。得到用户明确确认前，不得自行到其他目录或仓库搜索、修改或执行任务。
-- 如果涉及上传或推送，只允许上传或推送到用户自己的 GitHub 仓库，禁止上传或推送到上游仓库。
+- 用户已授权通过 SSH + rsync 将本仓库工作区直接同步到自己的 `226-server`，仅用于 MaxCode 远程构建、测试与验证，不经 GitHub。除此之外，上传或推送只允许到用户自己的 GitHub 仓库，禁止上传或推送到上游仓库。不得向其他主机同步。
 - 用户要求发版构建时，推送标签不是完成。按 [本地 Mac 发版流程](docs/releasing/local-mac.md#每次发版) 查找本次标签和提交对应的 Release，核对 `MaxCode macOS arm64` 的实际任务标签。若请求 `maxcode-release-mac-arm64` 且仍在排队，按流程启动本机一次性虚拟机；已有调度或已接单时不重复启动。必须核实 GitHub 任务已分配 Runner 且为 `in_progress` 或已成功，才能报告 Mac 构建已开始。受阻时明确报告原因，不擅自切换云端。
 - 合并上游前必须从 `main` 创建临时集成分支，并在合并提交前运行
   `pnpm upstream:impact`。命中下游重叠文件或行为热点时，需要评审对应上游提交，
@@ -43,6 +43,23 @@ MaxCode 是一个多智能体编码工作台，它将七种智能体（Claude Co
 
 ## 代码检查与测试
 
+### MaxCode 默认远程编译服务器：226（`226-server`）
+
+- **禁止在本机编译 MaxCode。** 前端构建、类型检查、测试、lint 及 Rust build、check、test、clippy 等统一在 226 排队执行。远端离线、排队、校验失败或缺依赖均不得回退到本机。不要在本机启动开发服务器或常驻编译、测试监听进程。
+- 从仓库根目录使用 `bash scripts/check-226.sh`，脚本自动切换 Rust 目录。`--doctor` 仅检查远端环境，不构建或切换提交。例如：
+  ```bash
+  bash scripts/check-226.sh --doctor
+  bash scripts/check-226.sh --sync-only  # 同步和校验快照，不编译
+  bash scripts/check-226.sh pnpm exec tsc --noEmit --pretty false
+  bash scripts/check-226.sh pnpm test src/maxcode-contracts/search-scope.contract.test.tsx
+  bash scripts/check-226.sh pnpm build
+  bash scripts/check-226.sh cargo check --locked --no-default-features --bin maxcode-server
+  ```
+- `226-server` 是 Linux x86_64 专用验证机。默认同步当前工作区，包括已暂存、未暂存的修改及非忽略的新增源码，反映本地删除。无需提交、推送、拉取或创建临时分支。`--head` 仅用于显式验证本地已提交基线，不代表工作区验证通过。不要为验证擅自提交或推送。
+- 使用 `scripts/snapshot-226.py` 生成快照清单，排除 `.git`、被忽略的未跟踪文件、依赖、编译产物、环境配置和常见密钥。不得同步真实凭据、私有会话数据、用户数据库或项目外文件。不要绕过脚本直接同步整个目录。
+- 远端 `~/.cache/maxcode-check` 下每次任务创建独立的 `jobs/job.*` 目录，增量复用 `source` 源码缓存，按文件校验 SHA-256 后才允许构建。共享工具链、依赖及 Cargo 缓存，`queue.lock` 串行执行；等待时不要重复提交。任务结束清理独立目录，远端保留最近一次源码缓存。同步或验证失败时报告原因，不回退到本机。
+- 本机仅做编辑、查看差异、`git diff --check`、`bash -n` 等轻量操作。macOS 专属验证、原生打包、桌面 smoke 和发版不能用 Linux 结果替代；需要 Mac 时先报告限制，未经用户另行明确授权不得在本机执行。
+
 按改动范围运行必需检查和相关测试。改动涉及共享路径、检查失败需要定位，或仍有具体风险时，再扩大验证范围。下列命令按适用场景选用。
 
 - 小功能和局部修复只运行受影响的测试及必要检查，跳过本地全量测试和全量契约检查。若更新了下游行为登记，运行 `pnpm upstream:guard:validate` 校验清单，再单独运行相关契约测试。CI 继续按原流程运行全量检查。
@@ -53,35 +70,33 @@ MaxCode 是一个多智能体编码工作台，它将七种智能体（Claude Co
 ### 前端
 
 ```bash
-pnpm eslint .                  # lint
-pnpm test                      # vitest 全跑（CI 用同一条命令）
-pnpm test:watch                # 开发时增量重跑
-pnpm test:coverage             # 覆盖率报告（输出到 coverage/index.html）
-pnpm build                     # 静态导出构建
+bash scripts/check-226.sh pnpm eslint .
+bash scripts/check-226.sh pnpm test
+bash scripts/check-226.sh pnpm test:coverage
+bash scripts/check-226.sh pnpm build
 ```
 
-### 后端 Rust（在 `src-tauri/` 目录下执行）
+### 后端 Rust（在仓库根目录调用 226）
 
 ```bash
 # Electron 桌面后端
-cargo check --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp
-cargo test --no-default-features --features native-keyring --bin maxcode-server --lib
+bash scripts/check-226.sh cargo check --locked --no-default-features --features native-keyring --bin maxcode-server --bin maxcode-mcp
+bash scripts/check-226.sh cargo test --locked --no-default-features --features native-keyring --bin maxcode-server --lib
 
 # 服务器模式
-cargo check --no-default-features --bin maxcode-server
-cargo test --no-default-features --bin maxcode-server --lib
-cargo clippy --no-default-features --bin maxcode-server --lib -- -D warnings
+bash scripts/check-226.sh cargo check --locked --no-default-features --bin maxcode-server
+bash scripts/check-226.sh cargo test --locked --no-default-features --bin maxcode-server --lib
+bash scripts/check-226.sh cargo clippy --locked --no-default-features --bin maxcode-server --lib -- -D warnings
 
 # maxcode-mcp 协作伴生进程（多智能体委托）
-cargo check --no-default-features --bin maxcode-mcp
-cargo clippy --no-default-features --bin maxcode-mcp -- -D warnings
+bash scripts/check-226.sh cargo check --locked --no-default-features --bin maxcode-mcp
+bash scripts/check-226.sh cargo clippy --locked --no-default-features --bin maxcode-mcp -- -D warnings
 
-# 解析器快照评审（输出变化时）
-cargo insta review
-INSTA_UPDATE=auto cargo test --features test-utils     # 自动写新 .snap
+# 解析器快照只读检查；不得自动改写共享构建目录中的快照
+bash scripts/check-226.sh cargo test --locked --features test-utils
 ```
 
-### 本地桌面安装包（macOS Apple Silicon）
+### 本地桌面安装包（macOS Apple Silicon，仅限另行明确授权）
 
 当前桌面入口使用 Electron：
 

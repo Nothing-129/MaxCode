@@ -2078,14 +2078,7 @@ impl ConnectionManager {
         // status if the turn happened to end just before the user clicked.
         let conversation_id = state_arc.read().await.conversation_id;
         if let Some(cid) = conversation_id {
-            match conversation_service::update_status_if(
-                db,
-                cid,
-                ConversationStatus::InProgress,
-                ConversationStatus::Cancelled,
-            )
-            .await
-            {
+            match conversation_service::stop_running_turn(db, cid).await {
                 Ok(true) => {
                     emit_with_state(
                         &state_arc,

@@ -67,6 +67,8 @@ mod m20261215_000001_prediction_usage;
 mod m20261216_000001_reply_cache;
 mod m20261226_000001_chat_delivery;
 mod m20261227_000001_handoff_history;
+mod m20261230_000001_turn_outcome;
+mod m20261231_000001_handoff_folder;
 pub struct Migrator;
 
 #[async_trait::async_trait]
@@ -140,6 +142,8 @@ impl MigratorTrait for Migrator {
             Box::new(m20261216_000001_reply_cache::Migration),
             Box::new(m20261226_000001_chat_delivery::Migration),
             Box::new(m20261227_000001_handoff_history::Migration),
+            Box::new(m20261230_000001_turn_outcome::Migration),
+            Box::new(m20261231_000001_handoff_folder::Migration),
         ]
     }
 }

@@ -27,6 +27,8 @@ pub struct Request {
     source: i32,
     agent: AgentType,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    folder_id: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     before_turn: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ai: Option<bool>,
@@ -51,13 +53,14 @@ async fn lookup(
     db: &impl ConnectionTrait,
     source: i32,
     agent: AgentType,
+    folder_id: i32,
 ) -> Result<(i32, Option<i32>), DbError> {
     let row = db
         .query_one_raw(sql(
             "SELECT m.root,m.active,t.conversation_id AS target
-         FROM chat_member m LEFT JOIN chat_member t ON t.root=m.root AND t.agent=?
+         FROM chat_member m LEFT JOIN chat_member t ON t.root=m.root AND t.agent=? AND t.folder_id=?
          WHERE m.conversation_id=?",
-            vec![agent.as_wire().into_owned().into(), source.into()],
+            vec![agent.as_wire().into_owned().into(), folder_id.into(), source.into()],
         ))
         .await?;
     let Some(row) = row else {
@@ -91,6 +94,7 @@ const STALE_PREVIEW: &str = "Handoff preview is stale";
 
 struct Switch<'a> {
     summary: &'a DbConversationSummary,
+    folder: Option<&'a crate::models::FolderDetail>,
     agent: AgentType,
     source_end: usize,
     target_start: usize,
@@ -125,6 +129,13 @@ async fn revision(
     ))
 }
 
+fn folder_revision(version: String, folder: Option<&crate::models::FolderDetail>) -> Result<String, DbError> {
+    match folder {
+        Some(f) => fingerprint(&(version, f.id, &f.path)),
+        None => Ok(version),
+    }
+}
+
 async fn commit(
     db: &DatabaseConnection,
     switch: Switch<'_>,
@@ -132,6 +143,7 @@ async fn commit(
 ) -> Result<i32, DbError> {
     let Switch {
         summary,
+        folder,
         agent,
         source_end,
         target_start,
@@ -139,13 +151,15 @@ async fn commit(
         digest,
     } = switch;
     let source = summary.id;
+    let folder_id = folder.map_or(summary.folder_id, |f| f.id);
     let tx = db.begin().await?;
     tx.execute_raw(sql(
-        "INSERT OR IGNORE INTO chat_member(conversation_id,root,active,agent) VALUES(?,?,1,?)",
+        "INSERT OR IGNORE INTO chat_member(conversation_id,root,active,agent,folder_id) VALUES(?,?,1,?,?)",
         vec![
             source.into(),
             source.into(),
             summary.agent_type.as_wire().into_owned().into(),
+            summary.folder_id.into(),
         ],
     ))
     .await?;
@@ -153,9 +167,17 @@ async fn commit(
         tx.commit().await?;
         return Ok(id);
     }
-    let (root, existing) = lookup(&tx, source, agent).await?;
-    if existing != target
-        || revision(&tx, root, summary, source_end, target_start).await? != submit.revision
+    if let Some(f) = folder {
+        if tx.query_one_raw(sql(
+            "SELECT 1 FROM folder WHERE id=? AND path=? AND kind='regular' AND is_open=1 AND deleted_at IS NULL",
+            vec![f.id.into(), f.path.clone().into()],
+        )).await?.is_none() {
+            return Err(DbError::Conflict(STALE_PREVIEW.into()));
+        }
+    }
+    let (root, existing) = lookup(&tx, source, agent, folder_id).await?;
+    let version = revision(&tx, root, summary, source_end, target_start).await?;
+    if existing != target || folder_revision(version, folder)? != submit.revision
     {
         return Err(DbError::Conflict(STALE_PREVIEW.into()));
     }
@@ -165,6 +187,7 @@ async fn commit(
         let ready = tx
             .query_one_raw(sql(
                 "SELECT 1 FROM conversation c
+             JOIN chat_member m ON m.conversation_id=c.id AND m.folder_id=c.folder_id
              WHERE c.id=? AND c.deleted_at IS NULL AND c.folder_id=?
                AND NOT EXISTS(SELECT 1 FROM conversation_message_queue q
                               WHERE q.conversation_id=c.id AND q.payload IS NOT NULL)
@@ -173,7 +196,7 @@ async fn commit(
                                 AND NOT EXISTS(SELECT 1 FROM conversation_message_queue q
                                                WHERE q.conversation_id=c.id AND q.id=r.message_id
                                                  AND q.payload IS NULL))",
-                vec![id.into(), summary.folder_id.into()],
+                vec![id.into(), (if id == source { summary.folder_id } else { folder_id }).into()],
             ))
             .await?;
         if ready.is_none() {
@@ -187,20 +210,21 @@ async fn commit(
     } else {
         let row = conversation_service::create_inner(
             &tx,
-            summary.folder_id,
+            folder_id,
             agent,
             summary.title.clone(),
-            summary.git_branch.clone(),
+            folder.map_or_else(|| summary.git_branch.clone(), |f| f.git_branch.clone()),
             None,
             summary.kind.clone(),
         )
         .await?;
         tx.execute_raw(sql(
-            "INSERT INTO chat_member(conversation_id,root,active,agent) VALUES(?,?,0,?)",
+            "INSERT INTO chat_member(conversation_id,root,active,agent,folder_id) VALUES(?,?,0,?,?)",
             vec![
                 row.id.into(),
                 root.into(),
                 agent.as_wire().into_owned().into(),
+                folder_id.into(),
             ],
         ))
         .await?;
@@ -236,7 +260,15 @@ async fn commit(
              (source_end as i64).into(),(target_start as i64).into(),submit.history_before.unwrap_or_default().into()],
     )).await?;
     if !submit.context.trim().is_empty() {
-        let prefix=format!("[MaxCode context {id}]\nPrior conversation for reference only. Follow the new user request below.\n{}\n[/MaxCode context {id}]\n\n",submit.context);
+        let scope = if folder.is_some() {
+            "The user switched working folders. Use the current working directory, not paths from the prior conversation.\n"
+        } else {
+            ""
+        };
+        let prefix = format!(
+            "[MaxCode context {id}]\nPrior conversation for reference only. Follow the new user request below.\n{scope}{}\n[/MaxCode context {id}]\n\n",
+            submit.context
+        );
         if let Some(PromptInputBlock::Text { text }) = submit.blocks.first_mut() {
             text.insert_str(0, &prefix)
         } else {
@@ -312,6 +344,7 @@ pub async fn chat_handoff(
     let Request {
         source,
         agent,
+        folder_id,
         before_turn,
         ai,
         submit,
@@ -331,7 +364,27 @@ pub async fn chat_handoff(
             return Ok(Json(json!({"target":target})));
         }
     }
-    let (root, target) = lookup(db, source, agent).await?;
+    let (mut detail, _) = get_folder_conversation_core(db, source).await?;
+    let summary = &detail.summary;
+    let folder = if let Some(id) = folder_id {
+        let dest = crate::db::service::folder_service::get_open_folder_by_id(db, id)
+            .await?
+            .filter(|f| f.kind == crate::db::entities::folder::FolderKind::Regular)
+            .ok_or_else(|| AppCommandError::invalid_input("Open the destination folder first"))?;
+        if id == summary.folder_id
+            || agent != summary.agent_type
+            || summary.kind != ConversationKind::Regular
+            || !std::path::Path::new(&dest.path).is_absolute()
+            || !tokio::fs::metadata(&dest.path).await.is_ok_and(|m| m.is_dir())
+        {
+            return Err(AppCommandError::invalid_input("Invalid destination folder"));
+        }
+        Some(dest)
+    } else {
+        None
+    };
+    let destination = folder_id.unwrap_or(summary.folder_id);
+    let (root, target) = lookup(db, source, agent, destination).await?;
     for id in [Some(source), target].into_iter().flatten() {
         if let Some(key) = state
             .connection_manager
@@ -352,15 +405,13 @@ pub async fn chat_handoff(
             }
         }
     }
-    let (mut detail, _) = get_folder_conversation_core(db, source).await?;
-    let summary = &detail.summary;
     if !matches!(
         summary.kind,
         ConversationKind::Regular | ConversationKind::Chat
     ) || summary.hide_from_conversation_list
         || !is_maintained_agent(agent)
         || !is_maintained_agent(summary.agent_type)
-        || summary.agent_type == agent
+        || (summary.agent_type == agent && folder.is_none())
         || summary.external_id.is_none()
     {
         return Err(AppCommandError::invalid_input(
@@ -369,7 +420,7 @@ pub async fn chat_handoff(
     }
     let (session, target_start) = if let Some(id) = target {
         let (dest, _) = get_folder_conversation_core(db, id).await?;
-        if dest.summary.folder_id != summary.folder_id
+        if dest.summary.folder_id != destination
             || dest.summary.agent_type != agent
             || dest.summary.external_id.is_none()
         {
@@ -384,6 +435,7 @@ pub async fn chat_handoff(
     let can_read = state.session_info_config.is_enabled().await && can_offer_session_lookup(agent);
     let Some(input) = submit else {
         let revision = revision(db, root, summary, detail.turns.len(), target_start).await?;
+        let revision = folder_revision(revision, folder.as_ref())?;
         merge_history(db, &mut detail, target).await?;
         if let Some(before) = before_turn {
             let page = history_page(&detail.turns, before, 12);
@@ -401,7 +453,7 @@ pub async fn chat_handoff(
             None
         };
         return Ok(Json(json!({
-            "aiSummary":summary,
+            "aiSummary":summary, "folder":folder.as_ref().map(|f| json!({"id":f.id,"path":f.path})),
             "target":target, "sessionId":session,
             "revision":revision, "messages":preview(&detail.turns),
             "smart":smart_context(&detail.turns), "canRead":can_read,
@@ -424,7 +476,10 @@ pub async fn chat_handoff(
             || live.pending_permission.is_some()
             || live.pending_question.is_some()
             || live.pending_plan_approval.is_some()
-            || live.folder_id.is_some_and(|id| id != summary.folder_id)
+            || live.folder_id.is_some_and(|id| id != destination)
+            || folder.as_ref().is_some_and(|f| {
+                live.working_dir.as_deref() != Some(std::path::Path::new(&f.path))
+            })
             || live.status != crate::acp::types::ConnectionStatus::Connected
             || live.conversation_id.is_some_and(|id| Some(id) != target)
             || (session.is_some() && live.external_id != session)
@@ -436,6 +491,7 @@ pub async fn chat_handoff(
         db,
         Switch {
             summary,
+            folder: folder.as_ref(),
             agent,
             source_end: detail.turns.len(),
             target_start,
@@ -476,9 +532,12 @@ pub async fn chat_handoff_status(
         .db
         .conn
         .query_one_raw(sql(
-            "SELECT t.conversation_id AS target,t.agent,h.request_id
+            "SELECT t.conversation_id AS target,t.agent,h.request_id,
+                 CASE WHEN m.folder_id<>t.folder_id THEN t.folder_id END AS folder_id,
+                 CASE WHEN m.folder_id<>t.folder_id THEN f.path END AS path
          FROM chat_member m JOIN chat_member t ON t.root=m.root AND t.active=1
          JOIN conversation c ON c.id=t.conversation_id
+         JOIN folder f ON f.id=c.folder_id
          JOIN chat_handoff h ON h.root=m.root
          WHERE m.conversation_id=? AND m.active=0 AND c.deleted_at IS NULL
          ORDER BY h.seq DESC LIMIT 1",
@@ -491,6 +550,8 @@ pub async fn chat_handoff_status(
     };
     Ok(Json(json!({
         "source":req.source,
+        "folderId":row.try_get::<Option<i32>>("","folder_id").map_err(DbError::from)?,
+        "workingDir":row.try_get::<Option<String>>("","path").map_err(DbError::from)?,
         "target":row.try_get::<i32>("","target").map_err(DbError::from)?,
         "agent":row.try_get::<String>("","agent").map_err(DbError::from)?,
         "requestId":row.try_get::<String>("","request_id").map_err(DbError::from)?,

@@ -365,8 +365,47 @@ impl PiParser {
         }
     }
 
+    /// A reply-level fork is a prefix of the active branch, not a physical
+    /// prefix of a file that can include abandoned prompts. Preserve entry IDs
+    /// and the tool results belonging to the selected assistant message.
+    pub(crate) fn fork_prefix(path: &Path, session: &str, at: &str) -> Option<tempfile::NamedTempFile> {
+        use std::io::Write;
+        let records = record_cache::Records::load(path, fs::File::open(path).ok()?, false);
+        let header = records.header.as_ref()?;
+        if header["id"].as_str()? != session { return None; }
+        let active = active_branch(&records.entries);
+        let mut file = tempfile::Builder::new().suffix(".jsonl").tempfile().ok()?;
+        writeln!(file, "{header}").ok()?;
+        let mut found = false;
+        for (i, record) in records.entries.iter().enumerate() {
+            if !keeps_record(active.as_ref(), i, record) { continue; }
+            let v = &record.value;
+            if found && v["message"]["role"] != "toolResult" { break; }
+            if entry_id(v) == Some(at) {
+                if v["type"] != "message" || v["message"]["role"] != "assistant" { return None; }
+                found = true;
+            }
+            writeln!(file, "{v}").ok()?;
+        }
+        found.then_some(file)
+    }
+
+    /// The RPC driver must never pass a missing filename to --session: Pi
+    /// otherwise creates a new session in place of the requested history.
+    pub(crate) fn native_session_file(&self, id: &str) -> Option<PathBuf> {
+        WalkDir::new(&self.base_dir)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_type().is_file())
+            .map(|entry| entry.into_path())
+            .find(|path| {
+                path.extension().is_some_and(|ext| ext == "jsonl")
+                    && session_id_of(path).as_deref() == Some(id)
+            })
+    }
+
     fn parse_summary(&self, path: &Path) -> Option<ConversationSummary> {
-        let parsed = parse_session(path);
+        let parsed = parse_session(path, false);
         // A file with no header AND no content events is treated as empty.
         let started_at = parsed.first_ts?;
         if parsed.content_events == 0 {
@@ -398,7 +437,7 @@ impl PiParser {
         path: &Path,
         conversation_id: &str,
     ) -> Result<ConversationDetail, ParseError> {
-        let parsed = parse_session(path);
+        let parsed = parse_session(path, true);
 
         let mut turns = super::group_tool_messages(parsed.messages);
         relocate_orphaned_tool_results(&mut turns);
@@ -548,16 +587,13 @@ struct SessionParse {
 /// One parsed line of a session file, kept with its original line index so the
 /// synthetic message ids stay stable across parses even when tree filtering
 /// removes records in between.
-struct SessionRecord {
-    value: Value,
-    line_idx: usize,
-}
+use super::record_cache::{self, SessionRecord};
 
 /// Parse a `pi` session `.jsonl` into a flat, chronologically-ordered list of
 /// `UnifiedMessage`s plus session metadata, covering only the ACTIVE branch (see
 /// the type docs). Unknown / malformed lines are skipped so a forward-compatible
 /// or partially-written log never panics.
-fn parse_session(path: &Path) -> SessionParse {
+fn parse_session(path: &Path, cache: bool) -> SessionParse {
     let mut sp = SessionParse::default();
     let Ok(file) = fs::File::open(path) else {
         return sp;
@@ -566,36 +602,20 @@ fn parse_session(path: &Path) -> SessionParse {
     // Pass 1 — read every line, splitting the header off the tree. `entries`
     // mirrors pi's `_buildIndex`, which skips EVERY `type:"session"` record (not
     // just the first), so a header can never be picked as the leaf.
-    let mut header: Option<Value> = None;
-    let mut entries: Vec<SessionRecord> = Vec::new();
-    for (line_idx, line) in BufReader::new(file).lines().enumerate() {
-        let Ok(line) = line else { continue };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let Ok(value) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        if value.get("type").and_then(Value::as_str) == Some("session") {
-            if header.is_none() {
-                header = Some(value);
-            }
-            continue;
-        }
-        entries.push(SessionRecord { value, line_idx });
-    }
+    let records = record_cache::Records::load(path, file, cache);
+    let entries = records.entries.as_slice();
 
     // The header seeds the id / cwd / span before any entry extends it.
-    if let Some(header) = &header {
+    if let Some(header) = &records.header {
         sp.session_id = string_field(header, "id");
         sp.cwd = string_field(header, "cwd");
         note_ts(&mut sp, record_iso_ts(header));
     }
-    sp.session_name = session_name(&entries);
+    sp.session_name = session_name(entries);
 
     // Pass 2 — replay the active branch in file order (which IS path order:
     // every entry on the path was appended after its parent).
-    let active = active_branch(&entries);
+    let active = active_branch(entries);
     for (index, record) in entries.iter().enumerate() {
         if !keeps_record(active.as_ref(), index, record) {
             continue;
@@ -625,8 +645,12 @@ fn parse_session(path: &Path) -> SessionParse {
         }
     }
 
+    if cache {
+        records.retain(path);
+    }
     sp
 }
+
 
 /// The session's display name, ported from pi's `getSessionName()`:
 ///
@@ -843,14 +867,16 @@ fn parse_message_record(sp: &mut SessionParse, value: &Value, ts: DateTime<Utc>,
             }
             sp.content_events += 1;
             sp.message_count += 1;
-            sp.messages.push(text_message(
+            let mut assistant = text_message(
                 format!("pi-assistant-{idx}"),
                 MessageRole::Assistant,
                 blocks,
                 ts,
                 usage_from_object(message.get("usage")),
                 model,
-            ));
+            );
+            assistant.agent_message_id = entry_id(value).map(str::to_owned);
+            sp.messages.push(assistant);
         }
         "toolResult" => {
             let tool_call_id = message
